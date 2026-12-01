@@ -1,0 +1,55 @@
+# Deploy Marketing Portal
+
+## Web app and database
+
+Import the repository into Vercel with the Next.js preset, using the directory containing `package.json` as the root. Use Node.js 22 or newer, `npm ci` to install dependencies and `npm run build` for the build. Configure environment variables separately for Preview and Production. Point Preview at a staging Supabase database. [Next.js on Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs)
+
+Set `APP_URL` to the app’s canonical HTTPS origin. Set the Supabase URL and publishable key on the Next.js build and web runtime. Keep the service role key on the web server and the collection function. The web server uses it for Vault-backed Meta authorization, staff invitation delivery, and additional password attempt limits on Vercel.
+
+Link the Supabase CLI to the intended staging project and use `supabase migration list` and `supabase db push --dry-run` to review pending migrations. Apply them in repository order with `supabase db push` before deploying the preview build and collection function. Verify staff details, account groups, GPT and Claude selection, access levels and timer commands there. Repeat the reviewed migration and deployment process for the production project and rerun the hosted Security Advisor. [Supabase migration workflow](https://supabase.com/docs/guides/deployment/database-migrations)
+
+Previously deployed migrations keep their recorded versions. Apply pending migrations in repository order, including the demo workspace migration for the **Demo workspace** controls. The Super Admin can change built-in role permissions for each workspace from **Workspace roles**. Workspace owners can continue to rename non-owner roles and manage custom roles.
+
+### Auth emails
+
+In the hosted project’s **Authentication → URL Configuration**, set **Site URL** to the same canonical `APP_URL` origin without a trailing slash. Allow `/auth/callback`, `/auth/staff-invitation?invite=*`, and `/auth/reset-password` on that origin. In the email provider settings, set **Email OTP Expiration** to 3,600 seconds to match the workspace’s one-hour invitations. [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) · [Supabase email sign-in](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+
+Configure custom SMTP in the hosted project’s **Authentication → Emails** settings before testing signup, invitations, or password recovery with staff. Supabase’s built-in sender allows two messages per hour across these flows and only sends to Supabase project team addresses. Free projects created on or after June 3, 2026 need custom SMTP to customize auth email templates. Use a verified sender and set the sender name to **Marketing Portal**. Turn off email link tracking in the SMTP provider. [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Email template customization change](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier)
+
+In **Authentication → Emails**, paste the HTML and subject for each template and save it. The local Supabase stack loads the same files from `supabase/config.toml`.
+
+| Template | HTML file | Subject |
+| --- | --- | --- |
+| Invite user | `supabase/templates/staff-invite.html` | You were invited to Marketing Portal |
+| Magic link | `supabase/templates/staff-magic-link.html` | Your Marketing Portal sign-in link |
+| Reset password | `supabase/templates/password-recovery.html` | Reset your Marketing Portal password |
+
+A public app origin lets mail clients load `/logo-email.png`. The brand name remains visible as text when recipients block remote images. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+
+After saving the templates, send fresh invitations to a new address and an existing account, then verify a password reset. Open the messages in a separate browser session and check that the staff link waits for **Verify invitation**. Resend earlier invites that were consumed by a mail scanner or have expired. Workspace owners and admins with Full access can share the private `/join` link shown on email delivery failure. The recipient signs in with the matching email address to use it.
+
+For MCP, configure OAuth resource audiences and the Auth access-token hook as documented in [MCP setup](connectors.md). Production connector requests require the exact HTTPS resource audience. The app rejects cross-origin browser requests to the connector.
+
+## Automatic collection
+
+The web app handles manual source and comment collection. For hosted schedules, apply the collection migrations and deploy the `collection-scheduler` Edge Function from the repository, including its relative module imports. Then run `select public.configure_hosted_collection('https://<project-ref>.supabase.co');` as the database administrator. This stores a dispatch secret in Vault and installs a Supabase Cron job. Keep the function’s project URL and service role key in its server environment. A valid request updates the scheduler check-in, and Sources reports when it is stale. [Schedule Supabase Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
+
+Save the provider credentials and enable daily limits in Workspace Settings → Integrations. From Market Intelligence → Sources, approve the source with its documented collection rights, assign a client account when applicable, and queue a page. A provider can use monthly workspace credits and an additional client-account cap. Both caps default to 500 credits per UTC calendar month. The collector reserves capacity before starting a page. A result with new signals uses portal quota based on the reported charge. Empty and duplicate-only results use no portal quota. The supplier may still bill these requests. Collection history tracks the supplier charge separately.
+
+The hosted scheduler checks due work each minute and respects provider cooldowns, daily request limits, and workspace and client budgets. Save provider keys in each workspace and choose an interval, daily Cairo time, or one-time Cairo date and time in Sources. Scheduled collection can queue one follow-up comment page for a relevant post. A failed request with an unknown charge remains visible in Collection history. Provider cooldowns and the workspace request ceiling still apply.
+
+In **Integrations → AI signal classification**, a workspace owner or admin opens the provider, saves its API key, and then chooses it under **Active provider → Set provider**. GPT and Claude require their own API keys stored in the workspace’s Vault. Collection sends eligible signals to the selected provider. Integrations can test the provider with sample text or process a batch of signals awaiting classification. **Keyword rules only** disables AI calls. The `20261129151048_campaign_meta_and_ai_integrations.sql` migration adds the GPT and Claude setup and classification support. [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output) · [OpenAI structured output](https://developers.openai.com/api/docs/guides/structured-outputs) · [Claude structured output](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+
+Collection categorizes posts from approved competitor sources as Launch, Announcement, Routine, Events, or Other. Existing posts and campaigns have a **Classify with AI** action for permitted editors. The selected provider receives the competitor post text or campaign name and objective. Competitor posts keep their keyword category until AI returns a category. Campaign categories clear when the name or objective changes.
+
+Owners and admins can edit sources. Changes to the monitoring purpose route existing posts to Competitor Watch or Signals while keeping the source’s approval and collection schedule. A public reference change requires a new review of collection rights. Owners and admins with Full access can clear finished runs from Collection history while retaining supplier charges and quota records. They can also delete unused sources. Disable sources with existing evidence or collection records to stop collecting and keep their data available for reporting.
+
+## Facebook and Instagram
+
+Owners and admins can enter a Facebook Page ID and matching Page access token under **Integrations → Meta Graph API**. The server verifies the Page and stores the token in Vault. To enable Facebook OAuth, also set `META_APP_ID` and `META_APP_SECRET`, register the exact `APP_URL/api/auth/meta/callback` URL, and obtain the Page and Instagram permissions. `META_GRAPH_VERSION` defaults to `v26.0`. [Meta Graph API versions](https://developers.facebook.com/docs/graph-api/changelog/versions/) · [Meta access tokens](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived/)
+
+Under **Campaigns → Import from Meta**, enter your Meta ad account ID and a token with `ads_read`, or use the stored Facebook User authorization if you granted ad account access in Integrations. The portal reads up to 200 campaigns per import and preserves edits to previously imported records. Start and Stop update the campaign status in Marketing Portal. [Meta ad account campaigns](https://developers.facebook.com/docs/marketing-api/reference/ad-account/campaigns/)
+
+For daily snapshots even when nobody opens Brand Hub, set a unique `META_SNAPSHOT_CRON_SECRET` of at least 32 characters. Configure an hourly HTTPS `POST` to `/api/internal/meta/snapshots` with `Authorization: Bearer <secret>`. The endpoint refreshes eligible portfolios in batches and stores at most one snapshot per Page and Cairo calendar day.
+
+## Security review

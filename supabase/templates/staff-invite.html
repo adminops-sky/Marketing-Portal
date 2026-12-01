@@ -1,0 +1,13 @@
+{{ $staffPrefix := printf "%s/auth/staff-invitation?invite=" .SiteURL }}
+<div style="max-width:520px;margin:24px auto;padding:24px;border-top:3px solid #a83c1f;font-family:Arial,sans-serif;color:#241c19;line-height:1.5">
+  <p style="margin:0 0 24px;font-size:19px;font-weight:bold"><img src="{{ .SiteURL }}/logo-email.png" width="36" height="36" alt="" style="vertical-align:middle;margin-right:8px">Marketing Portal</p>
+  <h1 style="margin:0 0 12px;font-size:25px;line-height:1.25">You’ve been invited</h1>
+  {{ if and (ge (len .RedirectTo) (len $staffPrefix)) (eq (slice .RedirectTo 0 (len $staffPrefix)) $staffPrefix) }}
+  <p style="margin:0 0 20px">Open your invitation to verify your email and join the workspace.</p>
+  <p style="margin:0 0 20px"><a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}&amp;type=invite" style="display:inline-block;padding:10px 16px;background-color:#a83c1f;color:#fff;font-weight:bold;text-decoration:none">Open invitation</a></p>
+  <p style="margin:0;color:#625550;font-size:14px">This invitation expires in one hour and can be used once.</p>
+  {{ else }}
+  <p style="margin:0 0 20px">Open your invitation to confirm your email address.</p>
+  <p style="margin:0 0 20px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:10px 16px;background-color:#a83c1f;color:#fff;font-weight:bold;text-decoration:none">Open invitation</a></p>
+  {{ end }}
+</div>

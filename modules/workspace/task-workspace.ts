@@ -1,0 +1,94 @@
+import 'server-only'
+import { z } from 'zod'
+import { canAssignTaskTo, isPersonalTaskRole, taskOperators, type Role } from './contracts'
+import { projects, signalForTask, tasks } from './data'
+import { memberProfilePath, memberProfiles } from './member-profiles'
+import { workspaceViewPath } from './navigation'
+import type { requireWorkspace } from './session'
+import { workspaceAvatarPhotos } from './workspace-avatar-photos'
+
+type Context = Awaited<ReturnType<typeof requireWorkspace>>
+export type TaskFilters = {
+  mine:boolean; layout:'board'|'list'; signal?:unknown; department?:unknown; page?:unknown; person?:unknown
+}
+
+export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layout, signal, department, person:rawPerson, page:rawPage }:TaskFilters) {
+  const personalOnly = isPersonalTaskRole(ctx.role)
+  const mine = requestedMine || personalOnly
+  const person = mine ? undefined : z.uuid().safeParse(rawPerson).data
+  const canCreate = ctx.accessLevel!=='view' && taskOperators.includes(ctx.role)
+  const companyScope = ['owner','admin','md','viewer'].includes(ctx.role)
+  const hasProjects = ctx.features.includes('projects')
+  const wid = ctx.workspace.id
+  const viewDepartment = mine ? undefined : z.string().regex(/^[A-Z0-9]{2,12}$/).safeParse(department).data
+  const sourceId = canCreate && ctx.listening ? z.uuid().safeParse(signal).data : undefined
+  const requestedPage = typeof rawPage==='string' && /^\d{1,5}$/.test(rawPage) ? Math.max(1, Number(rawPage)) : 1
+  const size = layout==='board' ? 60 : 25
+  const [taskPage, projectRows, roster, departments, source, progress] = await Promise.all([
+    tasks(ctx,mine,viewDepartment,requestedPage,size,person),
+    hasProjects ? projects(ctx) : [],
+    ctx.db.rpc('workspace_people',{wid}),
+    companyScope ? ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('name') : null,
+    sourceId ? signalForTask(ctx,sourceId) : null,
+    ctx.db.rpc('task_progress',{wid,department:viewDepartment??null,only_mine:mine}),
+  ])
+  const { rows:items, page } = taskPage
+  if (roster.error || departments?.error) throw new Error('Task assignments are unavailable.')
+  const members = roster.data
+  const canAssign = (member: typeof members[number]) =>
+    canAssignTaskTo(ctx.role,ctx.department,member.member_role as Role,member.department_code,member.member_id===ctx.user)
+  const assignable = members.filter(canAssign)
+  const activePeople = new Set(progress.data?.map(row=>row.assignee))
+  const missingPeople = canCreate && !mine ? members.filter(member => member.member_role!=='viewer'
+    && !activePeople.has(member.member_id) && (!viewDepartment || member.department_code===viewDepartment)
+    && (companyScope || canAssign(member))) : []
+  const progressIds = [...(progress.data ?? []).flatMap(row=>row.assignee ? [row.assignee] : []),
+    ...missingPeople.map(member=>member.member_id)]
+  const [photos, profiles] = await Promise.all([workspaceAvatarPhotos(ctx,[
+    ...assignable.map(member=>member.member_id),
+    ...items.flatMap(task=>task.assignee ? [task.assignee] : []),
+    ...progressIds,
+  ]), memberProfiles(ctx,progressIds)])
+  const path = workspaceViewPath(wid,'tasks')
+  const signalPath = workspaceViewPath(wid,'signals')
+  const projectName = new Map(projectRows.map(p=>[p.id,p.name]))
+  const membersById = new Map(members.map(member=>[member.member_id,member]))
+  const memberLabel = (id: string | null) => {
+    if (!id) return 'Unassigned'
+    if (id===ctx.user) return 'Me'
+    const member = membersById.get(id)
+    return member?.display_name || member?.email || 'Workspace member'
+  }
+  const assignmentOptions = assignable.map(member=>({
+    id:member.member_id,name:memberLabel(member.member_id),photoUrl:photos.get(member.member_id),
+    detail:member.department_code || ctx.roleNames[member.member_role as Role],searchText:member.display_name || member.email || undefined,
+  }))
+  const view = (board:boolean, own:boolean, next=1, member?:string) => path + '?' + new URLSearchParams({
+    layout:board?'board':'list', ...(own?{mine:'1'}:{}), ...(!own && viewDepartment?{department:viewDepartment}:{}),
+    ...(!own && member?{person:member}:{}), ...(next>1 ? {page:String(next)} : {}),
+  })
+  const progressRows = [...(progress.data ?? []), ...missingPeople.map(member=>({
+    assignee:member.member_id,active:0,in_review:0,finished:0,rated:0,rating_points:0,
+  }))].sort((a,b) =>
+    Number(membersById.get(b.assignee??'')?.member_role==='head') - Number(membersById.get(a.assignee??'')?.member_role==='head') ||
+    memberLabel(a.assignee).localeCompare(memberLabel(b.assignee)))
+  const departmentNames = new Map(departments?.data?.map(row=>[row.code,row.name]))
+  const progressViewRows = progressRows.map(row=>{
+    const id = row.assignee
+    const member = id ? membersById.get(id) : undefined
+    const profile = id ? profiles.get(id) : undefined
+    return {
+      ...row, name:memberLabel(id), photoUrl:id ? photos.get(id) : undefined,
+      detail:member && [profile?.custom_role_name ?? ctx.roleNames[member.member_role as Role],
+        profile?.department_name ?? departmentNames.get(member.department_code ?? '') ?? member.department_code]
+        .filter(Boolean).join(' · '),
+      profile:id && id!==ctx.user && profile ? memberProfilePath(wid,id,'tasks') : undefined,
+      tasks:id && row.active+row.in_review+row.finished > 0 ? view(layout==='board',false,1,id)+'#task-list' : undefined,
+    }
+  })
+  return {
+    wid, path, signalPath, source, sourceId, hasProjects, projectRows, personalOnly, companyScope, mine, person,
+    viewDepartment, departments:departments?.data ?? [], canCreate, page, size, items, taskPage, projectName,
+    membersById, memberLabel, photos, assignmentOptions, canAssign, view, progressViewRows, progressError:progress.error,
+  }
+}

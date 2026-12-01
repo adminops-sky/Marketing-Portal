@@ -1,0 +1,153 @@
+.page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+
+.layout {
+  width: min(100%, 51rem);
+  display: grid;
+  grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--card);
+}
+
+.brandPanel {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1.3rem;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  background: oklch(.205 .013 43);
+  color: oklch(.88 .018 47);
+}
+
+.brandPanel p {
+  font-size: .875rem;
+  font-weight: 540;
+}
+
+.content {
+  min-width: 0;
+  padding: clamp(1.5rem, 4vw, 2.8rem);
+}
+
+.content h1 {
+  max-width: 18ch;
+  font-size: 1.9rem;
+  text-wrap: balance;
+}
+
+.content header p {
+  margin-top: .65rem;
+  color: var(--muted-foreground);
+}
+
+.notice {
+  margin: 1rem 0 0;
+  align-items: flex-start;
+}
+
+.notice svg {
+  flex: none;
+}
+
+.notice:global(.success),
+.notice:global(.success) svg {
+  color: var(--foreground);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.field {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+}
+
+.field label {
+  font-size: .875rem;
+  font-weight: 620;
+}
+
+.fieldHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  font-size: .875rem;
+}
+
+.field input {
+  min-height: 2.75rem;
+  border-radius: var(--control-radius);
+  font-size: 1rem;
+}
+
+.password {
+  position: relative;
+}
+
+.password input {
+  padding-inline-end: 3rem;
+}
+
+.passwordToggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: .25rem;
+  translate: 0 -50%;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--control-radius);
+  color: var(--muted-foreground);
+}
+
+.passwordToggle:active {
+  transform: none;
+}
+
+.submit :global([data-slot=button]) {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: var(--control-radius);
+  font-size: .875rem;
+  font-weight: 640;
+}
+
+.otherPage {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 630px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 29rem;
+  }
+
+  .brandPanel {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-content: start;
+    padding: .7rem 1.5rem;
+  }
+
+  .brandPanel img {
+    max-width: 5.5rem;
+  }
+
+  .content h1 {
+    max-width: 22ch;
+    font-size: 1.65rem;
+  }
+}

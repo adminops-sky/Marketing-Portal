@@ -1,0 +1,17 @@
+'use client'
+
+import { Menu } from '@base-ui/react/menu'
+import { cn } from 'cn'
+
+export const DropdownMenu = Menu.Root
+export const DropdownMenuTrigger = Menu.Trigger
+export const DropdownMenuItem = Menu.Item
+export const DropdownMenuLink = Menu.LinkItem
+export const DropdownMenuSeparator = Menu.Separator
+
+export function DropdownMenuContent({ children, className, side = 'bottom', align = 'end', ...props }:
+  Menu.Popup.Props & Pick<Menu.Positioner.Props, 'side' | 'align'>) {
+  return <Menu.Portal><Menu.Positioner className="menu-positioner" side={side} align={align} sideOffset={8} collisionPadding={10}>
+    <Menu.Popup className={cn('menu-popup', className)} {...props}>{children}</Menu.Popup>
+  </Menu.Positioner></Menu.Portal>
+}

@@ -1,0 +1,85 @@
+.control .trigger {
+  min-block-size: var(--control-height);
+  gap: .5rem;
+  padding: .375rem .625rem;
+  font-size: .8125rem;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.control .trigger:disabled {
+  color: var(--muted-text);
+  cursor: default;
+  opacity: .62;
+}
+
+.control .trigger[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.error {
+  color: var(--destructive);
+}
+
+.trigger [data-placeholder] {
+  color: var(--muted-text);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+}
+
+.trigger[aria-expanded="true"] .chevron {
+  rotate: 180deg;
+}
+
+.popup[class] {
+  min-inline-size: min(12rem, var(--available-width, 100vw));
+  max-inline-size: var(--available-width, 100vw);
+  padding: .25rem;
+}
+
+.popup .item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1rem;
+  gap: .75rem;
+  align-items: center;
+}
+
+.popup .item[data-disabled] {
+  color: var(--muted-text);
+  cursor: default;
+  opacity: .65;
+}
+
+.popup .item[data-disabled]:hover {
+  background: transparent;
+}
+
+.popup .item[data-selected] {
+  color: var(--primary);
+  font-weight: 550;
+}
+
+.option {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  display: block;
+  margin-block-start: .125rem;
+}
+
+.indicator {
+  display: inline-flex;
+  justify-content: center;
+  color: var(--primary);
+}
+
+@media (pointer: coarse) {
+  .control .trigger, .popup .item {
+    min-block-size: 2.75rem;
+  }
+}

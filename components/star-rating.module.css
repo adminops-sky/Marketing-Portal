@@ -1,0 +1,13 @@
+.input { border:0; margin:0; padding:0; min-inline-size:0; }
+.input legend { margin-block-end:.25rem; font-size:.8125rem; font-weight:600; }
+.choices,.rating { display:inline-flex; align-items:center; gap:.25rem; }
+.choices label { position:relative; display:grid; place-items:center; inline-size:2.5rem; block-size:2.5rem; cursor:pointer; color:var(--muted-text); }
+.choices input { position:absolute; inset:0; inline-size:100%; block-size:100%; min-block-size:0; margin:0; opacity:0; cursor:pointer; }
+.choices label:has(input:focus-visible) { outline:2px solid var(--primary); outline-offset:-2px; }
+.choices label:has(input:checked),.choices label:has(~ label input:checked) { color:var(--primary); }
+.choices label:has(input:checked) svg,.choices label:has(~ label input:checked) svg { fill:currentColor; }
+.choices label:hover { color:var(--primary); background:var(--tint); }
+.choices label:has(input:disabled),.choices input:disabled { cursor:default; }
+.rating { color:var(--muted-text); font-size:.75rem; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.rating [data-filled=true] { color:var(--primary); fill:currentColor; }
+.rating span { margin-inline-start:.25rem; }

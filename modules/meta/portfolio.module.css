@@ -1,0 +1,445 @@
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.stack > :global(.notice) {
+  margin: 0;
+}
+
+.connection {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .85rem;
+  align-items: center;
+  padding: 1rem;
+}
+
+.connectionIcon { color: var(--muted-foreground); }
+
+.connectionBody p,
+.portfolioHeader p {
+  margin-top: .25rem;
+  color: var(--muted-foreground);
+  font-size: .825rem;
+}
+
+.connectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.connectionActions > .inlineLink {
+  padding-inline: .25rem;
+  font-size: .8125rem;
+}
+
+.connectionActions:empty {
+  display: none;
+}
+
+.connectionActions .action {
+  border-radius: var(--control-radius);
+  padding-inline: .8rem;
+}
+
+.connectionOptions {
+  display: grid;
+  gap: .75rem;
+  border-top: 1px solid var(--border);
+  padding: .9rem 1rem;
+}
+
+.connectionOptions > p {
+  color: var(--muted-foreground);
+  font-size: .825rem;
+}
+
+.pagePicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: end;
+}
+
+.pagePicker > label {
+  flex: 1 1 16rem;
+  max-width: 26rem;
+}
+
+.pagePicker > button {
+  min-height: 2.625rem;
+  border-radius: var(--control-radius);
+}
+
+.disconnect summary {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  width: fit-content;
+  padding: .4rem 0;
+  color: var(--muted-foreground);
+}
+
+.disconnect[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.disconnect form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  padding-block: .5rem .25rem;
+}
+
+.disconnect p {
+  color: var(--muted-foreground);
+  font-size: .8rem;
+}
+
+.portfolioHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: .7rem;
+  padding: 1rem 1.15rem;
+}
+
+.portfolioHeader h2 {
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.capture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.capture small {
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.metrics > div {
+  min-width: 0;
+  padding: 1rem 1.15rem;
+}
+
+.metrics > div + div {
+  border-inline-start: 1px solid var(--border);
+}
+
+.metrics dt {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .8rem;
+  color: var(--muted-foreground);
+}
+
+.metrics dt svg {
+  flex: none;
+}
+
+.metrics dd {
+  display: grid;
+  margin: .3rem 0 0;
+}
+
+.metrics dd strong {
+  font-size: 1.88rem;
+  font-weight: 680;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics small {
+  margin-top: .3rem;
+  font-size: .75rem;
+}
+
+.growth {
+  font-variant-numeric: tabular-nums;
+}
+
+.syncIssue {
+  border-top: 1px solid var(--border);
+  padding: .7rem 1.15rem;
+  color: var(--warning);
+  font-size: .8rem;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.snapshotRegion {
+  overflow: auto;
+  max-height: 28rem;
+  border-radius: var(--panel-radius);
+  scrollbar-color: var(--muted-foreground) var(--card);
+}
+
+.snapshotRegion:focus-visible {
+  outline-offset: -2px;
+}
+
+.snapshots td {
+  font-variant-numeric: tabular-nums;
+}
+
+.snapshots :is(td, th) {
+  text-align: end;
+}
+
+.snapshots th:first-child {
+  text-align: start;
+  white-space: nowrap;
+}
+
+.inlineLink {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.accountPanel {
+  min-width: 0;
+  scroll-margin-top: 5rem;
+}
+
+.accountHeader {
+  padding: 1.25rem;
+}
+
+.accountHeader p,
+.accountMessage,
+.accountActions p,
+.accountScrollHint,
+.accountMeta {
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+}
+
+.accountHeader p {
+  margin-top: .25rem;
+}
+
+.accountGroup {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+}
+
+.accountTitle,
+.accountLabel {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.accountTitle {
+  padding: 1rem 1.25rem;
+}
+
+.accountTitle svg,
+.accountLabel svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.accountTitle h3,
+.adReport h4 {
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.accountTableRegion {
+  overflow-x: auto;
+}
+
+.accountTableRegion:focus-visible {
+  outline-offset: -2px;
+}
+
+.accountScrollHint {
+  display: none;
+}
+
+.accountTable :is(th, td) {
+  padding-inline: 1.25rem;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.accountTable thead th {
+  font-weight: 500;
+}
+
+.accountTable tbody th {
+  min-width: 12rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.accountTable :is(th, td):first-child {
+  text-align: start;
+}
+
+.accountTable :is(th, td):nth-child(2),
+.accountTable :is(th, td):nth-child(n + 4) {
+  text-align: end;
+}
+
+.adAccountsTable a[aria-current] {
+  color: var(--primary);
+}
+
+.accountTable small.accountMeta {
+  display: block;
+  margin-top: .25rem;
+  font-weight: 400;
+}
+
+.accountMessage {
+  padding: 0 1.25rem 1rem;
+}
+
+.accountTableRegion + .accountMessage {
+  padding-top: 1rem;
+}
+
+.accountActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  border-top: 1px solid var(--border);
+  padding: .75rem 1.25rem;
+}
+
+.adReport {
+  margin: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--border);
+  border-inline-start: 2px solid var(--primary);
+  padding: 1rem;
+  scroll-margin-top: 5rem;
+}
+
+.adReport p {
+  margin-top: .25rem;
+}
+
+.reportMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+  margin: .75rem 0 0;
+}
+
+.reportMetrics dt {
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+}
+
+.reportMetrics dd {
+  margin: .25rem 0 0;
+  font-weight: 500;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1080px) {
+  .detailGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .connection {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .connectionActions {
+    grid-column: 1 / -1;
+  }
+
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metrics > div:last-child {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+  }
+
+  .metrics > div:last-child:not(:only-child) {
+    border-top: 1px solid var(--border);
+  }
+
+  .metrics > div {
+    padding: .9rem;
+  }
+
+  .accountScrollHint {
+    display: block;
+    padding: 0 1.25rem .75rem;
+  }
+
+  .adAccountsTable {
+    table-layout: fixed;
+  }
+
+  .adAccountsTable :is(th, td) {
+    padding-inline: .75rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .adAccountsTable th:first-child {
+    width: 45%;
+  }
+
+  .adAccountsTable th:nth-child(2) {
+    width: 22%;
+  }
+
+  .adAccountsTable a {
+    display: inline;
+  }
+
+  .reportMetrics {
+    grid-template-columns: 1fr;
+  }
+
+  .snapshots :is(td, th) {
+    min-width: 0;
+    padding: .65rem .48rem;
+    font-size: .75rem;
+  }
+
+  .snapshots th:first-child {
+    white-space: normal;
+  }
+}

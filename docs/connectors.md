@@ -1,0 +1,36 @@
+# Connect Marketing Portal to ChatGPT, Claude and Codex
+
+Marketing Portal exposes a Streamable HTTP MCP endpoint at `/api/mcp` and protected resource discovery at `/.well-known/oauth-protected-resource/api/mcp`. **Read only** gives an agent project names, overview counts, and recent topic totals for the approved workspace.
+
+Workspace Owners and Admins with Full access can choose **Manage workspace** during consent or select **Allow management** for an existing client under **Integrations → Ask your agent**. Manager tools respect the account’s current feature access and the workspace’s normal review and deletion rules.
+
+- Use `list_workspace_records` to read project, task, campaign, source, signal, or assignee records. Pass a record ID to inspect a specific result.
+- Create or edit projects, tasks, campaigns, and listening sources. Move and review tasks, start or finish campaigns, and review or dismiss listening evidence.
+- List or save competitor classifications by name and description. Competitor Watch and its AI classifier use the same definitions. The built-in **Service** category covers offerings a company already provides.
+
+For example, ask your agent to add **Warranty coverage** with the description “Use for posts explaining existing vehicle warranty eligibility, covered repairs, or claim terms.” Use **Switch to read only** to remove management access while keeping the connection.
+
+## Enable at deployment
+
+1. Set `APP_URL` on the deployment to the canonical public HTTPS origin, without a path. Keep the Supabase URL and publishable key set to the same hosted project.
+2. In the Supabase project, update **Authentication → URL Configuration**. Set the Site URL to that HTTPS origin and allow the exact `/auth/callback` URL for email confirmation. Enable **Authentication → OAuth Server** and set the authorization path to `/oauth/consent`. Use dynamic client registration for clients configured to register, or create individual confidential/public clients and use their exact published callback URLs. Keep PKCE enabled. [Supabase OAuth server setup](https://supabase.com/docs/guides/auth/oauth-server/getting-started) · [Supabase MCP authentication](https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication)
+3. Verify the discovery document points to the same public MCP URL and Supabase Auth issuer. An unauthenticated POST to `/api/mcp` should return HTTP 401 with a Bearer resource metadata challenge. Approve a test workspace in the consent page, list tools, and verify access stops after revoking the grant in **Integrations**.
+
+## Add the endpoint to each client
+
+- **ChatGPT**. Add the public `/api/mcp` endpoint as a custom app in the workspace’s supported MCP developer interface. Use OAuth and select the workspace in Marketing Portal. Custom apps depend on plan and workspace permissions. [OpenAI authentication](https://developers.openai.com/plugins/build/auth)
+- **Claude**. Add it under Customize → Connectors as a remote custom connector. Select the OAuth registration option matching your Supabase configuration and approve access. [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- **Codex**. Set the URL in the local MCP config and then run `codex mcp login marketing_portal`. OAuth will open Marketing Portal’s sign-in and consent page. [Codex MCP configuration](https://developers.openai.com/codex/mcp)
+
+```toml
+[mcp_servers.marketing_portal]
+url = "https://your-portal-domain.example/api/mcp"
+```
+
+The dashboard grant expires after 90 days and can be revoked immediately. Revocation removes Marketing Portal's workspace access even if the client retains an access token. Server-side token verification checks the Supabase issuer, connector audience, and OAuth client identity. The database checks the same identity against current workspace membership, grant expiry, and exact resource URL.
+
+A localhost URL is useful for local development and browser checks. The remote ChatGPT and Claude connectors need a publicly reachable HTTPS deployment. Verify OAuth for the actual domain and client before promoting it.
+
+## Deployment check
+
+After connecting a client, ask it to list its available Marketing Portal workspaces and summarize an approved workspace. Review the grant under **Integrations → Ask your agent**.

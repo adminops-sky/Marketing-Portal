@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Marketing Portal
 
-## Getting Started
+Marketing Portal brings marketing projects, tasks, time tracking, and source-linked listening into one workspace. The [original Jupiter audit](jupiter-social-listening.md) describes the reference product.
 
-First, run the development server:
+## Run locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Requirements are Node 22.18+ or newer, npm, and a dedicated Supabase development project or a current CLI local stack.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Run `npm ci`.
+2. Start Supabase with `supabase start` and a compatible container runtime. Use a dedicated local stack or development project.
+3. Run `supabase db reset` only against the disposable local stack. It applies the migrations and clears that local database. A new hosted development project instead uses the migration workflow in [Deployment](docs/deployment.md).
+4. For an isolated database or different project, edit `.env`. Fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (legacy local anon key also works), and `APP_URL`. The local Supabase status output contains connection values. Use the same localhost origin and port as `APP_URL`.
+5. Run `npm run dev`. Open the shown local URL and confirm the email for your first account. In your local Supabase SQL editor, insert that confirmed user's ID into `private.platform_administrators(user_id)` to provision the first Super Admin. Open **Platform administration** to create a workspace and approve subsequent accounts.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Workspace hubs
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Brand Hub** displays Cairo daily snapshots, follower growth, and comments for your managed Facebook Page and linked Instagram account. Owners and admins can enter a Page ID and Page access token in **Integrations → Meta Graph API**, or connect with Facebook if the deployment has OAuth configured.
 
-## Learn More
+**Market Intelligence** monitors eligible public Facebook groups and competitor Facebook, Instagram and TikTok sources. Review posts, comments, sentiment, topic clusters and crisis alerts. **Create task from signal** opens the Operations task form with a link back to the source evidence.
 
-To learn more about Next.js, take a look at the following resources:
+**Mission Control** shows review progress and ratings for tasks you can access, alongside the department task board, Cairo timer, client accounts, fortnight approvals, and campaigns. Owners and admins can import campaigns from a Meta ad account with `ads_read` access.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Open **Demo workspace** from the workspace switcher to create a private Northstar sample workspace. **Delete demo workspace** removes that workspace and any changes you made in it.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Access, files and agents
 
-## Deploy on Vercel
+The workspace creator is the owner. Owners and admins open **Staff management** to send email invitations, track acceptance and update eligible roles and departments. Only owners can grant ownership. Staff accept the invitation with the matching verified Supabase email.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Sign in at `/login` or create an account at `/register`. A workspace owner can open the workspace switcher, choose **Delete workspace**, and type its exact name to confirm permanent deletion.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+In **Staff management**, owners can add and rename departments, edit job titles and reporting lines, and set monthly hour targets. The directory shows assigned client accounts and time logged over the last 30 days. Under **Client accounts → Manage account groups**, owners can create and rename groups.
+
+Open **More actions → Permissions** on a staff row to follow the workspace role, allow a section, or block it for that member. Owners can also choose **View**, **Editor**, or **Full access**. Available actions still depend on role and record ownership. Owners’ own access is protected.
+
+Owners and admins can edit projects and, with Full access, delete projects that have no linked work or delete saved reports. Task managers with Full access can delete tasks in their scope from the list or board. Saved time entries are retained. The timer immediately responds to Start, Pause and Resume, and **Stop and save** writes the entry before the time log refreshes.
+
+Workspace owners and admins configure provider keys and scraping budgets under **Integrations**. **Collect now** and **Collect comments** run from the portal server. Automatic schedules run on Supabase. [CreatorCrawl, Meta and AI setup](docs/integrations-setup.md)
+
+Use **Collect now** on an approved source to queue a page, or enable its schedule to collect automatically. Collection checks provider availability, request limits and signal quotas. In **Signals → Automatic classification**, enter phrases by topic. Under **Integrations → AI signal classification**, save a key for Gemini, OpenAI GPT, or Claude, then select the provider for unmatched text. Collection also classifies new competitor posts. Use **Classify with AI** on an existing competitor post or campaign. Choose **Keyword rules only** to classify signals locally.
+
+For Social Listening, give a marketing manager or department head the **Digital** department in User management. Workspace owners and admins can configure and approve sources. Digital heads, managers, leads, and analysts can open Signals and Sources. Existing role permissions apply to registering sources, reviewing signals, and creating reports.
+
+Add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` to the private server environment to enable **Files** and profile photos. Workspace files accept images and PDFs up to 3 MB. Profile photos accept JPG, PNG, or WebP up to 3 MB. Uploads use authenticated Cloudinary media. Workspace downloads check membership, and profile photos are delivered with a short-lived signed URL for the signed-in owner. If your Cloudinary plan restricts PDF delivery, enable it in the Cloudinary security settings or use images.
+
+Use **Integrations → Ask your agent** to copy the MCP endpoint and prompts for workspace summaries, projects, and recent signal topics. The [MCP setup guide](docs/connectors.md) covers ChatGPT, Claude, Codex, and hosted OAuth.
+
+## Verification
+
+- `npm run lint`, `npm run typecheck` and `npm run build` check the application.
+
+[Architecture and ERD](docs/architecture.md) · [API contracts](docs/api.md) · [Deployment and security](docs/deployment.md)

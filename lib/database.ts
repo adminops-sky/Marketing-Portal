@@ -1,0 +1,257 @@
+import type { Database, Json } from './database.types'
+
+type Functions = Database['public']['Functions']
+type ClassifierProvider = 'gemini' | 'openai' | 'anthropic'
+type NullableArgument<Function extends { Args: object }, Key extends keyof Function['Args']> =
+  Omit<Function, 'Args'> & {
+    Args: Omit<Function['Args'], Key> & { [Property in Key]: Function['Args'][Property] | null }
+  }
+
+// PostgreSQL function parameters accept null unless the function rejects it.
+// The CLI types do not encode this distinction for RPC arguments.
+export type ApplicationDatabase = Omit<Database, 'public'> & {
+  public: Omit<Database['public'], 'Functions' | 'Tables'> & {
+    Tables: Omit<Database['public']['Tables'], 'campaigns' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
+      sync_runs: Database['public']['Tables']['sync_runs'] & {
+        Row: Database['public']['Tables']['sync_runs']['Row'] & { approval_triggered: boolean; hidden_at:string|null }
+      }
+      sources: Database['public']['Tables']['sources'] & {
+        Row: Database['public']['Tables']['sources']['Row'] & {
+          schedule_mode: 'interval' | 'daily' | 'once' | null
+          schedule_minutes: number | null
+          schedule_local_time: string | null
+        }
+      }
+      workspace_assets: Database['public']['Tables']['workspace_assets'] & {
+        Row: Database['public']['Tables']['workspace_assets']['Row'] & { object_revision: string | null }
+      }
+      workspace_members: Database['public']['Tables']['workspace_members'] & {
+        Row: Database['public']['Tables']['workspace_members']['Row'] & { access_level: 'view' | 'editor' | 'full' }
+      }
+      campaigns: Database['public']['Tables']['campaigns'] & {
+        Row: Database['public']['Tables']['campaigns']['Row'] & { meta_campaign_id:string|null; ai_category:string|null; ai_category_provider:ClassifierProvider|null }
+      }
+      signals: Database['public']['Tables']['signals'] & {
+        Row: Database['public']['Tables']['signals']['Row'] & { ai_post_category:string|null; ai_category_provider:ClassifierProvider|null; priority_score:number }
+      }
+    }
+    Functions: Omit<Functions, 'record_time' | 'timer_command' | 'finish_collection_page' | 'save_workspace_credential'
+      | 'read_agent_workspace' | 'assign_workspace_task' | 'set_member_department' | 'log_cairo_time'
+      | 'start_time_entry' | 'review_time_entry' | 'save_time_account' | 'start_account_time_entry'
+      | 'log_account_cairo_time' | 'time_insights' | 'finish_rate_limited_collection_page'
+      | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & {
+      is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      staff_roster: {
+        Args: { wid: string }; Returns: (Functions['staff_directory']['Returns'][number] & { joined_at: string })[]
+      }
+      platform_user_accounts: { Args: { wid: string | null }; Returns: {
+        member_id: string; email: string | null; display_name: string; job_title: string; member_role: string;
+        department_code: string | null; created_at: string; approval_pending: boolean; editable: boolean; deletable: boolean;
+        custom_role_name: string | null
+      }[] }
+      prepare_platform_user_creation: {
+        Args: { wid: string | null; requested_role: string; department: string | null }; Returns: undefined
+      }
+      finish_platform_user_creation: {
+        Args: { wid: string | null; member: string; ticket: string; requested_role: string; department: string | null }; Returns: undefined
+      }
+      cancel_platform_user_creation: { Args: { member: string; ticket: string }; Returns: boolean }
+      edit_platform_user: { Args: {
+        wid: string | null; member: string; member_name: string; title: string; requested_role: string | null; department: string | null
+      }; Returns: undefined }
+      delete_platform_user: { Args: { wid: string | null; member: string; confirmation: string }; Returns: {
+        avatar_revision: string | null; avatar_cleanup_revision: string | null
+      } }
+      agent_workspace_access: { Args: { wid: string }; Returns: {
+        oauth_client_id: string; resource_uri: string; expires_at: string; management_enabled: boolean
+      }[] }
+      grant_agent_workspace_access: {
+        Args: { wid: string; client_identifier: string; resource: string; management: boolean }; Returns: undefined
+      }
+      set_agent_workspace_management: {
+        Args: { wid: string; client_identifier: string; resource: string; enabled: boolean }; Returns: undefined
+      }
+      agent_workspace_operation: { Args: { resource: string; wid: string; operation: string; payload: Json }; Returns: Json }
+      read_competitor_classifications: { Args: { wid: string }; Returns: Json }
+      agent_competitor_classifications: { Args: { resource: string; wid: string }; Returns: Json }
+      save_agent_competitor_classification: {
+        Args: { resource: string; wid: string; category_name: string; description: string }; Returns: Json
+      }
+      current_account_display_name: { Args: Record<PropertyKey, never>; Returns: string }
+      my_account_approval: { Args: Record<PropertyKey, never>; Returns: 'missing' | 'pending' | 'approved' }
+      pending_account_approvals: { Args: { page_offset: number }; Returns: {
+        user_id: string; email: string; requested_at: string; email_confirmed: boolean; total: number
+      }[] }
+      platform_user_events: {
+        Args: { category: string; person: string; before_event: number | null }
+        Returns: { event_id: number; happened_at: string; event_code: string; actor_email: string | null;
+          user_email: string | null; same_user: boolean; workspace_name: string | null }[]
+      }
+      approve_account: { Args: { member: string }; Returns: undefined }
+      delete_staff_account: { Args: { wid: string; member: string; confirmation: string }; Returns: {
+        avatar_revision: string | null; avatar_cleanup_revision: string | null
+      } }
+      my_demo_workspace: { Args: Record<PropertyKey, never>; Returns: string | null }
+      create_demo_workspace: { Args: Record<PropertyKey, never>; Returns: string }
+      remove_demo_workspace: { Args: Record<PropertyKey, never>; Returns: undefined }
+      collection_provider_status: { Args: { wid: string }; Returns: { provider: string; configured: boolean; schedule_ready: boolean; retry_at: string | null }[] }
+      delete_workspace_task: { Args: { wid:string; tid:string; confirmation:string }; Returns:undefined }
+      review_source: NullableArgument<Functions['review_source'], 'decision' | 'rights'>
+      save_source_review: { Args: { wid:string; sid:string; decision:string; rights:string }; Returns: { run_id:string|null; outcome:string }[] }
+      source_collection_status: { Args: { wid:string }; Returns: { source_id:string; state:string; created_at:string; rows_saved:number }[] }
+      remove_collection_history: { Args:{wid:string;rid:string|null}; Returns:undefined }
+      listening_activity: { Args: { wid:string }; Returns: { day:string; posts:number; comments:number; reactions:number|null; shares:number|null }[] }
+      save_source_collection_schedule: {
+        Args: { wid:string; sid:string; cadence:string; every_minutes:number|null; local_time:string|null; local_date:string|null }
+        Returns: undefined
+      }
+      authorize_collection_scheduler: { Args: { candidate:string }; Returns:boolean }
+      hosted_collection_workspaces: {
+        Args: Record<PropertyKey, never>
+        Returns: { workspace_id:string; provider:string; target_id:string|null }[]
+      }
+      claim_hosted_collection_page: {
+        Args: { wid:string; provider_name:string; target_id:string|null }
+        Returns: Functions['claim_listening_page']['Returns']
+      }
+      queue_web_collection: { Args: { wid: string; sid: string | null; parent_id: string | null; use_checkpoint: boolean }; Returns: string }
+      claim_web_collection_page: { Args: { wid: string; target_id: string }; Returns: (Functions['claim_listening_page']['Returns'][number] & { provider: 'creatorcrawl' | 'scrapecreators'; api_key: string })[] }
+      pending_signal_classification: { Args: { wid: string }; Returns: { id: string; content: string; revision: string }[] }
+      save_signal_classifications: { Args: { wid: string; p_actor: string; model_provider: string; classifications: Json }; Returns: number }
+      signal_keyword_rules: { Args: { wid: string }; Returns: import('./database.types').Json }
+      set_signal_keyword_rules: { Args: { wid: string; new_rules: import('./database.types').Json }; Returns: undefined }
+      worker_signal_classification: { Args: { wid: string }; Returns: import('./database.types').Json }
+      read_agent_signal_topics: { Args: { resource: string; wid: string }; Returns: import('./database.types').Json }
+      signal_ai_provider: { Args: { wid:string }; Returns: string }
+      set_workspace_access_level: { Args: { wid: string; member: string; requested_level: string }; Returns: undefined }
+      workspace_builtin_roles: {
+        Args: { wid: string }
+        Returns: { role_code: string; name: string; archived: boolean }[]
+      }
+      workspace_feature_access: { Args:{wid:string}; Returns:{feature:string;allowed:boolean;access_level?:'view'|'editor'|'full'}[] }
+      read_workspace_builtin_permissions: { Args:{wid:string;builtin_role:string}; Returns:Json }
+      save_workspace_builtin_permissions: { Args:{wid:string;builtin_role:string;sections:Json;restrict_writes:boolean}; Returns:undefined }
+      save_workspace_builtin_role: {
+        Args: { wid: string; builtin_role: string; role_name: string | null; archive_role: boolean | null }
+        Returns: undefined
+      }
+      workspace_custom_roles: {
+        Args: { wid: string }
+        Returns: { role_id: string; name: string; access_level: 'view' | 'editor' | 'full'; features: string[]; member_count: number }[]
+      }
+      workspace_member_custom_roles: {
+        Args: { wid: string; member_ids: string[] }
+        Returns: { member_id: string; role_id: string; name: string; access_level: 'view' | 'editor' | 'full' }[]
+      }
+      save_workspace_custom_role: {
+        Args: { wid: string; custom_role: string | null; role_name: string; role_access: 'view' | 'editor' | 'full'; allowed_features: string[] }
+        Returns: string
+      }
+      delete_workspace_custom_role: { Args: { wid: string; custom_role: string }; Returns: undefined }
+      assign_workspace_custom_role: {
+        Args: { wid: string; member: string; custom_role: string; department: string | null }
+        Returns: undefined
+      }
+      update_listening_source: { Args: { wid: string; sid: string; label: string; target_reference: string; purpose: string; brand: string }; Returns: undefined }
+      delete_listening_source: { Args: { wid: string; sid: string; confirmation: string }; Returns: undefined }
+      change_live_timer: { Args: { wid: string; command: string; expected: string|null; tid: string|null; entry_note: string; kind: string; account: string|null }; Returns: Json }
+      set_signal_ai_provider: { Args: { wid:string; provider_name:string }; Returns: undefined }
+      begin_ai_category_classification: { Args: {wid:string; record_kind:string; target_id:string}; Returns:Json }
+      finish_ai_category_classification: { Args: {wid:string; actor_id:string; record_kind:string; target_id:string;
+        revision:string; category_name:string; provider_name:string}; Returns:boolean }
+      worker_competitor_posts: { Args: {rid:string; external_ids:string[]}; Returns:string[] }
+      change_campaign: { Args: { wid:string; cid:string; operation:string; label:string; goal:string; first_day:string|null; last_day:string|null }; Returns:boolean }
+      import_meta_campaigns: { Args: { wid:string; actor_id:string; pid:string; account_id:string; campaign_rows:Json }; Returns:number }
+      connect_meta_page_credential: { Args: { wid:string; actor_id:string; selected_id:string; selected_name:string;
+        selected_token:string; selected_ig_id:string|null; selected_ig_name:string|null }; Returns:undefined }
+      meta_refresh_credentials: { Args: { wid:string; lease:string }; Returns: Array<Functions['get_meta_page_tokens']['Returns'][number] & { page_only:boolean }> }
+      time_log: {
+        Args: Pick<Functions['time_insights']['Args'], 'wid' | 'period_code' | 'scope_code' | 'kind_filter' | 'status_filter' | 'page_number'>
+        Returns: Functions['time_insights']['Returns']
+      }
+      task_progress: {
+        Args: { wid:string; department:string|null; only_mine:boolean }
+        Returns: { assignee:string|null; active:number; in_review:number; finished:number; rated:number; rating_points:number }[]
+      }
+      task_review_analytics: { Args:{wid:string;only_mine:boolean}; Returns:{
+        active:number;in_review:number;finished:number;rated:number;rating_points:number;ratings:number[]
+      }[] }
+      workspace_member_profiles: {
+        Args: { wid:string; member_ids:string[] }
+        Returns: { member_id:string; display_name:string|null; job_title:string|null; email:string|null;
+          member_role:string; department_name:string|null; custom_role_name:string|null }[]
+      }
+      workspace_member_progress: {
+        Args: { wid:string; member:string }
+        Returns: { active:number; in_review:number; finished:number; rated:number; rating_points:number }[]
+      }
+      workspace_team_directory: {
+        Args: { wid:string }
+        Returns: { member_id:string; email:string|null; member_role:string }[]
+      }
+      dismiss_listening_evidence: { Args: { wid:string; sid:string; surface:string }; Returns: undefined }
+      dismiss_crisis_alert: { Args: { wid:string; latest_id:string }; Returns: undefined }
+      delete_workspace_department: { Args: { wid:string; department_code:string; confirmation:string }; Returns: undefined }
+      remove_workspace_staff: { Args: { wid:string; member:string }; Returns: undefined }
+      staff_invitation_active: { Args: { invite_code:string }; Returns: boolean }
+      delete_own_account: { Args: { member:string; confirmation:string }; Returns: undefined }
+      save_workspace_department: {
+        Args: { wid:string; department_code:string; department_name:string; creating:boolean }
+        Returns: undefined
+      }
+      save_owner_staff_details: {
+        Args: { wid:string; member:string; member_name:string; title:string; supervisor:string|null; hours_per_month:number|null }
+        Returns: undefined
+      }
+      owner_staff_workload: {
+        Args: { wid:string; member_ids:string[] }
+        Returns: { member_id:string; reports_to:string|null; supervisor_name:string|null; job_title:string|null;
+          monthly_hours:number|null; active_accounts:number; logged_seconds:number }[]
+      }
+      workspace_avatar_photos: {
+        Args: { wid:string; member_ids:string[] }
+        Returns: { member_id:string; avatar_revision:string; avatar_format:'jpg'|'webp' }[]
+      }
+      review_workspace_task: {
+        Args: { wid:string; tid:string; expected_assignee:string; stars:number|null; feedback:string; request_changes:boolean }
+        Returns: undefined
+      }
+      update_staff_access: NullableArgument<Functions['update_staff_access'], 'department'>
+      create_staff_email_invite: NullableArgument<Functions['create_staff_email_invite'], 'department'>
+      finish_rate_limited_collection_page: NullableArgument<Functions['finish_rate_limited_collection_page'], 'charged'>
+      set_collection_monthly_quota: NullableArgument<Functions['set_collection_monthly_quota'], 'aid'>
+      set_source_time_account: NullableArgument<Functions['set_source_time_account'], 'aid'>
+      save_time_account: NullableArgument<Functions['save_time_account'], 'account'>
+      time_account_group_catalog: { Args: { wid: string }; Returns: { code: string; name: string }[] }
+      save_time_account_group: { Args: { wid: string; group_code: string | null; group_name: string }; Returns: string }
+      delete_time_account_group: { Args: { wid: string; group_code: string; confirmation: string }; Returns: undefined }
+      delete_time_account: { Args: { wid: string; account: string; confirmation: string }; Returns: undefined }
+      reserve_workspace_asset_replacement: {
+        Args: { wid: string; asset: string; expected_revision: string; asset_name: string; asset_format: string; asset_bytes: number }
+        Returns: string
+      }
+      finish_workspace_asset_replacement: {
+        Args: { wid: string; asset: string; staged: string; expected_revision: string; uploaded: boolean }
+        Returns: string | null
+      }
+      remove_workspace_asset: { Args: { wid: string; asset: string; expected_revision: string }; Returns: string }
+      workspace_asset_cleanup: { Args: { wid: string; completed: string[] }; Returns: string[] }
+      update_workspace_project: { Args: { wid: string; pid: string; label: string; brand_name: string; details: string }; Returns: undefined }
+      delete_workspace_project: { Args: { wid: string; pid: string; confirmation: string }; Returns: undefined }
+      delete_workspace_report: { Args: { wid: string; rid: string; confirmation: string }; Returns: undefined }
+      start_account_time_entry: NullableArgument<Functions['start_account_time_entry'], 'account' | 'tid'>
+      log_account_cairo_time: NullableArgument<Functions['log_account_cairo_time'], 'account' | 'tid' | 'editing'>
+      time_insights: NullableArgument<Functions['time_insights'], 'start_date' | 'end_date' | 'person_id' | 'account_filter'>
+      assign_workspace_task: NullableArgument<Functions['assign_workspace_task'], 'assignee_id'>
+      set_member_department: NullableArgument<Functions['set_member_department'], 'department'>
+      log_cairo_time: NullableArgument<Functions['log_cairo_time'], 'tid' | 'editing'>
+      start_time_entry: NullableArgument<Functions['start_time_entry'], 'tid'>
+      review_time_entry: NullableArgument<Functions['review_time_entry'], 'stars'>
+      record_time: NullableArgument<Functions['record_time'], 'tid'>
+      timer_command: NullableArgument<Functions['timer_command'], 'tid'>
+      save_workspace_credential: NullableArgument<Functions['save_workspace_credential'], 'app_identifier'>
+      read_agent_workspace: NullableArgument<Functions['read_agent_workspace'], 'wid'>
+      finish_collection_page: NullableArgument<Functions['finish_collection_page'], 'charged' | 'continuation'>
+    }
+  }
+}

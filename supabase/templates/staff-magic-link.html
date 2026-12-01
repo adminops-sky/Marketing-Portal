@@ -1,0 +1,14 @@
+{{ $staffPrefix := printf "%s/auth/staff-invitation?invite=" .SiteURL }}
+<div style="max-width:520px;margin:24px auto;padding:24px;border-top:3px solid #a83c1f;font-family:Arial,sans-serif;color:#241c19;line-height:1.5">
+  <p style="margin:0 0 24px;font-size:19px;font-weight:bold"><img src="{{ .SiteURL }}/logo-email.png" width="36" height="36" alt="" style="vertical-align:middle;margin-right:8px">Marketing Portal</p>
+  {{ if and (ge (len .RedirectTo) (len $staffPrefix)) (eq (slice .RedirectTo 0 (len $staffPrefix)) $staffPrefix) }}
+  <h1 style="margin:0 0 12px;font-size:25px;line-height:1.25">You’ve been invited</h1>
+  <p style="margin:0 0 20px">Open your invitation to sign in and join the workspace.</p>
+  <p style="margin:0 0 20px"><a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}&amp;type=email" style="display:inline-block;padding:10px 16px;background-color:#a83c1f;color:#fff;font-weight:bold;text-decoration:none">Open invitation</a></p>
+  <p style="margin:0;color:#625550;font-size:14px">This invitation expires in one hour and can be used once.</p>
+  {{ else }}
+  <h1 style="margin:0 0 12px;font-size:25px;line-height:1.25">Sign in to your account</h1>
+  <p style="margin:0 0 20px">Follow the link below to sign in to Marketing Portal.</p>
+  <p style="margin:0 0 20px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:10px 16px;background-color:#a83c1f;color:#fff;font-weight:bold;text-decoration:none">Sign in</a></p>
+  {{ end }}
+</div>

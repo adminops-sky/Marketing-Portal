@@ -1,0 +1,6 @@
+.consent h1 { overflow-wrap:anywhere; }
+.connectionDetails { display:grid; gap:.75rem; margin-block:1rem 0; border-block:1px solid var(--line); padding-block:.75rem; }
+.connectionDetails div { display:grid; grid-template-columns:minmax(6rem,auto) minmax(0,1fr); gap:.75rem; align-items:baseline; }
+.connectionDetails dt, .accessHelp { color:var(--muted-text); font-size:.8125rem; }
+.connectionDetails dd { margin:0; overflow-wrap:anywhere; font-size:.875rem; }
+.consent .accessHelp { margin:0; }

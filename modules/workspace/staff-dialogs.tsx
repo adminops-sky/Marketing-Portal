@@ -1,0 +1,141 @@
+'use client'
+
+import { FormSelect } from '@/components/ui/filter-select'
+import { Dialog } from '@base-ui/react/dialog'
+import { KeyRound, UserCog, UserPlus, X } from 'lucide-react'
+import { useActionState, useRef, useState, type ReactNode } from 'react'
+import { Field } from '@/components/fields'
+import { Submit } from '@/components/submit'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { customRoleAccessLabels, type CustomRole } from '@/modules/administration/custom-role-permissions'
+import type { BuiltinRoleOption } from './contracts'
+import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
+
+type Department = { code: string; name: string }
+type RoleOption = Pick<CustomRole,'role_id' | 'name' | 'access_level'>
+
+function StaffDialog({ title, description, label, accessibleLabel, invite, children }: {
+  title: string; description: string; label?: ReactNode; accessibleLabel?: string; invite?: boolean; children: ReactNode
+}) {
+  return <Dialog.Root>
+    <Dialog.Trigger render={<Button type="button" aria-label={accessibleLabel}
+      variant={invite ? 'default' : 'ghost'} size={invite ? 'lg' : 'sm'}/>}>
+      {invite ? <><UserPlus aria-hidden="true"/> Invite team member</> : label}
+    </Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45"/>
+      <Dialog.Popup className="panel fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto shadow-xl">
+        <div className="panel-header">
+          <div><Dialog.Title>{title}</Dialog.Title><Dialog.Description>{description}</Dialog.Description></div>
+          <Dialog.Close render={<Button type="button" aria-label="Close dialog" variant="ghost" size="icon-sm"/>}><X aria-hidden="true"/></Dialog.Close>
+        </div>
+        {children}
+      </Dialog.Popup>
+    </Dialog.Portal>
+  </Dialog.Root>
+}
+
+function StaffAccessFields({ role, roles, customRoles = [], departments, department, changeRole, changeDepartment }: {
+  role: string; roles: BuiltinRoleOption[]; customRoles?: RoleOption[]; department: string; departments: Department[];
+  changeRole: (role: string) => void; changeDepartment: (department: string) => void;
+}) {
+  const customRole = customRoles.find(option=>option.role_id===role)
+  return <>
+    <FormSelect label="Workspace role" name="requested_role" value={role} onValueChange={changeRole}
+      options={[
+        ...roles.map(({ code, name, archived })=>({value:code,label:name,detail:archived ? 'Archived' : undefined})),
+        ...customRoles.map(option=>({value:option.role_id,label:option.name,detail:customRoleAccessLabels[option.access_level]})),
+      ]}/>
+    <FormSelect label="Department" name="department" value={role==='md' ? '' : department} required={role==='head'}
+      disabled={role==='md'} onValueChange={changeDepartment}
+      options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(option=>({value:option.code,label:option.name,detail:option.code}))]}/>
+    {role === 'head' && <small className="col-span-full">Assigning a new head changes the current department head’s role to Member.</small>}
+    {customRole && <small className="col-span-full">
+      Assigning {customRole.name} replaces this member’s section permissions, individual exceptions and access level.
+    </small>}
+  </>
+}
+
+export function StaffInviteDialog({ workspace, roles, departments }: {
+  workspace: string; roles: BuiltinRoleOption[]; departments: Department[]
+}) {
+  const [state, action] = useActionState(inviteStaff.bind(null,workspace),{})
+  const [email, setEmail] = useState('')
+  const [name, setName] = useState('')
+  const [title, setTitle] = useState('')
+  const defaultRole = roles.find(option=>option.code==='member')?.code ?? roles[0]?.code ?? ''
+  const [role, setRole] = useState<string>(defaultRole)
+  const [department, setDepartment] = useState('')
+  const [copied, setCopied] = useState<string>()
+  const linkInput = useRef<HTMLInputElement>(null)
+
+  function startAnotherInvite() {
+    setEmail('')
+    setName('')
+    setTitle('')
+    setRole(defaultRole)
+    setDepartment('')
+  }
+
+  return <StaffDialog invite title="Invite team member" description="Send a workspace invitation that expires after one hour.">
+    {state.sent && state.sent === email.trim().toLowerCase() ?
+      <div className="form-grid single">
+        <p className="notice success" role="status">Invitation sent to {state.sent}.</p>
+        <Button type="button" variant="outline" className="justify-self-start" onClick={startAnotherInvite}>Invite another person</Button>
+      </div> :
+      <form action={action} className="form-grid">
+        <Field label="Full name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={80} autoComplete="name"/></Field>
+        <Field label="Email"><Input name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email"/></Field>
+        <div className="col-span-full"><Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field></div>
+        <StaffAccessFields role={role} roles={roles} department={department} departments={departments}
+          changeRole={setRole} changeDepartment={setDepartment}/>
+        {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
+        {state.link && <div className="col-span-full flex flex-col gap-2">
+          <Field label="Invitation link"><Input ref={linkInput} readOnly value={state.link} onFocus={event=>event.currentTarget.select()}/></Field>
+          <Button type="button" className="self-start" variant="outline" onClick={async()=>{
+            const link = state.link
+            if (link) {
+              try { await navigator.clipboard.writeText(link); setCopied(link) } catch { linkInput.current?.focus() }
+            }
+          }}>{copied === state.link ? 'Link copied' : 'Copy link'}</Button>
+        </div>}
+        <div className="form-actions"><Submit>Send invitation</Submit></div>
+      </form>}
+  </StaffDialog>
+}
+
+export function StaffAccessDialog({ workspace, member, memberName, memberRole, customRole, customRoles, memberDepartment, roles, departments }: {
+  workspace: string; member: string; memberName: string; memberRole: string; memberDepartment: string;
+  customRole?: RoleOption; customRoles?: RoleOption[]; roles: BuiltinRoleOption[]; departments: Department[]
+}) {
+  const [state, action] = useActionState(updateMemberRole.bind(null,workspace),{})
+  const [role, setRole] = useState(customRole?.role_id ?? memberRole)
+  const [department, setDepartment] = useState(memberDepartment)
+
+  return <StaffDialog title="Edit staff access" description={memberName}
+    label={<><UserCog aria-hidden="true"/>Edit role</>} accessibleLabel={'Edit access for '+memberName}>
+    <form className="form-grid" action={action}>
+      <input type="hidden" name="member" value={member}/>
+      <StaffAccessFields role={role} roles={roles} customRoles={customRoles} department={department} departments={departments}
+        changeRole={setRole} changeDepartment={setDepartment}/>
+      {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
+      {state.saved && <p role="status" className="notice success col-span-full">Access updated.</p>}
+      <div className="form-actions"><Submit>Save access</Submit></div>
+    </form>
+  </StaffDialog>
+}
+
+export function StaffPasswordResetDialog({ workspace, member, email }: { workspace: string; member: string; email: string }) {
+  const [state, action] = useActionState(sendStaffPasswordReset.bind(null, workspace, member, email), {})
+
+  return <StaffDialog title="Send password reset link" description={'Send a link to '+email+' so they can choose a new password.'}
+    label={<><KeyRound aria-hidden="true"/>Send reset link</>} accessibleLabel={'Send password reset link to '+email}>
+    {state.sent ? <div className="form-grid single">
+      <p className="notice success" role="status">Password reset link sent to {state.sent}.</p>
+    </div> : <form action={action} className="form-grid single">
+      {state.error && <p className="notice warning" role="alert">{state.error}</p>}
+      <div className="form-actions"><Submit>Send reset link</Submit></div>
+    </form>}
+  </StaffDialog>
+}

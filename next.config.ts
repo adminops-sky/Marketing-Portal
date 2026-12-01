@@ -1,20 +1,29 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next'
 
-const nextConfig: NextConfig = {
-  /* config options here */
+const config: NextConfig = {
+  poweredByHeader: false,
+  productionBrowserSourceMaps: false,
+  devIndicators: false,
   experimental: {
-    agentFeedback: true,
+    serverActions: { bodySizeLimit: '4mb' },
+    // Next 16.4.6's server Fast Refresh can retain stale exports after route and action edits.
+    turbopackServerFastRefresh: false,
   },
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
+  async headers() {
+    return [{
+      source: '/:path*',
+      headers: [
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'X-Frame-Options', value: 'DENY' },
+        // Preserve Origin on same-origin HTML POSTs while withholding cross-origin referrers.
+        { key: 'Referrer-Policy', value: 'same-origin' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+        ...(process.env.NODE_ENV === 'production'
+          ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }]
+          : []),
+      ],
+    }]
   },
-};
-
-export default nextConfig;
+}
+export default config

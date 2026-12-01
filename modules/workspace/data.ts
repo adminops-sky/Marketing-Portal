@@ -1,0 +1,178 @@
+import 'server-only'
+import { normalizeSearch } from '@/modules/listening/scrapecreators'
+import type { ModelProvider } from '@/modules/listening/classify'
+import { requireWorkspace } from './session'
+import type { TaskState } from './contracts'
+import { teamDirectoryScopedRoles } from './member-profiles'
+
+type Context = Awaited<ReturnType<typeof requireWorkspace>>
+type Result = { data: unknown; error: { code?: string } | null }
+function read<T>(result: Result, operation: string): T {
+  if (result.error) {
+    console.error('Workspace read failed', { operation, code: result.error.code })
+    throw new Error('Workspace data unavailable')
+  }
+  return result.data as T
+}
+
+export type Project = {id: string; name: string; brand: string; description: string}
+export type Task = { id: string; project_id: string; signal_id: string | null; title: string; description: string; status: TaskState; priority: string; due_on: string | null; assignee: string | null; review_rating?: number | null; review_note?: string | null; reviewed_at?: string | null }
+export type Campaign = {id: string; project_id: string; name: string; objective: string; starts_on: string | null;
+  ends_on: string | null; status: string; meta_campaign_id?: string | null; ai_category?:string|null; ai_category_provider?:ModelProvider|null}
+type Report = {id: string; title: string; created_at: string; period_start: string; period_end: string;
+  snapshot: {signals: number; negative: number; reviewed: number; window_start?: string; window_end?: string;
+    sources: {name: string; provider: string}[]}}
+type Sync = { id: string; source_id: string; state: string; created_at: string; credits: number | null; rows_saved: number;
+  approval_triggered: boolean; scheduled: boolean; parent_signal_id: string | null }
+
+export async function projects(ctx: Context) {
+  return read<Project[]>(await ctx.db.from('projects').select('id,name,brand,description').eq('workspace_id',ctx.workspace.id).order('name').limit(100), 'projects')
+}
+
+export async function tasks(ctx: Context, mine: boolean, department: string | undefined, page: number, size: number, person?: string) {
+  const fields = 'id,project_id,signal_id,title,description,status,priority,due_on,assignee'
+  const reviewFields = fields+',review_rating,review_note,reviewed_at'
+  const wid = ctx.workspace.id
+  function request(columns:string, requestedPage:number) {
+    const offset = (requestedPage-1)*size
+    let query = (department
+      ? ctx.db.rpc('department_tasks', { wid, department }, { count:'exact' }).select(columns)
+      : ctx.db.from('tasks').select(columns,{count:'exact'})).eq('workspace_id',wid)
+    const assignee = mine ? ctx.user : person
+    if (assignee) query = query.eq('assignee',assignee)
+    return query.order('due_on',{nullsFirst:false}).order('id').range(offset,offset+size-1)
+  }
+  async function readPage(requestedPage: number) {
+    let result = await request(reviewFields,requestedPage)
+    const reviewsReady = !['42703','PGRST204'].includes(result.error?.code ?? '')
+    if (!reviewsReady) result = await request(fields,requestedPage)
+    return { result, reviewsReady }
+  }
+  let currentPage = page
+  let { result, reviewsReady } = await readPage(currentPage)
+  if (currentPage>1 && result.error?.code==='PGRST103') {
+    currentPage = 1
+    ;({ result, reviewsReady } = await readPage(currentPage))
+  }
+  const last = Math.max(1,Math.ceil((result.count ?? 0)/size))
+  const available = Math.min(page,last)
+  if (!result.error && available!==currentPage) {
+    currentPage = available
+    ;({ result, reviewsReady } = await readPage(currentPage))
+    // A concurrent change may shrink the last page again.
+    if (result.error?.code==='PGRST103') {
+      currentPage = 1
+      ;({ result, reviewsReady } = await readPage(currentPage))
+    }
+  }
+  return { rows:read<Task[]>(result,'tasks'), total:result.count ?? 0, reviewsReady, page:currentPage }
+}
+
+export async function timeTaskChoices(ctx: Context) {
+  return read<{id:string;title:string}[]>(await ctx.db.from('tasks').select('id,title')
+    .eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
+    .order('due_on',{nullsFirst:false}).order('id').limit(150), 'timer task choices')
+}
+
+export async function signalForTask(ctx: Context, id: string) {
+  return read<{id:string;project_id:string;content:string}|null>(await ctx.db.from('signals')
+    .select('id,project_id,content').eq('workspace_id',ctx.workspace.id).eq('id',id).maybeSingle(), 'source signal')
+}
+
+export async function campaigns(ctx: Context,page:number,size:number) {
+  const columns = 'id,project_id,name,objective,starts_on,ends_on,status'
+  const offset = (page-1)*size
+  const query = (selected:string) => ctx.db.from('campaigns').select(selected,{count:'exact'})
+    .eq('workspace_id',ctx.workspace.id).order('starts_on',{ascending:false,nullsFirst:false}).order('id').range(offset,offset+size-1)
+  const withMeta = columns+',meta_campaign_id'
+  let result = await query(withMeta+',ai_category,ai_category_provider')
+  const categoriesReady = !['42703','PGRST204'].includes(result.error?.code ?? '')
+  if (!categoriesReady) result = await query(withMeta)
+  if (['42703','PGRST204'].includes(result.error?.code ?? '')) result = await query(columns)
+  return { rows:read<Campaign[]>(result,'campaigns'), total:result.count ?? 0, categoriesReady }
+}
+
+export async function sources(ctx: Context) {
+  const result = await ctx.db.from('sources')
+    .select('id,project_id,name,platform,reference,provider,eligibility,rights_note,last_success_at,continuation_available,listening_purpose,brand_name,time_account_id,next_collection_at,schedule_mode,schedule_minutes,schedule_local_time,scheduled_by')
+    .eq('workspace_id',ctx.workspace.id).order('name').order('id').limit(100)
+  if (result.error) throw new Error('Listening sources are unavailable.')
+  return result.data
+}
+
+export async function syncRuns(ctx: Context) {
+  return read<Sync[]>(await ctx.db.from('sync_runs').select('id,source_id,state,created_at,credits,rows_saved,approval_triggered,scheduled,parent_signal_id')
+    .eq('workspace_id',ctx.workspace.id).is('hidden_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(25),'collection history')
+}
+
+export async function sourceCollectionStatuses(ctx: Context) {
+  const result = await ctx.db.rpc('source_collection_status',{wid:ctx.workspace.id})
+  if (result.error) throw new Error('Source collection status is unavailable.')
+  return new Map(result.data.map(run=>[run.source_id,run]))
+}
+
+export async function signals(ctx: Context, filters: {
+  term?: string; sentiment?: string; source?: string; id?: string; topic?: string;
+  evidence?: string; segment?: string; flag?: string; parent?: string; recent?: boolean; priority?: boolean; page: number
+}) {
+  const size = 20
+  let query = ctx.db.from('signals')
+    .select('id,project_id,source_id,content,url,sentiment,review_status,observed_at,published_at,reactions,comment_count,shares,metrics_observed_at,evidence_kind,parent_signal_id,alert_type,segment,topic,summary,classification_method,sources!inner(listening_purpose)',{count:'exact'})
+    .eq('workspace_id',ctx.workspace.id)
+  if (!filters.id && !filters.parent) query = query.neq('sources.listening_purpose','competitor')
+  if (filters.id) query = query.eq('id', filters.id)
+  if (filters.parent) query = query.eq('parent_signal_id', filters.parent)
+  if (filters.sentiment) query = query.eq('sentiment', filters.sentiment)
+  if (filters.source) query = query.eq('source_id', filters.source)
+  if (filters.evidence) query = query.eq('evidence_kind', filters.evidence)
+  if (filters.segment === 'unassigned') query = query.or('segment.is.null,segment.eq.unassigned')
+  else if (filters.segment) query = query.eq('segment', filters.segment)
+  if (filters.flag) query = query.eq('alert_type', filters.flag)
+  if (filters.recent) query = query.gte('observed_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
+  if (filters.topic === 'unclassified') query = query.is('topic',null)
+  else if (filters.topic) query = query.eq('topic',filters.topic)
+  if (filters.term) {
+    const needle = normalizeSearch(filters.term).replace(/[\\%_]/g, ch => '\\' + ch)
+    if (needle) query = query.ilike('search_text', '%' + needle + '%')
+  }
+  const offset = (filters.page - 1) * size
+  if (filters.priority) query = query.order('priority_score',{ascending:false})
+  const result = await query.order('observed_at',{ascending:false}).order('id').range(offset,offset+size-1)
+  if (result.error) throw new Error('Signals are unavailable.')
+  return { rows: result.data, total: result.count ?? 0, size }
+}
+
+export async function reports(ctx: Context) {
+  return read<Report[]>(await ctx.db.from('reports').select('id,title,created_at,period_start,period_end,snapshot')
+    .eq('workspace_id',ctx.workspace.id).order('created_at',{ascending:false}).limit(50),'reports')
+}
+
+export async function overview(ctx: Context) {
+  return read<{signals: number; negative: number; review_queue: number; open_tasks: number; projects: number; sources: number; last_sync: string | null;
+    series: {day: string; total: number}[]
+  }>(await ctx.db.rpc('overview',{ wid: ctx.workspace.id }),'overview')
+}
+
+export async function taskQueue(ctx: Context) {
+  return read<Task[]>(await ctx.db.from('tasks').select('id,project_id,signal_id,title,description,status,priority,due_on,assignee')
+    .eq('workspace_id',ctx.workspace.id).not('status','in','(done,cancelled)')
+    .order('due_on',{nullsFirst:false}).order('created_at',{ascending:false}).limit(5),'task queue')
+}
+
+export async function workspaceList(ctx: Context) {
+  return read<{id: string; name: string}[]>(await ctx.db.from('workspaces').select('id,name').order('name').limit(100),'workspace menu')
+}
+
+export async function directory(ctx: Context) {
+  const roster = teamDirectoryScopedRoles.includes(ctx.role) ? 'workspace_team_directory' : 'workspace_directory'
+  const result = await ctx.db.rpc(roster,{wid:ctx.workspace.id})
+  return read<{member_id:string;email:string|null;member_role:string}[]>(result,'workspace directory')
+}
+
+export async function collectionProviders(ctx: Context) {
+  const providers = ['scrapecreators','creatorcrawl'] as const
+  const result = await ctx.db.rpc('collection_provider_status',{wid:ctx.workspace.id})
+  if (result.error && !['PGRST202','42883'].includes(result.error.code)) throw new Error('Collection status is unavailable.')
+  return new Map(providers.map((provider): [string,{configured:boolean;schedule_ready:boolean;retry_at:string|null}] =>
+    [provider,result.data?.find(row=>row.provider===provider) ?? {configured:false,schedule_ready:false,retry_at:null}]))
+}

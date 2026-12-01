@@ -1,0 +1,48 @@
+.files {
+  min-width: 0;
+}
+.files th, .files td {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.fileField {
+  display: grid;
+  min-width: 0;
+  gap: .5rem;
+}
+.fileField input {
+  width: 100%;
+  min-width: 0;
+}
+.fileField small,
+.replacementHint {
+  color: var(--muted-text);
+}
+.uploadForm {
+  justify-items: start;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: center;
+  gap: .25rem;
+}
+.files .manage {
+  text-align: end;
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 680px) {
+  .files :is(th, td).wide {
+    display: none;
+  }
+  .mobile {
+    display: block;
+    margin-block-start: .25rem;
+  }
+  .actions :is(a, button) {
+    min-height: 2.75rem;
+  }
+}

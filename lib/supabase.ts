@@ -1,0 +1,67 @@
+import 'server-only'
+import { createServerClient } from '@supabase/ssr'
+import { createClient } from '@supabase/supabase-js'
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { cache } from 'react'
+import type { ApplicationDatabase } from './database'
+import { supabaseConfig } from './config'
+import { authContinuation, authPagePath } from './invite-continuation'
+import { profileAvatarRevision } from '@/modules/workspace/profile-avatar'
+
+export function serviceDatabase() {
+  const env = supabaseConfig()
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!env || !key) return null
+  return createClient<ApplicationDatabase>(env.url,key,{
+    auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false},
+    global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',signal:AbortSignal.timeout(8000)})},
+  })
+}
+
+export async function database() {
+  const env = supabaseConfig()
+  if (!env) redirect('/?setup=1')
+  const jar = await cookies()
+  return createServerClient<ApplicationDatabase>(env.url, env.key, {
+    cookies: {
+      getAll: () => jar.getAll(),
+      setAll: (updates) => {
+        try {
+          for (const { name, value, options } of updates) jar.set(name, value, options)
+        } catch {
+          // Server Components depend on the proxy to persist refreshed cookies.
+        }
+      },
+    },
+  })
+}
+
+export async function accountApproval(db: Awaited<ReturnType<typeof database>>) {
+  const { data, error } = await db.rpc('my_account_approval')
+  if (error) {
+    console.error('Account approval lookup failed', { code: error.code })
+    return 'unavailable' as const
+  }
+  return data
+}
+
+export const authenticatedSession = cache(async (invite?: string, authorizationId?: string) => {
+  const db = await database()
+  const { data, error } = await db.auth.getClaims()
+  const user = data?.claims.sub
+  if (error || !user) redirect(authPagePath('/login',authContinuation(invite,authorizationId)))
+  const name = data.claims.user_metadata?.display_name
+  const displayName = typeof name === 'string' ? name.trim().slice(0,80) : ''
+  return { db, user, sessionId: data.claims.session_id, email: data.claims.email ?? '', displayName,
+    avatarRevision:profileAvatarRevision(data.claims.user_metadata) }
+})
+
+export const authenticated = cache(async (invite?: string, authorizationId?: string) => {
+  const session = await authenticatedSession(invite,authorizationId)
+  const approval = await accountApproval(session.db)
+  const continuation = authContinuation(invite,authorizationId)
+  if (approval === 'missing') redirect(authPagePath('/login',continuation,'session-ended'))
+  if (approval !== 'approved') redirect(authPagePath('/pending-approval',continuation))
+  return session
+})

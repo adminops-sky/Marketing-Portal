@@ -1,0 +1,94 @@
+import { z } from 'zod'
+import { classifySignals, type Classification } from './classify.ts'
+import { collectPage, normalizeEvidence, providerEnvelope, providerRetrySeconds, safeLink, validateReference,
+  type CollectionResult, type EvidenceItem, type Platform } from './scrapecreators.ts'
+
+export const collectionProviders = ['creatorcrawl', 'scrapecreators'] as const
+export type CollectionProvider = typeof collectionProviders[number]
+
+const feeds: Record<Platform, string> = {
+  facebook_group: '/facebook/group/posts',
+  facebook_page: '/facebook/profile/posts',
+  instagram: '/v2/instagram/user/posts',
+  tiktok: '/v2/tiktok/profile/videos',
+}
+const comments: Record<Platform, string> = {
+  facebook_group: '/facebook/post/comments',
+  facebook_page: '/facebook/post/comments',
+  instagram: '/v2/instagram/post/comments',
+  tiktok: '/v2/tiktok/video/comments',
+}
+
+const creatorEnvelope = providerEnvelope.extend({
+  data: z.union([z.array(z.unknown()), providerEnvelope]).optional(),
+  page: providerEnvelope.optional(),
+  meta: providerEnvelope.optional(),
+})
+
+type PageRequest = { platform: Platform; reference: string; cursor: string | null; parentUrl?: string }
+type ClassificationOptions = Parameters<typeof classifySignals>[1]
+type ClassifiedItem = EvidenceItem & Partial<Classification> & { alert_type?: 'possible emergency' | 'complaint' }
+
+function normalizeItem(item: EvidenceItem, classifications: ReadonlyMap<string, Classification>): ClassifiedItem {
+  const classification = classifications.get(item.external_id)
+  if (!classification) return item
+  const { crisis_alert: crisis, ...fields } = classification
+  const alert = crisis ? 'possible emergency' : ['negative', 'sarcasm'].includes(fields.sentiment) ? 'complaint' : undefined
+  return { ...item, ...fields, alert_type: alert }
+}
+
+export async function classifyCollectionPage(items: EvidenceItem[], options?: ClassificationOptions) {
+  const classifications = await classifySignals(items, options)
+  return items.map(item => normalizeItem(item, classifications))
+}
+
+async function collectCreatorCrawl({ platform, reference: rawReference, cursor, parentUrl }: PageRequest, key: string, request: typeof fetch): Promise<CollectionResult> {
+  const reference = validateReference(platform, rawReference)
+  const parent = safeLink(parentUrl)
+  if (parentUrl && !parent) throw new Error('Invalid post URL')
+  const url = new URL(parent ? comments[platform] : feeds[platform], 'https://api.creatorcrawl.com')
+  if (parent) url.searchParams.set('url', parent)
+  else if (platform === 'facebook_page' && /^\d+$/.test(reference)) url.searchParams.set('pageId', reference)
+  else if (platform === 'facebook_page') url.searchParams.set('url', 'https://www.facebook.com/' + reference)
+  else url.searchParams.set(platform === 'facebook_group' ? 'group_id' : 'handle', reference)
+  if (cursor) url.searchParams.set(platform === 'instagram' && !parent ? 'next_max_id' : 'cursor', cursor)
+
+  const response = await request(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20_000), redirect: 'error' })
+  const payload = creatorEnvelope.safeParse(await response.json().catch(() => undefined)).data
+  const detail = Array.isArray(payload?.data) ? undefined : payload?.data
+  const chargeHeader = response.headers.get('x-credits-charged')
+  const charged = payload?.credits_charged ?? payload?.meta?.credits_charged ?? detail?.credits_charged
+    ?? (chargeHeader && /^\d{1,9}$/.test(chargeHeader) ? Number(chargeHeader) : null)
+  const empty = (coverage: CollectionResult['coverage']): CollectionResult => ({ coverage, credits: charged, items: [], cursor: null })
+  const status = payload?.errorStatus ?? detail?.errorStatus ?? response.status
+  if (status === 402) return empty('credits_exhausted')
+  if (status === 403) return empty('restricted')
+  if (status === 404) return empty('unavailable')
+  if (status === 429) return { ...empty('failed'), retryAfter: providerRetrySeconds(response.headers.get('Retry-After')) || 30 }
+  if (!response.ok || !payload || payload.success === false || payload.error || detail?.success === false || detail?.error) return empty('failed')
+
+  const page = detail ?? payload
+  const rows = Array.isArray(payload.data) ? payload.data : parent ? page.comments ?? page.items : page.items ?? page.posts ?? page.videos
+  if (!rows) return empty('failed')
+  const items = [...new Map(rows.slice(0, 100).flatMap(raw => {
+    const item = normalizeEvidence(raw, { parentUrl: parent ?? undefined, fallbackUrl: id => {
+      if (platform === 'tiktok' && /^\d+$/.test(id)) return `https://www.tiktok.com/@${reference}/video/${id}`
+      return ''
+    } })
+    return item ? [[item.external_id, item] as const] : []
+  })).values()]
+  const more = payload.page?.has_more ?? page.has_more ?? page.has_next_page
+  const next = more === false || more === 0 || payload.page?.cursor === null ? null
+    : payload.page?.cursor ?? page.next_cursor ?? page.next_max_id ?? page.cursor ?? page.next_page_id ?? null
+  return {
+    items, coverage: next || more || items.length !== rows.length ? 'partial' : 'complete',
+    // The selected CreatorCrawl endpoints use the standard one-credit successful request price.
+    credits: charged ?? 1,
+    cursor: next && next !== cursor && !next.includes('\x00') ? next : null,
+  }
+}
+
+export function collectProviderPage(provider: CollectionProvider, input: PageRequest, key: string, request: typeof fetch = fetch): Promise<CollectionResult> {
+  return provider === 'creatorcrawl' ? collectCreatorCrawl(input, key, request)
+    : collectPage(input.platform, input.reference, key, request, input.cursor, input.parentUrl)
+}

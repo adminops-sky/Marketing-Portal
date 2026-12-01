@@ -1,0 +1,241 @@
+import Link from 'next/link'
+import { Columns3, List, Pencil, Plus } from 'lucide-react'
+import { PageHeading } from '@/components/page-heading'
+import { Empty, Field } from '@/components/fields'
+import { Submit } from '@/components/submit'
+import { Pagination } from '@/components/pagination'
+import { FormSelect } from '@/components/ui/filter-select'
+import { canReviewTaskAssignee, managers, priorities, sourceAdmins, taskMoves, type Role } from './contracts'
+import { projects, type Project, type Task } from './data'
+import { TaskBoard } from './task-board'
+import { TaskAssignee } from './task-assignee'
+import { AssigneePicker } from './assignee-picker'
+import { moveWorkspaceTask, workspaceAction } from './actions'
+import { assignTask, createTask, deleteTask, reviewTask } from './task-actions'
+import { requireWorkspace } from './session'
+import { workspaceViewPath } from './navigation'
+import { TaskCreationForm, TaskDepartmentFilter, TaskStatusControl } from './task-controls'
+import { TaskProgress } from './task-progress'
+import { loadTaskWorkspace, type TaskFilters } from './task-workspace'
+import { TaskReview } from './task-review'
+import { TaskStatus } from './task-status'
+import { ProfileAvatar } from './profile-avatar-image'
+import { DetailSheet } from './detail-sheet'
+import { deleteWorkspaceRecord, editWorkspaceProject } from './record-actions'
+import { DeleteRecordDialog, RecordEditForm } from './record-controls'
+import styles from './task-review.module.css'
+
+type Context = Awaited<ReturnType<typeof requireWorkspace>>
+
+export function ProjectField({ items }: {items: Project[]}) {
+  return <FormSelect label="Project" name="project_id" placeholder="Select project" required
+    options={items.map(item=>({value:item.id,label:item.name}))}/>
+}
+
+function ProjectFields({ item }: { item?: Project }) {
+  return <>
+    <Field label="Project name"><input required maxLength={100} name="name" defaultValue={item?.name}/></Field>
+    <Field label="Primary brand"><input maxLength={100} name="brand" defaultValue={item?.brand}/></Field>
+    <Field label="Description"><textarea maxLength={2000} name="description" rows={2} defaultValue={item?.description}/></Field>
+  </>
+}
+
+export async function Projects({ ctx }: {ctx:Context}) {
+  const items = await projects(ctx)
+  const wid = ctx.workspace.id
+  const action = workspaceAction.bind(null, wid, 'project')
+  const canCreate = managers.includes(ctx.role) && ctx.accessLevel !== 'view'
+  const canEdit = sourceAdmins.includes(ctx.role) && ctx.accessLevel !== 'view'
+  return <>
+    <PageHeading title="Projects" description="Group campaign work and listening sources under the same project." />
+    {canCreate ? <details className="panel create-panel" open={!items.length}>
+      <summary><Plus size={17} /> Create project</summary>
+      <form className="form-grid" action={action}>
+        <ProjectFields/>
+        <div className="form-actions"><Submit>Create project</Submit></div>
+      </form>
+    </details> : null}
+    <section className="panel table-panel">{items.length ? <table><thead><tr>
+      <th scope="col">Project</th><th scope="col">Primary brand</th><th scope="col">Description</th>
+      {canEdit && <th scope="col">Manage</th>}
+    </tr></thead>
+      <tbody>{items.map(item=><tr key={item.id}>
+        <th scope="row">{item.name}</th><td>{item.brand||'—'}</td><td>{item.description||'—'}</td>
+        {canEdit && <td><div className="flex flex-wrap items-center gap-2">
+          <DetailSheet title="Edit project" description={item.name} label={<><Pencil aria-hidden="true"/>Edit project</>} triggerVariant="outline" triggerSize="lg" accessibleLabel={'Edit project '+item.name}>
+            <RecordEditForm action={editWorkspaceProject.bind(null,wid,item.id)}><ProjectFields item={item}/></RecordEditForm>
+          </DetailSheet>
+          {ctx.accessLevel === 'full' && <DeleteRecordDialog kind="project" name={item.name}
+            action={deleteWorkspaceRecord.bind(null,wid,'project',item.id)}/>}
+        </div></td>}
+      </tr>)}</tbody>
+    </table> : <Empty title="No projects yet">A project is required before creating a task, source or campaign.</Empty>}</section>
+  </>
+}
+
+type TaskWorkspace = Awaited<ReturnType<typeof loadTaskWorkspace>>
+
+export async function Tasks({ ctx, create, ...filters }: TaskFilters & { ctx:Context; create:boolean }) {
+  const work = await loadTaskWorkspace(ctx,filters)
+  const { mine, companyScope, person, canCreate, progressError, progressViewRows, sourceId, source } = work
+  const { layout } = filters
+  return <>
+    <PageHeading title={mine?'My tasks':'Tasks'} description={mine ? 'See your assignments, progress and review feedback.' :
+      ctx.role==='md' ? 'Track each department and review work assigned to department heads.' :
+      companyScope ? 'Track assignments and progress across this workspace.' :
+      'Track your department’s work and review tasks assigned to your team.'}
+      action={<TaskLayout work={work} layout={layout}/>}/>
+    <TaskFiltersBar work={work} layout={layout}/>
+    {person && <div className={styles.filtered}><span>Assigned to</span>{displayPerson(work,person)}
+      <Link className="quiet-link" href={work.view(layout==='board',false)}>Clear assignee</Link>
+    </div>}
+    {progressError ? <p className="notice warning" role="status">Task progress is temporarily unavailable.</p>
+      : <TaskProgress rows={progressViewRows} mine={mine} person={person}/>}
+    {sourceId && !source && <p className="notice warning" role="status">The source signal is unavailable.</p>}
+    {canCreate && <NewTask work={work} open={create}/>}
+    <TaskResults work={work} ctx={ctx} layout={layout}/>
+  </>
+}
+
+function displayPerson({memberLabel,photos}:TaskWorkspace, id: string | null) {
+  const label = memberLabel(id)
+  return <span className={styles.member}>
+    {id && <ProfileAvatar initial={label} photoUrl={photos.get(id)} size={24}/>}<bdi>{label}</bdi>
+  </span>
+}
+
+function TaskLayout({work:{view,mine,person},layout}: {work:TaskWorkspace; layout:TaskFilters['layout']}) {
+  return <nav aria-label="Task layout" className="segmented task-layout">
+    <Link href={view(false,mine,1,person)} aria-current={layout==='list'?'page':undefined}><List size={15} aria-hidden="true"/>List</Link>
+    <Link href={view(true,mine,1,person)} aria-current={layout==='board'?'page':undefined}><Columns3 size={15} aria-hidden="true"/>Board</Link>
+  </nav>
+}
+
+function TaskFiltersBar({work,layout}: {work:TaskWorkspace; layout:TaskFilters['layout']}) {
+  const {personalOnly,companyScope,mine,view,path,viewDepartment,departments} = work
+  if (personalOnly) return null
+  return <div className="task-toolbar">
+    <nav aria-label="Task assignment filter" className="segmented">
+      <Link href={view(layout==='board',false)} aria-current={!mine?'page':undefined}>{companyScope ? 'Workspace tasks' : 'Department tasks'}</Link>
+      <Link href={view(layout==='board',true)} aria-current={mine?'page':undefined}>My tasks</Link>
+    </nav>
+    {companyScope && !mine && <TaskDepartmentFilter key={viewDepartment} path={path} layout={layout} selected={viewDepartment} departments={departments}/>}
+  </div>
+}
+
+function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
+  const {hasProjects,source,sourceId,projectRows,wid,viewDepartment,person,items,signalPath,assignmentOptions} = work
+  if (!hasProjects && !source) return null
+  return <details className="panel create-panel" id="new-task" suppressHydrationWarning open={open || (!viewDepartment && !person && projectRows.length>0 && items.length===0)}>
+    <summary><Plus size={17} aria-hidden="true"/> Add task</summary>
+    {source || projectRows.length ? <TaskCreationForm action={createTask.bind(null,wid)}>
+      {source && <div className="form-actions">
+        <input type="hidden" name="signal_id" value={sourceId}/><input type="hidden" name="project_id" value={source.project_id}/>
+        <Link className="quiet-link" href={signalPath+'?id='+source.id}>Source signal</Link>
+        {source.content && <p dir="auto">{source.content.slice(0,220)}</p>}
+      </div>}
+      <Field label="Task title"><input name="title" maxLength={160} required/></Field>
+      {!source && <ProjectField items={projectRows}/>}
+      <FormSelect label="Priority" name="priority" defaultValue="normal"
+        options={priorities.map(value=>({value,label:value[0].toUpperCase()+value.slice(1)}))}/>
+      <Field label="Due date"><input name="due_on" type="date"/></Field>
+      <Field label="Description"><textarea name="description" maxLength={3000} rows={2}/></Field>
+      <AssigneePicker label="Assignee" name="assignee" options={assignmentOptions}
+        defaultValue={assignmentOptions.some(option=>option.id===person) ? person : undefined}/>
+    </TaskCreationForm> : <p className="form-empty">Create a project to add its first task. <Link className="quiet-link" href={workspaceViewPath(wid,'projects')}>Go to projects</Link></p>}
+  </details>
+}
+
+function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout:TaskFilters['layout']}) {
+  const {wid,items,path,person,mine,viewDepartment,page,size,view,taskPage} = work
+  const move = moveWorkspaceTask.bind(null,wid)
+  const board = layout==='board'
+  const rows = items.map(task=>{
+    const canManage = canManageTask(work,task)
+    const own = !['viewer','md'].includes(ctx.role) && task.assignee===ctx.user
+    const canMove = ctx.accessLevel!=='view' && (canManage || own)
+    return {
+      ...task,
+      project:work.projectName.get(task.project_id) ?? 'Project',
+      assignee:renderAssignment(work,task,canManage),
+      due:task.due_on,
+      source:task.signal_id && ctx.listening ? <Link className="quiet-link task-source" href={work.signalPath+'?id='+task.signal_id}>Source signal</Link> : null,
+      canMove,
+      moves:canMove ? taskMoves[task.status].filter(next=>canManage || ['todo','doing','review'].includes(next)) : [],
+      review:renderTaskReview(work,ctx,task),
+      removal:ctx.accessLevel==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size="sm"
+        description="Saved time entries are kept." action={deleteTask.bind(null,wid,task.id)}/> : null,
+    }
+  })
+  const filtered = person || viewDepartment
+  const showActions = rows.some(task=>task.canMove || task.review || task.removal)
+  return <div id="task-list">
+    {!rows.length ? <section className="panel"><Empty title={filtered ? 'No matching tasks' : 'No tasks yet'}>
+      {filtered ? <>No tasks match these filters. <Link className="quiet-link" href={path+(board?'?layout=board':'')}>Clear filters</Link></>
+        : mine ? 'New assignments will appear here.' : 'Tasks for this workspace will appear here.'}
+    </Empty></section> : board ? <TaskBoard moveAction={move} tasks={rows}/> :
+      <section className={`panel task-table ${styles.taskList}`}>
+        <table className={styles.listTable} role="table" aria-label="Task list">
+          <thead role="rowgroup"><tr role="row">
+            <th scope="col" role="columnheader">Task</th>
+            <th scope="col" role="columnheader" className={styles.listProject}>Project</th>
+            <th scope="col" role="columnheader" className={styles.listStatus}>Status</th>
+            <th scope="col" role="columnheader" className={styles.listAssignee}>Assignee</th>
+            <th scope="col" role="columnheader" className={styles.listDue}>Due</th>
+            {showActions && <th scope="col" role="columnheader" className={styles.listActionCell}>Actions</th>}
+          </tr></thead>
+          <tbody role="rowgroup">{rows.map(task=><tr key={task.id} id={'task-'+task.id} role="row">
+            <th scope="row" role="rowheader" className={styles.listTask}>
+              <bdi className={styles.listTitle}>{task.title}</bdi>
+              {task.description && <small className={styles.listDescription} dir="auto">{task.description}</small>}
+              <div className={styles.listTaskMeta}>
+                <span className={styles.listPriority}><span className={'status-dot '+task.priority} aria-hidden="true"/>
+                  {task.priority.charAt(0).toUpperCase()+task.priority.slice(1)} priority
+                </span>
+                {task.source}
+              </div>
+            </th>
+            <td role="cell"><span className={styles.listLabel} aria-hidden="true">Project</span><bdi>{task.project}</bdi></td>
+            <td role="cell"><span className={styles.listLabel} aria-hidden="true">Status</span><TaskStatus status={task.status}/></td>
+            <td role="cell"><span className={styles.listLabel} aria-hidden="true">Assignee</span>{task.assignee}</td>
+            <td role="cell" className={styles.listDue}>
+              <span className={styles.listLabel} aria-hidden="true">Due</span>{task.due ? <time dateTime={task.due}>{task.due}</time> : 'No due date'}
+            </td>
+            {showActions && <td role="cell" className={styles.listActionCell}>
+              {(task.canMove || task.review || task.removal) && <div className={styles.listActions}>
+                {task.canMove && <TaskStatusControl task={task.id} title={task.title} status={task.status} moves={task.moves} action={move}/>}
+                {task.review}
+                {task.removal}
+              </div>}
+            </td>}
+          </tr>)}</tbody>
+        </table>
+      </section>}
+    {taskPage.total>size && <Pagination label="Task pages" page={page} size={size} total={taskPage.total} href={n=>view(board,mine,n,person)+'#task-list'}/>}
+  </div>
+}
+
+function canManageTask({canCreate,membersById,canAssign}:TaskWorkspace, task:Task) {
+  if (!canCreate) return false
+  if (!task.assignee) return true
+  const assignee = membersById.get(task.assignee)
+  return Boolean(assignee && canAssign(assignee))
+}
+
+function renderTaskReview({taskPage,membersById,wid}:TaskWorkspace,ctx:Context,task:Task) {
+  if (!taskPage.reviewsReady) return null
+  const member = task.assignee && membersById.get(task.assignee)
+  const allowed = ctx.accessLevel!=='view' && member && task.assignee!==ctx.user && ['review','approved','done'].includes(task.status)
+    && canReviewTaskAssignee(ctx.role,ctx.department,member.member_role as Role,member.department_code)
+  if (!task.review_note && !task.review_rating && !allowed) return null
+  return <TaskReview task={task}
+    rate={allowed && task.assignee ? reviewTask.bind(null,wid,task.id,task.assignee,false) : undefined}
+    returnTask={allowed && task.assignee && task.status!=='done' ? reviewTask.bind(null,wid,task.id,task.assignee,true) : undefined}/>
+}
+
+function renderAssignment(work:TaskWorkspace,task:Task,canManage:boolean) {
+  if (!canManage) return displayPerson(work,task.assignee)
+  return <TaskAssignee title={task.title} assignee={task.assignee} label={work.memberLabel(task.assignee)}
+    photoUrl={task.assignee ? work.photos.get(task.assignee) : undefined}
+    options={work.assignmentOptions} action={assignTask.bind(null,work.wid,task.id)}/>
+}

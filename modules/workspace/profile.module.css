@@ -1,0 +1,169 @@
+.profile {
+  display: grid;
+  gap: 1rem;
+  max-width: 58rem;
+}
+
+.back {
+  justify-self: start;
+  margin-inline-start: -.625rem;
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, .54fr);
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.personText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.personText h1,
+.personText h2 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.personText p {
+  margin: .25rem 0 0;
+}
+
+.personText .email,
+.workspaceDetails dt,
+.progressMetrics dt,
+.completion,
+.progressMessage {
+  color: var(--muted-text);
+  font-size: .8125rem;
+}
+
+.workspaceDetails {
+  display: grid;
+  align-content: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .875rem;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 1.5rem;
+}
+
+.workspaceDetails dd {
+  margin-block-start: .25rem;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.progress,
+.settingsPanel,
+.account {
+  padding: 1.25rem 1.5rem;
+}
+
+.sectionHeading,
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.progressMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr));
+  gap: .75rem 1rem;
+  margin-block: 1rem;
+}
+
+.progressMetrics dd {
+  display: flex;
+  align-items: center;
+  min-height: 1.875rem;
+  margin-block-start: .125rem;
+  color: var(--text);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.progressMetrics .rating {
+  font-size: .875rem;
+}
+
+.completion {
+  display: grid;
+  gap: .5rem;
+}
+
+.completion progress {
+  display: block;
+  width: 100%;
+  height: .375rem;
+  appearance: none;
+  border: 0;
+  border-radius: var(--control-radius);
+  overflow: hidden;
+  background: var(--tint);
+}
+
+.completion progress::-webkit-progress-bar { background: var(--tint); }
+.completion progress::-webkit-progress-value { background: var(--primary); }
+.completion progress::-moz-progress-bar { background: var(--primary); }
+
+.progressMessage { margin-block-start: .625rem; }
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.detailsForm {
+  display: grid;
+  gap: .75rem;
+  margin-block-start: .875rem;
+}
+
+.detailsForm input[readonly] {
+  background: var(--canvas);
+  color: var(--muted-text);
+}
+
+.removePhoto {
+  margin-block-start: .875rem;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: .875rem;
+}
+
+@media (max-width: 50rem) {
+  .identity,
+  .settings { grid-template-columns: minmax(0, 1fr); }
+
+  .workspaceDetails {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+    padding-inline-start: 0;
+    padding-block-start: 1rem;
+  }
+}
+
+@media (max-width: 32rem) {
+  .identity,
+  .progress,
+  .settingsPanel,
+  .account { padding: 1rem; }
+
+  .progressMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

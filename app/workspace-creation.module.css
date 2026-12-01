@@ -1,0 +1,90 @@
+.page {
+  min-block-size: 100svh;
+  padding: clamp(1.5rem, 9vh, 6rem) 1rem 2rem;
+}
+
+.shell {
+  max-inline-size: 39rem;
+  margin-inline: auto;
+}
+
+.header, .account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+}
+
+.header { margin-block-end: 1.25rem; }
+
+.card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.content { padding: clamp(1.25rem, 5vw, 2.5rem); }
+.content h1 { font-size: clamp(1.7rem, 5vw, 2.65rem); }
+.intro {
+  max-inline-size: 39ch;
+  margin-block: .65rem 1.65rem;
+  color: var(--muted-text);
+  line-height: 1.55;
+}
+
+.form, .field { display: grid; gap: .55rem; }
+.form { gap: 1rem; }
+.field label { font-weight: 600; }
+.field input, .submit { min-block-size: 2.75rem; font-size: .9rem; }
+.field input { padding-inline: .8rem; background: var(--background); }
+.form .submit { justify-self: start; gap: .75rem; padding-inline: .9rem; }
+.formError { color: var(--destructive); font-size: .83rem; }
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  border-block-start: 1px solid var(--line);
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  min-block-size: 4.5rem;
+  padding: .8rem clamp(1.25rem, 5vw, 2.5rem);
+}
+.option:hover { background: var(--accent); }
+.option:focus-visible { outline-offset: -3px; }
+.option strong, .option small { display: block; }
+.option small { margin-block-start: .15rem; font-size: .8rem; }
+.option svg { inline-size: 1.1rem; block-size: 1.1rem; color: var(--primary); }
+.option svg:last-child { color: var(--muted-text); }
+
+.account { padding-block: .75rem; }
+.identity { display: grid; gap: .15rem; font-size: .82rem; overflow-wrap: anywhere; min-inline-size: 0; }
+.identity small { font-size: .75rem; }
+.accountActions { display: flex; flex-wrap: wrap; gap: 0 .25rem; }
+.accountAction, .back {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-block-size: 2.75rem;
+  padding: 0 .4rem;
+  color: var(--muted-text);
+  font-size: .8rem;
+}
+.accountAction:hover, .back:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.accountAction svg, .back svg { inline-size: .95rem; block-size: .95rem; }
+
+@media (max-width: 31rem) {
+  .options { grid-template-columns: 1fr; }
+  .option + .option { border-block-start: 1px solid var(--line); }
+  .form .submit { justify-self: stretch; }
+  .account { gap: .4rem; }
+  .accountActions { margin-inline-start: -.4rem; }
+}
+
+@media (min-width: 31.01rem) {
+  .option + .option { border-inline-start: 1px solid var(--line); }
+}

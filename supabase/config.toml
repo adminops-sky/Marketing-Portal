@@ -1,0 +1,46 @@
+project_id = "jupiter-marketing"
+
+[experimental]
+stack = true
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://localhost:3000/auth/staff-invitation", "http://localhost:3000/auth/reset-password"]
+enable_signup = true
+minimum_password_length = 8
+
+[auth.rate_limit]
+sign_in_sign_ups = 30
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+otp_expiry = 3600
+
+[auth.email.template.invite]
+subject = "You were invited to Marketing Portal"
+content_path = "./supabase/templates/staff-invite.html"
+
+[auth.email.template.magic_link]
+subject = "Your Marketing Portal sign-in link"
+content_path = "./supabase/templates/staff-magic-link.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Marketing Portal password"
+content_path = "./supabase/templates/password-recovery.html"
+
+# Applies to the disposable local stack. Configure the hosted OAuth server separately before deployment.
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/oauth/consent"
+allow_dynamic_registration = true
+
+[functions.collection-scheduler]
+# The function authenticates each request using the scheduler secret stored in Vault.
+verify_jwt = false

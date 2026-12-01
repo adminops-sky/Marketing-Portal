@@ -1,0 +1,101 @@
+.picker { min-width: 0; }
+
+.pickerInput {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding-inline: .625rem .25rem;
+  min-height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.pickerInput:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.pickerInput .pickerText {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.pickerText::selection {
+  background: color-mix(in oklab, var(--primary) 28%, var(--surface));
+  color: var(--text);
+}
+
+.pickerTrigger {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  color: var(--muted-text);
+}
+.pickerTrigger:hover { color: var(--text); }
+.pickerTrigger[data-popup-open] svg { rotate: 180deg; }
+
+.pickerPopup { width: max(12rem, var(--anchor-width)); max-width: min(var(--available-width), calc(100vw - 20px)); }
+.pickerEmpty, .pickerDetail { color: var(--muted-text); }
+.pickerEmpty:not(:empty) { padding: .5rem; font-size: .8125rem; }
+.pickerDetail { display: block; overflow: hidden; text-overflow: ellipsis; }
+.pickerDescription { margin: .125rem 0 0; color: var(--muted-text); font-weight: 400; }
+.unassigned { width: 26px; height: 1px; flex: none; }
+
+.photoFields {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  margin-block-start: .875rem;
+}
+
+.photoChooser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+}
+
+.photoChooser small,
+.preview small { color: var(--muted-text); }
+
+.photoPicker { position: relative; cursor: pointer; }
+.photoPicker:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.photoFields:disabled .photoPicker { opacity: .5; cursor: wait; }
+.photoError { color: var(--destructive); font-size: .8125rem; }
+
+.preview {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin: 0;
+  padding: .75rem;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+}
+
+.previewFrame {
+  flex: none;
+  width: 4.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--tint);
+}
+
+.previewPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.preview figcaption { min-width: 0; }
+.preview strong { display: block; font-size: .875rem; font-weight: 600; }
+.preview small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.photoActions { display: flex; flex-wrap: wrap; gap: .5rem; }

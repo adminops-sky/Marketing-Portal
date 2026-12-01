@@ -1,0 +1,14 @@
+.page { max-width: 52rem; margin: 0 auto; padding: clamp(1.25rem, 4vw, 3rem); }
+.page h1 { font-size: clamp(1.6rem, 4vw, 2.8rem); line-height: 1.1; margin: .75rem 0; }
+.page h2 { font-size: 1.15rem; margin-bottom: .65rem; }
+.page section { padding-block: 1.25rem; border-top: 1px solid var(--border, #bbb); }
+.page header { padding-block: 1.5rem; }
+.tools { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-bottom:1rem; }
+.narrative { white-space:pre-wrap; overflow-wrap:anywhere; }
+.source { padding-block:.4rem; }
+@media print {
+  .tools, .review { display:none !important; }
+  .page { max-width:none; color:#000; background:white; padding:0; }
+  .page section { break-inside:avoid; }
+  @page { margin:18mm; }
+}

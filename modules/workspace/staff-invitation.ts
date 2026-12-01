@@ -1,0 +1,60 @@
+import { appOrigin } from '../../lib/config.ts'
+import { inviteCode } from '../../lib/invite-continuation.ts'
+
+export const staffInvitationPath = '/auth/staff-invitation'
+
+export const staffInvitationNotices = {
+  expired: 'This invitation has expired, was replaced, or has already been accepted. Ask your workspace administrator to resend it.',
+  incomplete: 'This email link is incomplete. Ask your workspace administrator to resend it.',
+  rate: 'Too many verification attempts. Wait a few minutes and reopen the link from your email.',
+  recipient: 'This invitation is unavailable to the verified account. Ask your workspace administrator to check the email address and resend it.',
+  unavailable: 'We couldn’t check this invitation. Reopen the link in a moment or contact your workspace administrator.',
+  verification: 'This email verification link has expired or was already used. Ask your workspace administrator to resend it.',
+}
+
+type StaffInvitationNotice = keyof typeof staffInvitationNotices
+
+export function staffInvitationNotice(value: unknown) {
+  if (typeof value === 'string' && Object.hasOwn(staffInvitationNotices, value)) return value as StaffInvitationNotice
+}
+
+export function staffInvitationNoticePath(invite: string | undefined, notice: StaffInvitationNotice) {
+  const query = new URLSearchParams({ notice })
+  if (invite) query.set('invite', invite)
+  return staffInvitationPath + '?' + query
+}
+
+export function staffInvitationLink(configuredOrigin: string | undefined, value: unknown) {
+  const origin = appOrigin(configuredOrigin)
+  const invite = inviteCode(value)
+  if (!origin || !invite) return null
+  const link = new URL(staffInvitationPath, origin)
+  link.searchParams.set('invite', invite)
+  return link.href
+}
+
+export function staffEmailCredentials(input: Record<string, unknown>) {
+  const invite = inviteCode(input.invite)
+  const { type, token_hash } = input
+  if (!invite || (type !== 'invite' && type !== 'email') || typeof token_hash !== 'string'
+    || !/^[A-Za-z0-9_-]{20,512}$/.test(token_hash)) return null
+  return { invite, type, token_hash }
+}
+
+export function staffEmailSession(input: Record<string, unknown>) {
+  const invite = inviteCode(input.invite)
+  const { type, refresh_token } = input
+  if (!invite || (type !== 'invite' && type !== 'magiclink') || typeof refresh_token !== 'string'
+    || !/^[A-Za-z0-9_-]{12,512}$/.test(refresh_token)) return null
+  return { invite, type, refresh_token }
+}
+
+export function staffEmailRedirectFragment(invite: string, fragment: string) {
+  const params = new URLSearchParams(fragment.replace(/^#/, ''))
+  const session = staffEmailSession({ invite, type: params.get('type'), refresh_token: params.get('refresh_token') })
+  if (session && params.getAll('type').length === 1 && params.getAll('refresh_token').length === 1) {
+    return { session }
+  }
+  if (params.get('error_code') === 'otp_expired') return { notice: 'verification' as const }
+  return { notice: 'incomplete' as const }
+}

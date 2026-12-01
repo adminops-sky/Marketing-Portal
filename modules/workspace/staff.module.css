@@ -1,0 +1,120 @@
+.rosterContainer { container:staff-roster / inline-size; position:relative; }
+.roster { table-layout:fixed; }
+.roster :is(th,td) { padding:.75rem .8rem; vertical-align:middle; overflow-wrap:anywhere; }
+.roster tbody tr[data-self] { background:color-mix(in oklab, var(--foreground) 3%, var(--surface)); }
+.identity { display:flex; align-items:center; gap:.75rem; }
+.identityText { min-inline-size:0; }
+.identityName { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .5rem; font-size:.875rem; line-height:1.35; }
+.identityName :global(.quiet-link) { display:inline; }
+.roster .identityName small { margin:0; }
+.roster :is(.identityTitle,.identityEmail,.accessLabel) { display:block; margin-block-start:.125rem; font-size:.75rem; }
+.roleName { display:inline-flex; align-items:baseline; gap:.35rem; color:var(--text); font-weight:630; line-height:1.35; }
+.roleName bdi { min-inline-size:0; }
+.roleName[data-platform] { align-items:center; color:var(--primary); }
+.roleName svg { flex:none; }
+.departmentName { color:var(--text); }
+.departmentName[data-unassigned] { color:var(--muted-text); }
+.workload { font-variant-numeric:tabular-nums; }
+.workload > :is(span,small):not(.cellLabel) { display:block; }
+.workload strong { color:var(--text); font-weight:600; }
+.workload small { font-size:.75rem; }
+.cellLabel { display:none; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.memberPanel :global(.pagination) { margin:0; padding-inline:1rem; }
+
+@container staff-roster (width >= 56rem) {
+  .roster th:first-child { padding-inline-start:1rem; }
+  .roster :is(th,td):last-child { padding-inline-end:1rem; }
+  .roster thead .identityCell { inline-size:42%; }
+  .roster thead .roleCell { inline-size:23%; }
+  .roster[data-owner] thead .identityCell { inline-size:30%; }
+  .roster[data-owner] thead .roleCell { inline-size:17%; }
+  .roster thead .workload { inline-size:12%; }
+  .roster thead .actionsCell { inline-size:7rem; text-align:end; }
+  .roster[data-owner] thead .actionsCell { inline-size:10.75rem; }
+  .actions { justify-content:end; }
+}
+
+@container staff-roster (width < 56rem) {
+  .roster, .roster tbody { display:block; }
+  .roster thead {
+    position:absolute;
+    inline-size:1px;
+    block-size:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+    white-space:nowrap;
+  }
+  .roster tbody tr {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:.75rem 1rem;
+    padding:1rem;
+    border-block-start:1px solid var(--line);
+  }
+  .roster tbody :is(th,td) { min-inline-size:0; padding:0; border:0; }
+  .roster tbody :is(.identityCell,.actionsCell) { grid-column:1/-1; }
+  .cellLabel { display:block; margin-block-end:.25rem; color:var(--muted-text); font-size:.75rem; font-weight:600; }
+  .actions > :is(a,button) { min-block-size:2.75rem; min-inline-size:2.75rem; }
+  .roster[data-admin] tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)) auto; }
+  .roster[data-admin] tbody .identityCell { grid-column:1/3; }
+  .roster[data-admin] tbody .actionsCell { grid-column:3; grid-row:1; justify-self:end; }
+  .roster[data-admin] tbody .departmentCell { grid-column:2/-1; }
+}
+
+@container staff-roster (34rem <= width < 56rem) {
+  .roster[data-owner] tbody tr { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+
+.actionPositioner { z-index:45; }
+.actionMenu {
+  inline-size:min(14.5rem,calc(100vw - 1.5rem),var(--available-width,100vw));
+  max-block-size:min(22rem,var(--available-height,100dvh));
+  overflow:auto;
+  padding:.3rem;
+  background:var(--popover);
+  color:var(--popover-foreground);
+  border:1px solid var(--line);
+  border-radius:var(--panel-radius);
+  box-shadow:0 .5rem 1.25rem rgb(0 0 0 / .2);
+}
+.actionMenu[hidden] { display:none; }
+.actionTitle { display:block; padding:.42rem .55rem; margin-block-end:.18rem; color:var(--muted-text); font-size:.75rem; font-weight:650; overflow-wrap:anywhere; }
+.actionGroup { display:grid; }
+.actionGroup:empty { display:none; }
+.actionGroup:not(:empty) + .actionGroup { border-block-start:1px solid var(--line); margin-block-start:.25rem; padding-block-start:.25rem; }
+.actionGroup > :is(a,button) {
+  justify-content:flex-start; inline-size:100%; min-block-size:2.25rem; height:auto; padding:.4rem .55rem; gap:.55rem;
+  background:transparent; color:var(--popover-foreground); border:0; font-size:.8125rem; text-align:start; white-space:normal; box-shadow:none;
+}
+.actionGroup > :is(a,button) svg { color:var(--muted-text); }
+.actionGroup > button[data-removal-variant='destructive'] svg { color:inherit; }
+.actionGroup > :is(a,button):hover { background:var(--accent); }
+.actionGroup > button[data-removal-variant='destructive']:hover { background:color-mix(in oklab,var(--destructive) 12%,transparent); }
+.actionGroup > :is(a,button):focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+.departmentList { padding:0; margin:0; list-style:none; }
+.departmentList li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem 1.25rem; padding:.85rem 1rem; }
+.departmentList li + li { border-block-start:1px solid var(--line); }
+.departmentIdentity { min-inline-size:0; display:flex; align-items:center; gap:.7rem; overflow-wrap:anywhere; }
+.departmentIdentity :global(.badge) { min-inline-size:2.65rem; justify-content:center; text-transform:uppercase; }
+.departmentIdentity strong { font-size:.875rem; font-weight:630; }
+.departmentActions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.departmentList .departmentActions { justify-content:flex-end; margin-inline-start:auto; }
+.invitationEmpty { display:flex; gap:.65rem; padding:.85rem 1rem 1rem; border-block-start:1px solid var(--line); font-size:.8125rem; }
+.invitationEmpty svg { flex:none; color:var(--muted-text); }
+.invitationEmpty p { margin-block-start:.2rem; color:var(--muted-text); }
+.accessPanel { margin-block-end:1rem; }
+.accessForm { display:flex; flex-wrap:wrap; align-items:end; gap:.65rem; padding:1rem; }
+.accessForm > :global(.field) { width:min(100%,15rem); }
+.formStatus { margin:0; flex-basis:100%; }
+.accessLegend {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
+  gap:1rem;
+  margin:0;
+  padding:1rem;
+  border-block-start:1px solid var(--line);
+  font-size:.875rem;
+}
+.accessLegend dt { font-weight:600; }
+.accessLegend dd { margin:.2rem 0 0; color:var(--muted-text); }

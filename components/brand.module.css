@@ -1,0 +1,24 @@
+.brand, .prominent {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 2.5rem;
+  font-weight: 710;
+  letter-spacing: -.025em;
+  line-height: 1.15;
+}
+
+.brand img, .prominent img {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.prominent {
+  font-size: 1.4rem;
+}
+
+.prominent img {
+  width: 3rem;
+  height: 3rem;
+}
