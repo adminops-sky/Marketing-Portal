@@ -1,16 +1,24 @@
+import { appOrigin } from '@/lib/config'
+
+const localConnectorHosts = ['localhost', '127.0.0.1', '[::1]']
+
+function connectorOrigin(configured: string | undefined, allowLocal: boolean) {
+  const origin = appOrigin(configured)
+  if (!origin || allowLocal) return origin
+  const url = new URL(origin)
+  const hostname = url.hostname.replace(/\.$/, '')
+  const local = localConnectorHosts.includes(hostname) || hostname.endsWith('.localhost')
+    || /^127\.(?:\d+\.){2}\d+$/.test(hostname) || hostname === '0.0.0.0'
+  return url.protocol === 'https:' && !local ? origin : null
+}
+
 export function connectorResource() {
-  const configured = process.env.APP_URL
-  if (!configured) return null
-  try {
-    const url = new URL(configured)
-    if (url.username || url.password || url.pathname!=='/' || url.search || url.hash) return null
-    if (url.protocol==='https:' || (url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname))) {
-      return url.origin+'/api/mcp'
-    }
-  } catch {
-    return null
-  }
-  return null
+  const vercelEnvironment = process.env.VERCEL_ENV
+  const local = process.env.NODE_ENV !== 'production' && (!vercelEnvironment || vercelEnvironment === 'development')
+  const productionDomain = vercelEnvironment === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined
+  const origin = connectorOrigin(process.env.APP_URL, local)
+    ?? (productionDomain ? connectorOrigin('https://' + productionDomain, false) : null)
+  return origin ? origin + '/api/mcp' : null
 }
 
 export function authIssuer(projectUrl: string) {
@@ -20,7 +28,7 @@ export function authIssuer(projectUrl: string) {
 export function matchesConnectorAudience(audience: unknown, resource: string) {
   if (audience === resource || (Array.isArray(audience) && audience.includes(resource))) return true
   const url = new URL(resource)
-  return audience === 'authenticated' && url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
+  return audience === 'authenticated' && url.protocol === 'http:' && localConnectorHosts.includes(url.hostname)
 }
 
 function protectedMetadataUrl(resource: string) {

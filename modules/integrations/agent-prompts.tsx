@@ -32,7 +32,7 @@ export function AgentPrompts({ endpoint, workspace, listening, projects, managem
       <Button type="button" variant="outline" size="lg" onClick={() => void copy('MCP endpoint',endpoint)}>
         {feedback?.copied && feedback.id === 'MCP endpoint' ? <Check aria-hidden="true"/> : <Copy aria-hidden="true"/>} Copy endpoint
       </Button>
-    </div> : <p className={styles.endpoint}>Set the deployment’s APP_URL to enable connector discovery.</p>}
+    </div> : <p className={styles.endpoint}>Set APP_URL to the portal’s public HTTPS origin to enable the MCP endpoint.</p>}
     <div className={styles.prompts}>
       {prompts.map(({ title, text }) => <button key={title} type="button" className={styles.prompt} onClick={() => void copy(title,text)} aria-label={'Copy prompt: ' + title}>
         <span><strong>{title}</strong>{feedback?.copied && feedback.id === title ? <Check size={15} aria-hidden="true"/> : <Copy size={15} aria-hidden="true"/>}</span>

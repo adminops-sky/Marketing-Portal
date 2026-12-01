@@ -12,7 +12,7 @@ For example, ask your agent to add **Warranty coverage** with the description �
 
 ## Enable at deployment
 
-1. Set `APP_URL` on the deployment to the canonical public HTTPS origin, without a path. Keep the Supabase URL and publishable key set to the same hosted project.
+1. Set `APP_URL` on the deployment to the canonical public HTTPS origin, without a path. On Vercel Production, MCP uses the project's production domain when `APP_URL` is missing or invalid for a hosted connector. Keep the Supabase URL and publishable key set to the same hosted project. [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables)
 2. In the Supabase project, update **Authentication → URL Configuration**. Set the Site URL to that HTTPS origin and allow the exact `/auth/callback` URL for email confirmation. Enable **Authentication → OAuth Server** and set the authorization path to `/oauth/consent`. Use dynamic client registration for clients configured to register, or create individual confidential/public clients and use their exact published callback URLs. Keep PKCE enabled. [Supabase OAuth server setup](https://supabase.com/docs/guides/auth/oauth-server/getting-started) · [Supabase MCP authentication](https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication)
 3. Verify the discovery document points to the same public MCP URL and Supabase Auth issuer. An unauthenticated POST to `/api/mcp` should return HTTP 401 with a Bearer resource metadata challenge. Approve a test workspace in the consent page, list tools, and verify access stops after revoking the grant in **Integrations**.
 
@@ -29,7 +29,7 @@ url = "https://your-portal-domain.example/api/mcp"
 
 The dashboard grant expires after 90 days and can be revoked immediately. Revocation removes Marketing Portal's workspace access even if the client retains an access token. Server-side token verification checks the Supabase issuer, connector audience, and OAuth client identity. The database checks the same identity against current workspace membership, grant expiry, and exact resource URL.
 
-A localhost URL is useful for local development and browser checks. The remote ChatGPT and Claude connectors need a publicly reachable HTTPS deployment. Verify OAuth for the actual domain and client before promoting it.
+A localhost URL is available during local development. The remote ChatGPT and Claude connectors need a publicly reachable HTTPS deployment. If an existing connector was authorized with a localhost URL, revoke that grant in **Integrations → Ask your agent** before reconnecting it with the public endpoint. Verify OAuth for the actual domain and client before promoting it.
 
 ## Deployment check
 
