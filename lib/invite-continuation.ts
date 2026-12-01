@@ -3,6 +3,8 @@ import { z } from 'zod'
 export const inviteCallbackCookie = 'jupiter-invite-callback'
 export const authorizationCallbackCookie = 'jupiter-authorization-callback'
 export const inviteCallbackPath = '/auth/callback'
+// Supabase authorization request IDs are opaque and are sent in URL paths.
+export const oauthAuthorizationId = z.string().min(32).max(128).regex(/^[A-Za-z0-9_-]+$/)
 
 export function inviteCode(value: unknown) {
   if (typeof value !== 'string') return undefined
@@ -20,7 +22,7 @@ export function invitePath(path: '/join' | '/login', value?: unknown, notice?: s
 }
 
 export function authContinuation(invite: unknown, authorizationId: unknown) {
-  return { invite: inviteCode(invite), authorizationId: z.uuid().safeParse(authorizationId).data }
+  return { invite: inviteCode(invite), authorizationId: oauthAuthorizationId.safeParse(authorizationId).data }
 }
 
 type AuthContinuation = ReturnType<typeof authContinuation>

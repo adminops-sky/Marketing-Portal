@@ -2,12 +2,13 @@
 
 import {redirect} from 'next/navigation'
 import {z} from 'zod'
+import {oauthAuthorizationId} from '@/lib/invite-continuation'
 import {authenticated} from '@/lib/supabase'
 import {connectorResource} from '@/modules/integrations/urls'
 
 export async function consentToConnector(form: FormData) {
   const input=z.object({
-    authorization:z.uuid(), workspace:z.uuid().optional(), decision:z.enum(['allow','deny']),
+    authorization:oauthAuthorizationId, workspace:z.uuid().optional(), decision:z.enum(['allow','deny']),
     access:z.enum(['read','manage']).default('read'),
   }).safeParse(Object.fromEntries(form))
   if (!input.success) redirect('/oauth/consent?notice=invalid')

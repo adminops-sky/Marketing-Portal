@@ -2,9 +2,9 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { buttonVariants } from '@/components/ui/button'
 import Link from 'next/link'
 import {redirect} from 'next/navigation'
-import {z} from 'zod'
 import {Brand} from '@/components/brand'
 import {Submit} from '@/components/submit'
+import {oauthAuthorizationId} from '@/lib/invite-continuation'
 import {authenticated} from '@/lib/supabase'
 import {consentToConnector} from './actions'
 import styles from './consent.module.css'
@@ -13,7 +13,7 @@ export default async function ConnectorConsent({searchParams}:{
   searchParams:Promise<{authorization_id?:string;notice?:string}>
 }) {
   const query=await searchParams
-  const authorization=z.uuid().safeParse(query.authorization_id)
+  const authorization=oauthAuthorizationId.safeParse(query.authorization_id)
   if (!authorization.success) return <ConsentError/>
   const { db, user } = await authenticated(undefined,authorization.data)
   const [details,workspaces]=await Promise.all([
