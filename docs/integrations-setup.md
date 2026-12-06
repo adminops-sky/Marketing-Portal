@@ -37,6 +37,27 @@ In **Brand Portfolio → View Meta accounts**, owners and administrators can rev
 
 Choose **Authorize ad accounts** to request read access. The directory shows available ad accounts and their last 30 days of account-level spend, impressions and clicks in the ad account’s currency and reporting time zone. **Campaigns → Import from Meta** also accepts an ad account ID and a token with `ads_read`. [Meta Ads Insights](https://developers.facebook.com/docs/graph-api/reference/adaccount/insights/) · [Meta Campaigns API](https://developers.facebook.com/docs/marketing-api/reference/ad-account/campaigns/)
 
+## Google reports
+
+In the client’s workspace, an owner or admin with Full access to Integrations opens **Workspace settings → Integrations → Google reporting**. Choose the client under **Client for resource mappings** and select **Show client mappings**. Expand each source and save its resource independently.
+
+| Source | Resource field |
+| --- | --- |
+| Google Ads | **Ads customer ID** accepts the 10-digit ID with or without dashes. Enter the **Ads manager ID** only when the connection uses a manager account. |
+| Google Analytics 4 | **GA4 property ID** takes the numeric property ID. |
+| Google Search Console | **Search Console property** takes the exact URL-prefix property or a domain property such as `sc-domain:example.com`. |
+| Google Tag Manager | **Tag Manager container** accepts the public `GTM-…` ID, the URL of an open container in the Tag Manager console, or the `accounts/<account ID>/containers/<container ID>` API path. After authorizing the source, **Find accessible resources** can fill the field. |
+
+Save the agreed reporting priorities, history and refresh interval with each mapping. You can save these settings before enabling reports or authorizing Google. Jupiter verifies the resource against the authorized Google account before the first sync and resolves public Tag Manager IDs through Google's read-only container lookup. Open **Market Intelligence → Google reports** after enabling reports. Reports respect existing client account access. Tag Manager compares the current live configuration with the last different live configuration Jupiter observed. A comparison appears after Jupiter captures two published versions. [Tag Manager container lookup](https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2/accounts.containers/lookup)
+
+For OAuth, enable the Google Ads, Analytics Admin, Analytics Data, Search Console, and Tag Manager APIs on the Google Cloud project. Create a web OAuth client and register the exact `APP_URL/api/auth/google/callback` redirect URI. Set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and `GOOGLE_CREDENTIAL_KEY` on the portal server. Generate the credential key with a cryptographically random 32-byte value encoded as unpadded base64url and keep it stable across deployments. Google Ads production accounts require Explorer access or higher on the OAuth client’s Cloud project. [Google OAuth web-server setup](https://developers.google.com/identity/protocols/oauth2/web-server) · [Google Ads production access](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)
+
+For the scheduled worker, set `GOOGLE_SYNC_CRON_SECRET` on the portal server. On a hosted Supabase database with Cron and pg_net, save the app’s HTTPS origin as `jupiter_google_worker_origin` and the identical secret as `jupiter_google_sync_secret` in Vault. The schedule calls `POST /api/internal/google/sync` only when an enabled client mapping is due. If using a different scheduler, have it call the same endpoint with `Authorization: Bearer <GOOGLE_SYNC_CRON_SECRET>`.
+
+On this production domain, register `https://marketing-portal-brown.vercel.app/api/auth/google/callback` in Google Cloud. After adding the server variables and deploying, use **Authorize** for each Google source. For an authorized client resource, **Sync now** can collect the first due day or the current Tag Manager snapshot. The scheduled worker fills the remaining date history in subsequent runs. **Market Intelligence → Google reports** shows the synchronized days for the selected client and date range. If the selected dates have partial coverage, available totals reflect the saved days. [Google OAuth redirect URIs](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+For the pilot, compare each selected period with its source UI using the same account, time zone, currency, attribution, and filters. Check the first successful sync and reconcile an expired grant, a resumed backfill, and another client’s access before broadening the rollout. Start with two observable Tag Manager publications.
+
 ## AI classification, categorization and advice
 
 1. Generate an API key in Gemini, OpenAI, or Anthropic. Under **Integrations → AI signal classification**, save the key in the provider's section and choose it under **Active provider → Set provider**. The portal uses that workspace selection for AI tasks. [Gemini API keys](https://ai.google.dev/gemini-api/docs/api-key) · [OpenAI API keys](https://platform.openai.com/api-keys) · [Anthropic Console](https://console.anthropic.com/)

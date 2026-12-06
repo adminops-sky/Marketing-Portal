@@ -1,3 +1,16 @@
+.filters {
+  display:grid; grid-template-columns:minmax(0,1.45fr) repeat(2,minmax(0,1fr)) max-content;
+  align-items:end; gap:.75rem; padding:1rem; min-inline-size:0;
+}
+.filters > div { min-inline-size:0; }
+.filterButton { min-block-size:var(--control-height); }
+@media (max-width:62rem) {
+  .filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .filters > button { justify-self:start; }
+}
+@media (max-width:34rem) {
+  .filters { grid-template-columns:minmax(0,1fr); }
+}
 .voice { margin-block:1rem; }
 .coverage { display:flex; flex-wrap:wrap; gap:.6rem 1.6rem; padding:0 1rem 1rem; margin:0; }
 .coverage div { display:flex; align-items:baseline; flex-wrap:wrap; gap:.15rem .5rem; }
@@ -7,10 +20,7 @@
 .voice .mentions, .share { font-variant-numeric:tabular-nums; }
 .share { inline-size:23%; min-inline-size:5rem; }
 .share strong { color:var(--text); }
-.share meter { display:block; appearance:none; inline-size:100%; block-size:.4rem; margin-block-start:.4rem; }
-.share meter::-webkit-meter-bar { border:0; border-radius:1rem; background:var(--line); }
-.share meter::-webkit-meter-optimum-value { border-radius:1rem; background:var(--primary); }
-.share meter::-moz-meter-bar { border-radius:1rem; background:var(--primary); }
+.share meter { margin-block-start:.4rem; }
 .evidenceLinks { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; font-size:.8rem; font-weight:400; }
 .evidenceLinks a { display:flex; align-items:baseline; gap:.4rem; color:var(--muted-text); text-underline-offset:.18em; }
 .evidenceLinks a:hover, .evidenceLinks a:focus-visible { color:var(--text); text-decoration:underline; }

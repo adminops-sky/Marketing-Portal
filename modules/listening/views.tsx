@@ -6,6 +6,7 @@ import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
 import { Submit } from '@/components/submit'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { DatePickerField } from '@/components/ui/date-picker'
 import { FilterSelect, FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { workspaceAction } from '@/modules/workspace/actions'
@@ -20,8 +21,10 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { ProjectField } from '@/modules/workspace/work-views'
 import { collectionPlatforms, platformNames } from './scrapecreators'
 import { CopySignalSummary, SignalsLiveBanner } from './realtime'
-import { keywordRulesSchema, signalSegments, signalTopics } from './classify'
-import { saveSignalKeywords } from './classification-actions'
+import { keywordRulesSchema, signalSegments, signalTopicLabel, signalTopicName, signalTopics } from './classify'
+import { CategorySettings, SentimentSettings } from './category-settings'
+import { KeywordSettings } from './keyword-settings'
+import { signalSentiment, signalSentimentLabel } from './signal-sentiment'
 import { removeCollectionHistory, removeListeningRecord } from './removal-actions'
 import { MarketingAdviceCard } from './marketing-advice-card'
 import { SourceSchedule } from './source-schedule'
@@ -70,23 +73,20 @@ export async function Sources({ctx}:{ctx:Context}) {
   const wid = ctx.workspace.id
   const admin = sourceAdmins.includes(ctx.role)
   const canEdit = admin && ctx.listeningWrite
-  const managesProviders = admin && ctx.accessLevel === 'full' && ctx.features.includes('integrations')
+  const managesProviders = admin && ctx.sectionLevels.integrations === 'full' && ctx.features.includes('integrations')
   const integrationsPath = workspaceViewPath(wid,'integrations')
-  const [items, projectRows, runs, statuses, readiness, accounts, dailyUsage] = await Promise.all([
+  const [items, projectRows, runs, statuses, readiness, dailyUsage] = await Promise.all([
     sources(ctx),ctx.features.includes('projects') ? projects(ctx) : [],syncRuns(ctx),sourceCollectionStatuses(ctx),collectionProviders(ctx),
-    admin && ctx.features.includes('accounts') ? ctx.db.from('time_accounts').select('id,name,archived_at').eq('workspace_id',wid).order('name') : null,
     admin && ctx.features.includes('integrations') ? ctx.db.rpc('collection_daily_usage',{wid}) : null,
   ])
   if (dailyUsage?.error) throw new Error('Daily collection usage is unavailable.')
-  if (accounts?.error) throw new Error('Client account options are unavailable.')
   const action = workspaceAction.bind(null,ctx.workspace.id,'source')
   const collect = workspaceAction.bind(null,ctx.workspace.id,'collect')
   const schedule = workspaceAction.bind(null,wid,'source-schedule')
-  const linkAccount = workspaceAction.bind(null,wid,'source-account')
   const sourceNames = new Map(items.map(item=>[item.id,item.name]))
   const configured = new Set([...readiness].filter(([,state])=>state.configured).map(([provider])=>provider))
   const collecting = [...statuses.values()].some(run=>run.state==='queued' || run.state==='running')
-  const canClearHistory = canEdit && ctx.accessLevel==='full'
+  const canClearHistory = canEdit && ctx.sectionLevels.listening==='full'
   return <>
     <PageHeading title="Sources" description="Collect from approved communities, competitor profiles, and owned channels."
       action={managesProviders && <Link className={buttonVariants({variant:'outline',size:'lg'})} href={integrationsPath}>Manage providers</Link>} />
@@ -154,16 +154,6 @@ export async function Sources({ctx}:{ctx:Context}) {
             <SourceEligibility eligibility={item.eligibility} rights={item.rights_note??''}
               action={saveSourceEligibility.bind(null,wid,item.id)}/>
           </details>
-          {accounts && (accounts.data?.length || item.time_account_id) ? <details className={styles.sourceDisclosure}><summary>Client credit budget <ChevronDown size={15} aria-hidden="true"/></summary>
-            <form action={linkAccount} className="form-grid single">
-              <input type="hidden" name="source" value={item.id}/>
-              <FormSelect label="Client account" name="account" defaultValue={item.time_account_id??''} options={[
-                {value:'',label:'Workspace only'},
-                ...(accounts.data ?? []).filter(account=>!account.archived_at || account.id===item.time_account_id).map(account=>({
-                  value:account.id,label:account.name,detail:account.archived_at ? 'Archived' : undefined,
-                })),
-              ]}/><Submit secondary>Save account</Submit>
-            </form></details> : null}
         </> : scheduleSummary && <p className={styles.scheduleReadonly}><CalendarClock size={16} aria-hidden="true"/><span>{scheduleSummary}</span></p>}
         {canEdit && <div className={styles.sourceManagement} role="group" aria-label={'Manage '+item.name}>
           <DetailSheet title="Edit source" description={item.name} triggerVariant="ghost"
@@ -177,7 +167,7 @@ export async function Sources({ctx}:{ctx:Context}) {
               <p className="text-sm text-muted-foreground">Changing the monitoring purpose moves existing posts to the matching view and keeps the collection schedule. Changing the public reference requires a new approval.</p>
             </RecordEditForm>
           </DetailSheet>
-          {ctx.accessLevel==='full' && <DeleteRecordDialog kind="source" name={item.name}
+          {ctx.sectionLevels.listening==='full' && <DeleteRecordDialog kind="source" name={item.name}
             action={deleteWorkspaceRecord.bind(null,wid,'source',item.id)}/>}
         </div>}
       </article>
@@ -213,9 +203,10 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const id = nullableId(query.id)
   const parent = nullableId(query.parent)
   const term = onlyString(query.q).slice(0,120)
-  const sentiment = z.enum(sentiments).safeParse(onlyString(query.sentiment)).data
+  const sentiment = signalSentiment.safeParse(onlyString(query.sentiment)).data
   const source = nullableId(query.source)
-  const topic = z.enum(topics).safeParse(onlyString(query.topic)).data
+  const requestedTopic = onlyString(query.topic)
+  const topic = requestedTopic==='unclassified' ? requestedTopic : signalTopicName.safeParse(requestedTopic).data
   const evidence = z.enum(evidenceTypes).safeParse(onlyString(query.evidence)).data
   const segment = z.enum(signalSegments).safeParse(onlyString(query.segment)).data
   const flag = z.enum(alertTypes).safeParse(onlyString(query.flag)).data
@@ -223,16 +214,25 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const recentFirst = onlyString(query.order)==='recent'
   const page = Math.min(1000, Math.max(1, Number.parseInt(onlyString(query.page),10)||1))
   const admin = sourceAdmins.includes(ctx.role)
-  const canRemove = admin && ctx.listeningWrite && ctx.accessLevel === 'full'
+  const canRemove = admin && ctx.listeningWrite && ctx.sectionLevels.listening === 'full'
   const canCreateTask = taskManagers.includes(ctx.role) && ctx.features.includes('tasks')
-  const canConfigure = ctx.listeningWrite && ['owner','admin','manager','analyst'].includes(ctx.role)
-  const [result,sourceRows,readiness,alerts,settings] = await Promise.all([
+  const canConfigure = ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && ['owner','admin','manager','analyst'].includes(ctx.role)
+  const [result,sourceRows,readiness,alerts,settings,catalog,sentimentCatalog,topicCatalog] = await Promise.all([
     signals(ctx,{term,sentiment,source,id,topic,evidence,segment,flag,parent,recent:!!period,priority:!recentFirst && !parent,page}),
     sources(ctx),
     admin ? collectionProviders(ctx) : null,
     id ? null : ctx.db.rpc('listening_flags',{wid}),
     canConfigure && !id ? ctx.db.rpc('signal_keyword_rules',{wid}) : null,
+    canConfigure && !id ? ctx.db.rpc('read_competitor_classifications',{wid}) : null,
+    ctx.db.rpc('signal_sentiment_catalog',{wid}),
+    id ? null : ctx.db.rpc('workspace_signal_topic_types',{wid}),
   ])
+  const sentimentNames = new Map(sentimentCatalog.data?.map(option=>[option.code,option.name]))
+  const sentimentName = (code:string) => signalSentimentLabel(code,sentimentNames)
+  const builtInSentiments = filterOptions(sentiments,'All sentiments').slice(1)
+  const customOptions = (sentimentCatalog.data??[]).map(option=>({
+    value:option.code,label:option.name,disabled:option.archived,detail:option.archived?'Retired':undefined,
+  }))
   const rules = settings?.error ? undefined : keywordRulesSchema.safeParse(settings?.data).data
   const activeAlerts = alerts?.data?.reduce((total, alert) => total + alert.records, 0) ?? 0
   const emergencyCount = alerts?.data?.filter(alert => alert.flag === 'possible emergency').reduce((total, alert) => total + alert.records, 0) ?? 0
@@ -253,16 +253,18 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   return <>
     <PageHeading title="Signals" description="Search collected posts and comments, review sentiment, and follow up." />
     <SignalsLiveBanner workspace={wid} destination={path}/>
-    {canConfigure && !id && <details id="classification" className={`panel ${styles.classification}`}>
-      <summary><SlidersHorizontal size={17} aria-hidden="true"/><strong>Automatic classification</strong><ChevronDown size={16} aria-hidden="true"/></summary>
-      <div>
-        <p>Add phrases in English or Arabic for each topic. Separate phrases with commas or line breaks. Rules apply as new evidence is collected.</p>
-        {ctx.features.includes('integrations') && <Link className="quiet-link" href={workspaceViewPath(wid,'integrations')+'#classification'}>Set up Gemini, GPT, or Claude <ArrowUpRight size={14} aria-hidden="true"/></Link>}
-      </div>
-      {rules ? <form action={saveSignalKeywords.bind(null,wid)} className="form-grid">
-        {signalTopics.map(topic => <Field key={topic} label={topic[0].toUpperCase()+topic.slice(1)}><textarea name={topic} rows={2} maxLength={1968} dir="auto" defaultValue={rules[topic]?.join(', ')}/></Field>)}
-        <div className="form-actions"><Submit>Save keyword rules</Submit></div>
-      </form> : <p role="status">Keyword rules are unavailable. Reload after the database has been updated.</p>}
+    {canConfigure && !id && <details id="classification" open={query.settings==='classification' || undefined} className={`panel ${styles.classification}`}>
+      <summary><SlidersHorizontal size={17} aria-hidden="true"/><strong>Segmentation settings</strong><ChevronDown size={16} aria-hidden="true"/></summary>
+      <section className={styles.rulesSection} aria-labelledby="signal-keywords">
+        <header><div><h3 id="signal-keywords">Signal topic keywords</h3>
+          <p>Add English or Arabic phrases to guide topic classification for new evidence.</p></div>
+          {ctx.features.includes('integrations') && <Link className="quiet-link" href={workspaceViewPath(wid,'integrations')+'#classification'}>AI settings <ArrowUpRight size={14} aria-hidden="true"/></Link>}
+        </header>
+        {rules ? <KeywordSettings key={wid} workspace={wid} topics={signalTopics} rules={rules}/>
+          : <p role="status">Keyword rules could not be loaded.</p>}
+      </section>
+      <CategorySettings wid={wid} catalog={catalog?.data}/>
+      <SentimentSettings wid={wid} builtIns={builtInSentiments} catalog={sentimentCatalog.data??undefined}/>
     </details>}
     {activeAlerts > 0 && <aside className={`panel ${styles.alertStrip}`} aria-label="Open crisis flags">
       <ShieldAlert className={styles.alertIcon} size={19} aria-hidden="true"/>
@@ -280,7 +282,11 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
       {parent && <input type="hidden" name="parent" value={parent}/>}
       <div className={styles.primaryFilters}>
         <Field label="Search content"><Input name="q" type="search" maxLength={120} dir="auto" defaultValue={term} placeholder="Search in English or Arabic"/></Field>
-        <FilterSelect label="Sentiment" name="sentiment" value={sentiment??''} options={filterOptions(sentiments,'All sentiments')}/>
+        <FilterSelect label="Sentiment" name="sentiment" value={sentiment??''} options={[
+          {value:'',label:'All sentiments'}, ...builtInSentiments,
+          ...customOptions.map(option=>({...option,disabled:false})),
+          ...(sentiment?.startsWith('custom_') && !sentimentNames.has(sentiment) ? [{value:sentiment,label:'Custom sentiment'}] : []),
+        ]}/>
         <FilterSelect label="Source" name="source" value={source??''} options={[
           { value:'', label:'All sources' },
           ...(source && !sourceById.has(source) ? [{value:source,label:'Selected source'}] : []),
@@ -292,7 +298,11 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
           <ChevronDown size={16} aria-hidden="true"/></summary>
         <div className={styles.filterOptions}>
           <FilterSelect label="Evidence" name="evidence" value={evidence??''} options={filterOptions(evidenceTypes,'All evidence')}/>
-          <FilterSelect label="Topic" name="topic" value={topic??''} options={filterOptions(topics,'All topics')}/>
+          <FilterSelect label="Topic" name="topic" value={topic??''} options={[
+            ...filterOptions(topics,'All topics'),
+            ...[...new Set([...(topicCatalog?.data ?? []),...(topic && !topics.some(item=>item===topic)?[topic]:[])])]
+              .map(value=>({value,label:signalTopicLabel(value)})),
+          ]}/>
           <FilterSelect label="Conversation segment" name="segment" value={segment??''} options={filterOptions(signalSegments,'All segments')}/>
           <FilterSelect label="Flag" name="flag" value={flag??''} options={filterOptions(alertTypes,'All flags')}/>
           <FilterSelect label="Collected" name="period" value={period} options={[{value:'',label:'Any time'},{value:'30d',label:'Last 30 days'}]}/>
@@ -313,7 +323,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
         <header><div><strong>{origin?.name??'Source'}</strong><small>{origin?providerNames[origin.provider]:'Provider unavailable'} · {label(row.evidence_kind)} · {row.published_at?'Published':'Observed'} <time dateTime={row.published_at??row.observed_at}>{formatPortalTime(row.published_at??row.observed_at)}</time></small></div>
           <div className={`chips ${styles.chips}`}>
             {row.alert_type && <span className="badge signal-alert"><ShieldAlert size={14} aria-hidden="true"/>{row.alert_type}</span>}
-            <span className={'badge sentiment-'+row.sentiment}>{label(row.sentiment)}</span>
+            <span className={'badge sentiment-'+row.sentiment}><bdi>{sentimentName(row.sentiment)}</bdi></span>
             {row.topic && <span className="badge">{row.topic}</span>}
             {row.classification_method==='keyword' && <span className="badge">Keyword match</span>}
             {row.segment && row.segment!=='unassigned' && <span className="badge">{row.segment}</span>}
@@ -330,7 +340,11 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
         {row.metrics_observed_at && <small className={styles.metricsTime}>Engagement observed <time dateTime={row.metrics_observed_at}>{formatPortalTime(row.metrics_observed_at)}</time></small>}
         {ctx.listeningWrite && (listeningRoles.includes(ctx.role)||ctx.role==='lead') ? <details className={`record-details ${styles.reviewDisclosure}`}><summary>Review signal <ChevronDown size={14} aria-hidden="true"/></summary>
           <form action={reviewAction} className="form-grid"><input type="hidden" name="signal" value={row.id}/>{id && <input type="hidden" name="focus" value="yes"/>}
-            <FormSelect label="Sentiment" name="sentiment" defaultValue={row.sentiment} options={sentiments.map(value=>({value,label:label(value)}))}/>
+            <FormSelect label="Sentiment" name="sentiment" defaultValue={row.sentiment} options={[
+              ...builtInSentiments, ...customOptions.filter(option=>!option.disabled || option.value===row.sentiment)
+                .map(option=>({...option,disabled:false})),
+              ...(row.sentiment.startsWith('custom_') && !sentimentNames.has(row.sentiment) ? [{value:row.sentiment,label:sentimentName(row.sentiment)}] : []),
+            ]}/>
             <FormSelect label="Review status" name="review" defaultValue={row.review_status} options={reviews.map(value=>({value,label:label(value)}))}/>
             <div className="form-actions"><Submit secondary>Save review</Submit></div>
           </form></details> : null}
@@ -352,10 +366,11 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
 
 export async function MarketIntelligence({ ctx }: { ctx: Context }) {
   const wid = ctx.workspace.id
-  const [breakdown, flags, activity] = await Promise.all([
+  const [breakdown, flags, activity, sentiments] = await Promise.all([
     ctx.db.rpc('listening_breakdown',{wid}),
     ctx.db.rpc('listening_flags',{wid}),
     ctx.db.rpc('listening_activity',{wid}),
+    ctx.db.rpc('signal_sentiment_catalog',{wid}),
   ])
   if (breakdown.error || flags.error) throw new Error('Listening activity is unavailable.')
   const sentimentTotals = new Map<string, number>()
@@ -385,18 +400,18 @@ export async function MarketIntelligence({ ctx }: { ctx: Context }) {
     {activity.data ? <ActivityChart days={activity.data}/> : <section className="panel"><Empty title="Activity chart unavailable">Try again after the database is updated.</Empty></section>}
     <div className="overview-grid">
       <Breakdown title="Topic clusters" data={topicTotals} path={destination} filter="topic"/>
-      <Breakdown title="Sentiment" data={sentimentTotals} path={destination} filter="sentiment"/>
+      <Breakdown title="Sentiment" data={sentimentTotals} path={destination} filter="sentiment" names={new Map(sentiments.data?.map(item=>[item.code,item.name]))}/>
     </div>
-    {ctx.listeningWrite && <MarketingAdviceCard workspace={wid} canManageProvider={ctx.accessLevel==='full' && sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations')}/>}
+    {ctx.listeningWrite && <MarketingAdviceCard workspace={wid} canManageProvider={ctx.sectionLevels.integrations==='full' && sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations')}/>}
   </>
 }
 
-function Breakdown({title,data,path,filter}:{title:string;data:Map<string,number>;path:string;filter:string}) {
+function Breakdown({title,data,path,filter,names}:{title:string;data:Map<string,number>;path:string;filter:string;names?:Map<string,string>}) {
   const sorted=[...data].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))
   return <section className="panel">
     <header className="panel-header"><div><h2>{title}</h2><p>Signals collected in the last 30 days</p></div></header>
     {sorted.length ? <ul className="queue-list">{sorted.map(([key,total])=><li key={key}>
-      <Link href={path+'?'+new URLSearchParams({[filter]:key,period:'30d'})}><strong className="breakdown-label">{label(key)}</strong></Link>
+      <Link href={path+'?'+new URLSearchParams({[filter]:key,period:'30d'})}><strong className="breakdown-label">{signalSentimentLabel(key,names)}</strong></Link>
       <span>{total.toLocaleString('en')}</span>
     </li>)}</ul> : <Empty title="No collected signals">Data will appear after an approved source is collected.</Empty>}
   </section>
@@ -407,7 +422,7 @@ export async function CrisisWatch({ ctx }: { ctx: Context }) {
   const {data,error} = await ctx.db.rpc('listening_flags',{wid})
   if (error) throw new Error('Crisis alerts are unavailable.')
   const path = workspaceViewPath(wid,'signals')
-  const canDismiss = ctx.listeningWrite && ctx.accessLevel === 'full' && sourceAdmins.includes(ctx.role)
+  const canDismiss = ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && sourceAdmins.includes(ctx.role)
   return <>
     <PageHeading title="Crisis watch" description="Review unresolved safety flags and complaints from the last seven days."/>
     <SignalsLiveBanner workspace={wid} destination={path}/>
@@ -433,14 +448,14 @@ export async function CrisisWatch({ ctx }: { ctx: Context }) {
 export async function Reports({ ctx }: {ctx:Context}) {
   const items = await reports(ctx)
   const create = workspaceAction.bind(null,ctx.workspace.id,'report')
-  const canDelete = sourceAdmins.includes(ctx.role) && ctx.accessLevel === 'full'
+  const canDelete = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.reports === 'full'
   return <>
     <PageHeading title="Reports" description="Save fixed counts from collected evidence for a selected date range."/>
-    {ctx.listeningWrite && ctx.accessLevel !== 'view' && listeningRoles.includes(ctx.role) ? <details open={!items.length} className="panel create-panel"><summary><Plus size={17}/> Create report</summary>
+    {ctx.listeningWrite && ctx.sectionLevels.reports !== 'view' && listeningRoles.includes(ctx.role) ? <details open={!items.length} className="panel create-panel"><summary><Plus size={17}/> Create report</summary>
       <form action={create} className="form-grid">
         <Field label="Report name"><input name="title" required maxLength={100}/></Field>
-        <Field label="From date"><input type="date" name="period_start" required/></Field>
-        <Field label="To date, inclusive"><input type="date" name="period_end" required/></Field>
+        <DatePickerField label="From date" name="period_start" required/>
+        <DatePickerField label="To date, inclusive" name="period_end" required/>
         <div className="form-actions"><Submit>Save snapshot</Submit></div>
       </form>
     </details> : null}

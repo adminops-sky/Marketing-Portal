@@ -3,6 +3,7 @@ import { Field, Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
 import { Submit } from '@/components/submit'
+import { DatePickerField } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { classifyWorkRecord } from '@/modules/listening/work-classification-actions'
 import { classificationProviderNames } from '@/modules/listening/work-classification'
@@ -20,8 +21,8 @@ const labels:Record<string,string> = {planned:'Planned',active:'Active',finished
 function CampaignFields({campaign}: {campaign?:Campaign}) {
   return <>
     <Field label="Campaign name"><Input name="name" required maxLength={100} defaultValue={campaign?.name}/></Field>
-    <Field label="Start date"><Input name="starts_on" type="date" defaultValue={campaign?.starts_on ?? ''}/></Field>
-    <Field label="End date"><Input name="ends_on" type="date" defaultValue={campaign?.ends_on ?? ''}/></Field>
+    <DatePickerField label="Start date" name="starts_on" defaultValue={campaign?.starts_on ?? ''}/>
+    <DatePickerField label="End date" name="ends_on" defaultValue={campaign?.ends_on ?? ''}/>
     <Field label="Objective"><textarea name="objective" maxLength={1000} rows={3} defaultValue={campaign?.objective}/></Field>
   </>
 }
@@ -33,8 +34,8 @@ export async function Campaigns({ctx,page:rawPage}: {ctx:Awaited<ReturnType<type
   const [result,projectRows] = await Promise.all([campaigns(ctx,page,size),ctx.features.includes('projects') ? projects(ctx) : []])
   const path = workspaceViewPath(wid,'campaigns')
   const names = new Map(projectRows.map(project=>[project.id,project.name]))
-  const canManage = ctx.accessLevel!=='view' && campaignManagers.includes(ctx.role)
-  const canImport = ctx.accessLevel!=='view' && sourceAdmins.includes(ctx.role) && ctx.features.includes('portfolio') && projectRows.length>0
+  const canManage = ctx.sectionLevels.campaigns!=='view' && campaignManagers.includes(ctx.role)
+  const canImport = ctx.sectionLevels.campaigns!=='view' && sourceAdmins.includes(ctx.role) && ctx.features.includes('portfolio') && projectRows.length>0
   const create = canManage && projectRows.length>0
   return <>
     <PageHeading title="Campaigns" description="Plan campaigns, edit their details, and track their status by project."
@@ -79,7 +80,7 @@ export async function Campaigns({ctx,page:rawPage}: {ctx:Awaited<ReturnType<type
               {campaign.status==='planned' && <Submit secondary name="operation" value="start">Start campaign</Submit>}
               <Submit secondary name="operation" value="stop">Stop campaign</Submit>
             </form>}
-            {ctx.accessLevel!=='view' && result.categoriesReady && <form action={classifyWorkRecord.bind(null,wid,'campaign',campaign.id,{page:String(page)})}>
+            {ctx.sectionLevels.campaigns!=='view' && result.categoriesReady && <form action={classifyWorkRecord.bind(null,wid,'campaign',campaign.id,{page:String(page)})}>
               <Submit secondary>{campaign.ai_category ? 'Reclassify with AI' : 'Classify with AI'}</Submit>
             </form>}
           </div>}

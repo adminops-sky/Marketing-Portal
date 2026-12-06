@@ -1,3 +1,4 @@
 {
+  "entry": ["tests/*.test.ts", "modules/google/*.test.*", "modules/notifications/*.test.ts"],
   "ignorePatterns": ["lib/database.types.ts"]
 }

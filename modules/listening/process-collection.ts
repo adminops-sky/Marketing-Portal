@@ -6,6 +6,7 @@ import { classificationSchema, classifierOptions, type Classification } from './
 import { classifyWork, workClassifierSchema } from './work-classification.ts'
 import { classifyCollectionPage, collectProviderPage, type CollectionProvider } from './creatorcrawl.ts'
 import { collectionPlatforms, type CollectionResult } from './scrapecreators.ts'
+import { readSignalClassifier } from './classifier-data.ts'
 
 type Job = ApplicationDatabase['public']['Functions']['claim_listening_page']['Returns'][number]
 
@@ -52,7 +53,7 @@ export async function processCollectionPage(db: SupabaseClient<ApplicationDataba
   if (result.items.length && !signal?.aborted) {
     const [prior, configuration] = await Promise.all([
       db.rpc('read_collection_classifications', { rid: job.run_id, external_ids: result.items.map(item => item.external_id) }),
-      db.rpc('worker_signal_classification', { wid }),
+      readSignalClassifier(db,wid),
     ])
     settings = workClassifierSchema.safeParse(configuration.data).data
     if (!settings) console.error('Signal classification settings unavailable', { code: configuration.error?.code })

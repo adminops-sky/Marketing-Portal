@@ -6,6 +6,8 @@ const config: NextConfig = {
   devIndicators: false,
   experimental: {
     serverActions: { bodySizeLimit: '4mb' },
+    // Recompile on a dev-server restart instead of reusing stale Turbopack chunks.
+    turbopackFileSystemCacheForDev: false,
     // Next 16.4.6's server Fast Refresh can retain stale exports after route and action edits.
     turbopackServerFastRefresh: false,
   },

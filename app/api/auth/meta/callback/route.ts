@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   }
 
   const ctx = await requireWorkspace(state.workspace)
-  if (ctx.accessLevel!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('portfolio') || ctx.user !== state.user || ctx.sessionId !== state.session) {
+  if (ctx.sectionLevels.portfolio!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('portfolio') || ctx.user !== state.user || ctx.sessionId !== state.session) {
     return response('permission')
   }
   if (request.nextUrl.searchParams.has('error')) return response('cancelled')

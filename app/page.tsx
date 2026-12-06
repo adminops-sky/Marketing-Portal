@@ -6,7 +6,8 @@ import { Notice } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { supabaseConfig } from '@/lib/config'
 import { authenticated } from '@/lib/supabase'
-import { platformNavigationRole } from '@/modules/workspace/session'
+import { canAdministerAccounts, platformNavigationRole } from '@/modules/workspace/session'
+import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { signOut } from './auth/actions'
 import { WorkspaceCreationForm } from './workspace-creation-form'
 import styles from './workspace-creation.module.css'
@@ -19,6 +20,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
   </section></div></main>
 
   const [{ db, email }, query, platformRole] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
+  const canCreate = await canAdministerAccounts()
   if (query.new !== '1' && !query.notice) {
     if (platformRole === 'super-admin') redirect('/platform')
     const { data, error } = await db.from('workspaces').select('id').order('created_at').limit(1)
@@ -30,14 +32,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
     <div className={styles.shell}>
       <header className={styles.header}>
         <Brand />
-        {platformRole && <Link className={styles.back} href="/platform"><ArrowLeft aria-hidden="true" /> Back to platform</Link>}
+        <div className={styles.headerActions}>
+          <NotificationCenter/>
+          {platformRole && <Link className={styles.back} href="/platform"><ArrowLeft aria-hidden="true" /> <span>Back to platform</span></Link>}
+        </div>
       </header>
       <section className={styles.card} aria-labelledby="create-workspace-title">
         <div className={styles.content}>
-          <h1 id="create-workspace-title">Create a workspace</h1>
-          <p className={styles.intro}>Give your team one place to manage projects and monitor your market.</p>
+          <h1 id="create-workspace-title">{canCreate ? 'Create a workspace' : 'Join a workspace'}</h1>
+          <p className={styles.intro}>{canCreate ? 'Give your team one place to manage projects and monitor your market.' : 'Use an invitation code from your workspace administrator.'}</p>
           <Notice code={query.notice} />
-          <WorkspaceCreationForm />
+          {canCreate && <WorkspaceCreationForm />}
         </div>
         <nav className={styles.options} aria-label="Other workspace options">
           {!platformRole && <Link href="/join" className={styles.option}>
@@ -59,7 +64,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
           <form action={signOut}>
             <Button type="submit" variant="ghost" className={styles.accountAction}><LogOut aria-hidden="true" /> Sign out</Button>
           </form>
-          <Link href="/settings/account/delete" className={styles.accountAction}>Delete account</Link>
+          {canCreate && <Link href="/settings/account/delete" className={styles.accountAction}>Delete account</Link>}
         </div>
       </footer>
     </div>

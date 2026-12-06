@@ -19,6 +19,7 @@
   padding-block-end: 1rem;
   border-block-end: 1px solid var(--line);
 }
+.headerActions { display:flex; align-items:center; gap:.5rem; margin-inline-start:auto; }
 
 .account {
   flex-wrap: wrap;
@@ -28,9 +29,9 @@
 }
 
 .heading {
-  align-items: end;
+  align-items: center;
   gap: 1rem;
-  padding-block: clamp(1.5rem, 5vw, 3rem) 1.25rem;
+  padding-block: clamp(1rem, 4vw, 2rem) 1.25rem;
 }
 
 .heading h1 {
@@ -135,9 +136,13 @@
 .logFilters label { margin-block-start: 0; }
 .logFilterActions { display: flex; flex-wrap: wrap; gap: .35rem; }
 .logFilterActions > * { min-height: 2.25rem; }
+.logTabs,.logHeadingActions { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+.logTabs a { padding:.5rem .625rem; color:var(--muted-text); border-block-end:2px solid transparent; }
+.logTabs a[aria-current=page] { border-block-end-color:var(--primary); color:var(--text); }
+.logNotice { padding:.5rem clamp(.85rem,3vw,1.4rem); border-block-start:1px solid var(--line); font-size:.8125rem; color:var(--muted-text); }
 
 .logRow {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto minmax(0,7rem);
   align-items: center;
   min-height: 4rem;
   font-size: .875rem;
@@ -152,13 +157,21 @@
 }
 
 .logRow time { color: var(--muted-text); font-variant-numeric: tabular-nums; }
+.logRow > :is(button,form):last-child { justify-self:end; }
 
 @media (max-width: 42rem) {
   .logFilters { grid-template-columns: minmax(0, 1fr); }
   .logRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .35rem .65rem; }
-  .logRow time { grid-column: 1 / -1; font-size: .8rem; }
+  .logRow time { font-size: .8rem; }
 }
 
 @media (max-width: 26rem) {
-  .logRow { grid-template-columns: minmax(0, 1fr); }
+  .logRow, .userRow { grid-template-columns: minmax(0, 1fr); }
+  .logRow > :is(button,form):last-child { justify-self:start; }
+  .headerActions { margin-inline-start:0; justify-content:space-between; flex:1 1 100%; }
+  .approvalRow > div, .heading > div { min-inline-size:0; overflow-wrap:anywhere; }
+}
+
+@media (pointer: coarse) {
+  .page :is(a,button)[class] { min-block-size:2.75rem; }
 }

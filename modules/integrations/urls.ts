@@ -1,24 +1,16 @@
-import { appOrigin } from '@/lib/config'
+import { canonicalAppOrigin } from '@/lib/config'
 
 const localConnectorHosts = ['localhost', '127.0.0.1', '[::1]']
 
-function connectorOrigin(configured: string | undefined, allowLocal: boolean) {
-  const origin = appOrigin(configured)
-  if (!origin || allowLocal) return origin
+export function connectorResource() {
+  const origin = canonicalAppOrigin()
+  if (!origin) return null
   const url = new URL(origin)
   const hostname = url.hostname.replace(/\.$/, '')
   const local = localConnectorHosts.includes(hostname) || hostname.endsWith('.localhost')
     || /^127\.(?:\d+\.){2}\d+$/.test(hostname) || hostname === '0.0.0.0'
-  return url.protocol === 'https:' && !local ? origin : null
-}
-
-export function connectorResource() {
-  const vercelEnvironment = process.env.VERCEL_ENV
-  const local = process.env.NODE_ENV !== 'production' && (!vercelEnvironment || vercelEnvironment === 'development')
-  const productionDomain = vercelEnvironment === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined
-  const origin = connectorOrigin(process.env.APP_URL, local)
-    ?? (productionDomain ? connectorOrigin('https://' + productionDomain, false) : null)
-  return origin ? origin + '/api/mcp' : null
+  if (process.env.NODE_ENV === 'production' && (url.protocol !== 'https:' || local)) return null
+  return origin + '/api/mcp'
 }
 
 export function authIssuer(projectUrl: string) {

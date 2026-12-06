@@ -32,6 +32,15 @@ export function Empty({
 
 const notices: Record<string, string> = {
   saved: "Saved.",
+  keywordsChanged: "The keyword rules changed since you opened them. Review the latest phrases and try again.",
+  sentimentDuplicate: "A sentiment with this name already exists.",
+  sentimentInvalid: "Use a unique sentiment name of up to 60 characters.",
+  sentimentChanged: "This sentiment was changed. Review the latest version and try again.",
+  sentimentLimit: "This workspace can have up to 50 custom sentiments.",
+  categoryDuplicate: "A category with this name already exists.",
+  categoryInvalid: "Enter a unique category name and description. Built-in names are reserved.",
+  categoryLimit: "This workspace has reached its limit of 50 custom categories.",
+  categoryChanged: "This category changed since you opened it. Review the latest version and try again.",
   projectDeleted: "Project deleted.",
   reportDeleted: "Report deleted.",
   sourceDeleted: "Source deleted.",
@@ -115,7 +124,7 @@ const notices: Record<string, string> = {
   avatarFile: "Choose a JPG, PNG or WebP image no larger than 3 MB.",
   duplicate: "A matching record already exists. Open it or use a different name or reference.",
   timer:
-    "You already have a running or paused timer. Stop it before starting a new one.",
+    "A timer is already active for this task.",
   overlap: "The time window overlaps one of your existing entries.",
   provider:
     "Save an API key for this source’s provider in Integrations.",

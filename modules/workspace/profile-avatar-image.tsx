@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useState } from 'react'
+import styles from './profile-photo.module.css'
 
 export function ProfileAvatar({ revision, photoUrl, initial, size = 64 }: {
   revision?: string | null
@@ -11,14 +12,11 @@ export function ProfileAvatar({ revision, photoUrl, initial, size = 64 }: {
 }) {
   const [failed, setFailed] = useState<string | null>(null)
   const src = photoUrl ?? (revision ? '/api/me/avatar?v='+encodeURIComponent(revision) : null)
-  return <span aria-hidden="true" style={{
-    width: size, height: size, display: 'inline-grid', placeItems: 'center', overflow: 'hidden',
-    borderRadius: '50%', background: 'var(--tint)', color: 'var(--text)', fontWeight: 700,
-    fontSize: size >= 64 ? size * .38 : undefined, flexShrink: 0,
-  }}>
+  return <span aria-hidden="true" className={styles.avatar}
+    style={{inlineSize:size,blockSize:size,fontSize:size>=64 ? size*.38 : undefined}}>
     {src && failed !== src
       ? <Image src={src} alt="" width={size} height={size}
-          unoptimized referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          unoptimized referrerPolicy="no-referrer"
           onError={() => setFailed(src)}/>
       : initial.slice(0,1).toUpperCase()}
   </span>

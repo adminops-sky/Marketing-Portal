@@ -4,6 +4,7 @@ import { PageHeading } from '@/components/page-heading'
 import { Empty, Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Pagination } from '@/components/pagination'
+import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { canReviewTaskAssignee, managers, priorities, sourceAdmins, taskMoves, type Role } from './contracts'
 import { projects, type Project, type Task } from './data'
@@ -14,7 +15,7 @@ import { moveWorkspaceTask, workspaceAction } from './actions'
 import { assignTask, createTask, deleteTask, reviewTask } from './task-actions'
 import { requireWorkspace } from './session'
 import { workspaceViewPath } from './navigation'
-import { TaskCreationForm, TaskDepartmentFilter, TaskStatusControl } from './task-controls'
+import { TaskCreationForm, TaskDepartmentFilter, TaskDestination, TaskStatusControl } from './task-controls'
 import { TaskProgress } from './task-progress'
 import { loadTaskWorkspace, type TaskFilters } from './task-workspace'
 import { TaskReview } from './task-review'
@@ -44,8 +45,8 @@ export async function Projects({ ctx }: {ctx:Context}) {
   const items = await projects(ctx)
   const wid = ctx.workspace.id
   const action = workspaceAction.bind(null, wid, 'project')
-  const canCreate = managers.includes(ctx.role) && ctx.accessLevel !== 'view'
-  const canEdit = sourceAdmins.includes(ctx.role) && ctx.accessLevel !== 'view'
+  const canCreate = managers.includes(ctx.role) && ctx.sectionLevels.projects !== 'view'
+  const canEdit = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.projects !== 'view'
   return <>
     <PageHeading title="Projects" description="Group campaign work and listening sources under the same project." />
     {canCreate ? <details className="panel create-panel" open={!items.length}>
@@ -65,7 +66,7 @@ export async function Projects({ ctx }: {ctx:Context}) {
           <DetailSheet title="Edit project" description={item.name} label={<><Pencil aria-hidden="true"/>Edit project</>} triggerVariant="outline" triggerSize="lg" accessibleLabel={'Edit project '+item.name}>
             <RecordEditForm action={editWorkspaceProject.bind(null,wid,item.id)}><ProjectFields item={item}/></RecordEditForm>
           </DetailSheet>
-          {ctx.accessLevel === 'full' && <DeleteRecordDialog kind="project" name={item.name}
+          {ctx.sectionLevels.projects === 'full' && <DeleteRecordDialog kind="project" name={item.name}
             action={deleteWorkspaceRecord.bind(null,wid,'project',item.id)}/>}
         </div></td>}
       </tr>)}</tbody>
@@ -124,25 +125,29 @@ function TaskFiltersBar({work,layout}: {work:TaskWorkspace; layout:TaskFilters['
 }
 
 function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
-  const {hasProjects,source,sourceId,projectRows,wid,viewDepartment,person,items,signalPath,assignmentOptions} = work
-  if (!hasProjects && !source) return null
-  return <details className="panel create-panel" id="new-task" suppressHydrationWarning open={open || (!viewDepartment && !person && projectRows.length>0 && items.length===0)}>
+  const {hasProjects,hasAccounts,source,sourceId,projectRows,clientOptions,wid,viewDepartment,person,items,signalPath,assignmentOptions} = work
+  if (!hasProjects && !hasAccounts && !source) return null
+  const hasDestination = projectRows.length>0 || clientOptions.length>0
+  return <details className="panel create-panel" id="new-task" suppressHydrationWarning open={open || (!viewDepartment && !person && hasDestination && items.length===0)}>
     <summary><Plus size={17} aria-hidden="true"/> Add task</summary>
-    {source || projectRows.length ? <TaskCreationForm action={createTask.bind(null,wid)}>
+    {source || hasDestination ? <TaskCreationForm action={createTask.bind(null,wid)}>
       {source && <div className="form-actions">
         <input type="hidden" name="signal_id" value={sourceId}/><input type="hidden" name="project_id" value={source.project_id}/>
         <Link className="quiet-link" href={signalPath+'?id='+source.id}>Source signal</Link>
         {source.content && <p dir="auto">{source.content.slice(0,220)}</p>}
       </div>}
-      <Field label="Task title"><input name="title" maxLength={160} required/></Field>
-      {!source && <ProjectField items={projectRows}/>}
+      <div className={styles.creationWide}><Field label="Task title"><input name="title" maxLength={160} required/></Field></div>
+      {!source && <TaskDestination projects={projectRows} clients={clientOptions}/>}
       <FormSelect label="Priority" name="priority" defaultValue="normal"
         options={priorities.map(value=>({value,label:value[0].toUpperCase()+value.slice(1)}))}/>
-      <Field label="Due date"><input name="due_on" type="date"/></Field>
-      <Field label="Description"><textarea name="description" maxLength={3000} rows={2}/></Field>
+      <DatePickerField label="Due date" name="due_on"/>
       <AssigneePicker label="Assignee" name="assignee" options={assignmentOptions}
         defaultValue={assignmentOptions.some(option=>option.id===person) ? person : undefined}/>
-    </TaskCreationForm> : <p className="form-empty">Create a project to add its first task. <Link className="quiet-link" href={workspaceViewPath(wid,'projects')}>Go to projects</Link></p>}
+      <div className={styles.creationWide}><Field label="Description"><textarea name="description" maxLength={3000} rows={2}/></Field></div>
+    </TaskCreationForm> : <p className="form-empty">Add a project or an active client account before creating a task.
+      {hasProjects && <> <Link className="quiet-link" href={workspaceViewPath(wid,'projects')}>Go to projects</Link></>}
+      {hasAccounts && <> <Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Go to client accounts</Link></>}
+    </p>}
   </details>
 }
 
@@ -153,17 +158,18 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
   const rows = items.map(task=>{
     const canManage = canManageTask(work,task)
     const own = !['viewer','md'].includes(ctx.role) && task.assignee===ctx.user
-    const canMove = ctx.accessLevel!=='view' && (canManage || own)
+    const canMove = ctx.sectionLevels.tasks!=='view' && (canManage || own)
     return {
       ...task,
-      project:work.projectName.get(task.project_id) ?? 'Project',
+      destination:task.project_id ? work.projectName.get(task.project_id) ?? 'Project'
+        : work.clientName.get(task.client_account_id ?? '') ?? 'Client account',
       assignee:renderAssignment(work,task,canManage),
       due:task.due_on,
       source:task.signal_id && ctx.listening ? <Link className="quiet-link task-source" href={work.signalPath+'?id='+task.signal_id}>Source signal</Link> : null,
       canMove,
       moves:canMove ? taskMoves[task.status].filter(next=>canManage || ['todo','doing','review'].includes(next)) : [],
       review:renderTaskReview(work,ctx,task),
-      removal:ctx.accessLevel==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size="sm"
+      removal:ctx.sectionLevels.tasks==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size="sm"
         description="Saved time entries are kept." action={deleteTask.bind(null,wid,task.id)}/> : null,
     }
   })
@@ -178,7 +184,7 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
         <table className={styles.listTable} role="table" aria-label="Task list">
           <thead role="rowgroup"><tr role="row">
             <th scope="col" role="columnheader">Task</th>
-            <th scope="col" role="columnheader" className={styles.listProject}>Project</th>
+            <th scope="col" role="columnheader" className={styles.listProject}>Linked to</th>
             <th scope="col" role="columnheader" className={styles.listStatus}>Status</th>
             <th scope="col" role="columnheader" className={styles.listAssignee}>Assignee</th>
             <th scope="col" role="columnheader" className={styles.listDue}>Due</th>
@@ -195,7 +201,7 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
                 {task.source}
               </div>
             </th>
-            <td role="cell"><span className={styles.listLabel} aria-hidden="true">Project</span><bdi>{task.project}</bdi></td>
+            <td role="cell"><span className={styles.listLabel} aria-hidden="true">Linked to</span><bdi>{task.destination}</bdi></td>
             <td role="cell"><span className={styles.listLabel} aria-hidden="true">Status</span><TaskStatus status={task.status}/></td>
             <td role="cell"><span className={styles.listLabel} aria-hidden="true">Assignee</span>{task.assignee}</td>
             <td role="cell" className={styles.listDue}>
@@ -225,7 +231,7 @@ function canManageTask({canCreate,membersById,canAssign}:TaskWorkspace, task:Tas
 function renderTaskReview({taskPage,membersById,wid}:TaskWorkspace,ctx:Context,task:Task) {
   if (!taskPage.reviewsReady) return null
   const member = task.assignee && membersById.get(task.assignee)
-  const allowed = ctx.accessLevel!=='view' && member && task.assignee!==ctx.user && ['review','approved','done'].includes(task.status)
+  const allowed = ctx.sectionLevels.tasks!=='view' && member && task.assignee!==ctx.user && ['review','approved','done'].includes(task.status)
     && canReviewTaskAssignee(ctx.role,ctx.department,member.member_role as Role,member.department_code)
   if (!task.review_note && !task.review_rating && !allowed) return null
   return <TaskReview task={task}

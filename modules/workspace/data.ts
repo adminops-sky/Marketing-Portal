@@ -16,7 +16,7 @@ function read<T>(result: Result, operation: string): T {
 }
 
 export type Project = {id: string; name: string; brand: string; description: string}
-export type Task = { id: string; project_id: string; signal_id: string | null; title: string; description: string; status: TaskState; priority: string; due_on: string | null; assignee: string | null; review_rating?: number | null; review_note?: string | null; reviewed_at?: string | null }
+export type Task = { id: string; project_id: string | null; client_account_id: string | null; signal_id: string | null; title: string; description: string; status: TaskState; priority: string; due_on: string | null; assignee: string | null; review_rating?: number | null; review_note?: string | null; reviewed_at?: string | null }
 export type Campaign = {id: string; project_id: string; name: string; objective: string; starts_on: string | null;
   ends_on: string | null; status: string; meta_campaign_id?: string | null; ai_category?:string|null; ai_category_provider?:ModelProvider|null}
 type Report = {id: string; title: string; created_at: string; period_start: string; period_end: string;
@@ -29,9 +29,11 @@ export async function projects(ctx: Context) {
   return read<Project[]>(await ctx.db.from('projects').select('id,name,brand,description').eq('workspace_id',ctx.workspace.id).order('name').limit(100), 'projects')
 }
 
+const missingColumn = (code?:string) => code==='42703' || code==='PGRST204'
+
 export async function tasks(ctx: Context, mine: boolean, department: string | undefined, page: number, size: number, person?: string) {
   const fields = 'id,project_id,signal_id,title,description,status,priority,due_on,assignee'
-  const reviewFields = fields+',review_rating,review_note,reviewed_at'
+  const reviewFields = ',review_rating,review_note,reviewed_at'
   const wid = ctx.workspace.id
   function request(columns:string, requestedPage:number) {
     const offset = (requestedPage-1)*size
@@ -43,35 +45,49 @@ export async function tasks(ctx: Context, mine: boolean, department: string | un
     return query.order('due_on',{nullsFirst:false}).order('id').range(offset,offset+size-1)
   }
   async function readPage(requestedPage: number) {
-    let result = await request(reviewFields,requestedPage)
-    const reviewsReady = !['42703','PGRST204'].includes(result.error?.code ?? '')
-    if (!reviewsReady) result = await request(fields,requestedPage)
-    return { result, reviewsReady }
+    let result = await request(fields+',client_account_id'+reviewFields,requestedPage)
+    if (!missingColumn(result.error?.code)) return {result,reviewsReady:true,clientTasksReady:true}
+    result = await request(fields+reviewFields,requestedPage)
+    if (!missingColumn(result.error?.code)) return {result,reviewsReady:true,clientTasksReady:false}
+    result = await request(fields+',client_account_id',requestedPage)
+    if (!missingColumn(result.error?.code)) return {result,reviewsReady:false,clientTasksReady:true}
+    return {result:await request(fields,requestedPage),reviewsReady:false,clientTasksReady:false}
   }
   let currentPage = page
-  let { result, reviewsReady } = await readPage(currentPage)
+  let { result, reviewsReady, clientTasksReady } = await readPage(currentPage)
   if (currentPage>1 && result.error?.code==='PGRST103') {
     currentPage = 1
-    ;({ result, reviewsReady } = await readPage(currentPage))
+    ;({ result, reviewsReady, clientTasksReady } = await readPage(currentPage))
   }
   const last = Math.max(1,Math.ceil((result.count ?? 0)/size))
   const available = Math.min(page,last)
   if (!result.error && available!==currentPage) {
     currentPage = available
-    ;({ result, reviewsReady } = await readPage(currentPage))
+    ;({ result, reviewsReady, clientTasksReady } = await readPage(currentPage))
     // A concurrent change may shrink the last page again.
     if (result.error?.code==='PGRST103') {
       currentPage = 1
-      ;({ result, reviewsReady } = await readPage(currentPage))
+      ;({ result, reviewsReady, clientTasksReady } = await readPage(currentPage))
     }
   }
-  return { rows:read<Task[]>(result,'tasks'), total:result.count ?? 0, reviewsReady, page:currentPage }
+  const rows = read<Task[]>(result,'tasks').map(task=>({...task,client_account_id:task.client_account_id??null}))
+  return { rows, total:result.count ?? 0, reviewsReady, clientTasksReady, page:currentPage }
 }
 
 export async function timeTaskChoices(ctx: Context) {
-  return read<{id:string;title:string}[]>(await ctx.db.from('tasks').select('id,title')
-    .eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
-    .order('due_on',{nullsFirst:false}).order('id').limit(150), 'timer task choices')
+  function request(columns:string) {
+    return ctx.db.from('tasks').select(columns).eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
+      .order('due_on',{nullsFirst:false}).order('id').limit(150)
+  }
+  const fields = 'id,title,project_id,projects(name)'
+  const current = await request(fields+',time_accounts(name)')
+  const legacy = current.error?.code==='PGRST200' || missingColumn(current.error?.code)
+  const rows = read<{id:string;title:string;project_id:string|null;projects?:{name:string}|null;time_accounts?:{name:string}|null}[]>(
+    legacy ? await request(fields) : current, 'timer task choices',
+  )
+  return rows.map(row=>({id:row.id,title:row.title,
+    destination:row.project_id ? (row.projects?.name ? 'Project · '+row.projects.name : 'Linked project')
+      : row.time_accounts?.name ? 'Client account · '+row.time_accounts.name : 'Linked client account'}))
 }
 
 export async function signalForTask(ctx: Context, id: string) {
@@ -154,7 +170,7 @@ export async function overview(ctx: Context) {
 }
 
 export async function taskQueue(ctx: Context) {
-  return read<Task[]>(await ctx.db.from('tasks').select('id,project_id,signal_id,title,description,status,priority,due_on,assignee')
+  return read<Pick<Task,'id'|'project_id'|'title'|'status'|'priority'|'due_on'>[]>(await ctx.db.from('tasks').select('id,project_id,title,status,priority,due_on')
     .eq('workspace_id',ctx.workspace.id).not('status','in','(done,cancelled)')
     .order('due_on',{nullsFirst:false}).order('created_at',{ascending:false}).limit(5),'task queue')
 }

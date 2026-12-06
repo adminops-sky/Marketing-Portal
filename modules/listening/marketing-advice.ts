@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { classificationSchemas, requestClassification, signalTopics, type ModelOptions } from './classify.ts'
-import { sentiments } from '../workspace/contracts.ts'
+import { classificationSchemas, requestClassification, signalTopicName, type ModelOptions } from './classify.ts'
+import { signalSentiment } from './signal-sentiment.ts'
 
 const signalGroup = z.object({
-  topic:z.enum(signalTopics).nullable(), sentiment:z.enum(sentiments), records:z.number().int().positive(),
+  topic:signalTopicName.nullable(), sentiment:signalSentiment, sentimentLabel:z.string().optional(), records:z.number().int().positive(),
 })
 const suggestion = z.object({
   index:z.number().int().nonnegative(), action:z.string().trim().min(1).max(280),
@@ -23,7 +23,7 @@ export async function draftMarketingAdvice(rows: readonly unknown[], options: Mo
     return parsed.success ? [parsed.data] : []
   })
   if (!evidence.length) return []
-  const input = JSON.stringify(evidence.map((row,index)=>({index,...row})))
+  const input = JSON.stringify(evidence.map((row,index)=>({index,topic:row.topic,sentiment:row.sentimentLabel ?? row.sentiment,records:row.records})))
   const response = await requestClassification(input,instruction,schemas,options)
   const valid = new Map<number,AdviceItem>()
   for (const row of response) {

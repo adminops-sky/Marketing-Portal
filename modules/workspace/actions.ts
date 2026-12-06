@@ -3,21 +3,22 @@ import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { collectionPlatforms, validateReference } from '@/modules/listening/scrapecreators'
+import { signalSentiment } from '@/modules/listening/signal-sentiment'
 import { collectQueuedPage } from '@/modules/listening/web-collection'
 import { serviceDatabase } from '@/lib/supabase'
 import {
-  campaignInput, campaignManagers, listeningPurposes, listeningRoles, managers, projectInput, reportInput, reviews, sentiments, sourceAdmins,
+  campaignInput, campaignManagers, listeningPurposes, listeningRoles, managers, projectInput, reportInput, reviews, sourceAdmins,
   taskStatusInput,
 } from './contracts'
 import { requireWorkspace, requireWorkspaceFeature } from './session'
 import { canOpenWorkspaceView, workspaceViewPath, type WorkspaceView } from './navigation'
 
-const commands = ['project', 'campaign', 'source', 'source-schedule', 'source-account', 'collect', 'collect-comments', 'signal-review', 'report'] as const
+const commands = ['project', 'campaign', 'source', 'source-schedule', 'collect', 'collect-comments', 'signal-review', 'report'] as const
 type Command = typeof commands[number]
 const view: Record<Command, WorkspaceView> = {
   project: 'projects', campaign: 'campaigns', source: 'sources',
   collect: 'sources', 'signal-review': 'signals', report: 'reports',
-  'source-schedule': 'sources', 'source-account': 'sources', 'collect-comments': 'signals',
+  'source-schedule': 'sources', 'collect-comments': 'signals',
 }
 
 const taskMoveInput = z.object({ task: z.uuid(), status: taskStatusInput })
@@ -48,7 +49,7 @@ export async function moveWorkspaceTask(wid: string, form: FormData) {
 
 export async function workspaceAction(wid: string, command: Command, form: FormData) {
   if (!commands.includes(command)) notFound()
-  const { db, role, accessLevel, listeningWrite, features } = await requireWorkspace(wid)
+  const { db, role, sectionLevels, listeningWrite, features } = await requireWorkspace(wid)
   const fields = Object.fromEntries(form)
   const competitorComments = command==='collect-comments' && fields.origin==='competitors'
   const destination = competitorComments ? 'competitors' : view[command]
@@ -73,8 +74,8 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
     return result.success ? result.data : fail()
   }
   const id = (key: string) => value(z.uuid(), fields[key])
-  if (accessLevel==='view') return fail('permission')
-  if (['source','source-schedule','source-account','collect','collect-comments','signal-review','report'].includes(command) && !listeningWrite) return fail('permission')
+  if (sectionLevels[command==='project'?'projects':command==='campaign'?'campaigns':command==='report'?'reports':'listening']==='view') return fail('permission')
+  if (['source','source-schedule','collect','collect-comments','signal-review','report'].includes(command) && !listeningWrite) return fail('permission')
   const budget = await db.rpc('take_workspace_budget',{wid,operation_name:'mutation'})
   if (budget.error) return fail('server')
   if (!budget.data) return fail('rate')
@@ -135,17 +136,12 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
       ;({ error } = await db.rpc('save_source_collection_schedule', { wid, sid:id('source'), cadence, every_minutes, local_time, local_date }))
       break
     }
-    case 'source-account': {
-      allowed(sourceAdmins)
-      ;({ error } = await db.rpc('set_source_time_account', { wid, sid:id('source'), aid: fields.account ? id('account') : null }))
-      break
-    }
     case 'signal-review': {
       allowed([...listeningRoles, 'lead'])
       const sid = id('signal')
       if (fields.focus === 'yes') query.set('id',sid)
       ;({ error } = await db.rpc('review_signal', { wid, sid,
-        polarity: value(z.enum(sentiments), fields.sentiment), review: value(z.enum(reviews), fields.review),
+        polarity: value(signalSentiment, fields.sentiment), review: value(z.enum(reviews), fields.review),
       }))
       break
     }

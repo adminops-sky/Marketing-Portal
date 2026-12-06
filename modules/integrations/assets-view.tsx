@@ -39,8 +39,8 @@ async function getFiles(ctx: Context) {
 export async function Assets({ctx}:{ctx:Context}) {
   const workspace = ctx.workspace.id
   const enabled = Boolean(cloudinaryConfig())
-  const canEdit = enabled && ctx.accessLevel !== 'view' && taskManagers.includes(ctx.role)
-  const canDelete = canEdit && ctx.accessLevel === 'full'
+  const canEdit = enabled && ctx.sectionLevels.assets !== 'view' && taskManagers.includes(ctx.role)
+  const canDelete = canEdit && ctx.sectionLevels.assets === 'full'
   const { rows, needsMigration } = await getFiles(ctx)
 
   return <>

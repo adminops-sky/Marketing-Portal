@@ -69,7 +69,7 @@ export async function deleteDirectoryRecord(wid: string, kind: 'account' | 'grou
   if (error) {
     if (error.code === '23503') return kind === 'group'
       ? 'Move the accounts in this group to another group before deleting it.'
-      : 'Time entries, sources, or collection history still use this account. Archive it to keep that history.'
+      : 'Tasks, time entries, sources, or reporting history still use this account. Archive it to keep that history.'
     if (error.code === '23514' || error.code === 'P0002') return 'This '+kind+' changed. Refresh the directory and review it before deleting.'
     if (error.code === 'PT429') return 'Too many requests. Wait a minute, then try again.'
     if (isMissingAccountGroupRpc(error.code)) return 'Apply the latest database migration before deleting this '+kind+'.'

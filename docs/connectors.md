@@ -29,8 +29,12 @@ url = "https://your-portal-domain.example/api/mcp"
 
 The dashboard grant expires after 90 days and can be revoked immediately. Revocation removes Marketing Portal's workspace access even if the client retains an access token. Server-side token verification checks the Supabase issuer, connector audience, and OAuth client identity. The database checks the same identity against current workspace membership, grant expiry, and exact resource URL.
 
+Use `https://marketing-portal-brown.vercel.app/api/mcp` for this portal. Set the Supabase Auth Site URL to `https://marketing-portal-brown.vercel.app` so its `/oauth/consent` authorization path opens on that host. Reconnect clients that were registered with a protected preview alias. Verify that discovery returns the production resource and that an unauthenticated request returns the OAuth challenge. [Supabase MCP authentication](https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication)
+
 A localhost URL is available during local development. The remote ChatGPT and Claude connectors need a publicly reachable HTTPS deployment. If an existing connector was authorized with a localhost URL, revoke that grant in **Integrations → Ask your agent** before reconnecting it with the public endpoint. Verify OAuth for the actual domain and client before promoting it.
 
 ## Deployment check
 
 After connecting a client, ask it to list its available Marketing Portal workspaces and summarize an approved workspace. Review the grant under **Integrations → Ask your agent**.
+
+For a count comparison, use an approved test workspace and compare `get_workspace_overview` with the same workspace and feature scope. Its open-task count excludes `done` and `cancelled`. Its listening counts use collected records and pending review status. Command Center tiles use the manager's reporting scope and the selected date where applicable. Check membership revocation separately. The [verification record](dashboard-validation.md#integration-checks) records the fixture and hosted results.

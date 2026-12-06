@@ -24,8 +24,8 @@ function StaffDialog({ title, description, label, accessibleLabel, invite, child
       {invite ? <><UserPlus aria-hidden="true"/> Invite team member</> : label}
     </Dialog.Trigger>
     <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45"/>
-      <Dialog.Popup className="panel fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto shadow-xl">
+      <Dialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>
+      <Dialog.Popup className="panel overlay-surface fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto">
         <div className="panel-header">
           <div><Dialog.Title>{title}</Dialog.Title><Dialog.Description>{description}</Dialog.Description></div>
           <Dialog.Close render={<Button type="button" aria-label="Close dialog" variant="ghost" size="icon-sm"/>}><X aria-hidden="true"/></Dialog.Close>

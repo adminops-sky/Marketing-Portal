@@ -6,6 +6,7 @@ import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { authenticated } from '@/lib/supabase'
+import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { hasPlatformAccess } from '@/modules/workspace/session'
 import { ApproveAccountForm } from './approve-account-form'
 import styles from './platform.module.css'
@@ -55,6 +56,7 @@ export default async function PlatformPage({ searchParams }: {
       <Brand />
       <form action={signOut} className={styles.account}>
         <span>{email}</span>
+        <NotificationCenter/>
         <Link href="/settings/account/password?from=platform" className={buttonVariants({variant:'ghost'})}>Change password</Link>
         <Button type="submit" variant="ghost">Sign out</Button>
       </form>

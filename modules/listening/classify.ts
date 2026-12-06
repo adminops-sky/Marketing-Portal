@@ -2,6 +2,9 @@ import { z } from 'zod'
 
 export const signalTopics = ['safety', 'delivery', 'price', 'service', 'quality', 'availability', 'other'] as const
 export const signalSegments = ['purchase intent', 'customer experience', 'product research', 'unassigned'] as const
+export const signalTopicName = z.string().trim().min(1).max(60).regex(/^[^\p{Cc},،]+$/u)
+  .refine(name=>!['unclassified','constructor','prototype','__proto__'].includes(name.toLowerCase()))
+export const signalTopicLabel = (topic:string) => topic.charAt(0).toUpperCase()+topic.slice(1)
 
 const classificationFields = z.object({
   sentiment: z.enum(['positive', 'negative', 'neutral', 'inquiry', 'sarcasm']),
@@ -10,15 +13,17 @@ const classificationFields = z.object({
   summary: z.string().trim().min(1).max(280),
 })
 export const classificationSchema = z.union([classificationFields.extend({
+  topic:signalTopicName,
   classification_method: z.enum(['gemini-flash', 'safety-regex', 'openai-gpt', 'claude']),
   crisis_alert: z.boolean(),
 }), classificationFields.extend({
+  topic:signalTopicName,
   sentiment: z.literal('unclassified'),
   classification_method: z.literal('keyword'),
   crisis_alert: z.literal(false),
 })])
 export type Classification = z.infer<typeof classificationSchema>
-export const keywordRulesSchema = z.partialRecord(z.enum(signalTopics), z.array(z.string().trim().min(1).max(80)).max(24))
+export const keywordRulesSchema = z.record(signalTopicName,z.array(z.string().trim().min(1).max(80)).max(24))
 type KeywordRules = z.infer<typeof keywordRulesSchema>
 
 export const aiProviders = ['off','gemini','openai','anthropic'] as const
@@ -164,7 +169,7 @@ export async function requestClassification(text:string, instruction:string, sch
 export async function classifySignals(items: readonly SignalText[], { key, model, provider = 'gemini', cached, keywords, request = fetch, signal }: Options = {}) {
   const results = new Map<string, Classification>()
   const pending = new Map<string, SignalText>()
-  const rules = signalTopics.flatMap(topic => (keywords?.[topic] ?? []).flatMap(keyword => {
+  const rules = Object.entries(keywords ?? {}).flatMap(([topic,phrases]) => phrases.flatMap(keyword => {
     const phrase = words(keyword)
     return phrase ? [{ topic, phrase: ' ' + phrase + ' ' }] : []
   })).sort((a, b) => b.phrase.length - a.phrase.length)
@@ -197,7 +202,9 @@ export async function classifySignals(items: readonly SignalText[], { key, model
         const { index, ...fields } = valid.data
         const id = batch[index]?.external_id
         if (id && (!results.has(id) || results.get(id)?.classification_method === 'keyword')) {
-          results.set(id, { ...fields, classification_method: method[provider], crisis_alert: fields.topic === 'safety' && ['negative', 'sarcasm'].includes(fields.sentiment) })
+          const matched = results.get(id)?.topic
+          const topic = matched && !signalTopics.some(item=>item===matched) && fields.topic!=='safety' ? matched : fields.topic
+          results.set(id, { ...fields, topic, classification_method: method[provider], crisis_alert: topic === 'safety' && ['negative', 'sarcasm'].includes(fields.sentiment) })
         }
       }
     }))

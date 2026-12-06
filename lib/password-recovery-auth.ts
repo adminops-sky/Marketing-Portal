@@ -1,6 +1,6 @@
 import 'server-only'
 import { createClient } from '@supabase/supabase-js'
-import { supabaseConfig } from './config'
+import { canonicalAppOrigin, supabaseConfig } from './config'
 import { passwordBudget } from './password-budget'
 import { passwordRecoveryLink } from './password-recovery'
 
@@ -16,7 +16,7 @@ export function recoveryAuth() {
 
 export async function requestPasswordRecovery(email: string) {
   const auth = recoveryAuth()
-  const redirectTo = passwordRecoveryLink(process.env.APP_URL)
+  const redirectTo = passwordRecoveryLink(canonicalAppOrigin() ?? undefined)
   if (!auth || !redirectTo) return 'unavailable'
   const budget = await passwordBudget(email,'recovery')
   if (budget!=='allowed') return budget

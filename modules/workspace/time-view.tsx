@@ -1,4 +1,4 @@
-import { portalWallTime } from '@/lib/portal-time'
+import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import Link from "next/link";
 import { Suspense } from "react";
 import { CalendarDays, Plus } from "lucide-react";
@@ -7,6 +7,7 @@ import { PageHeading } from "@/components/page-heading";
 import { Submit } from "@/components/submit";
 import { StarRating, StarRatingInput } from "@/components/star-rating";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DatePickerField } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
 import { readOnlyRoles, taskOperators } from "./contracts";
@@ -33,18 +34,19 @@ import { DetailSheet } from "./detail-sheet";
 import { RecordRemovalDialog } from "./record-controls";
 import { TimeBulkReview } from "./time-bulk-review";
 import { WorkTimer } from "./work-timer";
+import { TimeDestinationFields, type TimeTaskOption } from "./time-destination-fields";
 import styles from "./operations.module.css";
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>;
 type Filters = ReturnType<typeof timeFilters>;
-type TaskChoice = Awaited<ReturnType<typeof timeTaskChoices>>[number];
+type TaskChoice = TimeTaskOption;
 const notices: Record<string, string> = {
   saved: "Saved.",
   overlap: "Saved. This time overlaps another entry in your log.",
   invalid: "Check the form fields and try again.",
   window:
     "Enter a description or choose a task. Use a single calendar day, up to 16 hours, ending in the past. At a clock change, choose unambiguous times.",
-  active: "A timer is already active. Stop it before starting another.",
+  active: "A timer is already active for this task.",
   permission: "Your role cannot change this entry.",
   reference: "Choose a task from this workspace.",
   state: "The review state changed. Refresh and check your selection.",
@@ -57,32 +59,14 @@ function Fields({
   rows,
   entry,
   accounts,
-  needsTask = false,
 }: {
   rows: TaskChoice[];
   entry?: TimeEntry;
-  accounts: AccountOptions;
-  needsTask?: boolean;
+  accounts?: AccountOptions;
 }) {
   return (
     <>
-      <FormSelect label="Task" name="task" required={needsTask} placeholder="Select a task" defaultValue={entry?.taskId ?? ""}
-        options={[
-          ...(!needsTask ? [{ value: "", label: "Workspace time" }] : []),
-          ...(entry?.taskId && !rows.some(row=>row.id===entry.taskId)
-            ? [{ value: entry.taskId, label: entry.taskTitle ?? "Linked task" }] : []),
-          ...rows.map(row=>({ value:row.id, label:row.title })),
-        ]}/>
-      {(accounts.required || entry?.accountId) && (
-        <FormSelect label="Client account" name="account" defaultValue={entry?.accountId ?? ""}
-          required={accounts.required && !entry} placeholder="Select account"
-          options={[
-            ...(entry && !entry.accountId ? [{ value:"", label:"Keep without an account" }] : []),
-            ...(entry?.accountId && !accounts.accounts.some(item=>item.id===entry.accountId)
-              ? [{ value:entry.accountId, label:entry.accountName ?? "Existing account" }] : []),
-            ...accounts.accounts.map(item=>({ value:item.id, label:item.name })),
-          ]}/>
-      )}
+      <TimeDestinationFields tasks={rows} entry={entry} accounts={accounts}/>
       <FormSelect label="Work type" name="kind" defaultValue={entry?.kind ?? "task"}
         options={Object.entries(kinds).map(([value,label])=>({value,label}))}/>
       <Field label="Work note">
@@ -124,15 +108,7 @@ function ManualEntry({
       <SavedFilters filters={filters} />
       {entry && <input name="editing" type="hidden" value={entry.id} />}
       <Fields rows={rows} entry={entry} accounts={accounts} />
-      <Field label="Date">
-        <input
-          name="date"
-          type="date"
-          max={today}
-          defaultValue={first?.day ?? today}
-          required
-        />
-      </Field>
+      <DatePickerField label="Date" name="date" max={today} defaultValue={first?.day ?? today} required />
       <Field label="Start time">
         <input
           name="start"
@@ -340,7 +316,7 @@ export async function TimeTracker({
   const wid = ctx.workspace.id;
   const filters = timeFilters(query, ctx.role);
   const canLog =
-    ctx.accessLevel !== "view" && !readOnlyRoles.includes(ctx.role);
+    ctx.sectionLevels.time !== "view" && !readOnlyRoles.includes(ctx.role);
   const canReview = ["owner", "md", "head"].includes(ctx.role);
   const path = workspaceViewPath(wid, "time");
   const today = portalWallTime(new Date()).day;
@@ -369,31 +345,30 @@ export async function TimeTracker({
         account_filter: null,
       }),
   );
-  const [activeResult, loadedTasks, options] = await Promise.all([
+  const [activeResult, loadedTasks, options, savedTimers] = await Promise.all([
     canLog ? ctx.db
       .from("time_entries")
-      .select("id,workspace_id,task_id,note,state,elapsed_seconds,resumed_at")
-      .eq("user_id", ctx.user)
-      .in("state", ["running", "paused"])
-      .maybeSingle() : null,
+      .select("id,task_id,note,state,elapsed_seconds,resumed_at,tasks(title)")
+      .eq("user_id", ctx.user).eq("workspace_id", wid)
+      .in("state", ["running", "paused"]).order("started_at").order("id") : null,
     canLog && ctx.features.includes("tasks") ? timeTaskChoices(ctx).catch(() => null) : [],
     canLog ? ctx.db.rpc("time_account_options", { wid }) : null,
+    canLog ? ctx.db.from("time_entries").select("id,task_id,note,ended_at,elapsed_seconds,tasks(title)")
+      .eq("workspace_id",wid).eq("user_id",ctx.user).eq("state","stopped").eq("entry_source","timer")
+      .not("task_id","is",null).order("ended_at",{ascending:false}).order("id",{ascending:false}).limit(5) : null,
   ]);
   const parsedAccounts = options && !options.error ? accountOptions.safeParse(options.data).data : undefined;
-  const setupUnavailable = canLog && (loadedTasks === null || !parsedAccounts);
+  const setupUnavailable = loadedTasks === null;
   const taskChoices = loadedTasks ?? [];
   const accounts = parsedAccounts ?? { required: false, accounts: [] };
-  const current = activeResult?.data;
-  const active =
-    current?.workspace_id === wid &&
-    (current.state === "running" || current.state === "paused")
-      ? { ...current, state: current.state as "running" | "paused" }
-      : null;
-  const elsewhere =
-    current && current.workspace_id !== wid ? current.workspace_id : null;
+  const active = (activeResult?.data ?? []).flatMap(timer =>
+    timer.state === "running" || timer.state === "paused"
+      ? [{ ...timer, state: timer.state === "running" ? "running" as const : "paused" as const, title: timer.tasks?.title }]
+      : []
+  );
   const canStart =
-    canLog && !setupUnavailable && (!accounts.required || accounts.accounts.length > 0);
-  const canStartTimer = canStart && taskChoices.length>0;
+    canLog && !!parsedAccounts && (!accounts.required || accounts.accounts.length > 0 || taskChoices.length > 0);
+  const canStartTimer = canLog && !setupUnavailable && taskChoices.length > 0;
   return (
     <>
       <PageHeading
@@ -451,53 +426,43 @@ export async function TimeTracker({
           {message}
         </div>
       )}
-      {elsewhere ? (
-        <section className="panel" aria-label="Work timer">
-          <div className="panel-header">
-            <h2>Timer running in another workspace</h2>
-            <Link
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-              href={workspaceViewPath(elsewhere, "time")}
-            >
-              Open active timer
-            </Link>
-          </div>
-        </section>
-      ) : canLog && (activeResult?.error || (setupUnavailable && !active)) ? (
+      {canLog && (activeResult?.error || (setupUnavailable && active.length === 0)) ? (
         <section className="panel" aria-label="Work timer">
           <Empty title="The work timer couldn’t load">
             Refresh this page to check for an active timer before you start another.
           </Empty>
         </section>
-      ) : canLog && (active || canStartTimer) ? (
+      ) : canLog && (active.length > 0 || canStartTimer) ? (
         <WorkTimer
           wid={wid}
           current={active}
           key={wid}
-          taskNames={Object.fromEntries(
-            taskChoices.map((task) => [task.id, task.title]),
-          )}
         >
-          {canStartTimer && <Fields rows={taskChoices} accounts={accounts} needsTask />}
+          {canStartTimer && <Fields rows={taskChoices} />}
         </WorkTimer>
-      ) : canStart ? (
+      ) : canLog ? (
         <section className="panel">
           <Empty title="A task is required to start the timer">
-            {taskOperators.includes(ctx.role) && ctx.features.includes("tasks") && ctx.features.includes("projects")
+            {taskOperators.includes(ctx.role) && ctx.features.includes("tasks") && (ctx.features.includes("projects") || ctx.features.includes("accounts"))
               ? <Link href={workspaceViewPath(wid,"tasks")+"?create=1#new-task"} className="quiet-link">Add a task</Link>
               : "Choose a task once it is available to you."}
           </Empty>
         </section>
-      ) : (
-        canLog && (
-          <section className="panel">
-            <Empty title="No assigned client accounts">
-              Ask a workspace administrator to assign an account for time
-              logging.
-            </Empty>
-          </section>
-        )
-      )}
+      ) : null}
+      {canLog && <section className="panel" aria-labelledby="saved-task-timers">
+        <header className="panel-header"><div><h2 id="saved-task-timers">Recently saved task timers</h2>
+          <p>Your last five task timers, across all dates.</p></div></header>
+        {savedTimers?.error ? <Empty title="Saved timers could not load">Reload the page to check your saved timers.</Empty>
+          : savedTimers?.data?.length ? <ul className={styles.activeTimers}>
+            {savedTimers.data.map(timer=><li key={timer.id}>
+              <div className="min-w-0"><strong className="block wrap-anywhere"><bdi>{timer.tasks?.title ?? 'Linked task'}</bdi></strong>
+                {timer.note && <small dir="auto" className="block text-muted-foreground wrap-anywhere">{timer.note}</small>}
+              </div>
+              <strong className="tabular-nums">{compactDuration(timer.elapsed_seconds)}</strong>
+              {timer.ended_at && <time dateTime={timer.ended_at}>{formatPortalTime(timer.ended_at)}</time>}
+            </li>)}
+          </ul> : <Empty title="No saved task timers yet">Select a task and use Stop and save to log your time.</Empty>}
+      </section>}
       <Suspense
         key={JSON.stringify(filters)}
         fallback={
@@ -580,7 +545,7 @@ async function TimeLog({
   }
   const dashboard = parsed.data;
   const rows =
-    ctx.accessLevel === "view"
+    ctx.sectionLevels.time === "view"
       ? dashboard.rows.map((row) => ({ ...row, canReview: false }))
       : dashboard.rows;
   const count = dashboard.summary?.entries ?? 0;
@@ -633,6 +598,7 @@ async function TimeLog({
               )}
               <th scope="row" dir="auto">
                 {item.title}
+                {item.taskTitle && item.taskTitle!==item.title && <small>Task · <bdi>{item.taskTitle}</bdi></small>}
                 {item.accountName && <small>{item.accountName}</small>}
                 <small className={styles.onMobile}>
                   {portalWallTime(item.startedAt).day} ·{" "}
@@ -679,7 +645,7 @@ async function TimeLog({
                     taskChoices={taskChoices}
                     canLog={canLog}
                     canNote={
-                      ctx.accessLevel !== "view" &&
+                      ctx.sectionLevels.time !== "view" &&
                       (item.canReview ||
                         (item.mine && canLog) ||
                         ctx.role === "owner" ||

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { CalendarClock, ChevronDown } from 'lucide-react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
+import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import styles from './signals.module.css'
@@ -38,7 +39,7 @@ export function SourceSchedule({ action, source, mode, minutes, time, date, acti
         {cadence==='interval'
           ? <Field label="Minutes between runs"><Input type="number" name="minutes" defaultValue={minutes} min={5} max={1440} required/></Field>
           : <>
-            {cadence==='once' && <Field label="Date"><Input type="date" name="date" defaultValue={date} required/></Field>}
+            {cadence==='once' && <DatePickerField label="Date" name="date" defaultValue={date} required/>}
             <Field label="Time"><Input type="time" name="time" defaultValue={time} required/></Field>
           </>}
       </div>

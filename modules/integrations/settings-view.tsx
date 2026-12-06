@@ -1,12 +1,14 @@
 import { formatPortalTime } from "@/lib/portal-time";
 import { FormSelect } from "@/components/ui/filter-select";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Database, Facebook, Gauge, Plug } from "lucide-react";
 import { Field, Empty, Notice } from "@/components/fields";
 import { PageHeading } from "@/components/page-heading";
 import { Submit } from "@/components/submit";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GoogleIntegrationSettings } from "@/modules/google/settings-view";
 import type { ApplicationDatabase } from "@/lib/database";
 import { workspaceViewPath } from "@/modules/workspace/navigation";
 import { requireWorkspace } from "@/modules/workspace/session";
@@ -53,7 +55,6 @@ function CreditMeter({
         aria-label={label + " monthly scraping credits used"}
         value={quota ? Math.min(used, quota) : 1}
         max={quota || 1}
-        className="h-1.5 w-full appearance-none [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
       />
       {used >= quota ? (
         <p className="text-xs text-muted-foreground">
@@ -144,14 +145,32 @@ function ProviderCredential({
   );
 }
 
-export async function IntegrationSettings({
+type IntegrationSettingsProps = {
+  ctx: Context;
+  query: Record<string, string | string[] | undefined>;
+  classificationNotice?: string;
+};
+
+export function IntegrationSettings({ctx,query,classificationNotice}:IntegrationSettingsProps) {
+  const admin = ctx.sectionLevels.integrations === "full" && sourceAdmins.includes(ctx.role);
+  return <>
+    <PageHeading title="Integrations" description="Connect data providers and grant your agents access to this workspace."/>
+    <div className={styles.settingsGroup}>
+      {admin && <Suspense fallback={<section className="panel" aria-busy="true" id="google">
+        <Empty title="Google reporting">Loading client settings…</Empty>
+      </section>}><GoogleIntegrationSettings ctx={ctx} query={query}/></Suspense>}
+      <Suspense fallback={<section className="panel" aria-busy="true"><Empty title="Other integrations">Loading provider settings…</Empty></section>}>
+        <IntegrationDetails ctx={ctx} classificationNotice={classificationNotice}/>
+      </Suspense>
+    </div>
+  </>;
+}
+
+async function IntegrationDetails({
   ctx,
   classificationNotice,
-}: {
-  ctx: Context;
-  classificationNotice?: string;
-}) {
-  const admin = ctx.accessLevel === "full" && sourceAdmins.includes(ctx.role);
+}: Omit<IntegrationSettingsProps,"query">) {
+  const admin = ctx.sectionLevels.integrations === "full" && sourceAdmins.includes(ctx.role);
   const wid = ctx.workspace.id;
   const hasMeta = admin && ctx.features.includes("portfolio");
   const [settings, grants, limits, monthly, meta, classifier] =
@@ -215,10 +234,6 @@ export async function IntegrationSettings({
 
   return (
     <>
-      <PageHeading
-        title="Integrations"
-        description="Connect data providers and grant your agents access to this workspace."
-      />
       <section
         className={`panel integration-card ${styles.agent}`}
         id="mcp"
@@ -272,7 +287,7 @@ export async function IntegrationSettings({
                     <time dateTime={row.expires_at}>{formatPortalTime(row.expires_at)}</time>
                   </small>
                 </div>
-                {ctx.accessLevel === "full" && <div className="flex shrink-0 flex-wrap items-start gap-2">
+                {ctx.sectionLevels.integrations === "full" && <div className="flex shrink-0 flex-wrap items-start gap-2">
                   {admin && <form action={manageConnector}>
                     <input type="hidden" name="client_identifier" value={row.oauth_client_id} />
                     <input type="hidden" name="resource" value={row.resource_uri} />

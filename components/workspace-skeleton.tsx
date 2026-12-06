@@ -6,7 +6,7 @@ type Shape = 'summary' | 'form' | 'cards' | 'table' | 'filters'
 const layouts: Record<WorkspaceView, Shape[]> = {
   overview:['summary','table'], portfolio:['summary','table'], listening:['summary','cards'],
   signals:['filters','table'], sources:['filters','table'], competitors:['filters','table'],
-  watch:['table'], reports:['cards'], operations:['cards'], projects:['table'], tasks:['filters','table'],
+  watch:['table'], reports:['cards'], googleReports:['filters','summary','table'], operations:['cards'], projects:['table'], tasks:['filters','table'],
   campaigns:['cards'], time:['form','summary','table'], accounts:['filters','table'], assets:['table'],
   integrations:['cards','form'], team:['filters','table'], staff:['filters','table'], departments:['table'], roles:['table'], profile:['form','form'],
 }

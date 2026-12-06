@@ -20,12 +20,22 @@ export async function POST(request: Request) {
   })
   const token=/^Bearer ([a-zA-Z0-9._-]{1,8192})$/i.exec(request.headers.get('authorization')??'')?.[1]
   if (!token) return invalid()
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??'')) {
+    return new Response('Expected a JSON-RPC request',{status:415,headers:noStore})
+  }
+  if (Number(request.headers.get('content-length'))>maxBody) {
+    return new Response('Request too large',{status:413,headers:noStore})
+  }
+  const boundedFetch:typeof fetch = (input,init) => fetch(input,{
+    ...init,cache:'no-store',signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000),...(init?.signal ? [init.signal] : [])]),
+  })
   const db=createClient<ApplicationDatabase>(env.url,env.key,{
     auth:{autoRefreshToken:false,persistSession:false},
     accessToken:async ()=>token,
+    global:{fetch:boundedFetch},
   })
   // A separate verifier avoids SDK configurations that disable auth methods when accessToken is supplied.
-  const verifier=createClient(env.url,env.key,{auth:{autoRefreshToken:false,persistSession:false}})
+  const verifier=createClient(env.url,env.key,{auth:{autoRefreshToken:false,persistSession:false},global:{fetch:boundedFetch}})
   let verified
   try {
     verified = await verifier.auth.getClaims(token)
@@ -40,9 +50,6 @@ export async function POST(request: Request) {
   if (error || !claims || claims.iss!==authIssuer(env.url) || !matchesConnectorAudience(claims.aud,resource) ||
       claims.role!=='authenticated' || typeof claims.client_id!=='string' || !claims.client_id || !claims.sub) return invalid()
 
-  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??'')) {
-    return new Response('Expected a JSON-RPC request',{status:415,headers:noStore})
-  }
   const reader=request.body?.getReader()
   if (!reader) return new Response('JSON-RPC body required',{status:400,headers:noStore})
   const buffer: Uint8Array[]=[]
@@ -60,6 +67,8 @@ export async function POST(request: Request) {
     }
   } catch {
     return new Response('Could not read the request',{status:400,headers:noStore})
+  } finally {
+    reader.releaseLock()
   }
   let parsedBody: unknown
   try {
@@ -89,17 +98,19 @@ export async function POST(request: Request) {
     },
   })
   const transport=new WebStandardStreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
-  await server.connect(transport)
   try {
+    await server.connect(transport)
     const response=await transport.handleRequest(request,{parsedBody})
     const headers=new Headers(response.headers)
     headers.set('Cache-Control',noStore['Cache-Control'])
-    return new Response(response.body,{status:response.status,headers})
+    // The stateless JSON transport can be closed once its response is fully read.
+    const body=response.body ? await response.arrayBuffer() : null
+    return new Response(body,{status:response.status,headers})
   } catch {
     return Response.json({jsonrpc:'2.0',error:{code:-32603,message:'Connector temporarily unavailable'},id:null},
       {status:503,headers:noStore})
   } finally {
-    await server.close()
+    await server.close().catch(()=>console.warn('MCP connection cleanup failed'))
   }
 }
 

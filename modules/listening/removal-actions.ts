@@ -9,7 +9,7 @@ const surfaces = z.enum(['signals', 'competitor', 'crisis'])
 
 export async function removeCollectionHistory(wid: string, id: string|null): Promise<string> {
   const ctx = await requireWorkspace(wid)
-  if (!ctx.listeningWrite || ctx.accessLevel!=='full' || !sourceAdmins.includes(ctx.role)) return 'Full workspace admin access is required to remove collection history.'
+  if (!ctx.listeningWrite || ctx.sectionLevels.listening!=='full' || !sourceAdmins.includes(ctx.role)) return 'Full workspace admin access is required to remove collection history.'
   if (id!==null && !z.uuid().safeParse(id).success) return 'Choose a collection run to remove.'
   const {error} = await ctx.db.rpc('remove_collection_history',{wid,rid:id})
   if (error?.code==='PT429') return 'Too many changes. Wait a minute and try again.'
@@ -20,7 +20,7 @@ export async function removeCollectionHistory(wid: string, id: string|null): Pro
 
 export async function removeListeningRecord(wid: string, surface: z.infer<typeof surfaces>, id: string): Promise<string> {
   const ctx = await requireWorkspace(wid)
-  if (!ctx.listeningWrite || ctx.accessLevel !== 'full' || !sourceAdmins.includes(ctx.role)) {
+  if (!ctx.listeningWrite || ctx.sectionLevels.listening !== 'full' || !sourceAdmins.includes(ctx.role)) {
     return 'Full workspace admin access is required to remove this item.'
   }
   if (!surfaces.safeParse(surface).success || !z.uuid().safeParse(id).success) return 'Select a valid item to remove.'

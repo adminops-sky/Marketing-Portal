@@ -17,17 +17,19 @@ const correction = entryInput.extend({
   date: z.iso.date(), start: z.iso.time(), end: z.iso.time(),
   editing: z.preprocess(value => value || null, z.uuid().nullable()),
 })
+const timerInput = entryInput.omit({account:true})
 const score = z.coerce.number().int().min(1).max(5)
 type Command = 'manual' | 'approve' | 'return' | 'bulk' | 'note'
 const timerCommand = z.enum(['start','pause','resume','stop'])
 const activeTimer = z.object({
   id:z.uuid(), task_id:z.uuid().nullable(), note:z.string(), state:z.enum(['running','paused']),
   elapsed_seconds:z.number().int().nonnegative(), resumed_at:z.iso.datetime({offset:true}).nullable(),
+  title:z.string().nullable().optional(), continued:z.boolean().optional(),
 })
 
 export async function changeLiveTimer(wid: string, command: z.infer<typeof timerCommand>, expected: string|null, form: FormData) {
   const operation = timerCommand.safeParse(command)
-  const input = command==='start' ? entryInput.safeParse(Object.fromEntries(form)) : null
+  const input = command==='start' ? timerInput.safeParse(Object.fromEntries(form)) : null
   if (!z.uuid().safeParse(wid).success || !operation.success || (command!=='start' && !z.uuid().safeParse(expected).success)) {
     return {error:'This timer is out of date. Reload the time tracker and try again.',refresh:true}
   }
@@ -37,17 +39,22 @@ export async function changeLiveTimer(wid: string, command: z.infer<typeof timer
   // Authorization lives in the RPC, so the timer does not need to load workspace chrome and permissions first.
   const db = await database()
   const { data, error, status } = await db.rpc('change_live_timer',{
-    wid,command:operation.data,expected,tid:entry?.task??null,account:entry?.account??null,kind:entry?.kind??'task',entry_note:entry?.note??'',
+    wid,command:operation.data,expected,tid:entry?.task??null,account:null,kind:entry?.kind??'task',entry_note:entry?.note??'',
   }).abortSignal(AbortSignal.timeout(8000))
   if (error) {
     if (status===401 || error.code==='PGRST301' || error.code==='PGRST303') {
       return {error:'Your session has ended. Sign in again to change your timer.'}
     }
+    if (error.code==='23505' && error.message.includes('time_one_active_per_user')) {
+      return {error:'This workspace still limits each member to one active timer.',refresh:true}
+    }
+    if (error.code==='23505' && error.message.includes('time_one_active_per_task')) {
+      return {error:'A timer is already active for this task.',refresh:true}
+    }
     const messages: Record<string,string> = {
-      '23505':'A timer is already active. Open it before starting another.',
       '23503':'Choose an available task in this workspace. The previous task may have been removed or cancelled.',
-      '42501':'This account doesn’t have permission to change this timer.',
-      PT422:'Choose a client account assigned to you.',
+      '42501':'You don’t have permission to change this timer or log time for the task’s client account.',
+      PT422:'This task’s timer needs the latest database update. Contact your administrator.',
       PT429:'Too many timer changes. Wait a minute and try again.',
       PT409:'Your timer changed in another tab. Check its current status before trying again.',
       PGRST202:'The timer service needs a database update. Contact your administrator.',

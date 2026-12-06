@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
+import { canonicalAppOrigin } from '@/lib/config'
 
 export const metaCallbackPath = '/api/auth/meta/callback'
 export const metaStateSeconds = 600
@@ -19,17 +20,15 @@ export function metaPageGraphConfig(env: Record<string,string | undefined>) {
 
 export function getMetaConfig(env: Record<string,string | undefined>) {
   const input = z.object({
-    APP_URL: z.url(),
     META_APP_ID: z.string().regex(/^\d{5,32}$/),
     META_APP_SECRET: z.string().min(8),
     META_GRAPH_VERSION: graphVersion.default('v26.0'),
   }).safeParse(env)
-  if (!input.success) return null
+  const origin = canonicalAppOrigin(env)
+  if (!input.success || !origin) return null
   const values = input.data
-  const app = new URL(values.APP_URL)
+  const app = new URL(origin)
   const secure = app.protocol === 'https:'
-  const local = app.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(app.hostname)
-  if ((!secure && !local) || app.username || app.password || app.pathname !== '/' || app.search || app.hash) return null
   return {
     appId: values.META_APP_ID,
     appSecret: values.META_APP_SECRET,

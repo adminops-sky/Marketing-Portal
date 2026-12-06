@@ -18,9 +18,11 @@ Requirements are Node 22.18+ or newer, npm, and a dedicated Supabase development
 
 **Market Intelligence** monitors eligible public Facebook groups and competitor Facebook, Instagram and TikTok sources. Review posts, comments, sentiment, topic clusters and crisis alerts. **Create task from signal** opens the Operations task form with a link back to the source evidence.
 
-**Mission Control** shows review progress and ratings for tasks you can access, alongside the department task board, Cairo timer, client accounts, fortnight approvals, and campaigns. Owners and admins can import campaigns from a Meta ad account with `ads_read` access.
+**Command center** gives managers separate task and social listening charts for their own assignments and those of their direct and indirect reports. Use the day, month, or year filter to review activity in Cairo time. Search the roster by name to open a member profile and review assignments, ratings, and logged hours. The AI management advisor uses the workspace’s configured provider and offers metric-based guidance when a provider is unavailable.
 
-Open **Demo workspace** from the workspace switcher to create a private Northstar sample workspace. **Delete demo workspace** removes that workspace and any changes you made in it.
+**Mission Control** shows each report's current tasks, status, due dates, and recorded stage changes. The interactive **Member progress** chart compares tasks created and completed by member for the selected period. Start separate timers for different tasks in **Time tracker**, then pause or save each one independently. Owners and admins can import campaigns from a Meta ad account with `ads_read` access.
+
+Super Admins, Admins, and Managing Directors can create workspaces, including a private Northstar sample from **Demo workspace**. **Delete demo workspace** removes that workspace and any changes you made in it.
 
 ## Access, files and agents
 
@@ -28,19 +30,21 @@ The workspace creator is the owner. Owners and admins open **Staff management** 
 
 Sign in at `/login` or create an account at `/register`. A workspace owner can open the workspace switcher, choose **Delete workspace**, and type its exact name to confirm permanent deletion.
 
-In **Staff management**, owners can add and rename departments, edit job titles and reporting lines, and set monthly hour targets. The directory shows assigned client accounts and time logged over the last 30 days. Under **Client accounts → Manage account groups**, owners can create and rename groups.
+In **Staff management**, owners can add and rename departments, edit job titles, and set monthly hour targets. Choose **Change** in a member's **Reports to** column to assign their supervisor. The directory shows assigned client accounts and time logged over the last 30 days. Under **Client accounts → Manage account groups**, owners can create and rename groups.
 
-Open **More actions → Permissions** on a staff row to follow the workspace role, allow a section, or block it for that member. Owners can also choose **View**, **Editor**, or **Full access**. Available actions still depend on role and record ownership. Owners’ own access is protected.
+Open **More actions → Permissions** on a staff row to follow the workspace role, allow a section, or block it for that member. Workspace owners can choose **View**, **Editor**, or **Full access** for each section. Available actions still depend on role and record ownership. Owners’ own access is protected.
+
+**User logs** records sign-ins, account changes, staff changes, and workspace activity. Events age out after 30 days. On hosted Supabase, the retention migration schedules the cleanup with pg_cron.
 
 Owners and admins can edit projects and, with Full access, delete projects that have no linked work or delete saved reports. Task managers with Full access can delete tasks in their scope from the list or board. Saved time entries are retained. The timer immediately responds to Start, Pause and Resume, and **Stop and save** writes the entry before the time log refreshes.
 
 Workspace owners and admins configure provider keys and scraping budgets under **Integrations**. **Collect now** and **Collect comments** run from the portal server. Automatic schedules run on Supabase. [CreatorCrawl, Meta and AI setup](docs/integrations-setup.md)
 
-Use **Collect now** on an approved source to queue a page, or enable its schedule to collect automatically. Collection checks provider availability, request limits and signal quotas. In **Signals → Automatic classification**, enter phrases by topic. Under **Integrations → AI signal classification**, save a key for Gemini, OpenAI GPT, or Claude, then select the provider for unmatched text. Collection also classifies new competitor posts. Use **Classify with AI** on an existing competitor post or campaign. Choose **Keyword rules only** to classify signals locally.
+Use **Collect now** on an approved source to queue a page, or enable its schedule to collect automatically. Collection checks provider availability, request limits and signal quotas. In **Signals → Segmentation settings**, edit keyword phrases by topic and manage custom competitor categories. Under **Integrations → AI signal classification**, save a key for Gemini, OpenAI GPT, or Claude, then select the provider for unmatched text. Collection also classifies new competitor posts. Use **Classify with AI** on an existing competitor post or campaign. Choose **Keyword rules only** to classify signals locally.
 
 For Social Listening, give a marketing manager or department head the **Digital** department in User management. Workspace owners and admins can configure and approve sources. Digital heads, managers, leads, and analysts can open Signals and Sources. Existing role permissions apply to registering sources, reviewing signals, and creating reports.
 
-Add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` to the private server environment to enable **Files** and profile photos. Workspace files accept images and PDFs up to 3 MB. Profile photos accept JPG, PNG, or WebP up to 3 MB. Uploads use authenticated Cloudinary media. Workspace downloads check membership, and profile photos are delivered with a short-lived signed URL for the signed-in owner. If your Cloudinary plan restricts PDF delivery, enable it in the Cloudinary security settings or use images.
+Add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` to the private server environment to enable **Files** and profile photos. Workspace files accept images and PDFs up to 3 MB. Profile photos accept JPG, PNG, or WebP up to 3 MB. Click your avatar in the sidebar or your profile to upload, replace, or remove your photo. Uploads use authenticated Cloudinary media. Workspace downloads check membership, and profile photos are delivered with a short-lived signed URL for the signed-in owner. If your Cloudinary plan restricts PDF delivery, enable it in the Cloudinary security settings or use images.
 
 Use **Integrations → Ask your agent** to copy the MCP endpoint and prompts for workspace summaries, projects, and recent signal topics. The [MCP setup guide](docs/connectors.md) covers ChatGPT, Claude, Codex, and hosted OAuth.
 
