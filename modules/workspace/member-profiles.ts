@@ -5,7 +5,7 @@ import type { requireWorkspace } from './session'
 
 export const teamDirectoryScopedRoles: readonly Role[] = ['md', 'head', 'manager', 'lead']
 
-export function memberProfilePath(wid: string, member: string, from: 'tasks' | 'team' | 'staff') {
+export function memberProfilePath(wid: string, member: string, from: 'overview' | 'tasks' | 'team' | 'staff') {
   return workspaceViewPath(wid, 'profile') + '?' + new URLSearchParams({ member, from })
 }
 

@@ -1,3 +1,5 @@
+import type { PeriodQuery } from './command-center-period'
+import { ManagerOverview } from './manager-overview'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
 import { buttonVariants } from '@/components/ui/button'
 import Link from 'next/link'
@@ -13,7 +15,8 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
 const shortDay = (day: string) => formatPortalDate(day,true)
 
-export async function Overview({ ctx }: {ctx: Context}) {
+export async function Overview({ ctx, query = {} }: {ctx: Context; query?: PeriodQuery}) {
+  if (query.sample==='1' || taskOperators.includes(ctx.role)) return <><OverviewHeading ctx={ctx} management sample={query.sample==='1'}/><ManagerOverview ctx={ctx} query={query}/></>
   const hasTasks = ctx.features.includes('tasks')
   const hasProjects = ctx.features.includes('projects')
   const [metrics, queue, projectRows] = await Promise.all([
@@ -25,17 +28,11 @@ export async function Overview({ ctx }: {ctx: Context}) {
   const cards = [
     { name:'Collected signals', value:metrics.signals, note:metrics.sources + ' registered sources', icon:AudioLines, route:'signals' as const },
     { name:'Awaiting review', value:metrics.review_queue, note:metrics.negative + ' negative classifications', icon:Flag, route:'signals' as const },
-    { name:'Open tasks', value:metrics.open_tasks, note:'Across all workspace projects', icon:ClipboardList, route:'tasks' as const },
+    { name:'Open tasks', value:metrics.open_tasks, note:'Across the workspace', icon:ClipboardList, route:'tasks' as const },
     { name:'Projects', value:metrics.projects, note:'Work and listening projects', icon:FolderKanban, route:'projects' as const },
   ].filter(card => canOpenWorkspaceView(card.route,ctx.role,ctx.features))
   return <>
-    <PageHeading title="Command center" description="Review listening activity and see what’s moving across your workspace."
-      action={<div className="overview-actions">
-        {sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations') && ctx.features.includes('portfolio') &&
-          <Link href={workspaceViewPath(ctx.workspace.id,'integrations')+'#meta'} className={buttonVariants({variant:'outline',size:'lg'})}><Plug size={16} aria-hidden="true"/>Meta API</Link>}
-        {hasTasks && hasProjects && taskOperators.includes(ctx.role) &&
-          <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'?create=1#new-task'} className={buttonVariants({size:'lg'})}>New task <ArrowUpRight size={16} aria-hidden="true"/></Link>}
-      </div>} />
+    <OverviewHeading ctx={ctx}/>
     {cards.length > 0 && <section className="metrics" aria-label="Workspace totals">
       {cards.map(({ name,value,note,icon:Icon,route }) =>
         <Link className="metric" href={workspaceViewPath(ctx.workspace.id,route)} key={name}>
@@ -56,10 +53,22 @@ export async function Overview({ ctx }: {ctx: Context}) {
       {hasTasks && <section className="panel task-queue">
         <header className="panel-header"><div><h2>Work queue</h2><p>Open tasks, earliest due first</p></div><Link href={workspaceViewPath(ctx.workspace.id,'tasks')} className="quiet-link" aria-label="View all tasks"><ArrowUpRight size={18}/></Link></header>
         {queue.length ? <ul className="queue-list">{queue.map(task => <li key={task.id}><span className={'status-dot '+task.priority} />
-          <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'#task-'+task.id}><strong>{task.title}</strong><small>{names.get(task.project_id) ?? 'Project'} · {taskStates[task.status]}</small></Link>
+          <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'#task-'+task.id}><strong>{task.title}</strong><small>{task.project_id ? names.get(task.project_id) ?? 'Project' : 'Client account'} · {taskStates[task.status]}</small></Link>
           {task.due_on ? <time dateTime={task.due_on}>{shortDay(task.due_on)}</time> : null}
         </li>)}</ul> : <Empty title="No open tasks">Create a task in a project or follow up on a signal.</Empty>}
       </section>}
     </div>}
   </>
+}
+
+function OverviewHeading({ ctx, management=false, sample=false }: {ctx:Context; management?:boolean; sample?:boolean}) {
+  return <PageHeading title="Command center" description={management ? 'Track assignments, working hours and listening activity for your team.' : 'Review listening activity and see what’s moving across your workspace.'}
+      action={<div className="overview-actions">
+        {!management && <Link href={workspaceViewPath(ctx.workspace.id,'overview')+'?sample=1'}
+          className={buttonVariants({variant:'outline',size:'lg'})}>View sample dashboard</Link>}
+        {!sample && sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations') && ctx.features.includes('portfolio') &&
+          <Link href={workspaceViewPath(ctx.workspace.id,'integrations')+'#meta'} className={buttonVariants({variant:'outline',size:'lg'})}><Plug size={16} aria-hidden="true"/>Meta API</Link>}
+        {!sample && ctx.features.includes('tasks') && (ctx.features.includes('projects') || ctx.features.includes('accounts')) && ctx.sectionLevels.tasks!=='view' && taskOperators.includes(ctx.role) &&
+          <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'?create=1#new-task'} className={buttonVariants({size:'lg'})}>New task <ArrowUpRight size={16} aria-hidden="true"/></Link>}
+      </div>} />
 }

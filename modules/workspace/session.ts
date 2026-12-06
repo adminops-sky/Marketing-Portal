@@ -3,13 +3,19 @@ import { cache } from 'react'
 import { z } from 'zod'
 import { authenticated } from '@/lib/supabase'
 import { canOpenListening, roleLabels, workspaceRoles } from './contracts'
-import { isWorkspaceFeature, type WorkspaceFeature } from './features'
+import { workspaceFeatureKeys, type WorkspaceFeature } from './features'
 
 export const workspaceAccessLevels = ['view', 'editor', 'full'] as const
 export type WorkspaceAccessLevel = (typeof workspaceAccessLevels)[number]
 export const workspaceAccessLabels: Record<WorkspaceAccessLevel, string> = {
   view: 'View', editor: 'Editor', full: 'Full access',
 }
+
+export const canAdministerAccounts = cache(async () => {
+  const { db } = await authenticated()
+  const { data } = await db.rpc('can_administer_accounts')
+  return data === true
+})
 
 export const hasPlatformAccess = cache(async () => {
   const { db } = await authenticated()
@@ -59,8 +65,13 @@ export const requireWorkspace = cache(async (id: string) => {
     redirect('/workspace-access?workspace=' + id + '&reason=' + reason)
   }
   const department = platformAdmin ? null : membership.data?.department_code ?? null
-  const accessLevel = role.data === 'owner' ? 'full' : access.data[0]?.access_level ?? membership.data?.access_level ?? 'full'
-  const features = access.data.flatMap(({feature,allowed}) => allowed && isWorkspaceFeature(feature) ? [feature] : [])
+  const defaultLevel = membership.data?.access_level ?? 'full'
+  const bySection = new Map(access.data.map(row=>[row.feature,row]))
+  const features = workspaceFeatureKeys.filter(feature=>bySection.get(feature)?.allowed)
+  const sectionLevels = Object.fromEntries(workspaceFeatureKeys.map(feature=>{
+    const section = bySection.get(feature)
+    return [feature, section?.allowed ? section.access_level ?? defaultLevel : 'view']
+  })) as Record<WorkspaceFeature,WorkspaceAccessLevel>
   if (roleOptions.error && !['PGRST202','42883'].includes(roleOptions.error.code)) {
     console.error('Workspace role options lookup failed', { code: roleOptions.error.code })
   }
@@ -70,12 +81,12 @@ export const requireWorkspace = cache(async (id: string) => {
   })
   const roleNames = Object.fromEntries(builtinRoles.map(option=>[option.code,option.name])) as typeof roleLabels
   const listening = features.includes('listening')
-  return { ...auth, displayName:accountName.data ?? auth.displayName, workspace: workspace.data, role: role.data, platformAdmin, accessLevel, department, features, builtinRoles, roleNames, roleSettingsAvailable:!roleOptions.error, listening,
-    listeningWrite: listening && accessLevel !== 'view' && canOpenListening(role.data,department) }
+  return { ...auth, displayName:accountName.data ?? auth.displayName, workspace: workspace.data, role: role.data, platformAdmin, sectionLevels, department, features, builtinRoles, roleNames, roleSettingsAvailable:!roleOptions.error, listening,
+    listeningWrite: listening && sectionLevels.listening !== 'view' && canOpenListening(role.data,department) }
 })
 
 export async function requireWorkspaceFeature(id: string, feature: WorkspaceFeature, minimum: WorkspaceAccessLevel = 'view') {
   const ctx = await requireWorkspace(id)
-  if (!ctx.features.includes(feature) || workspaceAccessLevels.indexOf(ctx.accessLevel) < workspaceAccessLevels.indexOf(minimum)) notFound()
+  if (!ctx.features.includes(feature) || workspaceAccessLevels.indexOf(ctx.sectionLevels[feature]) < workspaceAccessLevels.indexOf(minimum)) notFound()
   return ctx
 }

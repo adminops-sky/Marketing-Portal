@@ -2,6 +2,11 @@ import type { Database, Json } from './database.types'
 
 type Functions = Database['public']['Functions']
 type ClassifierProvider = 'gemini' | 'openai' | 'anthropic'
+type GoogleMappingRow = {
+  id:string; workspace_id:string; client_id:string; source:string; resource_id:string; resource_name:string;
+  manager_id:string|null; timezone:string|null; currency:string|null; history_days:number; refresh_hours:number;
+  priorities:string; sync_enabled:boolean; status:string; last_success_at:string|null
+}
 type NullableArgument<Function extends { Args: object }, Key extends keyof Function['Args']> =
   Omit<Function, 'Args'> & {
     Args: Omit<Function['Args'], Key> & { [Property in Key]: Function['Args'][Property] | null }
@@ -12,6 +17,8 @@ type NullableArgument<Function extends { Args: object }, Key extends keyof Funct
 export type ApplicationDatabase = Omit<Database, 'public'> & {
   public: Omit<Database['public'], 'Functions' | 'Tables'> & {
     Tables: Omit<Database['public']['Tables'], 'campaigns' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
+      google_report_settings: { Row:{workspace_id:string;enabled:boolean}; Insert:never; Update:never; Relationships:[] }
+      google_report_mappings: { Row:GoogleMappingRow; Insert:never; Update:never; Relationships:[] }
       sync_runs: Database['public']['Tables']['sync_runs'] & {
         Row: Database['public']['Tables']['sync_runs']['Row'] & { approval_triggered: boolean; hidden_at:string|null }
       }
@@ -40,6 +47,50 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       | 'start_time_entry' | 'review_time_entry' | 'save_time_account' | 'start_account_time_entry'
       | 'log_account_cairo_time' | 'time_insights' | 'finish_rate_limited_collection_page'
       | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & {
+      command_center_period_analytics: { Args: { wid:string; period_unit:string; anchor_day:string }; Returns:Json }
+      command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
+      command_center_task_page: { Args: { wid:string; person:string|null; stage:string; page_number:number }; Returns:Json }
+      mission_control_summary: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean}; Returns:Json }
+      portal_notification_inbox: { Args:{include_items:boolean;before_event:string|null}; Returns:Json }
+      mark_portal_notification_read: { Args:{target:string|null;through_event:string|null}; Returns:undefined }
+      portal_notification_topic_settings: { Args:{wid:string}; Returns:Json }
+      preview_portal_notification_topic: { Args:{wid:string;selected_mappings:string[]}; Returns:Json }
+      change_portal_notification_topic: { Args:{wid:string;operation:string;topic_id:string|null;expected_revision:number|null;
+        topic_name:string|null;topic_enabled:boolean|null;selected_mappings:string[]|null}; Returns:string|null }
+      google_set_enabled: { Args:{wid:string;requested:boolean}; Returns:undefined }
+      google_grant_statuses: { Args:{wid:string}; Returns:Json }
+      google_read_grant: { Args:{wid:string;source_name:string}; Returns:Json }
+      google_write_grant: { Args:{wid:string;actor:string;source_name:string;encrypted:string|null;initiated_at:string|null}; Returns:undefined }
+      google_mark_grant_permission: { Args:{wid:string;source_name:string;expected_revision:string}; Returns:undefined }
+      google_save_mapping: { Args:{wid:string;actor:string;client:string;source_name:string;resource:string;resource_label:string;
+        manager:string|null;source_timezone:string|null;source_currency:string|null;history:number;refresh:number;
+        pilot_priorities:string;verified_revision:string|null}; Returns:undefined }
+      google_set_mapping_sync: { Args:{wid:string;mapping:string;requested:boolean}; Returns:undefined }
+      google_report_rollup: { Args:{mapping:string;current_start:string;current_end:string;previous_start:string}; Returns:Json }
+      google_claim_sync: { Args:{batch_size:number}; Returns:Json }
+      google_claim_client_sync: { Args:{wid:string;actor:string;client:string;source_name:string;mapping:string}; Returns:Json }
+      google_prepare_sync: { Args:{mapping:string;token:string;resource_label:string;source_timezone:string|null;source_currency:string|null}; Returns:Json }
+      google_finish_sync: { Args:{mapping:string;token:string;outcome:string;bundle:Json;retry_seconds:number}; Returns:boolean }
+      task_progress_statuses: { Args:{wid:string;department:string|null;only_mine:boolean}; Returns:{
+        assignee:string|null; active:number; in_review:number; finished:number; rated:number; rating_points:number; statuses:Json
+      }[] }
+      task_progress_details: { Args:{wid:string;department:string|null;only_mine:boolean}; Returns:{
+        assignee:string|null; active:number; in_review:number; finished:number; rated:number; rating_points:number; statuses:Json; titles:Json
+      }[] }
+      save_signal_topic_keywords: { Args:{wid:string;topic:string;expected_phrases:Json;new_phrases:Json}; Returns:undefined }
+      add_signal_topic: { Args:{wid:string;topic_name:string}; Returns:string }
+      workspace_signal_topic_types: { Args:{wid:string}; Returns:string[] }
+      staff_reporting_options: { Args: { wid:string; members:string[] }; Returns:{member_id:string; options:Json}[] }
+      set_staff_supervisor: { Args: { wid:string; member:string; supervisor:string|null; previous:string|null }; Returns:undefined }
+      signal_sentiment_catalog: { Args: { wid:string }; Returns:{code:string;name:string;archived:boolean}[] }
+      change_signal_sentiment: { Args: { wid:string;operation:string;sentiment_code:string;expected_name:string;sentiment_name:string }; Returns:undefined }
+      command_center_analytics: { Args: { wid:string }; Returns:Json }
+      management_advisor_kpis: { Args: { wid:string }; Returns:Json }
+      management_advisor_pilot: { Args: { wid:string; next_enabled:boolean|null }; Returns:boolean }
+      can_administer_accounts: { Args: Record<PropertyKey, never>; Returns: boolean }
+      delete_my_account: { Args: { confirmation:string }; Returns: undefined }
+      member_move_destinations: { Args: { wid:string }; Returns: {id:string;name:string}[] }
+      move_workspace_member: { Args: { wid:string;member:string;destination:string }; Returns: undefined }
       is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       staff_roster: {
         Args: { wid: string }; Returns: (Functions['staff_directory']['Returns'][number] & { joined_at: string })[]
@@ -72,6 +123,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Args: { wid: string; client_identifier: string; resource: string; enabled: boolean }; Returns: undefined
       }
       agent_workspace_operation: { Args: { resource: string; wid: string; operation: string; payload: Json }; Returns: Json }
+      change_competitor_category: {
+        Args: { wid: string; operation: string; original_name: string; expected_description: string; category_name: string; category_description: string }
+        Returns: undefined
+      }
       read_competitor_classifications: { Args: { wid: string }; Returns: Json }
       agent_competitor_classifications: { Args: { resource: string; wid: string }; Returns: Json }
       save_agent_competitor_classification: {
@@ -87,6 +142,11 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Returns: { event_id: number; happened_at: string; event_code: string; actor_email: string | null;
           user_email: string | null; same_user: boolean; workspace_name: string | null }[]
       }
+      platform_user_log_view: {
+        Args: { category:string; person:string; before_event:number|null; removed:boolean }
+        Returns: ApplicationDatabase['public']['Functions']['platform_user_events']['Returns']
+      }
+      set_platform_user_log_visibility: { Args:{target_event:number|null;next_removed:boolean}; Returns:number }
       approve_account: { Args: { member: string }; Returns: undefined }
       delete_staff_account: { Args: { wid: string; member: string; confirmation: string }; Returns: {
         avatar_revision: string | null; avatar_cleanup_revision: string | null
@@ -119,8 +179,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       pending_signal_classification: { Args: { wid: string }; Returns: { id: string; content: string; revision: string }[] }
       save_signal_classifications: { Args: { wid: string; p_actor: string; model_provider: string; classifications: Json }; Returns: number }
       signal_keyword_rules: { Args: { wid: string }; Returns: import('./database.types').Json }
+      save_signal_keyword_changes: { Args: { wid: string; expected_rules: Json; new_rules: Json }; Returns: undefined }
       set_signal_keyword_rules: { Args: { wid: string; new_rules: import('./database.types').Json }; Returns: undefined }
       worker_signal_classification: { Args: { wid: string }; Returns: import('./database.types').Json }
+      worker_signal_classification_with_topics: { Args:{wid:string}; Returns:Json }
       read_agent_signal_topics: { Args: { resource: string; wid: string }; Returns: import('./database.types').Json }
       signal_ai_provider: { Args: { wid:string }; Returns: string }
       set_workspace_access_level: { Args: { wid: string; member: string; requested_level: string }; Returns: undefined }
@@ -128,6 +190,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Args: { wid: string }
         Returns: { role_code: string; name: string; archived: boolean }[]
       }
+      staff_section_access: { Args:{wid:string;member:string}; Returns:{feature:string;allowed:boolean;override:boolean|null;level_override:'view'|'editor'|'full'|null;access_level:'view'|'editor'|'full';default_level:'view'|'editor'|'full'}[] }
+      staff_function_access: { Args:{wid:string;member:string}; Returns:{section:string;target:string;label:string;blocked:string[]}[] }
+      save_staff_function_access: { Args:{wid:string;member:string;overrides:Json;levels:Json;changes:Json}; Returns:undefined }
+      save_staff_section_access: { Args:{wid:string;member:string;overrides:Json;levels?:Json}; Returns:undefined }
       workspace_feature_access: { Args:{wid:string}; Returns:{feature:string;allowed:boolean;access_level?:'view'|'editor'|'full'}[] }
       read_workspace_builtin_permissions: { Args:{wid:string;builtin_role:string}; Returns:Json }
       save_workspace_builtin_permissions: { Args:{wid:string;builtin_role:string;sections:Json;restrict_writes:boolean}; Returns:undefined }
@@ -180,6 +246,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Args: { wid:string; member_ids:string[] }
         Returns: { member_id:string; display_name:string|null; job_title:string|null; email:string|null;
           member_role:string; department_name:string|null; custom_role_name:string|null }[]
+      }
+      workspace_member_monthly_hours: {
+        Args: { wid:string; member:string }
+        Returns: { seconds:number; task_seconds:number; monthly_target:number|null }[]
       }
       workspace_member_progress: {
         Args: { wid:string; member:string }

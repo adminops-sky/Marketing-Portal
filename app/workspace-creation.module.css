@@ -1,6 +1,6 @@
 .page {
   min-block-size: 100svh;
-  padding: clamp(1.5rem, 9vh, 6rem) 1rem 2rem;
+  padding: clamp(1rem, 5vh, 3.5rem) 1rem 2rem;
 }
 
 .shell {
@@ -16,15 +16,16 @@
   gap: .25rem 1rem;
 }
 
-.header { margin-block-end: 1.25rem; }
+.header { margin-block-end: 1rem; }
+.headerActions { display:flex; align-items:center; gap:.3rem; }
 
 .card {
   border: 1px solid var(--line);
   background: var(--surface);
 }
 
-.content { padding: clamp(1.25rem, 5vw, 2.5rem); }
-.content h1 { font-size: clamp(1.7rem, 5vw, 2.65rem); }
+.content { padding: clamp(1.1rem, 4vw, 2rem); }
+.content h1 { font-size: clamp(1.65rem, 4vw, 2.35rem); }
 .intro {
   max-inline-size: 39ch;
   margin-block: .65rem 1.65rem;
@@ -61,7 +62,7 @@
 .option svg { inline-size: 1.1rem; block-size: 1.1rem; color: var(--primary); }
 .option svg:last-child { color: var(--muted-text); }
 
-.account { padding-block: .75rem; }
+.account { padding-block: .85rem; }
 .identity { display: grid; gap: .15rem; font-size: .82rem; overflow-wrap: anywhere; min-inline-size: 0; }
 .identity small { font-size: .75rem; }
 .accountActions { display: flex; flex-wrap: wrap; gap: 0 .25rem; }
@@ -83,6 +84,10 @@
   .form .submit { justify-self: stretch; }
   .account { gap: .4rem; }
   .accountActions { margin-inline-start: -.4rem; }
+}
+
+@media (max-width: 23rem) {
+  .back span { max-inline-size: 7ch; line-height:1.1; }
 }
 
 @media (min-width: 31.01rem) {

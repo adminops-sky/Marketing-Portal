@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
-import { appOrigin } from '@/lib/config'
+import { canonicalAppOrigin } from '@/lib/config'
 import { inviteCode, invitePath } from '@/lib/invite-continuation'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import { requestPasswordRecovery } from '@/lib/password-recovery-auth'
@@ -27,31 +27,16 @@ const inviteInput = z.object({
 type StaffInvitationState = { sent?: string; error?: string; link?: string }
 type StaffAccessState = { saved?: true; error?: string }
 
-export async function updateMemberAccessLevel(wid: string, member: string, _state: StaffAccessState, form: FormData): Promise<StaffAccessState> {
-  const ctx = await requireWorkspace(wid)
-  const level = z.enum(workspaceAccessLevels).safeParse(form.get('level'))
-  if (ctx.role!=='owner' || !ctx.features.includes('staff') || !z.uuid().safeParse(member).success || member===ctx.user) {
-    return { error:'Only the workspace owner can change this access level.' }
-  }
-  if (!level.success) return { error:'Choose View, Editor or Full access.' }
-  const { error } = await ctx.db.rpc('set_workspace_access_level',{wid,member,requested_level:level.data})
-  if (error?.code==='PGRST202') return { error:'Update the database to save access levels.' }
-  if (error?.code==='PT429') return { error:'Too many changes. Try again in a minute.' }
-  if (error) return { error:'The access level could not be saved.' }
-  revalidatePath('/w/'+wid+'/settings/team')
-  return { saved:true }
-}
-
 export async function inviteStaff(wid: string, _previous: StaffInvitationState, form: FormData): Promise<StaffInvitationState> {
   const ctx = await requireWorkspace(wid)
-  if (ctx.accessLevel!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'Staff invitations require workspace admin access.' }
+  if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'Staff invitations require workspace admin access.' }
   const input = inviteInput.safeParse(Object.fromEntries(form))
   if (!input.success) return { error: 'Enter a valid name, email, job title, role, and department.' }
   const { email, name, title, requested_role:role, department } = input.data
   if (ctx.role !== 'owner' && (role === 'admin' || role === 'md')) return { error: 'Only a workspace owner can invite someone to this role.' }
   if (role === 'head' && !department) return { error: 'Select a department for the department head.' }
   const sendInvitationEmail = staffMailer()
-  const app = appOrigin(process.env.APP_URL)
+  const app = canonicalAppOrigin()
   if (!sendInvitationEmail || !app) return { error: 'Invitation email is unavailable. Check the app URL and Supabase Auth configuration.' }
 
   const { data, error } = await ctx.db.rpc('create_staff_email_invite', {
@@ -77,7 +62,7 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
 export async function sendStaffPasswordReset(wid: string, member: string, expectedEmail: string): Promise<{ sent?: string; error?: string }> {
   const ctx = await requireWorkspace(wid)
   const forbidden = 'You cannot send a reset link for this workspace member.'
-  if (ctx.accessLevel!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff') || !z.uuid().safeParse(member).success || member === ctx.user) {
+  if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff') || !z.uuid().safeParse(member).success || member === ctx.user) {
     return { error: forbidden }
   }
 
@@ -98,7 +83,7 @@ export async function sendStaffPasswordReset(wid: string, member: string, expect
 
 export async function updateMemberRole(wid: string, _previous: StaffAccessState, form: FormData): Promise<StaffAccessState> {
   const ctx = await requireWorkspace(wid)
-  if (ctx.accessLevel!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'This change requires workspace admin access.' }
+  if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'This change requires workspace admin access.' }
   const input = z.object({ member: z.uuid(), requested_role: z.union([z.enum(workspaceRoles),z.uuid()]), department }).safeParse(Object.fromEntries(form))
   if (!input.success) return { error: 'Select a valid role and department.' }
   const { member, requested_role, department: selectedDepartment } = input.data
@@ -123,7 +108,7 @@ type FeatureAccessState = { saved?: true; error?: string }
 
 export async function updateMemberFeatures(wid: string, member: string, _state: FeatureAccessState, form: FormData): Promise<FeatureAccessState> {
   const ctx = await requireWorkspace(wid)
-  if (ctx.accessLevel!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff') || member === ctx.user) {
+  if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff') || member === ctx.user) {
     return { error: 'You cannot manage this member’s feature access.' }
   }
   if (!z.uuid().safeParse(member).success) return { error: 'Choose a workspace member.' }
@@ -134,18 +119,32 @@ export async function updateMemberFeatures(wid: string, member: string, _state: 
     if (value === 'allow' || value === 'block') overrides[feature] = value === 'allow'
     else if (value !== 'default') return { error: 'Select an access setting for each feature.' }
   }
-  const { error } = await ctx.db.rpc('set_staff_feature_access',{ wid, member, overrides })
+  const levels: Record<string,string> = {}
+  if (ctx.role==='owner') {
+    for (const feature of workspaceFeatureKeys) {
+      const level = form.get(feature+'-level')
+      if (level==='default') continue
+      const parsed = z.enum(workspaceAccessLevels).safeParse(level)
+      if (!parsed.success) return { error:'Choose a valid access level for each section.' }
+      levels[feature] = parsed.data
+    }
+  }
+  const actions = Object.fromEntries(Array.from(form.entries())
+    .filter(([key]) => key.startsWith('function:'))
+    .map(([key, value]) => [key.slice(9), value === 'block']))
+  const { error } = ctx.role === 'owner' && Object.keys(actions).length
+    ? await ctx.db.rpc('save_staff_function_access', {wid,member,overrides,levels,changes:actions})
+    : await ctx.db.rpc('save_staff_section_access',{ wid,member,overrides,...(ctx.role==='owner' && {levels}) })
   if (error?.code === '42501') return { error: 'You cannot manage this member’s feature access.' }
   if (error?.code === 'PT429') return { error: 'Too many access changes. Wait a minute and try again.' }
   if (error) return { error: 'Feature access could not be saved. Try again.' }
-  revalidatePath('/w/'+wid)
-  revalidatePath('/w/'+wid+'/settings/team')
+  revalidatePath('/w/'+wid,'layout')
   return { saved: true }
 }
 
 export async function removeStaffMember(wid: string, member: string, listFilters: string) {
   const ctx = await requireWorkspace(wid)
-  if (ctx.accessLevel !== 'full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')
+  if (ctx.sectionLevels[ctx.role==='md'?'team':'staff'] !== 'full' || !(ctx.platformAdmin || ctx.role==='admin' || ctx.role==='md') || !ctx.features.includes(ctx.role==='md'?'team':'staff')
     || !z.uuid().safeParse(member).success || member === ctx.user) return 'You cannot remove this workspace member.'
   const { error } = await ctx.db.rpc('remove_workspace_staff', { wid, member })
   if (error?.code === '42501') return 'You cannot remove this workspace member.'
@@ -157,7 +156,7 @@ export async function removeStaffMember(wid: string, member: string, listFilters
 
 export async function deleteStaffAccount(wid: string, member: string, listFilters: string, _previous: string, form: FormData) {
   const ctx = await requireWorkspace(wid)
-  if (ctx.accessLevel !== 'full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')
+  if (ctx.sectionLevels[ctx.role==='md'?'team':'staff'] !== 'full' || !(ctx.platformAdmin || ctx.role==='admin' || ctx.role==='md') || !ctx.features.includes(ctx.role==='md'?'team':'staff')
     || !z.uuid().safeParse(member).success || member === ctx.user) return 'You cannot delete this account.'
   const confirmation = z.string().trim().max(254).pipe(z.email()).safeParse(form.get('confirmation'))
   if (!confirmation.success) return 'Enter the account’s sign-in email to confirm deletion.'
@@ -183,10 +182,23 @@ export async function deleteStaffAccount(wid: string, member: string, listFilter
   staffChangeSaved(wid,listFilters,cleanupFailed ? 'staffAccountDeletedCleanup' : 'staffAccountDeleted')
 }
 
+export async function moveStaffMember(wid:string, member:string, listFilters:string, _:string, form:FormData) {
+  const ctx=await requireWorkspace(wid)
+  const destination=z.uuid().safeParse(form.get('destination'))
+  if (!destination.success || !z.uuid().safeParse(member).success) return 'Choose a destination workspace.'
+  const { error }=await ctx.db.rpc('move_workspace_member',{wid,member,destination:destination.data})
+  if (error?.code==='PT409' || error?.code==='23505') return 'This person already belongs to the destination workspace.'
+  if (error?.code==='42501') return 'You need member management access in both workspaces.'
+  if (error) return 'The member could not be moved. Try again.'
+  revalidatePath('/w/'+destination.data,'layout')
+  staffChangeSaved(wid,listFilters,'saved')
+}
+
 function staffChangeSaved(wid: string, listFilters: string, notice: string): never {
   const query = new URLSearchParams(listFilters)
   query.delete('page')
   query.set('notice',notice)
   revalidatePath('/w/'+wid,'layout')
+  if (query.get('view')==='team') redirect(workspaceViewPath(wid,'team')+'?notice='+notice)
   redirect(workspaceViewPath(wid,'staff')+'?'+query+'#staff-members')
 }

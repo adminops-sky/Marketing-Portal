@@ -26,7 +26,7 @@ erDiagram
   WORKSPACES ||--o{ REPORTS : freezes
 ```
 
-Each business object has a workspace key. Composite references enforce project/source/task pairing. Publication time and observation time are distinct. One partial unique index enforces one active or paused timer per user. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
+Each business object has a workspace key. Composite references enforce project/source/task pairing. Publication time and observation time are distinct. Timer constraints distinguish quick timers from timers attached to tasks. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
 
 ## Permission matrix
 
@@ -43,13 +43,20 @@ Task views use workspace roles and department membership. Owners and admins can 
 
 Reviewers can approve a task with a star rating or send it back with feedback. Ratings and progress are tied to assigned work. Fortnight review covers time entries from the start of the previous Cairo workweek through today, with a shortcut back to the regular time log. Exports and background workers check current entitlement.
 
+## Dashboard reads
+
+The workspace page authenticates the session and checks feature access before rendering its view. Command Center uses `command_center_period_analytics` for chart periods and `command_center_task_page` for current, reporting-scope assignments. Mission Control uses `mission_control_summary`, which aggregates visible tasks by creation date and current status under row-level security. Tasks uses the paged, filtered task list and `task_progress_details` for assignee totals and bounded title previews. Those RPCs have different reporting scopes and date semantics. The React components take typed view data. Client navigation retains the selected workspace, role and filter context through authenticated requests. Task mutations revalidate the workspace layout so the active task list and chart refresh together.
+
+Provider adapters handle outbound requests. Listening charts and the Google reporting rollup read persisted results. Google refreshes run through `/api/internal/google/sync`. The GA4 report also queries exact-range distinct-user counts when saved daily coverage is complete, since adding daily users double-counts repeat visitors. Meta's Brand Portfolio can schedule a refresh independently of the visit and has a separate snapshot endpoint. The [integration verification record](dashboard-validation.md) lists runtime boundaries and the checks performed.
+
 ## Provider capability matrix
 
 | Provider | Eligible acquisition | Constraint |
 |---|---|---|
-| ScrapeCreators | Selected public references with documented rights and a workspace-approved credit budget. HTTP server adapter is the application integration. The supplier MCP is an optional interactive tool. | Verify platform endpoint, supported identifiers, credit and coverage. Block disallowed or unreviewed sources. |
+| CreatorCrawl and ScrapeCreators | Selected public references with documented rights and a workspace-approved credit budget. The server and scheduler use HTTP adapters. | Verify platform endpoint, supported identifiers, credit and coverage. Block disallowed or unreviewed sources. |
 | Official Facebook Graph | Granted Pages and separately approved Page public access where eligible. | Groups API has retired. Reading an arbitrary Page URL does not establish rights. |
 | Official Instagram API | Scoped professional account with approved login configuration. | Linked-Page requirements vary by login type. Private insights and arbitrary comment history require specific eligibility. |
-| Claude | Optional analysis adapter using bounded inputs, structured output and evidence linkage. | Analysis cannot authorize writes or spend. Human corrections are separate observations. |
+| Google Ads, GA4, Search Console and Tag Manager | Workspace OAuth grants with per-client resource mappings and saved report data. | Read access and enabled mappings are required for the sync worker. Tag Manager reports published configuration history. |
+| Gemini, OpenAI and Anthropic | Workspace-selected analysis adapter using bounded inputs and structured output. | Human corrections are separate observations. Advice uses scoped aggregates. |
 
 See the [audit provider matrix](../jupiter-social-listening.md#5-meta-integration-analysis) for specific Meta permissions, endpoints and limits. [ScrapeCreators MCP](https://docs.scrapecreators.com/integrations/mcp/) · [Supabase SSR](https://supabase.com/docs/guides/auth/server-side/creating-a-client)

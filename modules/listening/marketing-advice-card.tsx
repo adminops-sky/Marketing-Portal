@@ -26,7 +26,7 @@ export function MarketingAdviceCard({workspace,canManageProvider}:{workspace:str
           const href = signalPath+'?'+new URLSearchParams({topic,sentiment:evidence.sentiment,period:'30d'})
           return <li key={topic+'-'+evidence.sentiment} className="border-t border-border pt-3">
             <p className="text-sm font-medium" dir="auto">{action}</p>
-            <Link href={href} className="quiet-link text-xs capitalize">{topic} · {evidence.sentiment} · {evidence.records.toLocaleString('en')} {evidence.records===1?'signal':'signals'}</Link>
+            <Link href={href} className="quiet-link text-xs capitalize">{topic} · {evidence.sentimentLabel ?? evidence.sentiment} · {evidence.records.toLocaleString('en')} {evidence.records===1?'signal':'signals'}</Link>
           </li>
         })}</ol>
       </>}

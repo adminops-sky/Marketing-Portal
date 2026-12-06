@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { CircleAlert, Clock3, Pause, Play, Square } from 'lucide-react'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { LiveTime } from '@/components/live-time'
 import { Button } from '@/components/ui/button'
 import { changeLiveTimer } from './time-actions'
@@ -10,8 +10,9 @@ import styles from './operations.module.css'
 
 type Timer = {
   id: string
-  state: 'running' | 'paused'
   task_id: string | null
+  state: 'running' | 'paused'
+  title?: string | null
   note: string
   elapsed_seconds: number
   resumed_at: string | null
@@ -24,58 +25,54 @@ const pendingLabels: Record<Command, string> = {
   stop: 'Saving time entry',
 }
 
-export function WorkTimer({ wid, current, taskNames, children }: {
+export function WorkTimer({ wid, current, children }: {
   wid: string
-  current: Timer | null
-  taskNames: Record<string,string>
+  current: Timer[]
   children: ReactNode
 }) {
   const router = useRouter()
-  const snapshot = current ? [current.id,current.state,current.resumed_at,current.elapsed_seconds].join(':') : 'idle'
-  const [optimistic, setOptimistic] = useState<{snapshot:string;timer:Timer|null}>()
-  const timer = optimistic?.snapshot===snapshot ? optimistic.timer : current
-  const [pending, setPending] = useState<Command|null>(null)
+  const [,startRefresh] = useTransition()
+  const refresh = () => startRefresh(()=>router.refresh())
+  const [snapshot,setSnapshot] = useState({source:current,timers:current})
+  if (snapshot.source!==current) setSnapshot({source:current,timers:current})
+  const timers = snapshot.source===current ? snapshot.timers : current
+  const [pending, setPending] = useState<{command:Command; id:string|null} | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [formVersion,setFormVersion] = useState(0)
   const locked = useRef(false)
   const setupForm = useRef<HTMLFormElement>(null)
-  const setTimer = (timer:Timer|null) => setOptimistic({snapshot,timer})
 
-  async function command(operation: Command, form = new FormData()) {
+  async function command(operation: Command, id: string | null, form = new FormData()) {
     if (locked.current) return
-    if (operation!=='start' && !timer) return
     locked.current = true
-    setPending(operation)
+    setPending({command:operation,id})
     setError('')
     setNotice('')
-    const previous = timer
-    const now = Date.now()
-    if (operation==='start') {
-      setTimer({id:'',state:'running',elapsed_seconds:0,resumed_at:new Date(now).toISOString(),
-        task_id:String(form.get('task') || '') || null,note:String(form.get('note') || '')})
-    } else if (previous) {
-      const elapsed = previous.elapsed_seconds + (previous.resumed_at ? Math.max(0,Math.floor((now-Date.parse(previous.resumed_at))/1000)) : 0)
-      setTimer({...previous,elapsed_seconds:elapsed,state:operation==='resume'?'running':'paused',
-        resumed_at:operation==='resume'?new Date(now).toISOString():null})
-    }
     try {
-      const result = await changeLiveTimer(wid,operation,previous?.id??null,form)
-      if (result.error || result.timer===undefined) {
-        setTimer(previous)
+      const result = await changeLiveTimer(wid,operation,id,form)
+      if (result.error || result.timer === undefined) {
         setError(result.error ?? 'The timer change could not be confirmed.')
-        if (result.refresh) router.refresh()
+        if (result.refresh) refresh()
         return
       }
-      setTimer(result.timer)
-      if (operation==='stop') {
+      const timer = result.timer
+      setSnapshot(previous=>{
+        if (!timer) return {...previous,timers:previous.timers.filter(item=>item.id!==id)}
+        const existing = previous.timers.some(item=>item.id===timer.id)
+        const changed = existing ? previous.timers.map(item=>item.id===timer.id ? {...timer,title:timer.title??item.title} : item)
+          : [...previous.timers,timer]
+        return {...previous,timers:changed}
+      })
+      if (operation === 'start') {
         setupForm.current?.reset()
-        setNotice('Time entry saved.')
-        router.refresh()
+        setFormVersion(version=>version+1)
       }
+      setNotice({start:timer?.continued ? 'Saved timer resumed.' : 'Timer started.',pause:'Timer paused.',resume:'Timer resumed.',stop:'Time entry saved.'}[operation])
+      if (operation==='stop') refresh()
     } catch {
-      setTimer(previous)
-      setError('The connection was interrupted. Check the current timer before trying again.')
-      router.refresh()
+      setError('The connection was interrupted. Check your timers before trying again.')
+      refresh()
     } finally {
       locked.current = false
       setPending(null)
@@ -89,32 +86,35 @@ export function WorkTimer({ wid, current, taskNames, children }: {
       setError('Choose a task before starting the timer.')
       return
     }
-    void command('start',form)
+    void command('start',null,form)
   }
 
-  const state = timer?.state==='running' ? 'Running' : timer ? 'Paused' : 'Ready to start'
-  return <section className={'panel timer '+styles.timerPanel} aria-label="Work timer" data-state={timer?.state ?? 'idle'}>
-    <div className="timer-display">
-      <span className={styles.timerStatus} data-state={timer?.state}><Clock3 size={16} aria-hidden="true"/>{pending==='stop' ? 'Saving' : state}</span>
-      <strong aria-label="Elapsed time"><LiveTime elapsed={timer?.elapsed_seconds??0} resumed={timer?.resumed_at??null}/></strong>
-      {timer && <p dir="auto">{timer.note || (timer.task_id && taskNames[timer.task_id]) || 'Workspace time'}</p>}
-    </div>
-    <div className={styles.timerControls}>
-      {children && <form ref={setupForm} className="form-grid" method="post" onSubmit={start} hidden={!!timer}>
-        {children}
-        <div className="form-actions"><Button type="submit" size="lg" disabled={!!pending}><Play aria-hidden="true"/>Start timer</Button></div>
-      </form>}
-      {timer && <div className="timer-form" aria-busy={Boolean(pending)}>
-        <Button type="button" variant="outline" size="lg" disabled={!!pending}
-          onClick={()=>void command(timer.state==='running'?'pause':'resume')}>
-          {timer.state==='running'?<><Pause aria-hidden="true"/>Pause</>:<><Play aria-hidden="true"/>Resume</>}
-        </Button>
-        <Button type="button" size="lg" disabled={!!pending} onClick={()=>void command('stop')}>
-          <Square aria-hidden="true"/>{pending==='stop'?'Saving…':'Stop and save'}
-        </Button>
-      </div>}
-      {error && <p className={styles.timerFeedback} role="alert"><CircleAlert size={16} aria-hidden="true"/>{error}</p>}
-      <p className={notice ? styles.timerFeedback : 'sr-only'} role="status">{pending ? pendingLabels[pending] : notice || state}</p>
-    </div>
+  return <section className="panel" aria-labelledby="work-timers">
+    <header className="panel-header"><div><h2 id="work-timers">Task timers</h2>
+      <p>{timers.length ? timers.length + (timers.length === 1 ? ' active timer' : ' active timers') : 'Choose a task to start or resume its timer.'}</p>
+    </div></header>
+    {timers.length > 0 && <ul className={styles.activeTimers}>
+      {timers.map(timer => <li key={timer.id} aria-busy={pending?.id === timer.id}>
+        <div className="min-w-0"><strong className="block wrap-anywhere"><bdi>{timer.title || 'Task timer'}</bdi></strong>
+          {timer.note && <small dir="auto" className="block text-muted-foreground wrap-anywhere">{timer.note}</small>}
+          <span className={styles.timerStatus} data-state={timer.state}><Clock3 size={15} aria-hidden="true"/>
+            {timer.state === 'running' ? 'Running' : 'Paused'}</span></div>
+        <strong className="tabular-nums" aria-label="Elapsed time"><LiveTime elapsed={timer.elapsed_seconds} resumed={timer.resumed_at}/></strong>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" disabled={!!pending} aria-label={(timer.state === 'running' ? 'Pause ' : 'Resume ') + (timer.title || 'task timer')}
+            onClick={() => void command(timer.state === 'running' ? 'pause' : 'resume',timer.id)}>
+            {timer.state === 'running' ? <><Pause aria-hidden="true"/>Pause</> : <><Play aria-hidden="true"/>Resume</>}
+          </Button>
+          <Button type="button" disabled={!!pending} aria-label={'Stop and save ' + (timer.title || 'task timer')}
+            onClick={() => void command('stop',timer.id)}><Square aria-hidden="true"/>Stop and save</Button>
+        </div>
+      </li>)}
+    </ul>}
+    {children && <form ref={setupForm} className="form-grid" method="post" onSubmit={start} aria-label="Start a task timer">
+      <Fragment key={formVersion}>{children}</Fragment>
+      <div className="form-actions"><Button type="submit" size="lg" disabled={!!pending}><Play aria-hidden="true"/>Start or resume timer</Button></div>
+    </form>}
+    {error && <p className={styles.timerFeedback + ' px-4 pb-3'} role="alert"><CircleAlert size={16} aria-hidden="true"/>{error}</p>}
+    <p className={notice ? styles.timerFeedback + ' px-4 pb-3' : 'sr-only'} role="status">{pending ? pendingLabels[pending.command] : notice}</p>
   </section>
 }

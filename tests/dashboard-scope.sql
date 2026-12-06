@@ -1,0 +1,146 @@
+-- Run after replaying migrations in a scratch database.
+begin;
+
+create temporary table fixture_ids(name text primary key, id uuid not null);
+insert into fixture_ids
+select name, gen_random_uuid()
+from unnest(array['owner','member','other_owner','workspace','other_workspace','project','other_project','task']) name;
+create function pg_temp.fixture_id(key text) returns uuid language sql stable as $$
+  select id from fixture_ids where name=key
+$$;
+grant select on fixture_ids to authenticated;
+
+insert into auth.users(id,email,email_confirmed_at)
+select id,name||'@dashboard.test',now() from fixture_ids where name in ('owner','member','other_owner');
+update private.account_approvals set approved_at=now() where user_id in (
+  select id from fixture_ids where name in ('owner','member','other_owner')
+);
+insert into public.organizations(id,name) values (pg_temp.fixture_id('workspace'),'Dashboard checks');
+insert into public.workspaces(id,organization_id,name) values
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('workspace'),'Delivery'),
+  (pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('workspace'),'Other workspace');
+insert into public.workspace_members(workspace_id,user_id,role) values
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('owner'),'owner'),
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('member'),'member'),
+  (pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('other_owner'),'owner');
+insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) values
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('member'),pg_temp.fixture_id('owner'));
+insert into public.projects(id,workspace_id,name) values
+  (pg_temp.fixture_id('project'),pg_temp.fixture_id('workspace'),'Delivery plan'),
+  (pg_temp.fixture_id('other_project'),pg_temp.fixture_id('other_workspace'),'Other plan');
+insert into public.tasks(id,workspace_id,project_id,title,created_by,assignee,status,review_rating) values
+  (pg_temp.fixture_id('task'),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Member task',pg_temp.fixture_id('owner'),pg_temp.fixture_id('member'),'doing',null),
+  (gen_random_uuid(),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Owner task',pg_temp.fixture_id('owner'),pg_temp.fixture_id('owner'),'done',4),
+  (gen_random_uuid(),pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('other_project'),'Outside scope',pg_temp.fixture_id('other_owner'),pg_temp.fixture_id('other_owner'),'review',null);
+insert into private.agent_workspace_grants(workspace_id,user_id,oauth_client_id,resource_uri,expires_at) values
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('owner'),'fixture-client','https://dashboard.test/api/mcp',now()+interval '1 hour');
+
+select set_config('request.jwt.claim.sub',pg_temp.fixture_id('owner')::text,true);
+set local role authenticated;
+
+do $$
+declare
+  wid uuid := pg_temp.fixture_id('workspace');
+  outside uuid := pg_temp.fixture_id('other_workspace');
+  mission jsonb := public.mission_control_summary(wid,false,true,false);
+  page jsonb := public.command_center_task_page(wid,null,'all',1);
+  period jsonb := public.command_center_period_analytics(wid,'month',(now() at time zone 'Africa/Cairo')::date);
+  today date := (statement_timestamp() at time zone 'Africa/Cairo')::date;
+  custom jsonb := public.command_center_range_analytics(wid,today-1,today);
+  portal_counts jsonb;
+  delegated jsonb;
+begin
+  if (select count(*) from public.tasks where workspace_id=wid)<>2 or page->>'total' is distinct from '2'
+    or period->'tasks'->>'assigned' is distinct from '2'
+    or (select sum(active+in_review+finished) from public.task_progress_details(wid,null,false)) is distinct from 2::numeric
+    or mission->'review' is distinct from (select to_jsonb(r) from public.task_review_analytics(wid,false) r)
+    or (select sum((day->>'active')::int+(day->>'review')::int+(day->>'finished')::int)
+         from jsonb_array_elements(mission->'trend') day) is distinct from 2::bigint
+    then raise exception 'Owner aggregates do not match the visible task list (page total %, Mission Control %)', page->>'total', mission->'review'; end if;
+  if jsonb_array_length(custom->'tasks'->'series') is distinct from 2
+    or custom->'tasks'->'series'->0 is distinct from jsonb_build_object('day',today-1,'total',0)
+    or custom->'tasks'->'series'->1 is distinct from jsonb_build_object('day',today,'total',2)
+    then raise exception 'Custom range must include both Cairo dates and count only the scoped tasks'; end if;
+  if has_function_privilege('anon','public.command_center_range_analytics(uuid,date,date)','execute')
+    then raise exception 'Anonymous range execution granted'; end if;
+  begin
+    perform public.command_center_range_analytics(wid,today-93,today);
+    raise exception 'Unbounded custom range accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.command_center_range_analytics(outside,today,today);
+    raise exception 'Foreign range rows visible';
+  exception when insufficient_privilege then null; end;
+  if has_function_privilege('anon','public.mission_control_summary(uuid,boolean,boolean,boolean)','execute')
+    or has_function_privilege('anon','public.task_progress_details(uuid,text,boolean)','execute')
+    or has_function_privilege('anon','public.command_center_task_page(uuid,uuid,text,integer)','execute')
+    then raise exception 'Anonymous chart execution granted'; end if;
+  if exists(select 1 from public.task_progress_details(outside,null,false)) then raise exception 'Foreign chart rows visible'; end if;
+  if not (public.mission_control_summary(wid,false,false,false) @> '{"review":null,"trend":[],"timers":[]}')
+    then raise exception 'Disabled sections returned Mission Control values'; end if;
+
+  select jsonb_build_object(
+    'projects',(select count(*) from public.projects where workspace_id=wid),
+    'open_tasks',(select count(*) from public.tasks where workspace_id=wid and status not in ('done','cancelled')),
+    'collected_signals',(select count(*) from public.signals where workspace_id=wid),
+    'unreviewed_signals',(select count(*) from public.signals where workspace_id=wid and review_status='pending')
+  ) into portal_counts;
+  perform set_config('request.jwt.claims','{"client_id":"fixture-client","aud":"https://dashboard.test/api/mcp"}',true);
+  delegated := public.read_agent_workspace('https://dashboard.test/api/mcp',wid,'overview');
+  if delegated is distinct from portal_counts then raise exception 'Connector overview differs from portal scope'; end if;
+  begin
+    perform public.read_agent_workspace('https://dashboard.test/api/mcp',outside,'overview');
+    raise exception 'Connector opened another workspace';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims','{}',true);
+end $$;
+
+select set_config('request.jwt.claim.sub',pg_temp.fixture_id('member')::text,true);
+do $$
+declare
+  wid uuid := pg_temp.fixture_id('workspace');
+  mine jsonb := public.mission_control_summary(wid,true,true,false);
+begin
+  if not (mine->'review' @> '{"active":1,"finished":0,"rated":0}')
+    or (select sum(active+in_review+finished) from public.task_progress_details(wid,null,true)) is distinct from 1::numeric
+    then raise exception 'Member chart includes another assignee'; end if;
+  begin
+    perform public.command_center_task_page(wid,null,'all',1);
+    raise exception 'Member opened manager assignments';
+  exception when insufficient_privilege then null; end;
+
+  perform public.move_task(wid,pg_temp.fixture_id('task'),'review');
+  mine := public.mission_control_summary(wid,true,true,false);
+  if not (mine->'review' @> '{"active":0,"in_review":1}')
+    or (select sum(in_review) from public.task_progress_details(wid,null,true)) is distinct from 1::numeric
+    then raise exception 'Chart data remained stale after a task move'; end if;
+end $$;
+
+reset role;
+update public.tasks set assignee=pg_temp.fixture_id('owner') where id=pg_temp.fixture_id('task');
+set local role authenticated;
+do $$
+declare wid uuid := pg_temp.fixture_id('workspace');
+begin
+  if exists(select 1 from public.task_progress_details(wid,null,true))
+    or not (public.mission_control_summary(wid,true,true,false)->'review' @> '{"in_review":0}')
+    then raise exception 'Reassigned work remained in the member chart'; end if;
+end $$;
+
+reset role;
+update public.tasks set assignee=null where workspace_id=pg_temp.fixture_id('workspace') and assignee=pg_temp.fixture_id('owner');
+delete from public.workspace_members where workspace_id=pg_temp.fixture_id('workspace') and user_id=pg_temp.fixture_id('owner');
+select set_config('request.jwt.claim.sub',pg_temp.fixture_id('owner')::text,true);
+select set_config('request.jwt.claims','{"client_id":"fixture-client","aud":"https://dashboard.test/api/mcp"}',true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.read_agent_workspace('https://dashboard.test/api/mcp',pg_temp.fixture_id('workspace'),'overview');
+    raise exception 'Connector persisted after membership revocation';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims','{}',true);
+  if exists(select 1 from public.task_progress_details(pg_temp.fixture_id('workspace'),null,false))
+    then raise exception 'Chart rows persisted after membership revocation'; end if;
+end $$;
+rollback;

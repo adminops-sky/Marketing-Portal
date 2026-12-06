@@ -106,29 +106,8 @@
   gap: .5rem;
 }
 
-.completion progress {
-  display: block;
-  width: 100%;
-  height: .375rem;
-  appearance: none;
-  border: 0;
-  border-radius: var(--control-radius);
-  overflow: hidden;
-  background: var(--tint);
-}
-
-.completion progress::-webkit-progress-bar { background: var(--tint); }
-.completion progress::-webkit-progress-value { background: var(--primary); }
-.completion progress::-moz-progress-bar { background: var(--primary); }
-
 .progressMessage { margin-block-start: .625rem; }
 
-.settings {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-}
 
 .detailsForm {
   display: grid;
@@ -141,15 +120,9 @@
   color: var(--muted-text);
 }
 
-.removePhoto {
-  margin-block-start: .875rem;
-  border-block-start: 1px solid var(--line);
-  padding-block-start: .875rem;
-}
 
 @media (max-width: 50rem) {
-  .identity,
-  .settings { grid-template-columns: minmax(0, 1fr); }
+  .identity { grid-template-columns: minmax(0, 1fr); }
 
   .workspaceDetails {
     border-inline-start: 0;

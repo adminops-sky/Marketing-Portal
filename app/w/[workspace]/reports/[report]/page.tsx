@@ -31,8 +31,8 @@ export default async function SavedReport({params,searchParams}:{
   const data=reportSnapshot.parse(row.snapshot)
   const window=reportWindow(row.period_start,row.period_end,data)
   const draft=drafts.data
-  const canReview=ctx.listeningWrite && ctx.accessLevel !== 'view' && managers.includes(ctx.role)
-  const canDelete=sourceAdmins.includes(ctx.role) && ctx.accessLevel === 'full'
+  const canReview=ctx.listeningWrite && ctx.sectionLevels.reports !== 'view' && managers.includes(ctx.role)
+  const canDelete=sourceAdmins.includes(ctx.role) && ctx.sectionLevels.reports === 'full'
   return <main className={styles.page}>
     <div className={styles.tools}>
       <Link className="quiet-link" href={'/w/'+workspace+'/reports'}>← All reports</Link>

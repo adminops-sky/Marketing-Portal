@@ -1,0 +1,16 @@
+.tooltip {
+  min-inline-size:min(10rem,calc(100vw - 2rem));
+  max-inline-size:min(20rem,calc(100vw - 2rem));
+  padding:.5rem .625rem;
+  border:1px solid var(--line);
+  font-size:.75rem;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+.heading { display:block; font-size:.8125rem; font-weight:650; }
+.group,.tooltip > p,.tooltip > small { display:block; margin-block-start:.375rem; }
+.series { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:baseline; gap:.375rem; }
+.series strong { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.group ul,.group small { padding-inline-start:.875rem; }
+.group li { margin-block-start:.125rem; }
+.tooltip small,.tooltip > p { color:var(--muted-text); }

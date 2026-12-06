@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { buildManagementKpis, type ManagementKpiReport } from '../modules/workspace/management-evidence.ts'
+import { resolveManagementAdvice } from '../modules/workspace/management-advice.ts'
+
+const start = '2026-11-08T08:00:00Z'
+const end = '2026-12-06T08:00:00Z'
+const prior = '2026-10-11T08:00:00Z'
+const scopes = [{ id: 'department-DG', label: 'Digital', kind: 'department' as const }]
+const fact = (id: string, kind: 'delivery' | 'backlog' | 'review', fields: Record<string, unknown> = {}) => ({
+  id, scope: 'department-DG', kind, window: 'current' as const, title: 'Internal ' + id, status: 'review',
+  due: '2026-12-02', at: '2026-12-02T18:00:00Z', relatedAt: null, value: null, ...fields,
+})
+const report = {
+  current: { start, end }, baseline: { start: prior, end: start }, captureSince: '2026-10-01T00:00:00Z', scopes,
+  rows: [
+    fact('ontime', 'delivery', { value: 1 }), fact('late', 'delivery', { value: 0 }),
+    fact('no-due', 'delivery', { due: null }),
+    fact('review-queue', 'backlog', { value: 1 }), fact('in-progress', 'backlog', { value: 1, status: 'doing' }),
+    fact('within-due', 'backlog', { value: 0, due: '2026-12-06' }), fact('undated', 'backlog', { value: null, due: null }),
+    fact('historical', 'backlog', { value: 1, window: 'baseline', due: '2026-11-01' }),
+    fact('fast', 'review', { value: 3600, relatedAt: '2026-12-02T19:00:00Z' }),
+    fact('slow', 'review', { value: 10800, relatedAt: '2026-12-02T21:00:00Z' }),
+    fact('waiting', 'review'),
+    fact('unknown-scope', 'backlog', { value: 1, scope: 'another-department' }),
+  ],
+} as ManagementKpiReport
+
+test('scoped evidence reconciles dates, denominators, baseline and drill-down', () => {
+  const [delivery, backlog, review] = buildManagementKpis(report)
+  assert.equal(delivery.value, 50)
+  assert.deepEqual([delivery.numerator, delivery.denominator, delivery.eligible], [1, 2, 3])
+  assert.equal(delivery.baseline.available, false)
+  assert.equal(backlog.value, 2)
+  assert.deepEqual([backlog.numerator, backlog.denominator, backlog.eligible, backlog.awaitingReview], [2, 3, 4, 1])
+  assert.equal(backlog.baseline.value, 1)
+  assert.equal(backlog.delta, 1)
+  assert.deepEqual(backlog.rows.filter(row => row.value === 1).map(row => row.id), ['review-queue', 'in-progress'])
+  assert.equal(review.value, 7200)
+  assert.deepEqual([review.numerator, review.denominator, review.eligible], [2, 2, 3])
+  assert.equal(review.baseline.available, false)
+  assert.deepEqual(delivery.period, { start, end })
+})
+
+test('withholds historical comparisons and incomplete coverage', () => {
+  const [delivery, backlog, review] = buildManagementKpis({ ...report, captureSince: '2026-11-16T00:00:00Z' })
+  assert.equal(delivery.available, false)
+  assert.equal(backlog.value, 2)
+  assert.equal(backlog.baseline.available, false)
+  assert.equal(backlog.delta, null)
+  assert.equal(review.available, false)
+})
+
+test('provider sees only aggregates and fallback stays actionable during an outage', async () => {
+  const kpis = buildManagementKpis(report)
+  let sent = ''
+  const response = await resolveManagementAdvice(kpis, [], {
+    key: 'fixture', provider: 'openai', request: async (_url, init) => {
+      sent = JSON.parse(String(init?.body)).input
+      return new Response(null, { status: 503 })
+    },
+  })
+  assert.doesNotMatch(sent, /Digital|Internal|department-DG|unknown-scope|review-queue/)
+  assert.match(sent, /backlog/)
+  assert.equal(response.source, 'Metric-based guidance')
+  assert.match(response.suggestions[0].measure, /1 of 2 overdue tasks/)
+  assert.match(response.suggestions[0].action, /reviewer/i)
+  assert.equal(response.suggestions[0].followUp?.date, '2026-12-13')
+  assert.equal(response.suggestions[0].evidenceId, 'department-DG-backlog')
+})

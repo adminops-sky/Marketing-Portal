@@ -29,12 +29,30 @@ const nextStep: Partial<Record<TaskState,TaskState>> = {
 export function TaskCreationForm({ action, children }: { action:(form:FormData)=>Promise<string>; children:ReactNode }) {
   const [revision, setRevision] = useState(0)
   return <TaskMutationForm action={action} savedNotice="saved" successText="Task added" resetOnSave
-    onSaved={()=>setRevision(previous=>previous+1)} className="form-grid">
+    onSaved={()=>setRevision(previous=>previous+1)} className={'form-grid '+styles.creationForm}>
     {pending => <>
       <fieldset key={revision} disabled={pending} className={styles.creationFields}>{children}</fieldset>
       <div className="form-actions"><Button type="submit" size="lg" disabled={pending}>{pending ? 'Adding task…' : 'Add task'}</Button></div>
     </>}
   </TaskMutationForm>
+}
+
+type TaskDestinationOption = { id:string; name:string }
+
+export function TaskDestination({ projects, clients }: { projects:TaskDestinationOption[]; clients:TaskDestinationOption[] }) {
+  const [destination, setDestination] = useState(projects.length ? 'project' : 'client')
+  const project = destination==='project'
+  const options = project ? projects : clients
+  return <>
+    <FormSelect label="Link task to" value={destination} onValueChange={setDestination}
+      options={[
+        {value:'project',label:'Project',disabled:!projects.length},
+        {value:'client',label:'Client account',disabled:!clients.length},
+      ]}/>
+    <FormSelect key={destination} label={project?'Project':'Client account'} name={project?'project_id':'client_account_id'}
+      placeholder={project?'Select a project':'Select a client account'} required
+      options={options.map(option=>({value:option.id,label:option.name}))}/>
+  </>
 }
 
 export function TaskMoveMenu({title,status,moves,onMove,pending=false,iconOnly=false}: {

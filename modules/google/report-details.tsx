@@ -1,0 +1,125 @@
+'use client'
+
+import { useState } from 'react'
+import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight } from 'lucide-react'
+import { Empty } from '@/components/fields'
+import { Button } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
+import { DetailSheet } from '@/modules/workspace/detail-sheet'
+import { googleSourceLabels, type GoogleDimension, type GoogleMetric, type GoogleReport, type GoogleReportRow } from './contracts'
+import { compareReportNumbers, formatGoogleMetric, googleMetricLabels } from './report-presentation'
+import styles from './google.module.css'
+
+const dimensions: Record<string, string> = {
+  customer: 'Customer', campaign: 'Campaign', ad_group: 'Ad group', adGroup: 'Ad group',
+  channel: 'Channel', sessionDefaultChannelGroup: 'Channel', sessionCampaignName: 'Campaign',
+  landing_page: 'Landing page', landingPage: 'Landing page', landingPagePlusQueryString: 'Landing page',
+  query: 'Search query', page: 'Page', country: 'Country', device: 'Device',
+}
+const pageSize = 25
+
+type Order = { key: GoogleMetric | 'dimension'; direction: 'asc' | 'desc' }
+
+export function MetricReading({ metric, value, currency }: { metric: GoogleMetric; value?: number | null; currency: string | null }) {
+  return value == null ? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></> : formatGoogleMetric(metric, value, currency)
+}
+
+const dimensionName = (key: string) => Object.hasOwn(dimensions, key) ? dimensions[key] : key.replaceAll('_', ' ')
+const lastDimension = (row: GoogleReportRow) => row.dimensions.at(-1)
+
+function DimensionTrail({ values }: { values: GoogleDimension[] }) {
+  return <dl className={styles.dimensionTrail}>
+    {values.map(({ key, label, id }) => <div key={key}><dt>{dimensionName(key)}</dt><dd>{label}{label !== id && <small>{id}</small>}</dd></div>)}
+  </dl>
+}
+
+export function GoogleReportDetails({ report, metrics }: { report: GoogleReport; metrics: readonly GoogleMetric[] }) {
+  const { rows, source, detailLimited } = report
+  const [grain, setGrain] = useState<GoogleReportRow['grain']>(rows.some(row => row.grain === 'campaign') ? 'campaign' : rows[0]?.grain ?? 'detail')
+  const [order, setOrder] = useState<Order>({ key: metrics[0] ?? 'dimension', direction: 'desc' })
+  const [page, setPage] = useState(1)
+  const currency = report.mapping?.currency ?? null
+  const sourceLabel = googleSourceLabels[source]
+  const displayedRows = rows.filter(row => row.grain === grain)
+  const dimensionKeys = [...new Set(displayedRows.flatMap(row => row.dimensions.map(dimension => dimension.key)))].filter(key => key !== 'customer')
+  const primaryKey = dimensionKeys[0] ?? 'customer'
+  const label = (row: GoogleReportRow) => row.dimensions.find(dimension => dimension.key === primaryKey)?.label ?? lastDimension(row)?.label ?? 'Unnamed resource'
+  const sortableRows = [...displayedRows].sort((a, b) => {
+    if (order.key === 'dimension') {
+      const difference = label(a).localeCompare(label(b))
+      return order.direction === 'asc' ? difference : -difference
+    }
+    return compareReportNumbers(a.metrics[order.key], b.metrics[order.key], order.direction) || label(a).localeCompare(label(b))
+  })
+  const sort = (key: Order['key']) => {
+    setOrder(current => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : key === 'dimension' && current.key !== key ? 'asc' : 'desc' }))
+    setPage(1)
+  }
+  const pageRows = sortableRows.slice((page - 1) * pageSize, page * pageSize)
+  const pages = Math.ceil(sortableRows.length / pageSize)
+  const availableGrains = [...new Set(rows.map(row => row.grain))]
+
+  function heading(key: Order['key'], title: string) {
+    const active = key === order.key
+    const Icon = active ? (order.direction === 'asc' ? ArrowUp : ArrowDown) : ArrowDownUp
+    return <th key={key} scope="col" aria-sort={active ? (order.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button className={styles.sortButton} type="button" onClick={() => sort(key)}>{title}<Icon size={13} aria-hidden="true"/></button>
+    </th>
+  }
+
+  return <section className="panel" aria-labelledby="google-breakdown-heading">
+    <header className={'panel-header ' + styles.sectionHeader}>
+      <div><h2 id="google-breakdown-heading">Source breakdown</h2>
+        <p>{source === 'search_console' ? 'Search Console omits some queries from its detail rows. Site totals appear above.' : 'Open a row to inspect its dimensions and values for the selected period.'}</p>
+      </div>
+      {availableGrains.length > 1 && <FormSelect label="Breakdown level" value={grain} className={styles.sectionSelect}
+        options={availableGrains.map(value => ({ value, label: value === 'campaign' ? 'Campaign' : value === 'ad_group' ? 'Ad group' : 'Detail' }))}
+        onValueChange={value => {
+          const selection = availableGrains.find(grain => grain === value)
+          if (selection) { setGrain(selection); setPage(1) }
+        }}/>}
+    </header>
+    {!pageRows.length ? <Empty title="No breakdown rows">Rows appear when Google returns detail for this period.</Empty> : <>
+      {detailLimited && <p className={styles.detailNotice}>The table shows a limited set of source rows. Narrow the dates to inspect more detail.</p>}
+      <div className={styles.tableScroll} role="region" aria-label={sourceLabel + ' detail table'} tabIndex={0}>
+        <table className={styles.detailTable}>
+          <caption className="sr-only">{sourceLabel} breakdown for the selected period</caption>
+          <thead><tr>{heading('dimension', dimensionName(primaryKey))}
+            {dimensionKeys.slice(1).map(key => <th key={key} scope="col">{dimensionName(key)}</th>)}
+            {metrics.map(metric => heading(metric, googleMetricLabels[metric]))}
+          </tr></thead>
+          <tbody>{pageRows.map(row => <tr key={row.id}>
+            <th scope="row"><DetailSheet label={<>{label(row)} <ChevronRight aria-hidden="true"/></>} triggerVariant="ghost" triggerSize="default"
+              accessibleLabel={'Inspect ' + label(row)} title={label(row)} description={sourceLabel + ' source breakdown'}>
+              <DimensionTrail values={row.dimensions}/>
+              <dl className={styles.rowMetrics}>
+                {metrics.map(metric => <div key={metric}><dt>{googleMetricLabels[metric]}</dt><dd><MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/></dd></div>)}
+              </dl>
+              {row.grain === 'campaign' && <CampaignAdGroups rows={rows} campaign={row} currency={currency}/>}
+            </DetailSheet></th>
+            {dimensionKeys.slice(1).map(key => <td key={key}>{row.dimensions.find(dimension => dimension.key === key)?.label ?? 'Unavailable'}</td>)}
+            {metrics.map(metric => <td className={styles.numeric} key={metric}><MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/></td>)}
+          </tr>)}</tbody>
+        </table>
+      </div>
+      {pages > 1 && <div className={styles.pages}>
+        <span aria-live="polite">Rows {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, displayedRows.length)} of {displayedRows.length}</span>
+        <Button type="button" variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+        <Button type="button" variant="outline" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</Button>
+      </div>}
+    </>}
+  </section>
+}
+
+function CampaignAdGroups({ rows, campaign, currency }: { rows: GoogleReportRow[]; campaign: GoogleReportRow; currency: string | null }) {
+  const campaignId = campaign.dimensions.find(item => item.key === 'campaign')?.id
+  if (!campaignId) return null
+  const adGroups = rows.filter(row => row.grain === 'ad_group' && row.dimensions.some(item => item.key === 'campaign' && item.id === campaignId))
+  return <section className={styles.campaignGroups}>
+    <h3>Ad groups</h3>
+    {adGroups.length ? <dl className={styles.rowMetrics}>{adGroups.map(row => <div key={row.id}>
+      <dt>{lastDimension(row)?.label ?? 'Ad group'}</dt>
+      <dd><MetricReading metric="spend" value={row.metrics.spend} currency={currency}/></dd>
+    </div>)}</dl> : <p>No ad group detail for this campaign is available in the selected period.</p>}
+  </section>
+}

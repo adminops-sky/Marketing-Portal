@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { buttonVariants } from '@/components/ui/button'
 import { formatPortalTime } from '@/lib/portal-time'
 import { authenticated } from '@/lib/supabase'
+import { NotificationCenter } from '@/modules/notifications/notification-center'
 import type { ApplicationDatabase } from '@/lib/database'
 import { RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { hasPlatformAccess, requireWorkspace } from '@/modules/workspace/session'
@@ -30,7 +31,7 @@ export default async function PlatformUsers({searchParams}:{
     authenticated(),hasPlatformAccess(),workspace ? requireWorkspace(workspace) : null,
   ])
   if ((!ctx && !superAdmin) || (ctx && (!ctx.features.includes('staff') || (!superAdmin && ctx.role!=='admin')))) notFound()
-  const canManage=!ctx || ctx.accessLevel==='full'
+  const canManage=!ctx || ctx.sectionLevels.staff==='full'
   const page=/^[1-9][0-9]{0,4}$/.test(query.page ?? '')?Number(query.page):1
   const editing=z.uuid().safeParse(query.edit).data
   if (query.edit!==undefined && (!editing || !canManage)) notFound()
@@ -68,7 +69,10 @@ export default async function PlatformUsers({searchParams}:{
   return <main className={styles.page}>
     <header className={styles.header}>
       <Brand/>
-      <Link className={buttonVariants({variant:'ghost'})} href="/platform"><ArrowLeft aria-hidden="true"/>Back to platform</Link>
+      <div className={styles.headerActions}>
+        <NotificationCenter/>
+        <Link className={buttonVariants({variant:'ghost'})} href="/platform"><ArrowLeft aria-hidden="true"/>Back to platform</Link>
+      </div>
     </header>
     <div className={styles.heading}>
       <div>

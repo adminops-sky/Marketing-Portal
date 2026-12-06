@@ -52,8 +52,8 @@ export function RecordRemovalDialog({ label, accessibleLabel, pendingLabel = 'Re
       {triggerIcon ?? <Trash2 aria-hidden="true"/>}{label}
     </AlertDialog.Trigger>
     <AlertDialog.Portal>
-      <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/45"/>
-      <AlertDialog.Popup className="panel record-confirmation fixed inset-x-0 top-1/2 z-50 mx-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-y-1/2 overflow-y-auto shadow-xl">
+      <AlertDialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>
+      <AlertDialog.Popup className="panel overlay-surface record-confirmation fixed inset-x-0 top-1/2 z-50 mx-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-y-1/2 overflow-y-auto">
         <div className="record-confirmation-heading">
           <span className="record-confirmation-icon"><Trash2 size={18} aria-hidden="true"/></span>
           <div>

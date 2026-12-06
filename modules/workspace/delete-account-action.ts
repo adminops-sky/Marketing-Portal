@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect, RedirectType } from 'next/navigation'
-import { database, serviceDatabase } from '@/lib/supabase'
+import { database } from '@/lib/supabase'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
 import { profileAvatarRevision } from './profile-avatar'
 
@@ -15,9 +15,8 @@ export async function deleteOwnAccount(_: string, form: FormData) {
   const mismatch = 'Enter the email address for your current account.'
   if (typeof confirmation !== 'string' || !email || confirmation.trim().toLowerCase() !== email.toLowerCase()) return mismatch
 
-  const service = serviceDatabase()
-  if (!service) return 'Account deletion is unavailable. Try again later.'
-  const { error } = await service.rpc('delete_own_account', { member: id, confirmation })
+  const { error } = await db.rpc('delete_my_account', { confirmation })
+  if (error?.code === '42501') return 'Only a Super Admin, Admin or MD can delete an account.'
   if (error?.code === '23514') return mismatch
   if (error?.code === 'PT409') return 'Give another member ownership of every workspace you own before deleting your account.'
   if (error?.code === 'PT412') return 'Create another Super Admin account before deleting the last Super Admin.'

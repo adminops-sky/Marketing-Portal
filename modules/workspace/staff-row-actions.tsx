@@ -14,12 +14,12 @@ export function StaffRowActions({name,children,removalActions}:{name:string;chil
     </Popover.Trigger>
     <Popover.Portal keepMounted={opened}>
       <Popover.Positioner sideOffset={6} align="end" collisionPadding={12} className={styles.actionPositioner}>
-        <Popover.Popup className={styles.actionMenu} initialFocus={type=>type==='mouse' ? false : true}>
+        <Popover.Popup className={'overlay-surface '+styles.actionMenu} initialFocus={type=>type==='mouse' ? false : true}>
           <Popover.Title className={styles.actionTitle}>
             <span className="sr-only">Actions for </span><bdi>{name}</bdi>
           </Popover.Title>
           <div className={styles.actionGroup}>{children}</div>
-          <div className={styles.actionGroup}>{removalActions}</div>
+          {removalActions && <div className={styles.actionGroup}>{removalActions}</div>}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

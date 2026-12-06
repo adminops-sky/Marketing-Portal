@@ -13,6 +13,7 @@ import { sourceAdmins } from '@/modules/workspace/contracts'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { platformNames } from './scrapecreators'
+import { signalSentimentLabel } from './signal-sentiment'
 import { sourceProviderName } from './collection-providers'
 import { classifyWorkRecord } from './work-classification-actions'
 import { builtInCompetitorClassifications, classificationProviderNames, competitorClassificationCatalog } from './work-classification'
@@ -30,11 +31,11 @@ const voiceResult = z.object({
 const number = new Intl.NumberFormat('en')
 const percent = new Intl.NumberFormat('en',{style:'percent',maximumFractionDigits:1})
 
-function EvidenceLinks({rows,path}: {rows:z.infer<typeof breakdown>;path:string}) {
+function EvidenceLinks({rows,path,names}: {rows:z.infer<typeof breakdown>;path:string;names?:ReadonlyMap<string,string>}) {
   if (!rows.length) return <span className={styles.noEvidence}>No matched comments</span>
   return <ul className={styles.evidenceLinks}>
     {rows.map(row=><li key={row.label}><Link href={path+'?id='+row.evidence_id}>
-      <span>{row.label.replaceAll('_',' ')}</span><strong>{number.format(row.total)}</strong>
+      <span>{signalSentimentLabel(row.label,names)}</span><strong>{number.format(row.total)}</strong>
     </Link></li>)}
   </ul>
 }
@@ -79,28 +80,37 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
   const category = query.category==='Other post' ? 'Other' : categories.find(definition=>definition.name===query.category)?.name ?? ''
   const days = query.days==='all' ? null : query.days==='7' ? 7 : query.days==='90' ? 90 : 30
   const windowFilter = days===null ? 'all' : String(days)
-  const heading = <PageHeading title="Competitor Watch" description="Compare brand mentions and review publishing activity across the sources in a project."/>
+  const canManageCategories = ctx.listeningWrite && ctx.sectionLevels.listening === 'full'
+    && ['owner','admin','manager','analyst'].includes(ctx.role)
+  const heading = <PageHeading title="Competitor Watch"
+    description="Compare brand mentions and review publishing activity across the sources in a project."
+    action={canManageCategories && <Link className={buttonVariants({variant:'outline',size:'lg',className:styles.filterButton})}
+      href={'/w/'+ctx.workspace.id+'/listening/signals?settings=classification#competitor-categories'}>
+      Manage post categories <ArrowUpRight data-icon="inline-end" aria-hidden="true"/>
+    </Link>}/>
   if (!project) return <>{heading}<section className="panel"><Empty title="No projects">Create a project and register its competitor accounts.</Empty></section></>
   const canCollect = ctx.listeningWrite && sourceAdmins.includes(ctx.role)
-  const [voice, { stream, categoriesReady, removalsReady }, readiness] = await Promise.all([
+  const [voice, { stream, categoriesReady, removalsReady }, readiness, sentimentCatalog] = await Promise.all([
     ctx.db.rpc('facebook_voice',{wid:ctx.workspace.id,pid:project.id,days:days??90}),
     competitorStream(ctx,project.id,days,category,source),
     canCollect ? collectionProviders(ctx) : null,
+    ctx.db.rpc('signal_sentiment_catalog',{wid:ctx.workspace.id}),
   ])
   if (voice.error || stream.error) throw new Error('Competitor evidence is unavailable.')
   const shares = voiceResult.parse(voice.data)
+  const sentimentNames = new Map(sentimentCatalog.data?.map(option=>[option.code,option.name]))
   const signalsPath = '/w/'+ctx.workspace.id+'/listening/signals'
   const collectComments = workspaceAction.bind(null,ctx.workspace.id,'collect-comments')
-  const canRemove = removalsReady && ctx.listeningWrite && ctx.accessLevel === 'full' && sourceAdmins.includes(ctx.role)
+  const canRemove = removalsReady && ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && sourceAdmins.includes(ctx.role)
   return <>{heading}
-    <form className="panel toolbar" method="get">
+    <form className={'panel '+styles.filters} method="get" aria-label="Filter competitor posts">
       <FormSelect label="Project" name="project" defaultValue={project.id}
         options={(projectRows.length ? projectRows : [project]).map(item=>({value:item.id,label:item.name}))}/>
       <FormSelect label="Observation window" name="days" defaultValue={windowFilter}
         options={[...[7,30,90].map(days=>({value:String(days),label:'Last '+days+' days'})),{value:'all',label:'All dates'}]}/>
       <FormSelect label="Post category" name="category" defaultValue={category}
         options={[{value:'',label:'All categories'}, ...categories.map(({name,description})=>({value:name,label:name,detail:description}))]}/>
-      <Button type="submit" variant="outline" size="lg">Apply filters</Button>
+      <Button type="submit" size="lg" className={styles.filterButton}>Apply filters</Button>
     </form>
     <section className={'panel '+styles.voice} aria-labelledby="facebook-voice">
       <header className="panel-header"><h2 id="facebook-voice">Facebook share of voice</h2>{days===null && <span className="badge">Last 90 days</span>}</header>
@@ -117,7 +127,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
           return <tr key={brand.brand}>
             <th scope="row"><bdi>{brand.brand}</bdi>
               <details className={styles.mobileEvidence}><summary>Comments</summary>
-                <div><span>Sentiment</span><EvidenceLinks rows={brand.sentiment} path={signalsPath}/></div>
+                <div><span>Sentiment</span><EvidenceLinks rows={brand.sentiment} path={signalsPath} names={sentimentNames}/></div>
                 <div><span>Audience discussion</span><EvidenceLinks rows={brand.audience} path={signalsPath}/></div>
               </details>
             </th>
@@ -125,7 +135,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
             <td className={styles.share}><strong>{percent.format(share)}</strong>
               <meter min={0} max={1} value={share} aria-hidden="true"/>
             </td>
-            <td className={styles.desktopEvidence}><EvidenceLinks rows={brand.sentiment} path={signalsPath}/></td>
+            <td className={styles.desktopEvidence}><EvidenceLinks rows={brand.sentiment} path={signalsPath} names={sentimentNames}/></td>
             <td className={styles.desktopEvidence}><EvidenceLinks rows={brand.audience} path={signalsPath}/></td>
           </tr>
         })}
@@ -169,7 +179,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
           {post.url && <a className={cn(buttonVariants({variant:'outline',size:'lg'}))} href={post.url} rel="noreferrer" target="_blank">
             Open post <ArrowUpRight data-icon="inline-end" aria-hidden="true"/>
           </a>}
-          {categoriesReady && ctx.accessLevel!=='view' && ctx.listeningWrite && post.content.trim() && post.sources.eligibility==='approved' &&
+          {categoriesReady && ctx.sectionLevels.listening!=='view' && ctx.listeningWrite && post.content.trim() && post.sources.eligibility==='approved' &&
             <form action={classifyWorkRecord.bind(null,ctx.workspace.id,'competitor',post.id,{project:project.id,days:windowFilter,category,...(source && {source})})}>
               <Submit secondary>{provider ? 'Reclassify with AI' : 'Classify with AI'}</Submit>
             </form>}

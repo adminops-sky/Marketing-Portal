@@ -5,9 +5,9 @@ import { z } from 'zod'
 import { requireWorkspace } from './session'
 
 export async function updateDepartment(wid: string, form: FormData) {
-  const { db, role, features, accessLevel } = await requireWorkspace(wid)
+  const { db, role, features, sectionLevels } = await requireWorkspace(wid)
   const path = '/w/'+wid+'/team?notice='
-  if (accessLevel!=='full') redirect(path+'permission')
+  if (sectionLevels[role==='md'?'team':'staff']!=='full') redirect(path+'permission')
   if (role === 'md' ? !features.includes('team') : !['owner','admin'].includes(role) || !features.includes('staff')) {
     redirect(path+'permission')
   }
@@ -22,9 +22,9 @@ export async function updateDepartment(wid: string, form: FormData) {
 }
 
 export async function createDepartment(wid: string, form: FormData) {
-  const { db, role, features, accessLevel } = await requireWorkspace(wid)
+  const { db, role, features, sectionLevels } = await requireWorkspace(wid)
   const path = '/w/'+wid+'/team?notice='
-  if (accessLevel!=='full' || role!=='md' || !features.includes('team')) redirect(path+'permission')
+  if (sectionLevels[role==='md'?'team':'staff']!=='full' || role!=='md' || !features.includes('team')) redirect(path+'permission')
   const input = z.object({
     code:z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,7}$/),
     name:z.string().trim().min(1).max(60),

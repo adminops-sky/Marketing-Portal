@@ -12,7 +12,7 @@ type BoardTask = {
   id: string
   title: string
   status: TaskState
-  project: string
+  destination: string
   assignee: ReactNode
   review: ReactNode
   removal: ReactNode
@@ -138,7 +138,7 @@ export function TaskBoard({ tasks, moveAction }: {
                     onMove={next=>move(task,next)} iconOnly/>
                 </div>}
               </div>
-              <p dir="auto">{task.project}</p>
+              <p dir="auto">{task.destination}</p>
               <div className={styles.cardMeta}>
                 {task.priority !== 'normal' && <span className={styles.priority} data-priority={task.priority}>{task.priority}</span>}
                 {task.due && <span><CalendarDays size={13} aria-hidden="true"/><time dateTime={task.due}>{task.due}</time></span>}

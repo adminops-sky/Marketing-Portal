@@ -34,15 +34,17 @@ function PhotoFields({ replacing }: { replacing: boolean }) {
       <label className={buttonVariants({ variant: 'outline', size: 'lg', className: styles.photoPicker })}>
         <ImagePlus aria-hidden="true"/>
         {replacing ? 'Choose a new photo' : 'Choose a photo'}
-        <input ref={input} className="sr-only" name="photo" type="file" required accept={photoTypes.join(',')}
+        <input ref={input} className="sr-only" name="photo" type="file" accept={photoTypes.join(',')}
           aria-describedby={hintId} aria-invalid={Boolean(error)}
           onChange={event => {
             const selected = event.currentTarget.files?.[0]
             const valid = selected && selected.size > 0 && selected.size <= maxAssetBytes && photoTypes.includes(selected.type)
+            if (selected && !valid) event.currentTarget.value = ''
             setPhoto(valid ? { url: URL.createObjectURL(selected), name: selected.name } : null)
             setError(selected && !valid ? 'Choose a JPG, PNG or WebP image no larger than 3 MB.' : null)
           }}/>
       </label>
+      {replacing && !photo && <Button name="intent" value="remove" type="submit" variant="ghost" size="lg">Remove photo</Button>}
       <small id={hintId}>JPG, PNG or WebP, up to 3 MB</small>
     </div>
     {error && <p className={styles.photoError} role="alert">{error}</p>}
@@ -51,6 +53,7 @@ function PhotoFields({ replacing }: { replacing: boolean }) {
         <div className={styles.previewFrame}>
           <Image src={photo.url} alt="" width={72} height={72} unoptimized className={styles.previewPhoto}
             onError={() => {
+              if (input.current) input.current.value = ''
               setPhoto(null)
               setError('This image could not be opened. Choose a different photo.')
             }}/>
@@ -65,8 +68,9 @@ function PhotoFields({ replacing }: { replacing: boolean }) {
   </fieldset>
 }
 
-export function ProfilePhotoForm({ action, replacing }: {
-  action: (form: FormData) => Promise<void>; replacing: boolean
+export function ProfilePhotoEditor({ action, replacing, available }: {
+  action: (form: FormData) => Promise<void>; replacing: boolean; available: boolean
 }) {
-  return <form action={action}><PhotoFields replacing={replacing}/></form>
+  if (!available) return <p className={styles.photoEditor} role="status">Photo storage is unavailable.</p>
+  return <form action={action} className={styles.photoEditor}><PhotoFields replacing={replacing}/></form>
 }

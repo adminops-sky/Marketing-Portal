@@ -4,6 +4,8 @@ import { Suspense } from 'react'
 import { Notice } from '@/components/fields'
 import { WorkspaceSkeleton } from '@/components/workspace-skeleton'
 import { CustomRoles } from '@/modules/administration/custom-roles-view'
+import { GoogleReports } from '@/modules/google/report-view'
+import { getGoogleReportAccess } from '@/modules/google/server'
 import { Assets } from '@/modules/integrations/assets-view'
 import { IntegrationSettings } from '@/modules/integrations/settings-view'
 import { CompetitorWatch } from '@/modules/listening/competitor-watch'
@@ -44,13 +46,14 @@ export default async function Workspace({ params,searchParams }: {
   const view = workspaceView(route.view)
   if (!view) notFound()
   const ctx = await requireWorkspace(route.workspace)
-  if (!canOpenWorkspaceView(view,ctx.role,ctx.features)) notFound()
+  const googleReports = view === 'googleReports' && await getGoogleReportAccess(ctx)
+  if (!canOpenWorkspaceView(view,ctx.role,ctx.features,googleReports)) notFound()
   const content = {
-    overview: <Overview ctx={ctx}/>,
+    overview: <Overview ctx={ctx} query={query}/>,
     team: <Team ctx={ctx} query={query}/>,
     profile: <Profile ctx={ctx} member={query.member} from={query.from}/>,
     assets: <Assets ctx={ctx}/>,
-    integrations: <IntegrationSettings ctx={ctx} classificationNotice={typeof query.classificationNotice==='string' ? query.classificationNotice : undefined}/>,
+    integrations: <IntegrationSettings ctx={ctx} query={query} classificationNotice={typeof query.classificationNotice==='string' ? query.classificationNotice : undefined}/>,
     projects: <Projects ctx={ctx}/>,
     tasks: <Tasks ctx={ctx} mine={query.mine==='1'} create={query.create==='1'} layout={query.layout==='board'?'board':'list'}
       signal={query.signal} department={query.department} page={query.page} person={query.person}/>,
@@ -59,11 +62,12 @@ export default async function Workspace({ params,searchParams }: {
     signals: <Signals ctx={ctx} query={query}/>,
     time: <TimeTracker ctx={ctx} query={query}/>,
     reports: <Reports ctx={ctx}/>,
+    googleReports: <GoogleReports ctx={ctx} query={query}/>,
     portfolio: <Portfolio ctx={ctx} query={query}/>,
     listening: <MarketIntelligence ctx={ctx}/>,
     competitors: <CompetitorWatch ctx={ctx} query={query}/>,
     watch: <CrisisWatch ctx={ctx}/>,
-    operations: <Operations ctx={ctx}/>,
+    operations: <Operations ctx={ctx} query={query}/>,
     accounts: <ClientAccounts ctx={ctx} selected={query.account} manageGroups={query.manageGroups === '1'}/>,
     staff: <StaffManagement ctx={ctx} query={query}/>,
     departments: <DepartmentManager ctx={ctx} query={query}/>,

@@ -2,8 +2,10 @@ import Link from 'next/link'
 import { ArrowUpRight, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardList, Clock3, FolderKanban, Megaphone, Pencil, Plus, Users } from 'lucide-react'
 import { z } from 'zod'
 import { Empty, Field } from '@/components/fields'
-import { PageHeading } from '@/components/page-heading'
+import { chartPeriod, chartPeriodParams, type PeriodQuery } from './command-center-period'
+import { dashboardSample } from './dashboard-sample'
 import { LiveTime } from '@/components/live-time'
+import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
@@ -14,20 +16,27 @@ import { accountAction, deleteDirectoryRecord, saveAccountGroup } from './accoun
 import { accountGroupCatalog, accountGroupCode, accountOptions, canManageAccounts, isMissingAccountGroupRpc, legacyAccountGroups, type AccountGroup } from './time-management'
 import { DetailSheet } from './detail-sheet'
 import { DeleteRecordDialog } from './record-controls'
-import { loadTaskReviewSummary, TaskReviewSummary } from './task-review-summary'
+import { TaskReviewSummary } from './task-review-summary'
+import { loadMissionControl } from './mission-control-data'
 import styles from './operations.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
-export async function Operations({ ctx }: { ctx: Context }) {
+export async function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
   const wid = ctx.workspace.id
-  const canSeeTime = ctx.features.includes('time')
-  const [activeTimer, review] = await Promise.all([
-    canSeeTime ? ctx.db.from('time_entries').select('workspace_id,state,elapsed_seconds,resumed_at,note')
-      .eq('user_id', ctx.user).in('state', ['running', 'paused']).maybeSingle() : null,
-    ctx.features.includes('tasks') ? loadTaskReviewSummary(ctx) : null,
-  ])
-  const timer = activeTimer?.data
+  const period = chartPeriod(query)
+  const sample = query.sample==='1' ? dashboardSample(period) : null
+  const sampleParams = chartPeriodParams(period)
+  sampleParams.set('sample','1')
+  const sampleDashboard = workspaceViewPath(wid,'overview')+'?'+sampleParams.toString()
+  const operationsHref = workspaceViewPath(wid,'operations')
+  const canSeeTime = Boolean(sample) || ctx.features.includes('time')
+  const canSeeTasks = Boolean(sample) || ctx.features.includes('tasks')
+  const mission = !sample && (canSeeTasks || canSeeTime) ? await loadMissionControl(ctx,canSeeTasks,canSeeTime) : null
+  const totals = sample?.review.totals ?? mission?.data?.review ?? null
+  const timers = sample?.timers.map(timer=>({...timer,title:timer.tasks.title})) ?? mission?.data?.timers ?? []
+  const running = mission?.data?.running ?? timers.filter(timer=>timer.state==='running').length
+  const paused = mission?.data?.paused ?? timers.length-running
   const destinations = [
     { view: 'tasks', name: 'Task board', description: 'See the current stage of the tasks you can access.', icon: ClipboardList, query: '?layout=board' },
     { view: 'accounts', name: 'Client accounts', description: 'See which accounts are available for time logging.', icon: BriefcaseBusiness, query: '' },
@@ -35,43 +44,65 @@ export async function Operations({ ctx }: { ctx: Context }) {
     { view: 'campaigns', name: 'Campaigns', description: 'See planned and active campaigns.', icon: Megaphone, query: '' },
     ...(['owner', 'md', 'head'].includes(ctx.role)
       ? [{ view: 'time' as const, name: 'Fortnight review',
-        description: ctx.accessLevel === 'view' ? 'See pending entries from the current and previous workweek.' : 'Approve pending entries from the current and previous workweek.',
+        description: ctx.sectionLevels.time === 'view' ? 'See pending entries from the current and previous workweek.' : 'Approve pending entries from the current and previous workweek.',
         icon: CalendarCheck, query: '?scope=review&period=2w&status=pending' }]
       : []),
   ] as const
-  const links = destinations.filter(item=>ctx.features.includes(item.view))
+  const links = sample ? [
+    {href:sampleDashboard+'#task-analytics',name:'Task analytics',description:'Browse sample assignments by assignee or status.',icon:ClipboardList},
+    {href:sampleDashboard+'#client-accounts',name:'Client accounts',description:'Compare contributors and logged hours.',icon:BriefcaseBusiness},
+    {href:sampleDashboard+'#assigned-projects',name:'Projects',description:'Inspect delivery progress by project.',icon:FolderKanban},
+    {href:sampleDashboard+'#listening-analytics',name:'Social listening',description:'Explore signal activity and sentiment.',icon:Megaphone},
+  ] : destinations.filter(item=>ctx.features.includes(item.view)).map(item=>({...item,href:workspaceViewPath(wid,item.view)+item.query}))
 
   return <>
-    <PageHeading title="Mission Control" description="Track time, manage client accounts, and coordinate department work."/>
-    <div className={review ? styles.missionGrid : undefined}>
-      {review && <TaskReviewSummary {...review}/>}
-      <div className={!review && canSeeTime && links.length ? styles.missionGrid : styles.panelStack}>
-        {canSeeTime && <section className={'panel item-panel '+styles.missionTimer} aria-labelledby="operations-timer-title">
-          <div className={styles.missionTimerTitle}>
-            <Clock3 size={18} aria-hidden="true"/>
-            <h2 id="operations-timer-title">Time tracker</h2>
-          </div>
-          {activeTimer?.error ? <p>Timer status is unavailable.</p>
-            : timer
-              ? <><strong className={styles.missionClock} aria-label="Elapsed time"><LiveTime elapsed={timer.elapsed_seconds} resumed={timer.resumed_at}/></strong>
-                <p>{timer.state==='paused' ? 'Paused' : 'Running'}{timer.note && <> · <bdi>{timer.note}</bdi></>}</p></>
-              : <p>Start a timer or log a completed entry.</p>}
-          <Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(timer?.workspace_id ?? wid,'time')}>
-            {timer ? 'Open active timer' : 'Open time tracker'} <ArrowUpRight size={16} aria-hidden="true"/>
-          </Link>
+    <PageHeading title="Mission Control" description={sample
+      ? 'Preview task progress, ratings, and timers with fictional assignments.'
+      : 'Review task progress, check your timers, and open work that needs attention.'}
+      action={<div className={styles.headingActions}>
+        {sample && <Link className={buttonVariants({variant:'ghost'})} href={sampleDashboard}>Sample dashboard</Link>}
+        <Link className={buttonVariants({variant:'outline'})} href={sample ? operationsHref : operationsHref+'?'+sampleParams.toString()}>
+          {sample ? 'Back to workspace data' : 'View sample dashboard'}
+        </Link>
+      </div>}/>
+    <div className={styles.missionGrid} data-with-aside={Boolean(canSeeTasks && (canSeeTime || links.length))}>
+      {canSeeTasks && <TaskReviewSummary mine={mission?.mine??false} totals={totals} trend={sample?.missionTrend??mission?.data?.trend??[]}/>}
+      {(canSeeTime || links.length>0) && <div className={styles.panelStack}>
+        {canSeeTime && <section className={'panel '+styles.missionTimer} aria-labelledby="operations-timer-title">
+          <header className="panel-header">
+            <div className={styles.missionTimerTitle}><Clock3 size={17} aria-hidden="true"/><h2 id="operations-timer-title">Time tracker</h2></div>
+            {!sample && <Link className="quiet-link" href={workspaceViewPath(wid,'time')}>
+              Open tracker <ArrowUpRight size={14} aria-hidden="true"/>
+            </Link>}
+          </header>
+          {!sample && !mission?.data ? <p className={styles.missionHint} role="status">Timer status could not load.</p>
+            : timers.length ? <>
+              <p className={styles.missionHint}>
+                <strong>{running}</strong> running <span aria-hidden="true">·</span> <strong>{paused}</strong> paused
+              </p>
+              <ul className={styles.missionTimers} aria-label="Recent active task timers">
+                {timers.map(timer=><li key={timer.id}>
+                  <div className={styles.missionTimerTask}>
+                    <strong><bdi>{timer.title || timer.note || 'Task timer'}</bdi></strong>
+                    <small data-running={timer.state==='running'}>{timer.state==='running'?'Running':'Paused'}</small>
+                  </div>
+                  <span className={styles.missionElapsed}><LiveTime elapsed={timer.elapsed_seconds} resumed={timer.resumed_at}/></span>
+                </li>)}
+              </ul>
+            </> : <p className={styles.missionHint}>No timers running or paused.</p>}
         </section>}
         {links.length>0 && <section className="panel" aria-labelledby="operations-work">
           <header className="panel-header"><h2 id="operations-work">Work and approvals</h2></header>
-          <ul className={'queue-list '+styles.missionLinks}>
-            {links.map(({ view, name, description, icon: Icon, query }) =>
-              <li key={name}><Link href={workspaceViewPath(wid, view) + query}>
-                <Icon size={18} aria-hidden="true"/><span><strong>{name}</strong><small>{description}</small></span>
-                <ArrowUpRight size={16} aria-hidden="true"/>
-              </Link></li>
-            )}
+          <ul className={styles.missionLinks}>
+            {links.map(({ href, name, description, icon: Icon }) =>
+              <li key={name}><Link href={href}>
+                <span className={styles.missionLinkIcon}><Icon size={16} aria-hidden="true"/></span>
+                <span><strong>{name}</strong><small>{description}</small></span>
+                <ArrowUpRight size={15} aria-hidden="true"/>
+              </Link></li>)}
           </ul>
         </section>}
-      </div>
+      </div>}
     </div>
   </>
 }
@@ -154,8 +185,8 @@ function AccountGroupSettings({ wid, groups, open, needsMigration }: {
 export async function ClientAccounts({ ctx, selected, manageGroups }: { ctx: Context; selected: unknown; manageGroups: boolean }) {
   const wid = ctx.workspace.id
   const canManage = canManageAccounts(ctx.role)
-  const canEdit = canManage && ctx.accessLevel!=='view'
-  const canDelete = canManage && ctx.accessLevel==='full'
+  const canEdit = canManage && ctx.sectionLevels.accounts!=='view'
+  const canDelete = canManage && ctx.sectionLevels.accounts==='full'
   const path = workspaceViewPath(wid, 'accounts')
   const [options, records, catalog] = await Promise.all([
     ctx.db.rpc('time_account_options', { wid }),

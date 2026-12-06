@@ -2,6 +2,7 @@ import 'server-only'
 import { serviceDatabase } from '@/lib/supabase'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { classifySignals, classifierOptions, workspaceClassifierSchema } from './classify'
+import { readSignalClassifier } from './classifier-data'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
@@ -10,7 +11,7 @@ export async function classifyPendingSignals(ctx: Context, testing = false) {
   const wid = ctx.workspace.id
   const service = serviceDatabase()
   if (!service) return 'classificationUnavailable'
-  const config = await service.rpc('worker_signal_classification',{wid})
+  const config = await readSignalClassifier(service,wid)
   const settings = workspaceClassifierSchema.safeParse(config.data).data
   if (!settings) return 'classificationUnavailable'
   const options = classifierOptions(settings,process.env.GEMINI_MODEL)

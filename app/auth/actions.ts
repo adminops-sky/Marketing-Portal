@@ -1,6 +1,8 @@
 'use server'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { canonicalAppOrigin } from '@/lib/config'
+import { emailLinkCredentials } from '@/lib/email-link'
 import { afterAuthPath, authContinuation, authPagePath, authorizationCallbackCookie, inviteCallbackCookie, inviteCallbackPath, invitePath } from '@/lib/invite-continuation'
 import { authenticated, database } from '@/lib/supabase'
 import { passwordBudget } from '@/lib/password-budget'
@@ -26,7 +28,7 @@ export async function signUp(form: FormData) {
   const budget = await passwordBudget(input.data.email)
   if (budget!=='allowed') redirect(authPagePath('/register',continuation,budget==='limited' ? 'rate' : 'auth-unavailable'))
   const db = await database()
-  const app = process.env.APP_URL
+  const app = canonicalAppOrigin()
   const { data, error } = await db.auth.signUp({
     ...input.data,
     options: app ? { emailRedirectTo: new URL(inviteCallbackPath, app).href } : undefined,
@@ -52,6 +54,15 @@ export async function signOut() {
   redirect('/login?notice=signed-out')
 }
 
+export async function confirmEmail(form:FormData) {
+  const credentials = emailLinkCredentials(Object.fromEntries(form))
+  if (!credentials) redirect('/auth/confirm-email')
+  const db = await database()
+  const {data,error} = await db.auth.verifyOtp(credentials)
+  if (error || !data.session) redirect('/auth/confirm-email')
+  redirect('/')
+}
+
 export async function switchInviteAccount(form: FormData) {
   const db = await database()
   await db.auth.signOut({scope:'local'})
@@ -63,6 +74,8 @@ export async function createWorkspace(
   form: FormData,
 ): Promise<{ fieldError?: string; error?: string }> {
   const { db } = await authenticated()
+  const { data: allowed } = await db.rpc('can_administer_accounts')
+  if (!allowed) return { error:'Only a Super Admin, Admin or MD can create a workspace.' }
   const name = workspaceName.safeParse(form.get('name'))
   if (!name.success) return { fieldError:'Enter a workspace name of up to 100 characters.' }
   const { data, error } = await db.rpc('create_workspace', { workspace_name: name.data })

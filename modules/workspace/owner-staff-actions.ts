@@ -91,3 +91,18 @@ export async function saveOwnerStaffDetails(wid:string,member:string,returnQuery
   revalidatePath('/w/'+wid,'layout')
   finish('saved',false)
 }
+
+export async function saveStaffSupervisor(wid:string, member:string, previous:string|null, _:string, form:FormData) {
+  const {db,role,sectionLevels} = await requireWorkspace(wid)
+  if (role !== 'owner' || sectionLevels.staff !== 'full') return 'Only a workspace owner can edit reporting lines.'
+  const input = staffFields.shape.supervisor.safeParse(form.get('supervisor'))
+  if (!input.success || !z.uuid().safeParse(member).success) return 'Choose a workspace member.'
+  const {error} = await db.rpc('set_staff_supervisor',{wid,member,supervisor:input.data,previous})
+  if (error?.code === '23514') return 'A managing director can report to an owner or admin.'
+  if (error?.code === 'PT409') return 'The reporting line changed or would create a cycle. Refresh and choose again.'
+  if (error?.code === '23503') return 'This supervisor is no longer in the workspace.'
+  if (error?.code === 'PT429') return 'Too many changes. Wait a minute and try again.'
+  if (error) return 'The reporting line could not be saved. Refresh and try again.'
+  revalidatePath('/w/'+wid,'layout')
+  return 'Saved'
+}

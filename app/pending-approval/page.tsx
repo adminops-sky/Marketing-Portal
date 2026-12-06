@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { afterAuthPath, authContinuation, authPagePath } from '@/lib/invite-continuation'
 import { accountApproval, authenticatedSession } from '@/lib/supabase'
+import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { signOut } from '../auth/actions'
 import { AuthLayout } from '../login/auth-layout'
 
@@ -24,6 +25,7 @@ export default async function PendingApproval({ searchParams }: {
       : 'Your account needs approval before you can access Marketing Portal.'}>
     <p className="wrap-anywhere"><bdi>{email}</bdi></p>
     <div className="flex flex-wrap gap-2">
+      <NotificationCenter/>
       <form action="/pending-approval" method="get">
         {continuation.invite && <input type="hidden" name="invite" value={continuation.invite}/>}
         {continuation.authorizationId && <input type="hidden" name="authorization_id" value={continuation.authorizationId}/>}

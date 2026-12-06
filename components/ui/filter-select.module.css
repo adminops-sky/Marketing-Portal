@@ -1,12 +1,3 @@
-.control .trigger {
-  min-block-size: var(--control-height);
-  gap: .5rem;
-  padding: .375rem .625rem;
-  font-size: .8125rem;
-  line-height: 1.4;
-  text-align: start;
-}
-
 .control .trigger:disabled {
   color: var(--muted-text);
   cursor: default;
@@ -47,19 +38,9 @@
   align-items: center;
 }
 
-.popup .item[data-disabled] {
-  color: var(--muted-text);
-  cursor: default;
-  opacity: .65;
-}
-
-.popup .item[data-disabled]:hover {
-  background: transparent;
-}
-
-.popup .item[data-selected] {
-  color: var(--primary);
-  font-weight: 550;
+.popup .item[data-selected] { font-weight:550; }
+.popup .item[data-selected]:not([data-highlighted],:hover) {
+  background:color-mix(in oklab,var(--primary) 9%,var(--popover));
 }
 
 .option {

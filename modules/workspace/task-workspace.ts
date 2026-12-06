@@ -16,21 +16,23 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
   const personalOnly = isPersonalTaskRole(ctx.role)
   const mine = requestedMine || personalOnly
   const person = mine ? undefined : z.uuid().safeParse(rawPerson).data
-  const canCreate = ctx.accessLevel!=='view' && taskOperators.includes(ctx.role)
+  const canCreate = ctx.sectionLevels.tasks!=='view' && taskOperators.includes(ctx.role)
   const companyScope = ['owner','admin','md','viewer'].includes(ctx.role)
   const hasProjects = ctx.features.includes('projects')
+  const hasAccounts = ctx.features.includes('accounts')
   const wid = ctx.workspace.id
   const viewDepartment = mine ? undefined : z.string().regex(/^[A-Z0-9]{2,12}$/).safeParse(department).data
   const sourceId = canCreate && ctx.listening ? z.uuid().safeParse(signal).data : undefined
   const requestedPage = typeof rawPage==='string' && /^\d{1,5}$/.test(rawPage) ? Math.max(1, Number(rawPage)) : 1
   const size = layout==='board' ? 60 : 25
-  const [taskPage, projectRows, roster, departments, source, progress] = await Promise.all([
+  const [taskPage, projectRows, clients, roster, departments, source, progress] = await Promise.all([
     tasks(ctx,mine,viewDepartment,requestedPage,size,person),
     hasProjects ? projects(ctx) : [],
+    hasAccounts ? ctx.db.from('time_accounts').select('id,name,archived_at').eq('workspace_id',wid).order('name').order('id') : null,
     ctx.db.rpc('workspace_people',{wid}),
     companyScope ? ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('name') : null,
     sourceId ? signalForTask(ctx,sourceId) : null,
-    ctx.db.rpc('task_progress',{wid,department:viewDepartment??null,only_mine:mine}),
+    ctx.db.rpc('task_progress_details',{wid,department:viewDepartment??null,only_mine:mine}),
   ])
   const { rows:items, page } = taskPage
   if (roster.error || departments?.error) throw new Error('Task assignments are unavailable.')
@@ -38,12 +40,7 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
   const canAssign = (member: typeof members[number]) =>
     canAssignTaskTo(ctx.role,ctx.department,member.member_role as Role,member.department_code,member.member_id===ctx.user)
   const assignable = members.filter(canAssign)
-  const activePeople = new Set(progress.data?.map(row=>row.assignee))
-  const missingPeople = canCreate && !mine ? members.filter(member => member.member_role!=='viewer'
-    && !activePeople.has(member.member_id) && (!viewDepartment || member.department_code===viewDepartment)
-    && (companyScope || canAssign(member))) : []
-  const progressIds = [...(progress.data ?? []).flatMap(row=>row.assignee ? [row.assignee] : []),
-    ...missingPeople.map(member=>member.member_id)]
+  const progressIds = (progress.data ?? []).flatMap(row=>row.assignee ? [row.assignee] : [])
   const [photos, profiles] = await Promise.all([workspaceAvatarPhotos(ctx,[
     ...assignable.map(member=>member.member_id),
     ...items.flatMap(task=>task.assignee ? [task.assignee] : []),
@@ -52,6 +49,9 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
   const path = workspaceViewPath(wid,'tasks')
   const signalPath = workspaceViewPath(wid,'signals')
   const projectName = new Map(projectRows.map(p=>[p.id,p.name]))
+  const clientRows = clients?.data ?? []
+  if (clients?.error) console.warn('Task client accounts unavailable',{code:clients.error.code})
+  const clientName = new Map(clientRows.map(client=>[client.id,client.name]))
   const membersById = new Map(members.map(member=>[member.member_id,member]))
   const memberLabel = (id: string | null) => {
     if (!id) return 'Unassigned'
@@ -67,9 +67,7 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
     layout:board?'board':'list', ...(own?{mine:'1'}:{}), ...(!own && viewDepartment?{department:viewDepartment}:{}),
     ...(!own && member?{person:member}:{}), ...(next>1 ? {page:String(next)} : {}),
   })
-  const progressRows = [...(progress.data ?? []), ...missingPeople.map(member=>({
-    assignee:member.member_id,active:0,in_review:0,finished:0,rated:0,rating_points:0,
-  }))].sort((a,b) =>
+  const progressRows = [...(progress.data ?? [])].sort((a,b) =>
     Number(membersById.get(b.assignee??'')?.member_role==='head') - Number(membersById.get(a.assignee??'')?.member_role==='head') ||
     memberLabel(a.assignee).localeCompare(memberLabel(b.assignee)))
   const departmentNames = new Map(departments?.data?.map(row=>[row.code,row.name]))
@@ -78,7 +76,9 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
     const member = id ? membersById.get(id) : undefined
     const profile = id ? profiles.get(id) : undefined
     return {
-      ...row, name:memberLabel(id), photoUrl:id ? photos.get(id) : undefined,
+      ...row, statuses:z.record(z.string(),z.number().int().nonnegative()).safeParse(row.statuses).data ?? {},
+      titles:z.record(z.string(),z.array(z.string()).max(4)).safeParse(row.titles).data ?? {},
+      name:memberLabel(id), photoUrl:id ? photos.get(id) : undefined,
       detail:member && [profile?.custom_role_name ?? ctx.roleNames[member.member_role as Role],
         profile?.department_name ?? departmentNames.get(member.department_code ?? '') ?? member.department_code]
         .filter(Boolean).join(' · '),
@@ -87,7 +87,8 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
     }
   })
   return {
-    wid, path, signalPath, source, sourceId, hasProjects, projectRows, personalOnly, companyScope, mine, person,
+    wid, path, signalPath, source, sourceId, hasProjects, hasAccounts:hasAccounts && taskPage.clientTasksReady, projectRows, personalOnly, companyScope, mine, person,
+    clientOptions:taskPage.clientTasksReady ? clientRows.filter(client=>client.archived_at===null) : [], clientName,
     viewDepartment, departments:departments?.data ?? [], canCreate, page, size, items, taskPage, projectName,
     membersById, memberLabel, photos, assignmentOptions, canAssign, view, progressViewRows, progressError:progress.error,
   }

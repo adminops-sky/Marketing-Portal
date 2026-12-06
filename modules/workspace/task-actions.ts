@@ -7,7 +7,7 @@ import { requireWorkspaceFeature } from './session'
 
 const taskErrors: Partial<Record<string, string>> = {
   '42501':'permission', '23503':'reference', '23514':'state',
-  'PT429':'rate', 'PT409':'state', 'P0002':'reference', 'PGRST202':'migration',
+  'PT429':'rate', 'PT409':'state', 'P0002':'reference', 'PGRST202':'migration', 'PGRST204':'migration', '42703':'migration',
 }
 
 function finishTaskChange(wid: string, error: { code: string } | null, notice: string) {
@@ -25,7 +25,10 @@ export async function createTask(wid: string, form: FormData) {
   const budget = await db.rpc('take_workspace_budget', { wid, operation_name:'mutation' })
   if (budget.error) return 'server'
   if (!budget.data) return 'rate'
-  const { error } = await db.from('tasks').insert({ workspace_id:wid, created_by:user, ...input.data })
+  const {client_account_id,...task} = input.data
+  const { error } = await db.from('tasks').insert({
+    workspace_id:wid, created_by:user, ...task, ...(client_account_id ? {client_account_id} : {}),
+  })
   return finishTaskChange(wid, error, 'saved')
 }
 

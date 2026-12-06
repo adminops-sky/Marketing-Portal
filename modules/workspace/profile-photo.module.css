@@ -84,7 +84,7 @@
   width: 4.5rem;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: 50%;
+  border-radius: var(--control-radius);
   background: var(--tint);
 }
 
@@ -99,3 +99,28 @@
 .preview strong { display: block; font-size: .875rem; font-weight: 600; }
 .preview small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .photoActions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.photoEditor {
+  padding:.75rem 1.5rem;
+  border-block-start:1px solid var(--line);
+}
+.photoEditor .photoFields { margin-block-start:0; }
+@media (max-width:600px) { .photoEditor { padding-inline:1rem; } }
+
+
+.avatar {
+  display:inline-grid;
+  place-items:center;
+  overflow:hidden;
+  flex:none;
+  border-radius:var(--control-radius);
+  background:var(--tint);
+  color:var(--text);
+  font-weight:700;
+}
+
+.avatar img {
+  inline-size:100%;
+  block-size:100%;
+  object-fit:cover;
+}

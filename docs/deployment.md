@@ -2,9 +2,11 @@
 
 ## Web app and database
 
-Import the repository into Vercel with the Next.js preset, using the directory containing `package.json` as the root. Use Node.js 22 or newer, `npm ci` to install dependencies and `npm run build` for the build. Configure environment variables separately for Preview and Production. Point Preview at a staging Supabase database. [Next.js on Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs)
+Import the repository into Vercel with the Next.js preset, using the directory containing `package.json` as the root. Use Node.js 24.x. The repository supplies the install and build commands in `vercel.json`. Configure environment variables separately for Preview and Production using [the environment template](../.env.example). Point Preview at a staging Supabase database. [Next.js on Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs)
 
 Set `APP_URL` to the app’s canonical HTTPS origin. Set the Supabase URL and publishable key on the Next.js build and web runtime. Keep the service role key on the web server and the collection function. The web server uses it for Vault-backed Meta authorization, staff invitation delivery, and additional password attempt limits on Vercel.
+
+For this portal, the public origin is `https://marketing-portal-brown.vercel.app`. Use it for production invitations, password resets, Google callbacks and MCP. A Vercel preview alias can redirect to Vercel Authentication before Next.js handles the request. Keep preview protection and give recipients the public production URL. New portal links use the Vercel production domain for Vercel aliases and preserve an explicitly configured HTTPS custom domain. [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication)
 
 Link the Supabase CLI to the intended staging project and use `supabase migration list` and `supabase db push --dry-run` to review pending migrations. Apply them in repository order with `supabase db push` before deploying the preview build and collection function. Verify staff details, account groups, GPT and Claude selection, access levels and timer commands there. Repeat the reviewed migration and deployment process for the production project and rerun the hosted Security Advisor. [Supabase migration workflow](https://supabase.com/docs/guides/deployment/database-migrations)
 
@@ -14,9 +16,13 @@ Previously deployed migrations keep their recorded versions. Apply pending migra
 
 In the hosted project’s **Authentication → URL Configuration**, set **Site URL** to the same canonical `APP_URL` origin without a trailing slash. Allow `/auth/callback`, `/auth/staff-invitation?invite=*`, and `/auth/reset-password` on that origin. In the email provider settings, set **Email OTP Expiration** to 3,600 seconds to match the workspace’s one-hour invitations. [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) · [Supabase email sign-in](https://supabase.com/docs/guides/auth/auth-email-passwordless)
 
+Resend affected invitations through **Staff management** after updating the Site URL, allow list and email templates. Existing emails keep their original destination, and an invite sent directly from Supabase only provisions an Auth user. The portal's staff invitation also provisions the intended workspace access. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+
 Configure custom SMTP in the hosted project’s **Authentication → Emails** settings before testing signup, invitations, or password recovery with staff. Supabase’s built-in sender allows two messages per hour across these flows and only sends to Supabase project team addresses. Free projects created on or after June 3, 2026 need custom SMTP to customize auth email templates. Use a verified sender and set the sender name to **Marketing Portal**. Turn off email link tracking in the SMTP provider. [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Email template customization change](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier)
 
 In **Authentication → Emails**, paste the HTML and subject for each template and save it. The local Supabase stack loads the same files from `supabase/config.toml`.
+
+Deploy the portal's `/auth/confirm-email` page before updating the hosted Invite user and Magic link templates. Workspace staff links lead to `/auth/staff-invitation` with the workspace invitation code. Account-level emails lead to `/auth/confirm-email`, where verification runs after the recipient clicks **Verify and sign in**.
 
 | Template | HTML file | Subject |
 | --- | --- | --- |

@@ -72,11 +72,7 @@
   max-block-size:min(22rem,var(--available-height,100dvh));
   overflow:auto;
   padding:.3rem;
-  background:var(--popover);
-  color:var(--popover-foreground);
   border:1px solid var(--line);
-  border-radius:var(--panel-radius);
-  box-shadow:0 .5rem 1.25rem rgb(0 0 0 / .2);
 }
 .actionMenu[hidden] { display:none; }
 .actionTitle { display:block; padding:.42rem .55rem; margin-block-end:.18rem; color:var(--muted-text); font-size:.75rem; font-weight:650; overflow-wrap:anywhere; }
@@ -103,18 +99,53 @@
 .invitationEmpty { display:flex; gap:.65rem; padding:.85rem 1rem 1rem; border-block-start:1px solid var(--line); font-size:.8125rem; }
 .invitationEmpty svg { flex:none; color:var(--muted-text); }
 .invitationEmpty p { margin-block-start:.2rem; color:var(--muted-text); }
-.accessPanel { margin-block-end:1rem; }
-.accessForm { display:flex; flex-wrap:wrap; align-items:end; gap:.65rem; padding:1rem; }
-.accessForm > :global(.field) { width:min(100%,15rem); }
-.formStatus { margin:0; flex-basis:100%; }
-.accessLegend {
+.permissions { container-type:inline-size; }
+.permissionSection { border-block-start:1px solid var(--line); }
+.permissionRow {
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
-  gap:1rem;
-  margin:0;
-  padding:1rem;
-  border-block-start:1px solid var(--line);
-  font-size:.875rem;
+  grid-template-columns:minmax(0,1fr) minmax(9rem,12.5rem) minmax(9rem,12.5rem);
+  align-items:end; gap:.625rem; padding:.875rem 1rem;
 }
-.accessLegend dt { font-weight:600; }
-.accessLegend dd { margin:.2rem 0 0; color:var(--muted-text); }
+.permissionSectionTitle { min-width:0; }
+.permissionSectionTitle h3 { font-size:.9375rem; font-weight:620; }
+.permissionSectionTitle p { color:var(--muted-text); font-size:.8125rem; margin-block-start:.2rem; }
+.permissionRow label,.permissionRow :global(.field) > span:first-child {
+  display:block; color:var(--muted-text); font-size:.75rem; line-height:1.25;
+}
+.permissionRow :global(.filter-trigger) { border-radius:var(--control-radius); min-inline-size:0; }
+.permissionReadout {
+  display:flex; align-items:center; min-height:var(--control-height); gap:.375rem;
+  border:1px solid var(--line); background:var(--canvas); padding-inline:.65rem;
+  color:var(--muted-text); font-size:.8125rem;
+}
+.permissionActions { margin:0 1rem .875rem; border:1px solid var(--line); background:var(--canvas); }
+.permissionActions summary {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:.5rem;
+  min-height:2.5rem; padding:.375rem .625rem; cursor:pointer; font-size:.8125rem; font-weight:570;
+}
+.permissionActions summary:hover { background:var(--tint); }
+.permissionActions summary small { color:var(--muted-text); font-size:.75rem; font-weight:400; }
+.permissionActions summary svg { color:var(--muted-text); }
+.permissionActions[open] summary svg { rotate:180deg; }
+.permissionGroups { display:grid; gap:.625rem; border-block-start:1px solid var(--line); padding:.625rem; }
+.permissionGroup { min-width:0; }
+.permissionGroup legend { margin-block-end:.25rem; font-size:.75rem; color:var(--muted-text); }
+.permissionChoices { display:flex; flex-wrap:wrap; gap:.375rem; }
+.permissionChoices label {
+  display:inline-flex; align-items:center; gap:.375rem; min-height:2.125rem; padding:.25rem .5rem;
+  border:1px solid var(--line); background:var(--surface); font-size:.8125rem; cursor:pointer;
+}
+.permissionChoices label:has(:checked) { border-color:var(--ring); background:var(--tint); }
+.permissionChoices label:has(:focus-visible) { outline:2px solid var(--ring); outline-offset:2px; }
+.permissionChoices input { margin:0; }
+.permissionsFooter {
+  position:sticky; inset-block-end:0; display:flex; align-items:center; gap:.75rem; flex-wrap:wrap;
+  padding:.75rem 1rem; border-block-start:1px solid var(--line); background:var(--surface);
+}
+@container (max-width:42rem) {
+  .permissionRow { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .permissionSectionTitle { grid-column:1/-1; }
+}
+@container (max-width:22rem) {
+  .permissionRow { grid-template-columns:minmax(0,1fr); }
+}

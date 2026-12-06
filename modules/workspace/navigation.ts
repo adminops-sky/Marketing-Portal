@@ -10,6 +10,7 @@ const views = {
   competitors: { path: 'listening/competitors', label: 'Competitor watch' },
   watch: { path: 'listening/watch', label: 'Crisis watch' },
   reports: { path: 'listening/reports', label: 'Reports' },
+  googleReports: { path: 'listening/google', label: 'Google reports' },
   operations: { path: 'operations', label: 'Operations overview' },
   tasks: { path: 'operations/tasks', label: 'Tasks' },
   projects: { path: 'operations/projects', label: 'Projects' },
@@ -38,7 +39,7 @@ const viewFeatures: Partial<Record<WorkspaceView, WorkspaceFeature>> = {
 export const workspaceSections = [
   { label: 'Workspace', items: ['overview'] },
   { label: 'Brand Hub', items: ['portfolio'] },
-  { label: 'Market Intelligence', items: ['listening', 'signals', 'sources', 'competitors', 'watch', 'reports'] },
+  { label: 'Market Intelligence', items: ['listening', 'signals', 'sources', 'competitors', 'watch', 'reports', 'googleReports'] },
   { label: 'Mission Control', items: ['operations', 'time', 'tasks', 'accounts', 'projects', 'campaigns'] },
   { label: 'Workspace settings', items: ['integrations', 'team', 'staff', 'roles', 'assets'] },
 ] as const satisfies readonly { label: string; items: readonly NavigationView[] }[]
@@ -60,7 +61,8 @@ export function workspaceViewName(view: WorkspaceView, role?: Role, features?: r
   return views[view].label
 }
 
-export function canOpenWorkspaceView(view: WorkspaceView, role: Role, features: readonly WorkspaceFeature[]) {
+export function canOpenWorkspaceView(view: WorkspaceView, role: Role, features: readonly WorkspaceFeature[], googleReports = false) {
+  if (view === 'googleReports') return googleReports
   if (view === 'staff' && !sourceAdmins.includes(role)) return false
   if (view === 'departments') return role === 'owner' && features.includes('staff')
   if (view === 'roles') return role === 'owner'

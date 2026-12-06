@@ -2,23 +2,117 @@
 
 import { notFound, redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
-import { keywordRulesSchema, signalTopics } from './classify'
+import { keywordRulesSchema, signalTopicName } from './classify'
 
-export async function saveSignalKeywords(wid: string, form: FormData) {
-  const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening')
+const phraseSchema = z.string().trim().min(1).max(80).regex(/^[^,،\r\n]+$/)
+const keywordChangeSchema = z.discriminatedUnion('operation',[
+  z.object({operation:z.literal('add'),phrase:phraseSchema}),
+  z.object({operation:z.literal('edit'),index:z.number().int().nonnegative(),phrase:phraseSchema}),
+  z.object({operation:z.literal('delete'),index:z.number().int().nonnegative()}),
+])
+export type KeywordChange = z.infer<typeof keywordChangeSchema>
+type KeywordResult = {saved:string[]} | {error:string;latest?:string[]}
+
+export async function changeSignalTopicKeyword(
+  wid:string, topic:string, expected:string[], change:KeywordChange,
+):Promise<KeywordResult> {
+  const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening', 'full')
   if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+
+  const snapshot = z.array(z.string().min(1).max(80)).max(24).safeParse(expected)
+  const command = keywordChangeSchema.safeParse(change)
+  if (!snapshot.success || !signalTopicName.safeParse(topic).success || !command.success) {
+    return {error:'Enter one phrase of up to 80 characters without commas or line breaks.'}
+  }
+  const {operation} = command.data
+  const phrases = [...snapshot.data]
+  if (operation==='add' && phrases.length>=24) return {error:'This topic already has 24 phrases.'}
+  const index = operation==='add' ? phrases.length : command.data.index
+  if (operation!=='add' && index>=phrases.length) return {error:'This phrase is no longer on the list.'}
+  if (operation==='delete') {
+    phrases.splice(index,1)
+  } else {
+    const phrase = command.data.phrase
+    if (phrases.some((value,i)=>i!==index && value.trim().toLowerCase()===phrase.toLowerCase())) {
+      return {error:'This phrase is already on the list.'}
+    }
+    phrases[index] = phrase
+  }
+
+  const {error} = await db.rpc('save_signal_topic_keywords',{wid,topic,expected_phrases:snapshot.data,new_phrases:phrases})
+  if (error) {
+    if (error.code==='PT409') {
+      const current = await db.rpc('signal_keyword_rules',{wid})
+      const rules = keywordRulesSchema.safeParse(current.data)
+      return rules.success ? {error:'This topic was updated elsewhere. Load the latest phrases before retrying.',latest:rules.data[topic]??[]}
+        : {error:'This topic was updated elsewhere. Refresh the page to try again.'}
+    }
+    const messages:Record<string,string> = {
+      PT429:'Too many updates. Try again in a minute.',
+      PGRST202:'Install the latest workspace database migration to save changes.', '42501':'Your workspace role cannot edit keyword rules.',
+    }
+    return {error:messages[error.code]??'The phrases could not be saved. Try again.'}
+  }
+  return {saved:phrases}
+}
+
+export async function addSignalTopic(wid:string,name:string) {
+  const {db,role,listeningWrite} = await requireWorkspaceFeature(wid,'listening','full')
+  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+  const input = signalTopicName.safeParse(name.trim().replace(/ +/g,' ').toLowerCase())
+  if (!input.success) return {error:'Enter a topic name of up to 60 characters without commas or line breaks.'}
+  const {data,error} = await db.rpc('add_signal_topic',{wid,topic_name:input.data})
+  if (error || !data) {
+    const messages:Record<string,string> = {'23505':'This topic already exists.','23514':'Choose a different topic name.',
+      PT422:'This workspace has reached its custom topic limit.',PT429:'Too many changes. Try again in a minute.',
+      PGRST202:'Update the workspace database to add topic types.'}
+    return {error:messages[error?.code ?? ''] ?? 'The topic could not be saved. Try again.'}
+  }
+  revalidatePath(workspaceViewPath(wid,'signals'))
+  return {topic:data}
+}
+
+export async function changeCompetitorCategory(wid: string, operation: 'add' | 'edit' | 'delete',
+  originalName: string, expectedDescription: string, form: FormData) {
+  const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening', 'full')
+  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+
   const path = workspaceViewPath(wid, 'signals')
-  const entries = signalTopics.map(topic => {
-    const value = form.get(topic)
-    const phrases = typeof value === 'string' ? value.split(/[,،\n]/).map(word => word.trim()).filter(Boolean) : []
-    return [topic, [...new Set(phrases)]] as const
+  const { error } = await db.rpc('change_competitor_category', {
+    wid, operation, original_name: originalName, expected_description: expectedDescription,
+    category_name: String(form.get('name') ?? '').trim(),
+    category_description: String(form.get('description') ?? '').trim(),
   })
-  const rules = keywordRulesSchema.safeParse(Object.fromEntries(entries))
-  if (!rules.success) redirect(path + '?notice=invalid#classification')
-  const { error } = await db.rpc('set_signal_keyword_rules', { wid, new_rules: rules.data })
-  if (error) redirect(path + '?notice=' + (error.code === 'PT429' ? 'rate' : 'server') + '#classification')
+  if (error) {
+    const notices: Record<string,string> = {
+      '23505':'categoryDuplicate', '23514':'categoryInvalid', PT409:'categoryChanged', PT422:'categoryLimit',
+      PT429:'rate', '42501':'permission', PGRST202:'migration',
+    }
+    redirect(path+'?settings=classification&notice='+(notices[error.code] ?? 'server')+'#classification')
+  }
   revalidatePath(path)
-  redirect(path + '?notice=saved')
+  revalidatePath(workspaceViewPath(wid,'competitors'))
+  redirect(path+'?settings=classification&notice=saved#classification')
+}
+
+export async function changeSignalSentiment(wid:string, operation:'add'|'edit'|'delete',
+  code:string, expectedName:string, form:FormData) {
+  const {db,role,listeningWrite} = await requireWorkspaceFeature(wid,'listening','full')
+  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+  const path = workspaceViewPath(wid,'signals')
+  const {error} = await db.rpc('change_signal_sentiment',{
+    wid,operation,sentiment_code:code,expected_name:expectedName,sentiment_name:String(form.get('name')??'').trim(),
+  })
+  if (error) {
+    const notices:Record<string,string> = {
+      '23505':'sentimentDuplicate','23514':'sentimentInvalid',PT409:'sentimentChanged',PT422:'sentimentLimit',
+      PT429:'rate','42501':'permission',PGRST202:'migration',
+    }
+    redirect(path+'?settings=classification&notice='+(notices[error.code]??'server')+'#classification')
+  }
+  revalidatePath('/w/'+wid,'layout')
+  redirect(path+'?settings=classification&notice=saved#classification')
 }

@@ -67,9 +67,12 @@ export const workspaceName = formText('a workspace name', 100)
 export const loginInput = z.object({ email: z.email().max(254), password: z.string().min(8).max(128) })
 export const projectInput = z.object({ name: formText('a project name', 100), brand: optionalText(100), description: optionalText(2000) })
 export const taskInput = z.object({
-  project_id: z.uuid(), signal_id: optionalId, campaign_id: optionalId, assignee: optionalId, title: formText('a task title',160),
+  project_id: optionalId, client_account_id: optionalId,
+  signal_id: optionalId, campaign_id: optionalId, assignee: optionalId, title: formText('a task title',160),
   description: optionalText(3000), priority: z.enum(priorities), due_on: date,
-})
+}).refine(task => task.project_id
+  ? !task.client_account_id
+  : !!task.client_account_id && !task.signal_id && !task.campaign_id)
 const campaignFields = z.object({
   name: formText('a campaign name',100),objective:optionalText(1000),starts_on:date,ends_on:date,
 })

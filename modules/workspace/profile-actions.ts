@@ -87,6 +87,6 @@ export async function updateProfilePhoto(workspace: string, form: FormData) {
   // A transient Cloudinary failure leaves the marker for the next edit. Reads already select the new revision.
   if (previous) await deleteProfilePhoto(user, previous).catch(() => undefined)
   await db.auth.refreshSession()
-  revalidatePath('/w/[workspace]/[[...view]]', 'page')
+  revalidatePath('/w/[workspace]', 'layout')
   redirect(destination+'?notice=saved')
 }

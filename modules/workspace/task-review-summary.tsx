@@ -1,57 +1,85 @@
 import 'server-only'
+import { ChevronDown } from 'lucide-react'
 import { Empty } from '@/components/fields'
 import { StarRating } from '@/components/star-rating'
-import { isPersonalTaskRole } from './contracts'
-import type { requireWorkspace } from './session'
+import type { MissionControlData } from './mission-control-data'
 import { TaskRatingChart } from './task-rating-chart'
-import styles from './operations.module.css'
+import { TaskStatusTrend } from './task-status-trend'
+import styles from './task-review.module.css'
+import operationsStyles from './operations.module.css'
 
-type Context = Awaited<ReturnType<typeof requireWorkspace>>
 const formatCount = new Intl.NumberFormat('en')
+const formatPercent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 })
+const shortDate = new Intl.DateTimeFormat('en',{month:'short',day:'numeric',timeZone:'UTC'})
 
-export async function loadTaskReviewSummary(ctx: Context) {
-  const mine = isPersonalTaskRole(ctx.role)
-  const { data, error } = await ctx.db.rpc('task_review_analytics',{wid:ctx.workspace.id,only_mine:mine}).single()
-  return {mine,totals:error ? null : data}
-}
+const statuses = [
+  { key:'active', total:'active', label:'Active', color:'var(--task-chart-active)' },
+  { key:'review', total:'in_review', label:'In review', color:'var(--primary)' },
+  { key:'finished', total:'finished', label:'Approved or completed', color:'var(--task-chart-finished)' },
+] as const
 
-export function TaskReviewSummary({ mine, totals }: Awaited<ReturnType<typeof loadTaskReviewSummary>>) {
+export function TaskReviewSummary({mine,totals,trend}:{mine:boolean;totals:MissionControlData['review'];trend:MissionControlData['trend']}) {
   const total = totals ? totals.active + totals.in_review + totals.finished : 0
-  const statusRows = totals ? [
-    { title: 'Active', value: totals.active },
-    { title: 'In review', value: totals.in_review },
-    { title: 'Approved or completed', value: totals.finished },
-  ] : []
+  const hasActivity = trend.some(row=>row.active+row.review+row.finished>0)
+  const dates = trend.map(row=>shortDate.format(new Date(row.day+'T12:00:00Z')))
 
-  return <section className={'panel '+styles.reviewPanel} aria-labelledby="operations-review-title">
-    <header className={'panel-header '+styles.reviewHeader}>
+  return <section className={'panel '+styles.missionProgress} aria-labelledby="operations-review-title">
+    <header className="panel-header">
       <div>
         <h2 id="operations-review-title">Task progress</h2>
-        <p>{mine ? 'Tasks assigned to you' : 'Tasks you can access'} across all dates.</p>
+        <p>{mine ? 'Your assignments across all dates' : 'Visible assignments across all dates'}</p>
       </div>
-      {total>0 && <span className={styles.reviewCount}>{formatCount.format(total)} {total===1 ? 'task' : 'tasks'}</span>}
     </header>
-    {!totals ? <Empty title="Task review unavailable">Refresh the page to try again.</Empty>
-      : !total ? <Empty title="No tasks to show">{mine
-        ? 'Task status and ratings will appear here when work is assigned to you.'
-        : 'Task status and ratings will appear here when tasks are available to you.'}</Empty>
+    {!totals ? <Empty title="Task progress could not load">Refresh the page to try again.</Empty>
       : <>
-        <ul className={styles.reviewChart} aria-label="Current task status" role="list">
-          {statusRows.map(({title,value})=><li className={styles.reviewBarRow} key={title}>
-            <span>{title}</span>
-            <strong>{formatCount.format(value)}</strong>
-            <progress aria-hidden="true" className={styles.reviewBar} data-review={title==='In review' || undefined}
-              value={value} max={total}/>
-          </li>)}
-        </ul>
-        <div className={styles.ratingSummary}>
-          <strong>Average task rating</strong>
-          {totals.rated ? <span className={styles.ratingValue}>
-            <StarRating rating={Math.round(totals.rating_points/totals.rated*10)/10}/>
-            <small>{formatCount.format(totals.rated)} rated {totals.rated===1 ? 'task' : 'tasks'}</small>
-          </span> : <small>No ratings yet</small>}
+        <div className={styles.missionDistribution}>
+          <p className={styles.missionTotal}><strong>{formatCount.format(total)}</strong> {total===1 ? 'task' : 'tasks'}</p>
+          {total > 0
+            ? <div className={styles.taskDistribution} aria-hidden="true">
+              {statuses.filter(status=>totals[status.total]>0).map(({key,total:field,color})=>
+                <span key={key} style={{width:(totals[field]/total*100)+'%',background:color}}/>)}
+            </div>
+            : <p className={styles.missionNote}>No assignments in this scope.</p>}
+          <ul className={styles.missionStatusCounts} aria-label="Task status counts and shares">
+            {statuses.map(({key,total:field,label,color})=><li key={key}>
+              <span className="chart-key" style={{background:color}} aria-hidden="true"/>
+              <span>{label}</span>
+              <strong>{formatCount.format(totals[field])}</strong>
+              <small>{total ? formatPercent.format(totals[field]/total) : '—'}</small>
+            </li>)}
+          </ul>
         </div>
-        {totals.rated>0 && <TaskRatingChart ratings={totals.ratings}/>}
+        <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
+          <h3 id="mission-trend-title">Tasks created in the last 14 days</h3>
+          <p className={styles.missionNote}>Each line groups tasks by creation date and current status</p>
+          {hasActivity
+            ? <TaskStatusTrend trend={trend} series={statuses}/>
+            : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
+          {trend.length>0 && <details className={styles.missionTrendDetails}>
+            <summary><span>Daily task counts</span><ChevronDown size={14} aria-hidden="true"/></summary>
+            <table>
+              <caption className="sr-only">Tasks created by date and current status</caption>
+              <thead><tr>
+                <th scope="col">Created</th>
+                {statuses.map(({key,label})=><th key={key} scope="col">{label}</th>)}
+              </tr></thead>
+              <tbody>{trend.map((row,index)=><tr key={row.day}>
+                <th scope="row"><time dateTime={row.day}>{dates[index]}</time></th>
+                {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
+              </tr>)}</tbody>
+            </table>
+          </details>}
+        </section>
+        <section className={operationsStyles.ratings} aria-labelledby="operations-ratings">
+          <div className={operationsStyles.ratingSummary}>
+            <h3 id="operations-ratings">Review ratings</h3>
+            {totals.rated ? <>
+              <StarRating rating={Math.round(totals.rating_points/totals.rated*10)/10}/>
+              <small>{formatCount.format(totals.rated)} rated {totals.rated===1 ? 'task' : 'tasks'}</small>
+            </> : <small>0 rated tasks</small>}
+          </div>
+          {totals.rated>0 && <TaskRatingChart ratings={totals.ratings}/>}
+        </section>
       </>}
   </section>
 }

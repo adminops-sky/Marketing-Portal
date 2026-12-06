@@ -1,3 +1,4 @@
+import { canAdministerAccounts } from '@/modules/workspace/session'
 import Link from 'next/link'
 import { Box, BriefcaseBusiness, ChartNoAxesCombined, Radar } from 'lucide-react'
 import { Brand } from '@/components/brand'
@@ -20,6 +21,7 @@ export default async function DemoPage({ searchParams }: {
   searchParams: Promise<{ notice?: string; from?: string }>
 }) {
   const [{ db }, query] = await Promise.all([authenticated(), searchParams])
+  const canCreate = await canAdministerAccounts()
   const fromPlatform = query.from === 'platform'
   const { data:workspaceId, error } = await db.rpc('my_demo_workspace')
   const status = error ? (
@@ -55,7 +57,7 @@ export default async function DemoPage({ searchParams }: {
             <Link className={buttonVariants({size:'lg'})} href={'/w/'+workspaceId}>Open demo workspace</Link>
             <RecordRemovalDialog label="Delete demo workspace" accessibleLabel="Delete demo workspace" pendingLabel="Deleting…" action={deleteDemoWorkspace.bind(null,fromPlatform)}
               size="lg" description="Delete the demo and any changes you made in it? Your other workspaces will keep their data."/>
-          </> : !error && <form action={openDemoWorkspace.bind(null,fromPlatform)}><Submit>Create demo workspace</Submit></form>}
+          </> : !error && canCreate && <form action={openDemoWorkspace.bind(null,fromPlatform)}><Submit>Create demo workspace</Submit></form>}
             <Link className="quiet-link px-2 py-2 text-sm" href={fromPlatform ? '/platform' : '/'}>{fromPlatform ? 'Back to platform' : 'Back to portal'}</Link>
           </div>
         </div>

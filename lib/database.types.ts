@@ -579,13 +579,14 @@ export type Database = {
         Row: {
           assignee: string | null
           campaign_id: string | null
+          client_account_id: string | null
           created_at: string
           created_by: string | null
           description: string
           due_on: string | null
           id: string
           priority: string
-          project_id: string
+          project_id: string | null
           signal_id: string | null
           status: string
           title: string
@@ -594,13 +595,14 @@ export type Database = {
         Insert: {
           assignee?: string | null
           campaign_id?: string | null
+          client_account_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string
           due_on?: string | null
           id?: string
           priority?: string
-          project_id: string
+          project_id?: string | null
           signal_id?: string | null
           status?: string
           title: string
@@ -609,19 +611,27 @@ export type Database = {
         Update: {
           assignee?: string | null
           campaign_id?: string | null
+          client_account_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string
           due_on?: string | null
           id?: string
           priority?: string
-          project_id?: string
+          project_id?: string | null
           signal_id?: string | null
           status?: string
           title?: string
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "tasks_client_account_fk"
+            columns: ["workspace_id", "client_account_id"]
+            isOneToOne: false
+            referencedRelation: "time_accounts"
+            referencedColumns: ["workspace_id", "id"]
+          },
           {
             foreignKeyName: "tasks_workspace_id_assignee_fkey"
             columns: ["workspace_id", "assignee"]

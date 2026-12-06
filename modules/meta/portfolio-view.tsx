@@ -81,7 +81,7 @@ function Growth({ snapshots, field }: { snapshots: Snapshot[]; field: 'fb_follow
 
 async function loadPortfolio(ctx: Context, query: Query) {
   const wid = ctx.workspace.id
-  const isAdmin = ctx.accessLevel==='full' && sourceAdmins.includes(ctx.role)
+  const isAdmin = ctx.sectionLevels.portfolio==='full' && sourceAdmins.includes(ctx.role)
   const config = getMetaConfig(process.env)
   const admin = metaDatabase()
   const [result, authorization] = await Promise.all([
