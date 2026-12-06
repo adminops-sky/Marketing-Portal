@@ -8,7 +8,6 @@ coverage/
 next-env.d.ts
 *.tsbuildinfo
 
-
 # Local deployment state and credentials
 .env*
 !.env.example
