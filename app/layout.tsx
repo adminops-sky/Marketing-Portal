@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import Script from 'next/script'
 import { GeistSans } from 'geist/font/sans'
 import './globals.css'
 import localFont from 'next/font/local'
@@ -13,10 +15,13 @@ export const metadata: Metadata = {
   icons: { icon: { url: '/logo.svg', type: 'image/svg+xml' } },
 }
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  // Extensions can annotate the document root before React hydrates it.
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined
+  // The theme bootstrap can update the document root before hydration.
   return <html lang="en" className={GeistSans.variable+' '+oxanium.variable} suppressHydrationWarning>
-    <head><script dangerouslySetInnerHTML={{__html:themeBootstrap}}/></head>
-    <body>{children}</body>
+    <body>
+      <Script id="portal-theme" strategy="beforeInteractive" nonce={nonce}>{themeBootstrap}</Script>
+      {children}
+    </body>
   </html>
 }

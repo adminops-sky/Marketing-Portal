@@ -4,13 +4,13 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 export const notificationAreas = ['account','workspace','task','project','campaign','source','signal','collection','report',
   'report_draft','file','time','client','invitation','staff','permissions','segmentation','integration'] as const
 
-type NotificationEvent = {
+export type NotificationEvent = {
   id:string; when:string; workspace:string|null; workspaceName:string|null; area:typeof notificationAreas[number]
-  action:string; read:boolean; task:string|null; invited:boolean; personal:boolean; staffView:boolean; topics?:string[]|null
+  action:string; read:boolean; task:string|null; invited:boolean; personal:boolean; staffView:boolean; report?:string|null; topics?:string[]|null
 }
-export type NotificationPage = {unread:number;items:NotificationEvent[];next:string|null}
+export type NotificationPage = {unread:number;latestUnread:string|null;items:NotificationEvent[];next:string|null}
 
-const labels:Record<NotificationEvent['area'],string> = {
+export const notificationAreaLabels:Record<NotificationEvent['area'],string> = {
   account:'Account',workspace:'Workspace',task:'Task',project:'Project',campaign:'Campaign',source:'Listening source',
   signal:'Signal review',collection:'Collection run',report:'Report',report_draft:'Report draft',file:'Workspace file',
   time:'Time entry',client:'Client account',invitation:'Workspace invitation',staff:'Workspace membership',
@@ -23,12 +23,16 @@ const destinations:Partial<Record<NotificationEvent['area'],WorkspaceView>> = {
 
 export function notificationMessage(event:NotificationEvent) {
   const {area,action,personal,task,invited,staffView,workspace} = event
-  let heading = labels[area]+' '+action
+  let heading = notificationAreaLabels[area]+' '+action
   let href = workspace && destinations[area] ? workspaceViewPath(workspace,destinations[area]) : undefined
   if (area==='account') {
     heading = personal ? (action==='approved'?'Your portal account was approved':'Your account is awaiting approval')
       : (action==='approved'?'A portal account was approved':'New portal account approval request')
     href = personal ? '/' : '/platform#pending-accounts'
+  }
+  if (area==='report' && action==='assigned' && event.report && workspace) {
+    heading='A report was assigned to you for review'
+    href='/w/'+workspace+'/reports/'+event.report
   }
   if (area==='task') {
     if (action==='status') heading = 'Task status changed'

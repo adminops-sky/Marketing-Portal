@@ -32,4 +32,4 @@ export async function proxy(request: NextRequest) {
   return response
 }
 
-export const config = { matcher: ['/', '/login', '/register', '/platform/:path*', '/workspace-access', '/join', '/pending-approval', '/oauth/consent', '/auth/staff-invitation', '/auth/forgot-password', '/auth/reset-password', '/settings/account/delete', '/settings/account/password', '/settings/demo', '/w/:path*'] }
+export const config = { matcher: ['/', '/login', '/register', '/platform/:path*', '/workspace-access', '/notifications', '/join', '/pending-approval', '/oauth/consent', '/auth/staff-invitation', '/auth/forgot-password', '/auth/reset-password', '/settings/account/delete', '/settings/account/password', '/settings/demo', '/w/:path*'] }

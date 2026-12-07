@@ -8,12 +8,18 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { buttonVariants } from '@/components/ui/button'
 import { formatPortalTime } from '@/lib/portal-time'
+import { supabaseConfig } from '@/lib/config'
 import { authenticated } from '@/lib/supabase'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import type { ApplicationDatabase } from '@/lib/database'
+import { AssigneePicker } from '@/modules/workspace/assignee-picker'
+import { staffManagerOptions } from '@/modules/workspace/staff-manager-options'
 import { RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { hasPlatformAccess, requireWorkspace } from '@/modules/workspace/session'
-import { createPlatformUser, removePlatformUser, savePlatformUser } from './actions'
+import { DetailSheet } from '@/modules/workspace/detail-sheet'
+import { InvitationCancelControl } from '@/modules/workspace/invitation-cancel-control'
+import { PlatformInviteForm } from './invite-form'
+import { createPlatformUser, removePlatformUser, revokeSuperAdmin, savePlatformUser } from './actions'
 import styles from '../platform.module.css'
 
 export const metadata={title:'Manage users'}
@@ -21,7 +27,7 @@ const pageSize=30
 type UserRow=ApplicationDatabase['public']['Functions']['platform_user_accounts']['Returns'][number]
 
 export default async function PlatformUsers({searchParams}:{
-  searchParams:Promise<{workspace?:string|string[];edit?:string|string[];create?:string;page?:string;notice?:string}>
+  searchParams:Promise<{workspace?:string|string[];edit?:string|string[];create?:string;page?:string;recover?:string;notice?:string}>
 }) {
   const query=await searchParams
   const workspace=z.uuid().safeParse(query.workspace).data
@@ -36,12 +42,16 @@ export default async function PlatformUsers({searchParams}:{
   const editing=z.uuid().safeParse(query.edit).data
   if (query.edit!==undefined && (!editing || !canManage)) notFound()
   const creating=query.create==='1'
-  if (creating && !canManage) notFound()
-  const [list, target, departments]=await Promise.all([
+  if (creating && (!ctx || !canManage)) notFound()
+  const recoveryPage=/^[1-9][0-9]{0,4}$/.test(query.recover ?? '')?Number(query.recover):1
+  const [list,target,departments,invitationWorkspaces,pending,recoverable]=await Promise.all([
     db.rpc('platform_user_accounts',{wid},{count:'exact'}).order('created_at',{ascending:false}).order('member_id')
       .range((page-1)*pageSize,page*pageSize-1),
     editing ? db.rpc('platform_user_accounts',{wid}).eq('member_id',editing).maybeSingle() : null,
     ctx ? db.from('workspace_departments').select('code,name').eq('workspace_id',ctx.workspace.id).order('name') : null,
+    !ctx ? db.rpc('platform_invitation_workspaces') : null,
+    !ctx ? db.rpc('staff_invitation_lifecycle',{wid:null}) : null,
+    !ctx ? db.rpc('platform_recoverable_accounts',undefined,{count:'exact'}).range((recoveryPage-1)*pageSize,recoveryPage*pageSize-1) : null,
   ])
   if (list.error?.code==='42501' || list.error?.code==='PGRST103') notFound()
   if (target && !target.data?.editable) notFound()
@@ -55,6 +65,10 @@ export default async function PlatformUsers({searchParams}:{
   const availableRoles=ctx?.builtinRoles.filter(option=>option.code!=='owner' && (superAdmin || !['admin','md'].includes(option.code))) ?? []
   const departmentRows=departments?.data ?? []
   const departmentNames=new Map(departmentRows.map(item=>[item.code,item.name]))
+  const endpoint=supabaseConfig()?.url
+  const localPasswordConfigured=process.env.NODE_ENV==='development' && !!process.env.INITIAL_PASSWORD_DEV_ONLY && !!endpoint
+    && ['localhost','127.0.0.1','[::1]'].includes(new URL(endpoint).hostname)
+  const managers=ctx && creating ? await staffManagerOptions(ctx,departmentNames) : []
   const person=target?.data
   const roleOptions=availableRoles.filter(option=>!option.archived || option.code===person?.member_role)
     .map(option=>({value:option.code,label:option.name}))
@@ -79,14 +93,17 @@ export default async function PlatformUsers({searchParams}:{
         <h1><bdi>{title}</bdi></h1>
         <p>{ctx ? 'Create accounts and manage staff details in this workspace.' : 'Manage accounts that can administer all workspaces.'}</p>
       </div>
-      {canManage && !creating && !editing && <Link href={path({create:'1'})} className={buttonVariants()}>
-        <Plus aria-hidden="true"/>{ctx?'Create user':'Create Super Admin'}
-      </Link>}
+      {canManage && !creating && !editing && (ctx
+        ? <Link href={path({create:'1'})} className={buttonVariants()}><Plus aria-hidden="true"/>Create user</Link>
+        : <DetailSheet primary title="Invite Super Admin" label={<><Plus aria-hidden="true"/>Invite Super Admin</>}
+          description="Choose the workspace the recipient will open after accepting.">
+          <PlatformInviteForm workspaces={invitationWorkspaces?.data ?? []}/>
+        </DetailSheet>)}
     </div>
     <Notice code={query.notice}/>
     {(creating || person) && <section className={styles.directory} aria-labelledby="account-form-heading">
       <header className={styles.directoryHeader}>
-        <h2 id="account-form-heading">{person?'Edit account':ctx?'Create user':'Create Super Admin'}</h2>
+        <h2 id="account-form-heading">{person?'Edit account':'Create user'}</h2>
         <Link href={path()} className={buttonVariants({variant:'ghost'})}>Cancel</Link>
       </header>
       <div className={styles.userEditor}>
@@ -96,9 +113,9 @@ export default async function PlatformUsers({searchParams}:{
           <Field label="Job title"><Input name="title" autoComplete="off" maxLength={100} defaultValue={person?.job_title}/></Field>
           {person ? person.email && <Field label="Sign-in email"><Input value={person.email} readOnly type="email"/></Field> : <>
             <Field label="Sign-in email"><Input name="email" autoComplete="off" type="email" required maxLength={254}/></Field>
-            <Field label="Initial password"><Input name="password" autoComplete="new-password" type="password" required minLength={8} maxLength={128}
+            <Field label="Initial password"><Input name="password" autoComplete="new-password" type="password" required={!localPasswordConfigured} minLength={8} maxLength={128}
               aria-describedby="initial-password-help"/></Field>
-            <p className={styles.formHelp} id="initial-password-help">Use at least 8 characters and share the password privately. The user can change it after signing in.</p>
+            <p className={styles.formHelp} id="initial-password-help">{localPasswordConfigured?'Leave blank to use the configured local test password.':'Use at least 8 characters and share the password privately. The user can change it after signing in.'}</p>
           </>}
           {ctx && !person?.custom_role_name && roleOptions.length>0 && <>
             <FormSelect label="Workspace role" name="role" required options={roleOptions}
@@ -106,6 +123,9 @@ export default async function PlatformUsers({searchParams}:{
             <FormSelect label="Department" name="department" defaultValue={person?.department_code ?? ''}
               options={[{value:'',label:'Unassigned'},...departmentRows.map(item=>({value:item.code,label:item.name}))]}/>
           </>}
+          {creating && <AssigneePicker label="Reports to" name="supervisor" options={managers ?? []} disabled={managers===null} emptyLabel="No manager"
+            placeholder="Search managers" triggerLabel="Show reporting managers"
+            description={managers===null?'Manager choices are temporarily unavailable. You can set the reporting line in Staff management.':undefined}/>}
           {person?.custom_role_name && <p className={styles.formHelp}>This account uses the <bdi>{person.custom_role_name}</bdi> custom role. Manage its role in Staff management.</p>}
           {ctx && !superAdmin && !person && <p className={styles.formHelp}>After creating this account, approve it on the platform to let the user sign in.</p>}
         </RecordEditForm>
@@ -113,7 +133,7 @@ export default async function PlatformUsers({searchParams}:{
     </section>}
     <section className={styles.directory} aria-labelledby="users-heading">
       <header className={styles.directoryHeader}>
-        <h2 id="users-heading">Accounts</h2>
+        <h2 id="users-heading">{ctx?'Workspace accounts':'Active Super Admin accounts'}</h2>
         {!list.error && <span>{list.count ?? 0} total</span>}
       </header>
       {list.error ? <p className={styles.empty} role="alert">Accounts could not load. Refresh to try again.</p> :
@@ -136,9 +156,16 @@ export default async function PlatformUsers({searchParams}:{
               {(row.editable || (row.deletable && row.email)) && <div className={styles.userActions}>
                 {row.editable && <Link href={path({edit:row.member_id})} className={buttonVariants({variant:'outline',size:'sm'})}
                   aria-label={'Edit '+name}><Pencil aria-hidden="true"/>Edit</Link>}
-                {row.deletable && row.email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete '+name}
+                {row.deletable && row.email && (ctx ? <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete '+name}
                   size="sm" pendingLabel="Deleting…" confirmationEmail={row.email} action={removePlatformUser.bind(null,wid,row.member_id)}
-                  description={<>Permanently delete the sign-in and profile for <strong><bdi>{name}</bdi></strong>? Shared work is kept.</>}/>}
+                  description={<>Permanently delete the sign-in and profile for <strong><bdi>{name}</bdi></strong>? Shared work is kept.</>}/>
+                  : <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
+                    size="sm" pendingLabel="Revoking…" confirmationEmail={row.email} action={revokeSuperAdmin.bind(null,row.member_id)}
+                    description={<><bdi>{name}</bdi> will lose platform-wide access. Their sign-in and workspace memberships stay active.</>}/>)}
+                {!ctx && row.deletable && row.email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Permanently delete '+name}
+                  size="sm" triggerVariant="ghost" confirmationEmail={row.email} pendingLabel="Deleting…"
+                  action={removePlatformUser.bind(null,null,row.member_id)}
+                  description={<>Permanently delete <bdi>{name}</bdi>’s sign-in and personal account? Transfer any sole ownership before deleting.</>}/>}
               </div>}
             </li>
           })}
@@ -148,5 +175,41 @@ export default async function PlatformUsers({searchParams}:{
         {(list.count ?? 0)>page*pageSize && <Link className={buttonVariants({variant:'outline'})} href={path({page:String(page+1)})}>Next</Link>}
       </nav>}
     </section>
+    {!ctx && <>
+      <section className={styles.directory} aria-labelledby="platform-invitations">
+        <header className={styles.directoryHeader}><h2 id="platform-invitations">Super Admin invitations</h2></header>
+        {pending?.error ? <p className={styles.empty} role="status">Invitation history is unavailable.</p> :
+          pending?.data.length ? <ul className={styles.list}>{pending.data.map(invite=>
+            <li className={styles.userRow} key={invite.workspace_id+invite.email+invite.updated_at}>
+              <div className={styles.userIdentity}><strong><bdi>{invite.display_name || invite.email}</bdi></strong>
+                <small><bdi>{invite.email}</bdi></small><small>Invited by <bdi>{invite.inviter_name}</bdi></small></div>
+              <div className={styles.userAccess}><strong><bdi>{invite.workspace_name}</bdi></strong>
+                <small className="capitalize">{invite.status}</small>
+                {invite.status==='pending' && <small>Expires <time dateTime={invite.expires_at}>{formatPortalTime(invite.expires_at)}</time></small>}</div>
+              <div className={styles.userActions}><InvitationCancelControl invite={invite} from="platform"/></div>
+            </li>)}</ul> : <p className={styles.empty}>No Super Admin invitations yet.</p>}
+      </section>
+      <section className={styles.directory} aria-labelledby="recoverable-accounts" id="recoverable">
+        <header className={styles.directoryHeader}><h2 id="recoverable-accounts">Removed and unassigned accounts</h2></header>
+        {recoverable?.error ? <p className={styles.empty} role="status">Recoverable accounts are unavailable.</p> :
+          recoverable?.data.length ? <ul className={styles.list}>{recoverable.data.map(account=>
+            <li className={styles.userRow} key={account.member_id}>
+              <div className={styles.userIdentity}><strong><bdi>{account.display_name || account.email}</bdi></strong><small><bdi>{account.email}</bdi></small></div>
+              <div className={styles.userAccess}><strong>{account.has_workspace?'Has workspace access':'No workspace access'}</strong>
+                {account.workspace_name && <small>Removed from <bdi>{account.workspace_name}</bdi>
+                  {account.removed_at && <> on <time dateTime={account.removed_at}>{formatPortalTime(account.removed_at)}</time></>}</small>}</div>
+              <div className={styles.userActions}><DetailSheet title="Reinvite account" label="Reinvite" triggerSize="sm"
+                description="Choose the workspace and role for this existing account.">
+                <PlatformInviteForm workspaces={invitationWorkspaces?.data ?? []} account={{email:account.email,
+                  name:account.display_name || account.email,workspace:account.workspace_id}}/>
+              </DetailSheet></div>
+            </li>)}</ul> : <p className={styles.empty}>No removed or unassigned accounts.</p>}
+        {(recoveryPage>1 || (recoverable?.count ?? 0)>recoveryPage*pageSize) && <nav className={styles.pagination} aria-label="Recoverable account pages">
+          {recoveryPage>1 && <Link className={buttonVariants({variant:'outline'})} href={path({recover:String(recoveryPage-1)})+'#recoverable'}>Previous</Link>}
+          {(recoverable?.count ?? 0)>recoveryPage*pageSize && <Link className={buttonVariants({variant:'outline'})}
+            href={path({recover:String(recoveryPage+1)})+'#recoverable'}>Next</Link>}
+        </nav>}
+      </section>
+    </>}
   </main>
 }

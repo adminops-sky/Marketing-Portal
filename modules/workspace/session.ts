@@ -35,6 +35,22 @@ export const platformNavigationRole = cache(async () => {
   return data.length ? 'workspace-admin' : null
 })
 
+export async function workspaceEntry() {
+  const { db, user } = await authenticated()
+  const entry = await db.rpc('portal_entry_workspace')
+  if (!entry.error || !['PGRST202','42883'].includes(entry.error.code))
+    return { id:entry.data, error:entry.error }
+
+  // Databases awaiting the migration still expose the existing membership and demo lookups.
+  if (await hasPlatformAccess()) return { id:null, error:null }
+  const demo = await db.rpc('my_demo_workspace')
+  if (demo.error) return { id:null, error:demo.error }
+  const memberships = db.from('workspace_members').select('workspace_id').eq('user_id',user)
+  if (demo.data) memberships.neq('workspace_id',demo.data)
+  const { data, error } = await memberships.order('joined_at',{ascending:false}).order('workspace_id').limit(1).maybeSingle()
+  return { id:data?.workspace_id ?? null, error }
+}
+
 export const requireWorkspace = cache(async (id: string) => {
   if (!z.uuid().safeParse(id).success) notFound()
   const auth = await authenticated()

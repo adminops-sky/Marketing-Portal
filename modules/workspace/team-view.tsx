@@ -21,6 +21,8 @@ import { DetailSheet } from './detail-sheet'
 import { StaffPasswordResetDialog } from './staff-dialogs'
 import { StaffRowActions } from './staff-row-actions'
 import { MemberLifecycleControls } from './member-lifecycle-controls'
+import { InvitationCancelControl } from './invitation-cancel-control'
+import { staffManagerOptions } from './staff-manager-options'
 import styles from './operations.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
@@ -62,6 +64,8 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const departmentAction=updateDepartment.bind(null,ctx.workspace.id)
   const editableRoles = ctx.builtinRoles.filter(({code})=>code!=='owner' && (ctx.role==='owner'||!['admin','md'].includes(code)))
   const inviteRoles = editableRoles.filter(option=>!option.archived)
+  const managers = isAdmin && ctx.sectionLevels.staff==='full' && inviteRoles.length ? await staffManagerOptions(ctx,departmentNames) : []
+  const delegatedInvitations=['md','head','lead'].includes(ctx.role) ? await ctx.db.rpc('staff_invitation_lifecycle',{wid:ctx.workspace.id}) : null
   return <>
     <PageHeading title={isAdmin?'User management':'Team'}
       description={isAdmin ? 'Invite teammates and manage their workspace roles and departments.'
@@ -69,6 +73,14 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
       action={ctx.role==='owner' && <Link href={'/w/'+ctx.workspace.id+'/settings/team'} className={buttonVariants({variant:'outline',size:'lg'})}>
         Staff details and departments
       </Link>}/>
+    {!!delegatedInvitations?.data?.length && <section className="panel" aria-labelledby="team-invitations">
+      <div className="panel-header"><h2 id="team-invitations">Your invitations</h2></div>
+      <ul className="divide-y px-4">{delegatedInvitations.data.map(invite=>
+        <li key={invite.email+invite.updated_at} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <span><bdi>{invite.email}</bdi> <small className="capitalize">{invite.status}</small></span>
+          <InvitationCancelControl invite={invite} from="team"/>
+        </li>)}</ul>
+    </section>}
     {ctx.sectionLevels.team==='full' && ctx.role==='md' && <details className="panel create-panel">
       <summary>Create department</summary>
       <form className="form-grid" action={createDepartment.bind(null,ctx.workspace.id)}>
@@ -79,7 +91,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
     </details>}
     {isAdmin && ctx.sectionLevels.staff==='full' && inviteRoles.length > 0 && <details className="panel create-panel">
       <summary><UserPlus size={18}/> Invite teammate</summary>
-      <InviteForm workspace={ctx.workspace.id} roles={inviteRoles}/>
+      <InviteForm workspace={ctx.workspace.id} roles={inviteRoles} managers={managers ?? []}/>
     </details>}
     <section className={'panel '+styles.directory} aria-labelledby="team-members-title">
       <div className="panel-header"><div><h2 id="team-members-title">{scoped ? 'Team members' : 'Workspace members'}</h2>

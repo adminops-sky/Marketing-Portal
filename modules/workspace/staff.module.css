@@ -27,6 +27,8 @@
   .roster :is(th,td):last-child { padding-inline-end:1rem; }
   .roster thead .identityCell { inline-size:42%; }
   .roster thead .roleCell { inline-size:23%; }
+  .roster[data-admin] thead .identityCell { inline-size:34%; }
+  .roster[data-admin] thead .roleCell { inline-size:18%; }
   .roster[data-owner] thead .identityCell { inline-size:30%; }
   .roster[data-owner] thead .roleCell { inline-size:17%; }
   .roster thead .workload { inline-size:12%; }
@@ -59,6 +61,7 @@
   .roster[data-admin] tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)) auto; }
   .roster[data-admin] tbody .identityCell { grid-column:1/3; }
   .roster[data-admin] tbody .actionsCell { grid-column:3; grid-row:1; justify-self:end; }
+  .roster[data-admin] tbody .reportingCell { grid-column:1/-1; }
   .roster[data-admin] tbody .departmentCell { grid-column:2/-1; }
 }
 

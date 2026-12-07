@@ -60,12 +60,13 @@ export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWo
   return {page,result:result && page!==filters.page ? await fetchPage(page) : result}
 }
 
-export function TaskAnalytics({members, result, filters, params, showTime, today}:{
-  members:AnalyticsMember[]; result?:AnalyticsTaskPage; filters:ReturnType<typeof analyticsFilters>
+export async function TaskAnalytics({members, assignments, filters, params, showTime, today}:{
+  members:AnalyticsMember[]; assignments:ReturnType<typeof currentAssignments> | null; filters:ReturnType<typeof analyticsFilters>
   params:URLSearchParams; showTime:boolean; today:string
 }) {
   const people = new Map(members.map(member=>[member.id,member]))
-  const {person,stage,page} = filters
+  const {person,stage} = filters
+  const {page = 1,result} = await assignments ?? {}
   const options = Array.from(people.values()).sort((a,b)=>a.name.localeCompare(b.name))
   const currentStage = (value:Stage) => result && (value==='all'
     ? Object.values(result.statuses).reduce((sum,count)=>sum+count,0)
@@ -86,7 +87,7 @@ export function TaskAnalytics({members, result, filters, params, showTime, today
       <Form action="" scroll={false} prefetch={false} className={styles.assignmentFilter}>
         {Array.from(params).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}
         <input type="hidden" name="status" value={stage}/>
-        <FormSelect label="Assignee" name="assignee" defaultValue={person??''} options={[
+        <FormSelect key={person} label="Assignee" name="assignee" defaultValue={person??''} options={[
           {value:'',label:'All team members'},
           ...(person && !people.has(person) ? [{value:person,label:'Selected assignee'}] : []),
           ...options.map(member=>({value:member.id,label:member.name,detail:member.title})),
@@ -95,7 +96,7 @@ export function TaskAnalytics({members, result, filters, params, showTime, today
       </Form>
     </header>
     {!result ? <p className="px-5 pb-5 text-sm" role="status">Current assignments could not be loaded.</p> : <>
-      <nav aria-label="Task status" className={styles.statusFilters+' portal-scroll'} tabIndex={0}>
+      <nav aria-label="Task status" className={styles.statusFilters}>
         {(['open','all',...stages] as const).map(value=><Link key={value} href={href(value)} scroll={false} prefetch={false}
           aria-current={stage===value ? 'page' : undefined}>
           {value==='open'?'Open':value==='all'?'All':<TaskStatus status={value} variant="label"/>}

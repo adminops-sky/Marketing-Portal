@@ -32,6 +32,8 @@ Deploy the portal's `/auth/confirm-email` page before updating the hosted Invite
 
 A public app origin lets mail clients load `/logo-email.png`. The brand name remains visible as text when recipients block remote images. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 
+If someone lands on Sign in, **Complete your invitation** lets them request a fresh link for their invited email. A first-time invitee sets a password after email verification. Existing accounts keep their passwords. `INITIAL_PASSWORD_DEV_ONLY` is an optional direct-creation test credential for development against a local Supabase instance.
+
 After saving the templates, send fresh invitations to a new address and an existing account, then verify a password reset. Open the messages in a separate browser session and check that the staff link waits for **Verify invitation**. Resend earlier invites that were consumed by a mail scanner or have expired. Workspace owners and admins with Full access can share the private `/join` link shown on email delivery failure. The recipient signs in with the matching email address to use it.
 
 For MCP, configure OAuth resource audiences and the Auth access-token hook as documented in [MCP setup](connectors.md). Production connector requests require the exact HTTPS resource audience. The app rejects cross-origin browser requests to the connector.

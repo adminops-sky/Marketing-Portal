@@ -79,19 +79,17 @@
 .assignmentFilter { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.5rem; inline-size:min(100%,22rem); }
 .assignmentFilter button[type="submit"] { min-block-size:var(--control-height); }
 .statusFilters {
-  display:flex; align-items:center; gap:.25rem;
-  overflow-x:auto; overscroll-behavior-inline:contain; scroll-padding-inline:1rem;
+  display:flex; flex-wrap:wrap; align-items:center; gap:.25rem;
   padding:.25rem clamp(.875rem,2.5vw,1.25rem) .5rem;
 }
-.statusFilters:focus-visible { outline-offset:-2px; }
 .statusFilters a {
   display:inline-flex; flex:none; align-items:center; gap:.5rem; white-space:nowrap;
-  border-block-end:2px solid transparent; padding:.25rem .625rem; min-block-size:2.25rem;
-  font-size:.8125rem; color:var(--muted-text); scroll-margin-inline:.25rem;
+  border:1px solid transparent; border-radius:var(--control-radius); padding:.25rem .625rem; min-block-size:2.25rem;
+  font-size:.8125rem; color:var(--muted-text);
 }
 .statusFilters a:focus-visible { outline-offset:-2px; }
 .statusFilters a:hover { background:var(--tint); }
-.statusFilters a[aria-current] { color:var(--text); background:var(--tint); border-block-end-color:var(--primary); }
+.statusFilters a[aria-current] { color:var(--text); background:var(--tint); border-color:var(--primary); }
 .statusFilters strong,.assignmentSummary > span,.taskStage,.taskDue,.taskTime { font-variant-numeric:tabular-nums; }
 .statusFilters strong { min-inline-size:2ch; text-align:end; font-weight:600; color:var(--text); }
 .statusFilters a :global([data-task-status]) > svg { color:inherit; }
@@ -128,8 +126,12 @@
     padding:.75rem clamp(.875rem,2.5vw,1.25rem); border-block-start:1px solid var(--line);
   }
   .assignments :is(td,th) { display:block; border:0; inline-size:auto; min-inline-size:0; padding:0; }
-  .assignments .taskStatus { grid-column:1/-1; margin-block-end:.25rem; }
-  .assignments .taskTime { grid-column:2; }
+  .assignments .taskTitle,.assignments .taskAssignee { grid-column:1; }
+  .assignments .taskStatus,.assignments .taskStage,.assignments .taskDue,.assignments .taskTime { grid-column:2; text-align:end; }
+  .assignments .taskStatus { grid-row:1; }
+  .assignments .taskStage,.assignments .taskAssignee { grid-row:2; }
+  .assignments .taskDue,.assignments .taskTime { grid-row:3; }
+  .assignments .taskDue { grid-column:1; text-align:start; }
   .mobileLabel { display:block; font-size:.6875rem; color:var(--muted-text); margin-block-end:.125rem; }
 }
 

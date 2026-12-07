@@ -94,7 +94,7 @@ export async function saveOwnerStaffDetails(wid:string,member:string,returnQuery
 
 export async function saveStaffSupervisor(wid:string, member:string, previous:string|null, _:string, form:FormData) {
   const {db,role,sectionLevels} = await requireWorkspace(wid)
-  if (role !== 'owner' || sectionLevels.staff !== 'full') return 'Only a workspace owner can edit reporting lines.'
+  if ((role!=='owner' && role!=='admin') || sectionLevels.staff!=='full') return 'Reporting changes require full Staff access.'
   const input = staffFields.shape.supervisor.safeParse(form.get('supervisor'))
   if (!input.success || !z.uuid().safeParse(member).success) return 'Choose a workspace member.'
   const {error} = await db.rpc('set_staff_supervisor',{wid,member,supervisor:input.data,previous})

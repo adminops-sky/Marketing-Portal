@@ -40,7 +40,7 @@ const count = new Intl.NumberFormat('en')
 export function AssigneeProgressDetails({rows,person}: {rows:AssigneeProgressRow[];person?:string}) {
   const [open,setOpen] = useState(Boolean(person))
   return <details className={styles.breakdown} open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary><span>Progress by assignee</span><ChevronDown size={16} aria-hidden="true"/></summary>
+    <summary><span>Progress by assignee <small>{count.format(rows.length)}</small></span><ChevronDown size={16} aria-hidden="true"/></summary>
     {open && <AssigneeProgressChart rows={rows} person={person}/>}
   </details>
 }

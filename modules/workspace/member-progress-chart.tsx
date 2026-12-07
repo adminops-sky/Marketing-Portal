@@ -129,7 +129,8 @@ function buildTimeline(
         const count = counts[measure];
         team.total += count.total;
         team.added += count.added;
-        team.titles = mergeTaskChartTitles(team.titles ?? [], count.titles);
+        if (count.titles?.length)
+          team.titles = mergeTaskChartTitles(team.titles ?? [], count.titles);
       }
       if (point && (!statusPerson || statusPerson === member.id)) {
         for (const status of taskChartStatuses) {
@@ -416,6 +417,36 @@ export function MemberProgressChart({
             {selectedCounts && ": " + selectedCounts}
           </p>
         )}
+        {(view === "team" || view === "activity") && point && (
+          <ul
+            className={styles.seriesLegend}
+            aria-label="Tasks at the selected date"
+          >
+            {series.map(({ id, label, color, dash }, i) => (
+              <li key={id}>
+                <span
+                  className={styles.lineKey}
+                  style={{
+                    borderColor: color,
+                    borderTopStyle: dash ? "dashed" : "solid",
+                  }}
+                  aria-hidden="true"
+                />
+                {label}
+                <strong>{data[index].values[i].toLocaleString("en")}</strong>
+                {view === "activity" && (
+                  <small>
+                    of{" "}
+                    {(last?.team[id as Measure].total ?? 0).toLocaleString(
+                      "en",
+                    )}{" "}
+                    in period
+                  </small>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {point && drawingSeries.length > 0 ? (
           <ChartContainer
             className={styles.chart}
@@ -539,36 +570,7 @@ export function MemberProgressChart({
             </p>
           </div>
         )}
-        {(view === "team" || view === "activity") && point && (
-          <ul
-            className={styles.seriesLegend}
-            aria-label="Tasks at the selected date"
-          >
-            {series.map(({ id, label, color, dash }, i) => (
-              <li key={id}>
-                <span
-                  className={styles.lineKey}
-                  style={{
-                    borderColor: color,
-                    borderTopStyle: dash ? "dashed" : "solid",
-                  }}
-                  aria-hidden="true"
-                />
-                {label}
-                <strong>{data[index].values[i].toLocaleString("en")}</strong>
-                {view === "activity" && (
-                  <small>
-                    of{" "}
-                    {(last?.team[id as Measure].total ?? 0).toLocaleString(
-                      "en",
-                    )}{" "}
-                    in period
-                  </small>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+
       </div>
       {view === "members" && members.length > 0 && (
         <div className={styles.legend}>

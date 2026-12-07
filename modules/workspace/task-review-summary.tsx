@@ -51,7 +51,7 @@ export function TaskReviewSummary({mine,totals,trend}:{mine:boolean;totals:Missi
         </div>
         <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
           <h3 id="mission-trend-title">Tasks created in the last 14 days</h3>
-          <p className={styles.missionNote}>Each line groups tasks by creation date and current status</p>
+          <p className={styles.missionNote}>Each bar shows tasks created that day, grouped by current status</p>
           {hasActivity
             ? <TaskStatusTrend trend={trend} series={statuses}/>
             : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}

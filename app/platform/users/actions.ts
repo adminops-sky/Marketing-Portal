@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import { supabaseConfig } from '@/lib/config'
 import { authenticated, serviceDatabase } from '@/lib/supabase'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
 import { workspaceRoles } from '@/modules/workspace/contracts'
@@ -17,11 +18,12 @@ const profile = z.object({
   department:z.preprocess(value=>value || null,z.string().regex(/^[A-Z][A-Z0-9]{1,7}$/).nullable()),
 })
 const signInEmail = z.string().trim().toLowerCase().pipe(z.email().max(254))
-const creation = profile.extend({email:signInEmail,password:z.string().min(8).max(128)})
+const creation = profile.extend({email:signInEmail,password:z.string().max(128),
+  supervisor:z.preprocess(value=>value || null,z.uuid().nullable())})
 const errors:Record<string,string> = {
   '42501':'Your account cannot perform this action.',
   '23514':'Check the values and try again.',
-  '23503':'Choose a department from this workspace.',
+  '23503':'Choose an eligible manager and department from this workspace.',
   'PT403':'A Super Admin must delete an account with access or records in another workspace.',
   'PT409':'The selected role is archived or the account has a protected role. Check the account details.',
   'PT412':'At least one approved Super Admin must remain.',
@@ -39,13 +41,20 @@ function destination(wid: string | null, notice: string): never {
 }
 
 export async function createPlatformUser(wid:string|null,_previous:string, form:FormData) {
+  if (!wid) return 'Invite Super Admins from Staff management in an existing workspace.'
   const { db, user }=await authenticated()
   const input=creation.safeParse(Object.fromEntries(form))
   if (!input.success) return 'Enter a valid name, sign-in email and password of at least 8 characters.'
-  const { name, title, email, password } = input.data
-  const requested_role=wid ? input.data.role : 'super_admin'
+  const { name, title, email, supervisor } = input.data
+  const endpoint=supabaseConfig()?.url
+  const localPassword=process.env.NODE_ENV==='development' && endpoint
+    && ['localhost','127.0.0.1','[::1]'].includes(new URL(endpoint).hostname) ? process.env.INITIAL_PASSWORD_DEV_ONLY : undefined
+  const credential=z.string().min(8).max(128).safeParse(input.data.password || localPassword)
+  if (!credential.success) return 'Enter an initial password of at least eight characters.'
+  const password=credential.data
+  const requested_role=input.data.role
   if (!requested_role) return 'Choose a workspace role.'
-  const department=!wid || requested_role==='md' ? null : input.data.department
+  const department=requested_role==='md' ? null : input.data.department
   if (requested_role==='head' && !department) return 'Choose a department for the department head.'
   const service=serviceDatabase()
   if (!service) return 'Account creation is unavailable. Contact your administrator.'
@@ -67,10 +76,10 @@ export async function createPlatformUser(wid:string|null,_previous:string, form:
   }
 
   const member=created.data.user?.id ?? id
-  const args={wid,member,ticket,requested_role,department}
-  let completion=await db.rpc('finish_platform_user_creation',args)
+  const args={wid,member,ticket,requested_role,department,supervisor}
+  let completion=await db.rpc('finish_workspace_user_creation',args)
   if (completion.error && (completion.status===0 || completion.status>=500)) {
-    completion=await db.rpc('finish_platform_user_creation',args)
+    completion=await db.rpc('finish_workspace_user_creation',args)
   }
   if (completion.error) {
     const cleanup=await db.rpc('cancel_platform_user_creation',{member,ticket})
@@ -107,4 +116,16 @@ export async function removePlatformUser(wid:string|null, member:string, _previo
     return revision.success ? [deleteProfilePhoto(member,revision.data)] : []
   }))
   return destination(wid,cleanup.some(result=>result.status==='rejected')?'staffAccountDeletedCleanup':'staffAccountDeleted')
+}
+
+export async function revokeSuperAdmin(member:string,_previous:string,form:FormData) {
+  const {db,user}=await authenticated()
+  if (user===member || !await hasPlatformAccess() || !z.uuid().safeParse(member).success)
+    return 'Only another Super Admin can revoke this access.'
+  const confirmation=signInEmail.safeParse(form.get('confirmation'))
+  if (!confirmation.success) return 'Enter the account’s current sign-in email.'
+  const {error}=await db.rpc('revoke_platform_administrator',{member,confirmation:confirmation.data})
+  if (error?.code==='23514') return 'Enter the account’s current sign-in email.'
+  if (error) return errors[error.code] ?? 'Super Admin access could not be revoked. Try again.'
+  return destination(null,'platformAccessRevoked')
 }

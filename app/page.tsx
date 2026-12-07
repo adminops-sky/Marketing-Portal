@@ -6,7 +6,7 @@ import { Notice } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { supabaseConfig } from '@/lib/config'
 import { authenticated } from '@/lib/supabase'
-import { canAdministerAccounts, platformNavigationRole } from '@/modules/workspace/session'
+import { canAdministerAccounts, platformNavigationRole, workspaceEntry } from '@/modules/workspace/session'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { signOut } from './auth/actions'
 import { WorkspaceCreationForm } from './workspace-creation-form'
@@ -19,15 +19,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
     <pre className="setup"><code>{'NEXT_PUBLIC_SUPABASE_URL\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'}</code></pre>
   </section></div></main>
 
-  const [{ db, email }, query, platformRole] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
-  const canCreate = await canAdministerAccounts()
+  const [{ email }, query, platformRole] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
   if (query.new !== '1' && !query.notice) {
+    const { id, error } = await workspaceEntry()
+    if (error) {
+      console.error('Workspace entry lookup failed', { code:error.code })
+      redirect('/workspace-access?reason=retry')
+    }
+    if (id) redirect('/w/' + id)
     if (platformRole === 'super-admin') redirect('/platform')
-    const { data, error } = await db.from('workspaces').select('id').order('created_at').limit(1)
-    if (error) throw new Error('Workspace list unavailable')
-    if (data[0]) redirect('/w/' + data[0].id)
   }
 
+  const canCreate = await canAdministerAccounts()
+  const showCreation = canCreate && query.new === '1'
   return <main className={styles.page}>
     <div className={styles.shell}>
       <header className={styles.header}>
@@ -39,13 +43,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
       </header>
       <section className={styles.card} aria-labelledby="create-workspace-title">
         <div className={styles.content}>
-          <h1 id="create-workspace-title">{canCreate ? 'Create a workspace' : 'Join a workspace'}</h1>
-          <p className={styles.intro}>{canCreate ? 'Give your team one place to manage projects and monitor your market.' : 'Use an invitation code from your workspace administrator.'}</p>
+          <h1 id="create-workspace-title">{showCreation ? 'Create a workspace' : 'No workspace access'}</h1>
+          <p className={styles.intro}>{showCreation ? 'Give your team one place to manage projects and monitor your market.' : 'Ask a workspace administrator to invite you. If you already have an invitation, use the link in your email or join with its code.'}</p>
           <Notice code={query.notice} />
-          {canCreate && <WorkspaceCreationForm />}
+          {showCreation && <WorkspaceCreationForm />}
         </div>
         <nav className={styles.options} aria-label="Other workspace options">
-          {!platformRole && <Link href="/join" className={styles.option}>
+          {!showCreation && <Link href="/join" className={styles.option}>
             <Ticket aria-hidden="true" /><span><strong>Join with a code</strong><small>Use a workspace invitation</small></span>
             <ArrowRight aria-hidden="true" />
           </Link>}

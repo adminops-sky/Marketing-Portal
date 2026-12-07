@@ -7,7 +7,8 @@ import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { ApplicationDatabase } from '@/lib/database'
-import type { Role } from './contracts'
+import { z } from 'zod'
+import { staffManagerOptions } from './staff-manager-options'
 import { AssigneePicker } from './assignee-picker'
 import { workspaceViewPath } from './navigation'
 import { deleteDepartment, saveOwnerDepartment, saveOwnerStaffDetails } from './owner-staff-actions'
@@ -80,16 +81,13 @@ export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Cont
   const wid = ctx.workspace.id
   const base = workspaceViewPath(wid,'staff')
   const back = returnQuery ? base+'?'+returnQuery : base
-  const rosterPage = (start:number, count=false) => ctx.db.rpc('staff_directory',{wid},count ? {count:'exact'} : {})
-    .select('member_id,email,member_role,display_name,department_code').neq('member_id',member)
-    .order('member_id').range(start,start+249)
-  const [details,workload,first,departments] = await Promise.all([
+  const [details,workload,reporting,departments] = await Promise.all([
     ctx.db.rpc('staff_directory',{wid}).eq('member_id',member).maybeSingle(),
     ownerStaffWorkload(ctx,[member]),
-    rosterPage(0,true),
+    ctx.db.rpc('staff_reporting_options',{wid,members:[member]}).maybeSingle(),
     ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid),
   ])
-  if (details.error || first.error || departments.error) throw new Error('Staff details could not load.')
+  if (details.error || reporting.error || departments.error) throw new Error('Staff details could not load.')
   if (!details.data) notFound()
   const person = details.data
   const name = person.display_name || person.email || 'Workspace member'
@@ -100,21 +98,14 @@ export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Cont
       {workload.error.code==='PGRST202' ? 'Apply the staff controls database migration to edit these details.' : 'Reload the page and try again.'}
     </Empty></div></>
   }
-  const remaining = Math.max(0,(first.count ?? 0)-250)
-  const rest = await Promise.all(Array.from({length:Math.ceil(remaining/250)},(_,i)=>rosterPage((i+1)*250)))
-  if (rest.some(page=>page.error)) throw new Error('Supervisor options could not load.')
   const departmentNames = new Map(departments.data.map(({code,name})=>[code,name]))
-  const candidates = [...first.data,...rest.flatMap(page=>page.data ?? [])].map(candidate=>{
-    const department = candidate.department_code
-    const role = ctx.roleNames[candidate.member_role as Role]
-    return {
-      id:candidate.member_id,
-      name:candidate.display_name || candidate.email || 'Workspace member',
-      detail:department ? role+' · '+(departmentNames.get(department) ?? department) : role,
-      searchText:candidate.email ?? undefined,
-    }
-  }).sort((a,b)=>a.name.localeCompare(b.name))
+  const options = z.array(z.object({value:z.uuid()})).parse(reporting.data?.options ?? [])
+  const eligible = new Set(options.map(option=>option.value))
+  const candidates = (await staffManagerOptions(ctx,departmentNames) ?? []).filter(manager=>eligible.has(manager.id))
   const stats = workload.data[0]
+  if (stats?.reports_to && !eligible.has(stats.reports_to)) {
+    candidates.push({id:stats.reports_to,name:stats.supervisor_name || 'Current manager',role:'',detail:''})
+  }
   return <>{heading}
     <section className="panel">
       <header className="panel-header"><h2>Profile and workload</h2></header>
@@ -122,9 +113,9 @@ export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Cont
         <Field label="Display name"><Input name="name" defaultValue={name} required maxLength={80}/></Field>
         <Field label="Job title"><Input name="title" defaultValue={stats?.job_title ?? person.job_title} maxLength={100}/></Field>
         <AssigneePicker label="Reports to" name="supervisor" options={candidates} defaultValue={stats?.reports_to ?? ''}
-          emptyLabel="No supervisor" placeholder="Search by name, role or department" triggerLabel="Show supervisor options"
+          emptyLabel="No manager" placeholder="Search by name, role or department" triggerLabel="Show supervisor options"
           noResults="No matching supervisors"
-          description="Choose a teammate at any role level. Task and time approvals still follow workspace permissions."/>
+          description="Choose an active manager in this workspace."/>
         <Field label="Target hours per month"><Input name="hours" type="number" min="0" max="744" step=".1"
           defaultValue={stats?.monthly_hours ?? ''}/></Field>
         <div className="form-actions"><Submit>Save details</Submit>

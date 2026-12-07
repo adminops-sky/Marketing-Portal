@@ -1,9 +1,10 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { signalSentimentLabel } from '@/modules/listening/signal-sentiment'
 import styles from './command-center.module.css'
 import { ArrowUpRight, AudioLines, BriefcaseBusiness, ClipboardList, FolderKanban, Users } from 'lucide-react'
 import { formatPortalTime } from '@/lib/portal-time'
-import { commandCenterAnalytics } from './command-center-data'
+import { commandCenterAnalytics, type CommandCenterAnalytics } from './command-center-data'
 import { chartPeriod, chartPeriodParams, type PeriodQuery } from './command-center-period'
 import { ChartPeriodFilter } from './command-center-period-filter'
 import { MemberProgressChart } from './member-progress-chart'
@@ -39,15 +40,16 @@ export async function ManagerOverview({ctx,query}:{ctx:Context;query:PeriodQuery
   sampleParams.set('sample','1')
   const realHref = '?'+periodParams.toString()
   const previewHref = '?'+sampleParams.toString()
-  const [analytics, assignments, sentiments, advisorPilot] = sample
-    ? [sample.analytics,sampleAssignments(sample.rows,filters),null,null] as const
-    : await Promise.all([
-      commandCenterAnalytics(ctx,period),
-      ctx.features.includes('tasks') ? currentAssignments(ctx,filters) : null,
-      ctx.features.includes('listening') ? ctx.db.rpc('signal_sentiment_catalog',{wid}) : null,
-      (ctx.role==='owner' || ctx.role==='admin') && ctx.features.includes('tasks')
-        ? ctx.db.rpc('management_advisor_pilot',{wid,next_enabled:null}) : null,
-    ])
+  const assignments = sample
+    ? Promise.resolve(sampleAssignments(sample.rows,filters))
+    : ctx.features.includes('tasks') ? currentAssignments(ctx,filters) : null
+  const sentiments = !sample && ctx.features.includes('listening')
+    ? ctx.db.rpc('signal_sentiment_catalog',{wid}).then(result=>result.data)
+    : null
+  const advisorPilot = !sample && (ctx.role==='owner' || ctx.role==='admin') && ctx.features.includes('tasks')
+    ? ctx.db.rpc('management_advisor_pilot',{wid,next_enabled:null}).then(result=>result.data)
+    : null
+  const analytics = sample?.analytics ?? await commandCenterAnalytics(ctx,period)
   if (!analytics) return <section className="panel" aria-labelledby="analytics-unavailable">
     <header className="panel-header flex-wrap items-center"><div>
       <h2 id="analytics-unavailable">{period.unit==='range' ? 'Activity range could not load' : 'Team analytics could not load'}</h2>
@@ -64,7 +66,6 @@ export async function ManagerOverview({ctx,query}:{ctx:Context;query:PeriodQuery
     </div>}
   </section>
   const {members,tasks,projects,accounts,listening} = analytics
-  const sentimentNames = new Map(sentiments?.data?.map(item=>[item.code,item.name]))
   const hasTime = Boolean(sample) || ctx.features.includes('time')
   const showTeam = tasks || ctx.features.includes('team') || ctx.features.includes('staff')
   const chartMembers:AnalyticsMember[] = members.map(member=>({
@@ -104,14 +105,18 @@ export async function ManagerOverview({ctx,query}:{ctx:Context;query:PeriodQuery
     </section>}
     {tasks && <MemberProgressChart key={wid+periodKey+Boolean(sample)}
       period={period.unit} label={period.label} members={chartMembers}/>}
-    {tasks && <TaskAnalytics members={chartMembers} result={assignments?.result} filters={{...filters,page:assignments?.page??1}}
-      params={sample ? sampleParams : periodParams} showTime={hasTime} today={period.today}/>}
-    {listening && <section className="panel" id="listening-analytics"><header className="panel-header"><div><h2>Social listening analytics</h2>
-      <p>{listening.signals} signals in {period.label} · {listening.pending} awaiting review · {listening.sources} assigned sources</p></div></header>
-      <CommandCenterCharts series={listening.series} breakdown={listening.breakdown.map(item=>({...item,
-        label:signalSentimentLabel(item.label,sentimentNames),
-      }))} period={period.unit} trend={"Signals collected · "+period.label} distribution="Signal sentiment in this period" unit="Signals"/>
-      {listening.lastSync && <footer className="panel-footer">Last successful sync · {formatPortalTime(listening.lastSync)}</footer>}</section>}
+    {tasks && <Suspense fallback={<section id="task-analytics" className="panel" aria-busy="true">
+      <header className="panel-header"><h2>Task analytics</h2></header>
+      <p className="px-5 pb-5 text-sm" role="status">Loading assignments…</p>
+    </section>}>
+      <TaskAnalytics members={chartMembers} assignments={assignments} filters={filters}
+        params={sample ? sampleParams : periodParams} showTime={hasTime} today={period.today}/>
+    </Suspense>}
+    {listening && <Suspense fallback={<section id="listening-analytics" className="panel" aria-busy="true">
+      <header className="panel-header"><h2>Social listening analytics</h2></header>
+    </section>}>
+      <ListeningAnalytics listening={listening} period={period} sentiments={sentiments}/>
+    </Suspense>}
     {showTeam && <TeamPerformance members={members.map(member=>({
       ...member,
       profile:sample ? undefined : memberProfilePath(wid,member.id,'overview'),
@@ -129,8 +134,32 @@ export async function ManagerOverview({ctx,query}:{ctx:Context;query:PeriodQuery
           <tbody>{projects.map(project=><tr key={project.id}><th scope="row">{project.name}</th>{tasks && <><td>{project.finished} / {project.assigned}</td>
             <td>{progress(project.finished,project.assigned)}</td></>}</tr>)}</tbody></table> : <p className="px-5 pb-5 text-sm">No projects have team assignments.</p>}</section>}
     </div>}
-    <ManagementAdvisor workspace={wid} pilot={advisorPilot?.data ?? undefined} sample={sample ? managementEvidence(analytics).slice(0,3).map(
-      ({subject,measure,suggestedAction})=>({subject,measure,action:suggestedAction}),
-    ) : undefined}/>
+    <Suspense fallback={null}>
+      <DashboardAdvisor workspace={wid} pilot={advisorPilot} sample={sample ? managementEvidence(analytics).slice(0,3).map(
+        ({subject,measure,suggestedAction})=>({subject,measure,action:suggestedAction}),
+      ) : undefined}/>
+    </Suspense>
   </div>
+}
+
+async function ListeningAnalytics({listening,period,sentiments}: {
+  listening:NonNullable<CommandCenterAnalytics['listening']>
+  period:ReturnType<typeof chartPeriod>
+  sentiments:PromiseLike<{code:string; name:string}[] | null> | null
+}) {
+  const names = new Map((await sentiments)?.map(item=>[item.code,item.name]))
+  return <section className="panel" id="listening-analytics"><header className="panel-header"><div><h2>Social listening analytics</h2>
+    <p>{listening.signals} signals in {period.label} · {listening.pending} awaiting review · {listening.sources} assigned sources</p></div></header>
+    <CommandCenterCharts series={listening.series} breakdown={listening.breakdown.map(item=>({...item,
+      label:signalSentimentLabel(item.label,names),
+    }))} period={period.unit} trend={"Signals collected · "+period.label} distribution="Signal sentiment in this period" unit="Signals"/>
+    {listening.lastSync && <footer className="panel-footer">Last successful sync · {formatPortalTime(listening.lastSync)}</footer>}</section>
+}
+
+type AdvisorProps = Parameters<typeof ManagementAdvisor>[0]
+
+async function DashboardAdvisor({pilot,...props}: Omit<AdvisorProps,'pilot'> & {
+  pilot:PromiseLike<AdvisorProps['pilot'] | null> | null
+}) {
+  return <ManagementAdvisor {...props} pilot={await pilot ?? undefined}/>
 }

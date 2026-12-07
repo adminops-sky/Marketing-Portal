@@ -57,6 +57,8 @@ const eventLabels: Record<string,string> = {
   staff_access_changed:'Workspace permissions changed',
   staff_details_changed:'Staff details updated',
   staff_reporting_changed:'Reporting or target hours changed',
+  report_reviewer_assigned:'Report reviewer assigned',
+  report_reviewer_removed:'Report reviewer removed',
 }
 
 export default async function PlatformLogsPage({ searchParams }: {

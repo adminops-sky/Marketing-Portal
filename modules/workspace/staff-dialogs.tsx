@@ -10,9 +10,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { customRoleAccessLabels, type CustomRole } from '@/modules/administration/custom-role-permissions'
 import type { BuiltinRoleOption } from './contracts'
+import { AssigneePicker, type AssigneeOption } from './assignee-picker'
 import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
 
 type Department = { code: string; name: string }
+type StaffRoleOption = Omit<BuiltinRoleOption,'code'> & {code:string}
 type RoleOption = Pick<CustomRole,'role_id' | 'name' | 'access_level'>
 
 function StaffDialog({ title, description, label, accessibleLabel, invite, children }: {
@@ -37,9 +39,10 @@ function StaffDialog({ title, description, label, accessibleLabel, invite, child
 }
 
 function StaffAccessFields({ role, roles, customRoles = [], departments, department, changeRole, changeDepartment }: {
-  role: string; roles: BuiltinRoleOption[]; customRoles?: RoleOption[]; department: string; departments: Department[];
+  role: string; roles: StaffRoleOption[]; customRoles?: RoleOption[]; department: string; departments: Department[];
   changeRole: (role: string) => void; changeDepartment: (department: string) => void;
 }) {
+  const withoutDepartment = role==='md' || role==='super_admin'
   const customRole = customRoles.find(option=>option.role_id===role)
   return <>
     <FormSelect label="Workspace role" name="requested_role" value={role} onValueChange={changeRole}
@@ -47,8 +50,8 @@ function StaffAccessFields({ role, roles, customRoles = [], departments, departm
         ...roles.map(({ code, name, archived })=>({value:code,label:name,detail:archived ? 'Archived' : undefined})),
         ...customRoles.map(option=>({value:option.role_id,label:option.name,detail:customRoleAccessLabels[option.access_level]})),
       ]}/>
-    <FormSelect label="Department" name="department" value={role==='md' ? '' : department} required={role==='head'}
-      disabled={role==='md'} onValueChange={changeDepartment}
+    <FormSelect label="Department" name="department" value={withoutDepartment ? '' : department} required={role==='head'}
+      disabled={withoutDepartment} onValueChange={changeDepartment}
       options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(option=>({value:option.code,label:option.name,detail:option.code}))]}/>
     {role === 'head' && <small className="col-span-full">Assigning a new head changes the current department head’s role to Member.</small>}
     {customRole && <small className="col-span-full">
@@ -57,8 +60,8 @@ function StaffAccessFields({ role, roles, customRoles = [], departments, departm
   </>
 }
 
-export function StaffInviteDialog({ workspace, roles, departments }: {
-  workspace: string; roles: BuiltinRoleOption[]; departments: Department[]
+export function StaffInviteDialog({ workspace, roles, departments, managers, allowSuperAdmin }: {
+  workspace: string; roles: BuiltinRoleOption[]; departments: Department[]; managers:(AssigneeOption & {role:string})[]; allowSuperAdmin:boolean
 }) {
   const [state, action] = useActionState(inviteStaff.bind(null,workspace),{})
   const [email, setEmail] = useState('')
@@ -67,6 +70,8 @@ export function StaffInviteDialog({ workspace, roles, departments }: {
   const defaultRole = roles.find(option=>option.code==='member')?.code ?? roles[0]?.code ?? ''
   const [role, setRole] = useState<string>(defaultRole)
   const [department, setDepartment] = useState('')
+  const choices = allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles
+  const eligibleManagers = role==='md' || role==='super_admin' ? managers.filter(manager=>['owner','admin'].includes(manager.role)) : managers
   const [copied, setCopied] = useState<string>()
   const linkInput = useRef<HTMLInputElement>(null)
 
@@ -88,8 +93,10 @@ export function StaffInviteDialog({ workspace, roles, departments }: {
         <Field label="Full name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={80} autoComplete="name"/></Field>
         <Field label="Email"><Input name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email"/></Field>
         <div className="col-span-full"><Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field></div>
-        <StaffAccessFields role={role} roles={roles} department={department} departments={departments}
+        <StaffAccessFields role={role} roles={choices} department={department} departments={departments}
           changeRole={setRole} changeDepartment={setDepartment}/>
+        <div className="col-span-full"><AssigneePicker key={role} label="Reports to" name="supervisor" options={eligibleManagers}
+          emptyLabel="No manager" placeholder="Search managers" triggerLabel="Show reporting managers"/></div>
         {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
         {state.link && <div className="col-span-full flex flex-col gap-2">
           <Field label="Invitation link"><Input ref={linkInput} readOnly value={state.link} onFocus={event=>event.currentTarget.select()}/></Field>

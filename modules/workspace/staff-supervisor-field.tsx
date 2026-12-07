@@ -14,7 +14,7 @@ export function StaffSupervisorField({name, current, options, save}: {
   return <form action={action} className="flex min-w-0 flex-wrap items-center gap-1">
     <FormSelect label={'Reports to for '+name} hideLabel value={value} onValueChange={setValue}
       name="supervisor" className="min-w-0 flex-1"
-      options={[{value:'',label:'No supervisor'}, ...options]}/>
+      options={[{value:'',label:'No manager'}, ...options]}/>
     {value !== current && <Button type="submit" size="icon-sm" disabled={pending} aria-label={'Save reporting line for '+name}>
       <Check aria-hidden="true"/>
     </Button>}

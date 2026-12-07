@@ -51,6 +51,38 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
       command_center_task_page: { Args: { wid:string; person:string|null; stage:string; page_number:number }; Returns:Json }
       mission_control_summary: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean}; Returns:Json }
+      cancel_staff_invitation: {Args:{wid:string;invite_email:string;expected_expiry:string};Returns:undefined}
+      staff_invitation_lifecycle: {Args:{wid:string|null};Returns:{
+        workspace_id:string;workspace_name:string;email:string;display_name:string;member_role:string;department_code:string|null;
+        status:string;updated_at:string;expires_at:string;reports_to:string|null;supervisor_name:string|null;can_cancel:boolean;inviter_name:string
+      }[]}
+      platform_invitation_workspaces: {Args:Record<PropertyKey,never>;Returns:{id:string;name:string}[]}
+      platform_recoverable_accounts: {Args:Record<PropertyKey,never>;Returns:{
+        member_id:string;email:string;display_name:string;workspace_id:string|null;workspace_name:string|null;
+        previous_role:string|null;removed_at:string|null;has_workspace:boolean
+      }[]}
+      revoke_platform_administrator: {Args:{member:string;confirmation:string};Returns:undefined}
+      remove_workspace_access: {Args:{wid:string;member:string;successor:string|null};Returns:undefined}
+      refresh_staff_invitation_email: {Args:{invite_email:string};Returns:string|null}
+      staff_invitation_recipient: {Args:{invite_code:string};Returns:Json}
+      staff_invitation_link_status: {Args:{invite_code:string};Returns:string|null}
+      portal_entry_workspace: { Args: Record<PropertyKey,never>; Returns:string|null }
+      issue_staff_invitation: { Args:{wid:string;invite_email:string;invite_role:string;department:string|null;
+        invite_name:string;invite_title:string;supervisor:string|null;send_email:boolean}; Returns:string }
+      finish_workspace_user_creation: { Args:{wid:string;member:string;ticket:string;requested_role:string;
+        department:string|null;supervisor:string|null}; Returns:undefined }
+      staff_manager_choices: { Args:{wid:string};
+        Returns:{member_id:string;display_name:string;member_role:string;department_code:string|null}[] }
+      staff_reporting_lines: { Args:{wid:string;members:string[]};
+        Returns:{member_id:string;reports_to:string|null;supervisor_name:string|null}[] }
+      staff_invitation_details: { Args:{wid:string}; Returns:(Functions['staff_invitation_status']['Returns'][number]
+        & {reports_to:string|null;supervisor_name:string|null})[] }
+      set_invitation_supervisor: { Args:{wid:string;invite_email:string;expected_expiry:string;supervisor:string|null}; Returns:undefined }
+      saved_report_review: { Args:{wid:string;rid:string}; Returns:Json }
+      assign_saved_report_reviewer: { Args:{wid:string;rid:string;reviewer:string|null}; Returns:undefined }
+      portal_notification_feed: { Args:{mode:string;before_event:string|null;read_filter:string;area_filter:string|null;
+        start_at:string|null;end_at:string|null}; Returns:Json }
+      set_portal_notification_state: { Args:{target:string|null;through_event:string|null;mark_read:boolean}; Returns:undefined }
       portal_notification_inbox: { Args:{include_items:boolean;before_event:string|null}; Returns:Json }
       mark_portal_notification_read: { Args:{target:string|null;through_event:string|null}; Returns:undefined }
       portal_notification_topic_settings: { Args:{wid:string}; Returns:Json }

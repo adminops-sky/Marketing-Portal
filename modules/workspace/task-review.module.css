@@ -29,6 +29,7 @@
 .filtered > span:first-child { color:var(--muted-text); }
 .filtered > a { margin-inline-start:.5rem; }
 .breakdown > summary { display:flex; justify-content:space-between; align-items:center; min-height:2.5rem; }
+.breakdown > summary small { color:var(--muted-text); margin-inline-start:.375rem; font-variant-numeric:tabular-nums; }
 .breakdown > summary:hover { background:var(--tint); }
 .breakdown[open] > summary svg { rotate:180deg; }
 .assignment { min-inline-size:0; }
@@ -168,6 +169,7 @@
   display:flex; align-items:stretch; block-size:.6875rem; overflow:hidden;
   background:var(--tint); border-radius:2px;
 }
+.assigneeBarButton .taskDistribution { background:repeating-linear-gradient(90deg,var(--tint) 0,var(--tint) calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%); }
 .taskDistribution > span { flex:none; }
 .taskDistribution > span + span { box-shadow:inset 1px 0 var(--surface); }
 .assigneeMeta { display:flex; align-items:center; gap:.25rem .75rem; flex-wrap:wrap; }
@@ -208,7 +210,6 @@
 .missionChart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }
 .trendLegend { display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin-block-start:.5rem; color:var(--muted-text); font-size:.75rem; }
 .trendLegend li { display:flex; align-items:center; gap:.5rem; }
-.trendLegend li span { inline-size:1rem; border-block-start-width:2px; }
 .missionNote { margin-block:.25rem .625rem; color:var(--muted-text); font-size:.8125rem; }
 .missionTrendDetails { margin-block-start:.625rem; }
 .missionTrendDetails summary {

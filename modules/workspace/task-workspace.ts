@@ -40,7 +40,8 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
   const canAssign = (member: typeof members[number]) =>
     canAssignTaskTo(ctx.role,ctx.department,member.member_role as Role,member.department_code,member.member_id===ctx.user)
   const assignable = members.filter(canAssign)
-  const progressIds = (progress.data ?? []).flatMap(row=>row.assignee ? [row.assignee] : [])
+  const progressRows = (progress.data ?? []).filter(row=>!person || row.assignee===person)
+  const progressIds = mine ? [] : progressRows.flatMap(row=>row.assignee ? [row.assignee] : [])
   const [photos, profiles] = await Promise.all([workspaceAvatarPhotos(ctx,[
     ...assignable.map(member=>member.member_id),
     ...items.flatMap(task=>task.assignee ? [task.assignee] : []),
@@ -67,9 +68,6 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
     layout:board?'board':'list', ...(own?{mine:'1'}:{}), ...(!own && viewDepartment?{department:viewDepartment}:{}),
     ...(!own && member?{person:member}:{}), ...(next>1 ? {page:String(next)} : {}),
   })
-  const progressRows = [...(progress.data ?? [])].sort((a,b) =>
-    Number(membersById.get(b.assignee??'')?.member_role==='head') - Number(membersById.get(a.assignee??'')?.member_role==='head') ||
-    memberLabel(a.assignee).localeCompare(memberLabel(b.assignee)))
   const departmentNames = new Map(departments?.data?.map(row=>[row.code,row.name]))
   const progressViewRows = progressRows.map(row=>{
     const id = row.assignee

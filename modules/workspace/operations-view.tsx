@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { ArrowUpRight, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardList, Clock3, FolderKanban, Megaphone, Pencil, Plus, Users } from 'lucide-react'
 import { z } from 'zod'
@@ -22,7 +23,7 @@ import styles from './operations.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
-export async function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
+export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
   const wid = ctx.workspace.id
   const period = chartPeriod(query)
   const sample = query.sample==='1' ? dashboardSample(period) : null
@@ -32,11 +33,7 @@ export async function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
   const operationsHref = workspaceViewPath(wid,'operations')
   const canSeeTime = Boolean(sample) || ctx.features.includes('time')
   const canSeeTasks = Boolean(sample) || ctx.features.includes('tasks')
-  const mission = !sample && (canSeeTasks || canSeeTime) ? await loadMissionControl(ctx,canSeeTasks,canSeeTime) : null
-  const totals = sample?.review.totals ?? mission?.data?.review ?? null
-  const timers = sample?.timers.map(timer=>({...timer,title:timer.tasks.title})) ?? mission?.data?.timers ?? []
-  const running = mission?.data?.running ?? timers.filter(timer=>timer.state==='running').length
-  const paused = mission?.data?.paused ?? timers.length-running
+  const mission = !sample && (canSeeTasks || canSeeTime) ? loadMissionControl(ctx,canSeeTasks,canSeeTime) : null
   const destinations = [
     { view: 'tasks', name: 'Task board', description: 'See the current stage of the tasks you can access.', icon: ClipboardList, query: '?layout=board' },
     { view: 'accounts', name: 'Client accounts', description: 'See which accounts are available for time logging.', icon: BriefcaseBusiness, query: '' },
@@ -66,31 +63,13 @@ export async function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
         </Link>
       </div>}/>
     <div className={styles.missionGrid} data-with-aside={Boolean(canSeeTasks && (canSeeTime || links.length))}>
-      {canSeeTasks && <TaskReviewSummary mine={mission?.mine??false} totals={totals} trend={sample?.missionTrend??mission?.data?.trend??[]}/>}
+      {canSeeTasks && <Suspense fallback={<MissionPanelLoading title="Task progress"/>}>
+        <MissionTaskProgress mission={mission} sample={sample}/>
+      </Suspense>}
       {(canSeeTime || links.length>0) && <div className={styles.panelStack}>
-        {canSeeTime && <section className={'panel '+styles.missionTimer} aria-labelledby="operations-timer-title">
-          <header className="panel-header">
-            <div className={styles.missionTimerTitle}><Clock3 size={17} aria-hidden="true"/><h2 id="operations-timer-title">Time tracker</h2></div>
-            {!sample && <Link className="quiet-link" href={workspaceViewPath(wid,'time')}>
-              Open tracker <ArrowUpRight size={14} aria-hidden="true"/>
-            </Link>}
-          </header>
-          {!sample && !mission?.data ? <p className={styles.missionHint} role="status">Timer status could not load.</p>
-            : timers.length ? <>
-              <p className={styles.missionHint}>
-                <strong>{running}</strong> running <span aria-hidden="true">·</span> <strong>{paused}</strong> paused
-              </p>
-              <ul className={styles.missionTimers} aria-label="Recent active task timers">
-                {timers.map(timer=><li key={timer.id}>
-                  <div className={styles.missionTimerTask}>
-                    <strong><bdi>{timer.title || timer.note || 'Task timer'}</bdi></strong>
-                    <small data-running={timer.state==='running'}>{timer.state==='running'?'Running':'Paused'}</small>
-                  </div>
-                  <span className={styles.missionElapsed}><LiveTime elapsed={timer.elapsed_seconds} resumed={timer.resumed_at}/></span>
-                </li>)}
-              </ul>
-            </> : <p className={styles.missionHint}>No timers running or paused.</p>}
-        </section>}
+        {canSeeTime && <Suspense fallback={<MissionPanelLoading title="Time tracker"/>}>
+          <MissionTimerPanel mission={mission} sample={sample} wid={wid}/>
+        </Suspense>}
         {links.length>0 && <section className="panel" aria-labelledby="operations-work">
           <header className="panel-header"><h2 id="operations-work">Work and approvals</h2></header>
           <ul className={styles.missionLinks}>
@@ -105,6 +84,55 @@ export async function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
       </div>}
     </div>
   </>
+}
+
+type MissionData = {
+  mission:ReturnType<typeof loadMissionControl> | null
+  sample:ReturnType<typeof dashboardSample> | null
+}
+
+function MissionPanelLoading({title}:{title:string}) {
+  return <section className="panel" aria-busy="true">
+    <header className="panel-header"><h2>{title}</h2></header>
+    <p className="px-4 pb-4 text-sm text-muted-foreground" role="status">Loading…</p>
+  </section>
+}
+
+async function MissionTaskProgress({mission,sample}:MissionData) {
+  const result = await mission
+  return <TaskReviewSummary mine={result?.mine??false}
+    totals={sample?.review.totals ?? result?.data?.review ?? null}
+    trend={sample?.missionTrend ?? result?.data?.trend ?? []}/>
+}
+
+async function MissionTimerPanel({mission:pendingMission,sample,wid}:MissionData & {wid:string}) {
+  const mission = await pendingMission
+  const timers = sample?.timers.map(timer=>({...timer,title:timer.tasks.title})) ?? mission?.data?.timers ?? []
+  const running = mission?.data?.running ?? timers.filter(timer=>timer.state==='running').length
+  const paused = mission?.data?.paused ?? timers.length-running
+  return <section className={'panel '+styles.missionTimer} aria-labelledby="operations-timer-title">
+    <header className="panel-header">
+      <div className={styles.missionTimerTitle}><Clock3 size={17} aria-hidden="true"/><h2 id="operations-timer-title">Time tracker</h2></div>
+      {!sample && <Link className="quiet-link" href={workspaceViewPath(wid,'time')}>
+        Open tracker <ArrowUpRight size={14} aria-hidden="true"/>
+      </Link>}
+    </header>
+    {!sample && !mission?.data ? <p className={styles.missionHint} role="status">Timer status could not load.</p>
+      : timers.length ? <>
+        <p className={styles.missionHint}>
+          <strong>{running}</strong> running <span aria-hidden="true">·</span> <strong>{paused}</strong> paused
+        </p>
+        <ul className={styles.missionTimers} aria-label="Recent active task timers">
+          {timers.map(timer=><li key={timer.id}>
+            <div className={styles.missionTimerTask}>
+              <strong><bdi>{timer.title || timer.note || 'Task timer'}</bdi></strong>
+              <small data-running={timer.state==='running'}>{timer.state==='running'?'Running':'Paused'}</small>
+            </div>
+            <span className={styles.missionElapsed}><LiveTime elapsed={timer.elapsed_seconds} resumed={timer.resumed_at}/></span>
+          </li>)}
+        </ul>
+      </> : <p className={styles.missionHint}>No timers running or paused.</p>}
+  </section>
 }
 
 const registry = z.array(z.object({

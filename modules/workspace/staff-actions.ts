@@ -4,14 +4,14 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { canonicalAppOrigin } from '@/lib/config'
-import { inviteCode, invitePath } from '@/lib/invite-continuation'
+import { inviteCode } from '@/lib/invite-continuation'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import { requestPasswordRecovery } from '@/lib/password-recovery-auth'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
 import { sourceAdmins, workspaceRoles } from './contracts'
 import { workspaceFeatureKeys, type WorkspaceFeature } from './features'
 import { workspaceViewPath } from './navigation'
-import { requireWorkspace, workspaceAccessLevels } from './session'
+import { hasPlatformAccess, requireWorkspace, workspaceAccessLevels } from './session'
 import { staffMailer } from './staff-email'
 import { staffInvitationLink } from './staff-invitation'
 
@@ -20,7 +20,8 @@ const inviteInput = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   name: z.string().trim().min(1).max(80),
   title: z.string().trim().max(100),
-  requested_role: z.enum(workspaceRoles).exclude(['owner']),
+  requested_role: z.union([z.enum(workspaceRoles).exclude(['owner']),z.literal('super_admin')]),
+  supervisor:z.preprocess(value=>value || null,z.uuid().nullable()),
   department,
 })
 
@@ -32,31 +33,46 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'Staff invitations require workspace admin access.' }
   const input = inviteInput.safeParse(Object.fromEntries(form))
   if (!input.success) return { error: 'Enter a valid name, email, job title, role, and department.' }
-  const { email, name, title, requested_role:role, department } = input.data
+  const { email, name, title, requested_role:role, department, supervisor } = input.data
+  if (role==='super_admin' && !ctx.platformAdmin) return { error:'Only a Super Admin can invite another Super Admin.' }
   if (ctx.role !== 'owner' && (role === 'admin' || role === 'md')) return { error: 'Only a workspace owner can invite someone to this role.' }
   if (role === 'head' && !department) return { error: 'Select a department for the department head.' }
   const sendInvitationEmail = staffMailer()
   const app = canonicalAppOrigin()
   if (!sendInvitationEmail || !app) return { error: 'Invitation email is unavailable. Check the app URL and Supabase Auth configuration.' }
 
-  const { data, error } = await ctx.db.rpc('create_staff_email_invite', {
-    wid, invite_email: email, invite_role: role, department: role === 'md' ? null : department, invite_name: name, invite_title: title,
+  const { data, error } = await ctx.db.rpc('issue_staff_invitation', {
+    wid, invite_email: email, invite_role: role, department: role==='md' || role==='super_admin' ? null : department,
+    invite_name:name, invite_title:title, supervisor, send_email:true,
   })
   const code = inviteCode(data)
   if (error?.code === 'PT409') return { error: 'This role was archived. Choose another role.' }
   if (error?.code === '23505') return { error: 'That email already belongs to a workspace member.' }
   if (error?.code === 'PT429') return { error: 'Too many invitations. Wait a minute and try again.' }
-  if (error?.code === '23503') return { error: 'Select a department from this workspace.' }
+  if (error?.code === '23503') return { error: 'Choose an eligible manager and department from this workspace.' }
   if (error || !code) return { error: 'The invitation could not be created. Check your access and pending invitations.' }
   const redirectTo = staffInvitationLink(app, code)
   if (!redirectTo) return { error: 'The invitation email destination is unavailable.' }
   const deliveryError = await sendInvitationEmail(email, redirectTo).catch(() => true)
   revalidatePath('/w/'+wid+'/settings/team')
+  revalidatePath('/platform/users')
   if (deliveryError) {
-    return { error: 'The email could not be sent. Share this one-time invitation link privately, or try sending a new invite in a minute.',
-      link: new URL(invitePath('/join', code), redirectTo).href }
+    return { error: 'The invitation was saved, but email delivery failed. The recipient can request a fresh email from Sign in.',
+      link: redirectTo }
   }
   return { sent: email }
+}
+
+export async function saveInvitationSupervisor(wid:string,email:string,expires:string,_previous:string,form:FormData) {
+  const {db,role,sectionLevels}=await requireWorkspace(wid)
+  if (!sourceAdmins.includes(role) || sectionLevels.staff!=='full') return 'Reporting changes require full Staff access.'
+  const input=inviteInput.shape.supervisor.safeParse(form.get('supervisor'))
+  if (!input.success || !z.email().safeParse(email).success || !z.iso.datetime({offset:true}).safeParse(expires).success)
+    return 'Choose an eligible manager.'
+  const {error}=await db.rpc('set_invitation_supervisor',{wid,invite_email:email,supervisor:input.data,expected_expiry:expires})
+  if (error) return error.code==='23503'?'Choose an eligible manager from this workspace.':'This invitation could not be updated. Refresh and try again.'
+  revalidatePath('/w/'+wid+'/settings/team')
+  return 'Saved'
 }
 
 export async function sendStaffPasswordReset(wid: string, member: string, expectedEmail: string): Promise<{ sent?: string; error?: string }> {
@@ -151,6 +167,20 @@ export async function removeStaffMember(wid: string, member: string, listFilters
   if (error?.code === 'PT429') return 'Too many changes. Try again in a minute.'
   if (error?.code === 'PGRST202') return 'Update the database to remove workspace members.'
   if (error) return 'The member could not be removed. Try again.'
+  revalidatePath('/platform/users')
+  staffChangeSaved(wid,listFilters,'saved')
+}
+
+export async function transferAndRemoveStaff(wid:string,member:string,listFilters:string,_previous:string,form:FormData) {
+  const ctx=await requireWorkspace(wid)
+  if (!ctx.platformAdmin || ctx.user===member || !z.uuid().safeParse(member).success) return 'Only a Super Admin can transfer ownership.'
+  const successor=z.preprocess(value=>value || null,z.uuid().nullable()).safeParse(form.get('successor'))
+  if (!successor.success) return 'Choose an eligible successor.'
+  const {error}=await ctx.db.rpc('remove_workspace_access',{wid,member,successor:successor.data})
+  if (error?.code==='PT412') return 'Choose an approved workspace member to become the new owner.'
+  if (error?.code==='23503') return 'That person is no longer eligible. Choose another workspace member.'
+  if (error) return 'Workspace access could not be removed. Refresh and try again.'
+  revalidatePath('/platform/users')
   staffChangeSaved(wid,listFilters,'saved')
 }
 
@@ -201,4 +231,26 @@ function staffChangeSaved(wid: string, listFilters: string, notice: string): nev
   revalidatePath('/w/'+wid,'layout')
   if (query.get('view')==='team') redirect(workspaceViewPath(wid,'team')+'?notice='+notice)
   redirect(workspaceViewPath(wid,'staff')+'?'+query+'#staff-members')
+}
+
+export async function inviteFromPlatform(mode:'super_admin'|'recover',previous:StaffInvitationState,form:FormData):Promise<StaffInvitationState> {
+  if (!await hasPlatformAccess()) return {error:'Only a Super Admin can use Platform invitations.'}
+  const wid=z.uuid().safeParse(form.get('workspace'))
+  if (!wid.success) return {error:'Choose the workspace the person should enter.'}
+  if (mode==='super_admin') form.set('requested_role','super_admin')
+  return inviteStaff(wid.data,previous,form)
+}
+
+export async function cancelStaffInvitation(wid:string,email:string,expiry:string,from:'platform'|'team'|'staff') {
+  const {db}=await requireWorkspace(wid)
+  if (!z.email().safeParse(email).success || !z.iso.datetime({offset:true}).safeParse(expiry).success)
+    return 'Refresh the invitation list and try again.'
+  const {error}=await db.rpc('cancel_staff_invitation',{wid,invite_email:email,expected_expiry:expiry})
+  if (error?.code==='42501') return 'This invitation is no longer pending or you cannot cancel it.'
+  if (error) return 'The invitation could not be cancelled. Try again.'
+  revalidatePath('/w/'+wid+'/settings/team')
+  revalidatePath('/w/'+wid+'/team')
+  revalidatePath('/platform/users')
+  redirect(from==='platform'?'/platform/users?notice=invitationCancelled':
+    '/w/'+wid+(from==='team'?'/team':'/settings/team')+'?notice=invitationCancelled')
 }

@@ -6,10 +6,12 @@ import { useActionState, useRef, useState } from 'react'
 import { Field } from './fields'
 import { Submit } from './submit'
 import { createInvite } from '@/modules/workspace/invitations'
+import { AssigneePicker, type AssigneeOption } from '@/modules/workspace/assignee-picker'
 import type { BuiltinRoleOption } from '@/modules/workspace/contracts'
 
-export function InviteForm({workspace,roles}:{workspace:string;roles:BuiltinRoleOption[]}) {
+export function InviteForm({workspace,roles,managers}:{workspace:string;roles:BuiltinRoleOption[];managers:(AssigneeOption & {role:string})[]}) {
   const [state,action] = useActionState(createInvite.bind(null,workspace),{})
+  const [role,setRole] = useState<string>(roles.find(option=>option.code==='member')?.code ?? roles[0]?.code ?? '')
   const linkInput = useRef<HTMLInputElement>(null)
   const [copyStatus,setCopyStatus] = useState<{link:string;copied:boolean}>()
 
@@ -25,8 +27,11 @@ export function InviteForm({workspace,roles}:{workspace:string;roles:BuiltinRole
 
   return <form action={action} className="form-grid">
     <Field label="Invitee email"><input type="email" name="email" required maxLength={254}/></Field>
-    <FormSelect label="Workspace role" name="role" defaultValue={roles.find(option=>option.code==='member')?.code ?? roles[0]?.code}
+    <FormSelect label="Workspace role" name="role" value={role} onValueChange={setRole}
       options={roles.map(({code,name})=>({value:code,label:name}))}/>
+    <div className="col-span-full"><AssigneePicker key={role} label="Reports to" name="supervisor"
+      options={role==='md'?managers.filter(manager=>['owner','admin'].includes(manager.role)):managers} emptyLabel="No manager"
+      placeholder="Search managers" triggerLabel="Show reporting managers"/></div>
     {state.error ? <div className="notice warning form-actions" role="status">{state.error}</div> : null}
     <div className="form-actions"><Submit>Create invitation</Submit></div>
     {state.link && state.code ? <div className="form-actions invite-code">

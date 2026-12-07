@@ -18,7 +18,7 @@
 .dateControl time { min-inline-size:3.5rem; text-align:center; font-size:.875rem; font-weight:650; font-variant-numeric:tabular-nums; }
 .chart { aspect-ratio:auto; inline-size:100%; min-inline-size:0; block-size:clamp(15rem,34vw,23rem); }
 .chart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }
-.seriesLegend { display:flex; flex-wrap:wrap; gap:.625rem 1.5rem; list-style:none; margin-block-start:.75rem; padding:0; font-size:.8125rem; }
+.seriesLegend { display:flex; flex-wrap:wrap; gap:.625rem 1.5rem; list-style:none; margin-block:.25rem .75rem; padding:.5rem .75rem; background:var(--canvas); border-inline-start:2px solid var(--line); font-size:.8125rem; }
 .seriesLegend li { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .5rem; color:var(--muted-text); }
 .seriesLegend strong,.member strong { color:var(--text); font-variant-numeric:tabular-nums; }
 .seriesLegend small { font-size:.75rem; }

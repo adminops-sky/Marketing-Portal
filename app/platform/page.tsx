@@ -7,6 +7,7 @@ import { Brand } from '@/components/brand'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { authenticated } from '@/lib/supabase'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
+import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { hasPlatformAccess } from '@/modules/workspace/session'
 import { ApproveAccountForm } from './approve-account-form'
 import styles from './platform.module.css'
@@ -65,7 +66,7 @@ export default async function PlatformPage({ searchParams }: {
       <div>
         <span className={styles.role}><ShieldCheck size={15} aria-hidden="true"/>{platformAdmin ? 'Super Admin' : 'Workspace Admin'}</span>
         <h1>{platformAdmin ? 'Platform administration' : 'Platform'}</h1>
-        <p>{platformAdmin ? 'Open a workspace to manage its settings, members, and roles.' : 'Choose a workspace you administer.'}</p>
+        <p>{platformAdmin ? 'Open a workspace to manage its settings, members, and invitations.' : 'Choose a workspace you administer.'}</p>
       </div>
       <nav className={styles.tools} aria-label="Platform tools">
         {platformAdmin && <Link href="/platform/users" className={buttonVariants({variant:'outline'})}><Users aria-hidden="true"/>Super Admin accounts</Link>}
@@ -114,6 +115,8 @@ export default async function PlatformPage({ searchParams }: {
             </span>
             <ArrowUpRight size={16} className={styles.arrow} aria-hidden="true"/>
           </Link>
+          {platformAdmin && <Link href={workspaceViewPath(item.id,'staff')} className={buttonVariants({variant:'ghost',size:'sm'})}
+            aria-label={'Staff invitations in '+item.name}>Staff invitations</Link>}
           <Link href={'/platform/users?workspace='+item.id} className={buttonVariants({variant:'outline',size:'sm',className:styles.manageUsers})}
             aria-label={'Manage users in '+item.name}>Manage users</Link>
         </li>)}

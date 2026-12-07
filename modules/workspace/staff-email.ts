@@ -1,4 +1,5 @@
 import 'server-only'
+import { z } from 'zod'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseConfig } from '@/lib/config'
 import type { ApplicationDatabase } from '@/lib/database'
@@ -13,14 +14,28 @@ const options = {
 export async function staffInvitationAvailability(invite: string) {
   const db = serviceDatabase()
   if (!db) return 'unavailable'
-  const { data, error } = await db.rpc('staff_invitation_active', { invite_code: invite })
-  if (error) return 'unavailable'
-  return data === true ? 'active' : 'expired'
+  const result=await db.rpc('staff_invitation_link_status',{invite_code:invite})
+  if (!result.error) return result.data==='cancelled'?'cancelled':result.data==='active'?'active':'expired'
+  if (!['PGRST202','42883'].includes(result.error.code)) return 'unavailable'
+  const {data,error}=await db.rpc('staff_invitation_active',{invite_code:invite})
+  return error?'unavailable':data===true?'active':'expired'
 }
 
 export function staffInvitationAuth() {
   const env = supabaseConfig()
   return env ? createClient<ApplicationDatabase>(env.url, env.key, options) : null
+}
+
+const recipient=z.object({workspace:z.string(),role:z.string(),needsPassword:z.boolean()})
+
+export async function verifiedInvitation(db:ReturnType<typeof staffInvitationAuth>,invite:string) {
+  if (!db) return {detail:null,error:true}
+  const {data,error}=await db.rpc('staff_invitation_recipient',{invite_code:invite})
+  if (error && ['PGRST202','42883'].includes(error.code)) {
+    const legacy=await db.rpc('can_accept_workspace_invite',{invite_code:invite})
+    return {detail:legacy.data?{workspace:'',role:'',needsPassword:undefined}:null,error:!!legacy.error}
+  }
+  return {detail:recipient.safeParse(data).data ?? null,error:!!error}
 }
 
 export function staffMailer() {

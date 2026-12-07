@@ -38,6 +38,7 @@ export async function AuthScreen({ searchParams, register = false }: AuthPagePro
   const continuation = authContinuation(query.invite, query.authorization_id)
   const { invite, authorizationId } = continuation
   if (data?.claims.sub) {
+    if (invite) redirect(afterAuthPath(continuation))
     const approval = await accountApproval(db)
     if (approval === 'approved') redirect(afterAuthPath(continuation))
     if (approval !== 'missing') redirect(authPagePath('/pending-approval', continuation))
@@ -71,6 +72,7 @@ export async function AuthScreen({ searchParams, register = false }: AuthPagePro
       </div>
       <div className={styles.submit}><Submit>{register ? 'Create account' : 'Sign in'}</Submit></div>
     </form>
+    {!register && <Link className="quiet-link" href={'/auth/staff-invitation'+(invite?'?invite='+invite:'')}>Complete your invitation</Link>}
     <p className={styles.otherPage}>{register ? 'Already registered? ' : 'New to Marketing Portal? '}
       <Link className="quiet-link" href={authPagePath(register ? '/login' : '/register', continuation)}>
         {register ? 'Sign in' : 'Create an account'}

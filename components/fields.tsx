@@ -31,6 +31,8 @@ export function Empty({
 }
 
 const notices: Record<string, string> = {
+  invitationCancelled: "Invitation cancelled.",
+  platformAccessRevoked: "Super Admin access revoked. The account was kept.",
   saved: "Saved.",
   keywordsChanged: "The keyword rules changed since you opened them. Review the latest phrases and try again.",
   sentimentDuplicate: "A sentiment with this name already exists.",
