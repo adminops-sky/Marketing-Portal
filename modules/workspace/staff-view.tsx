@@ -305,7 +305,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
                   aria-label={'Edit staff details for '+name}><Pencil aria-hidden="true"/>Edit details</Link>}
                 {(canEdit || (canManageRow && (ctx.platformAdmin || ctx.role==='admin'))) ? <StaffRowActions name={name} removalActions={(ctx.platformAdmin || ctx.role==='admin') && <MemberLifecycleControls
                   wid={wid} member={member.member_id} name={name} email={member.email} filters={listFilters}
-                  owner={role==='owner'} successors={role==='owner' && ctx.platformAdmin
+                  owner={role==='owner'} platformAdmin={ctx.platformAdmin} successors={role==='owner' && ctx.platformAdmin
                     ? (ownerCandidates?.data ?? []).filter(person=>person.member_id!==member.member_id)
                       .map(person=>({id:person.member_id,name:person.display_name || person.email || 'Workspace member'})) : undefined}
                   destinations={destinations.data ?? []}/>}>
