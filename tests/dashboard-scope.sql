@@ -4,16 +4,16 @@ begin;
 create temporary table fixture_ids(name text primary key, id uuid not null);
 insert into fixture_ids
 select name, gen_random_uuid()
-from unnest(array['owner','member','other_owner','workspace','other_workspace','project','other_project','task']) name;
+from unnest(array['owner','new_owner','member','other_owner','workspace','other_workspace','project','other_project','task']) name;
 create function pg_temp.fixture_id(key text) returns uuid language sql stable as $$
   select id from fixture_ids where name=key
 $$;
 grant select on fixture_ids to authenticated;
 
 insert into auth.users(id,email,email_confirmed_at)
-select id,name||'@dashboard.test',now() from fixture_ids where name in ('owner','member','other_owner');
+select id,name||'@dashboard.test',now() from fixture_ids where name in ('owner','new_owner','member','other_owner');
 update private.account_approvals set approved_at=now() where user_id in (
-  select id from fixture_ids where name in ('owner','member','other_owner')
+  select id from fixture_ids where name in ('owner','new_owner','member','other_owner')
 );
 insert into public.organizations(id,name) values (pg_temp.fixture_id('workspace'),'Dashboard checks');
 insert into public.workspaces(id,organization_id,name) values
@@ -21,6 +21,7 @@ insert into public.workspaces(id,organization_id,name) values
   (pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('workspace'),'Other workspace');
 insert into public.workspace_members(workspace_id,user_id,role) values
   (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('owner'),'owner'),
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('new_owner'),'owner'),
   (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('member'),'member'),
   (pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('other_owner'),'owner');
 insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) values
@@ -94,6 +95,37 @@ begin
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claims','{}',true);
 end $$;
+
+-- A newly invited owner has no reporting descendants or personal assignments.
+-- Shared dashboard results must be independent of those relationships.
+do $
+declare
+  wid uuid := pg_temp.fixture_id('workspace');
+  outside uuid := pg_temp.fixture_id('other_workspace');
+  today date := (statement_timestamp() at time zone 'Africa/Cairo')::date;
+  original_page jsonb := public.command_center_task_page(wid,null,'all',1);
+  original_period jsonb := public.command_center_period_analytics(wid,'month',today);
+  original_range jsonb := public.command_center_range_analytics(wid,today-1,today);
+begin
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('new_owner')::text,true);
+  if public.is_platform_admin() then
+    raise exception 'New owner fixture must not be a platform administrator';
+  end if;
+  if public.command_center_task_page(wid,null,'all',1) is distinct from original_page
+    or public.command_center_period_analytics(wid,'month',today) is distinct from original_period
+    or public.command_center_range_analytics(wid,today-1,today) is distinct from original_range
+    or (select sum(active+in_review+finished) from public.task_progress_details(wid,null,false)) is distinct from 2::numeric
+    or jsonb_array_length(original_period->'members') is distinct from 3
+    then raise exception 'Workspace owners must receive the same shared dashboard without reporting assignments'; end if;
+  if exists(select 1 from public.task_progress_details(outside,null,false)) then
+    raise exception 'New owner saw a foreign workspace chart';
+  end if;
+  begin
+    perform public.command_center_task_page(outside,null,'all',1);
+    raise exception 'New owner opened a foreign workspace assignment page';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('owner')::text,true);
+end $;
 
 select set_config('request.jwt.claim.sub',pg_temp.fixture_id('member')::text,true);
 do $$
