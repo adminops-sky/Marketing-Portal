@@ -73,8 +73,8 @@ export function timeFilters(query: TimeQuery, role: string) {
       ? choice<keyof typeof scopes>(scopes, canReviewTeamTime(role) || query.scope !== "review" ? query.scope : undefined, "visible")
       : ("mine" as const),
     period: choice<keyof typeof periods>(periods, query.period, "all"),
-    kind: choice({ all: "All", ...kinds }, query.kind, "all"),
-    status: choice({ all: "All", ...reviewStates }, query.status, "all"),
+    kind: choice<"all" | keyof typeof kinds>({ all: "All", ...kinds }, query.kind, "all"),
+    status: choice<"all" | keyof typeof reviewStates>({ all: "All", ...reviewStates }, query.status, "all"),
     page: page.success ? page.data : 1,
   };
 }

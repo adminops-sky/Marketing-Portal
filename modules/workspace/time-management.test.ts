@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { timeFilters } from './time-management.ts'
+
+// These explicit values must compile; generic fallback inference must not narrow
+// a filter's public return type to its default value.
+type Filters = ReturnType<typeof timeFilters>
+const scopes: Filters['scope'][] = ['mine', 'visible', 'review']
+const kinds: Filters['kind'][] = ['all', 'task', 'meeting']
+const statuses: Filters['status'][] = ['all', 'pending', 'approved', 'returned']
+const periods: Filters['period'][] = ['all', 'today', 'week', 'last', '2w', '30']
+
+test('management roles default to shared time while review remains role-restricted', () => {
+  for (const role of ['owner', 'md', 'head', 'admin', 'manager', 'lead']) {
+    assert.equal(timeFilters({}, role).scope, 'visible')
+    const canReview = ['owner', 'md', 'head'].includes(role)
+    for (const scope of scopes) {
+      assert.equal(timeFilters({scope}, role).scope, scope === 'review' && !canReview ? 'visible' : scope)
+    }
+    assert.equal(timeFilters({scope: 'unknown'}, role).scope, 'visible')
+    assert.equal(timeFilters({scope: ['review']}, role).scope, 'visible')
+  }
+})
+
+test('personal roles cannot select shared or review scopes', () => {
+  for (const role of ['member', 'analyst', 'viewer']) {
+    assert.equal(timeFilters({}, role).scope, 'mine')
+    for (const scope of scopes) assert.equal(timeFilters({scope}, role).scope, 'mine')
+  }
+})
+
+test('every supported kind, status and period survives parsing', () => {
+  for (const kind of kinds) assert.equal(timeFilters({kind}, 'md').kind, kind)
+  for (const status of statuses) assert.equal(timeFilters({status}, 'md').status, status)
+  for (const period of periods) assert.equal(timeFilters({period}, 'md').period, period)
+  const invalid = timeFilters({kind:'invalid', status:['pending'], period:'invalid', page:'0'}, 'md')
+  assert.equal(invalid.kind, 'all')
+  assert.equal(invalid.status, 'all')
+  assert.equal(invalid.period, 'all')
+  assert.equal(invalid.page, 1)
+  assert.equal(timeFilters({page:'2'}, 'md').page, 2)
+})
