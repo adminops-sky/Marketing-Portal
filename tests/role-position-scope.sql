@@ -1,0 +1,92 @@
+-- Run only against a scratch database after all migrations.
+begin;
+create temporary table fixture_ids(name text primary key,id uuid not null);
+insert into fixture_ids select name,gen_random_uuid() from unnest(array[
+  'workspace','foreign_workspace','org','foreign_org','project',
+  'owner1','owner2','admin1','admin2','md1','md2','head1','head2',
+  'manager1','manager2','lead1','lead2','member1','member2','analyst','viewer','foreign_owner','super1','super2'
+]) name;
+create function pg_temp.fixture_id(key text) returns uuid language sql stable as $$
+  select id from fixture_ids where name=key
+$$;
+grant select on fixture_ids to authenticated;
+
+insert into auth.users(id,email,email_confirmed_at)
+select id,name||'@role-scope.test',now() from fixture_ids
+where name not in ('workspace','foreign_workspace','org','foreign_org','project');
+update private.account_approvals set approved_at=now() where user_id in (select id from fixture_ids);
+insert into private.platform_administrators(user_id) values
+  (pg_temp.fixture_id('super1')),(pg_temp.fixture_id('super2'));
+insert into public.organizations(id,name) values
+  (pg_temp.fixture_id('org'),'Role scope'),(pg_temp.fixture_id('foreign_org'),'Foreign scope');
+insert into public.workspaces(id,organization_id,name) values
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('org'),'Role scope'),
+  (pg_temp.fixture_id('foreign_workspace'),pg_temp.fixture_id('foreign_org'),'Foreign scope');
+insert into public.workspace_departments(workspace_id,code,name,is_core) values
+  (pg_temp.fixture_id('workspace'),'DG','Digital',true),
+  (pg_temp.fixture_id('workspace'),'CR','Creative',true) on conflict do nothing;
+insert into public.workspace_members(workspace_id,user_id,role,department_code)
+select pg_temp.fixture_id('workspace'),id,
+  regexp_replace(name,'[0-9]+$',''),
+  case when name like 'head%' or name like 'manager%' or name like 'lead%' or name in ('member1','analyst') then 'DG'
+       when name='member2' or name='viewer' then 'CR' end
+from fixture_ids where name ~ '^(owner|admin|md|head|manager|lead|member)[12]$' or name in ('analyst','viewer');
+insert into public.workspace_members(workspace_id,user_id,role)
+values(pg_temp.fixture_id('foreign_workspace'),pg_temp.fixture_id('foreign_owner'),'owner');
+insert into private.workspace_staff_settings(workspace_id,user_id,reports_to)
+values(pg_temp.fixture_id('workspace'),pg_temp.fixture_id('member1'),pg_temp.fixture_id('lead1'))
+on conflict(workspace_id,user_id) do update set reports_to=excluded.reports_to;
+insert into public.projects(id,workspace_id,name) values(pg_temp.fixture_id('project'),pg_temp.fixture_id('workspace'),'Shared project');
+insert into public.tasks(workspace_id,project_id,title,assignee,created_by,status) values
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Digital task',pg_temp.fixture_id('member1'),pg_temp.fixture_id('owner1'),'doing'),
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Creative task',pg_temp.fixture_id('member2'),pg_temp.fixture_id('owner1'),'doing');
+
+set local role authenticated;
+do $$
+declare
+  wid uuid:=pg_temp.fixture_id('workspace');
+  foreign_wid uuid:=pg_temp.fixture_id('foreign_workspace');
+  pair text[];
+  original_page jsonb;
+  original_dashboard jsonb;
+  current_page jsonb;
+  current_dashboard jsonb;
+  today date:=(statement_timestamp() at time zone 'Africa/Cairo')::date;
+begin
+  foreach pair slice 1 in array array[
+    array['owner1','owner2'],array['admin1','admin2'],array['md1','md2'],
+    array['head1','head2'],array['manager1','manager2'],array['lead1','lead2'],
+    array['super1','super2']
+  ] loop
+    perform set_config('request.jwt.claim.sub',pg_temp.fixture_id(pair[1])::text,true);
+    original_page:=public.command_center_task_page(wid,null,'all',1);
+    original_dashboard:=public.command_center_period_analytics(wid,'month',today);
+    perform set_config('request.jwt.claim.sub',pg_temp.fixture_id(pair[2])::text,true);
+    current_page:=public.command_center_task_page(wid,null,'all',1);
+    current_dashboard:=public.command_center_period_analytics(wid,'month',today);
+    if original_page is distinct from current_page or original_dashboard is distinct from current_dashboard
+      or (current_page->>'total')::int <> case when pair[1] in ('head1','manager1','lead1') then 1 else 2 end
+      then raise exception 'Unequal shared dashboard for %',pair; end if;
+    if pair[1] not like 'super%' then
+      begin
+        perform public.command_center_task_page(foreign_wid,null,'all',1);
+        raise exception 'Foreign workspace access granted to %',pair[2];
+      exception when insufficient_privilege then null; end;
+    end if;
+  end loop;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('member2')::text,true);
+  if (select count(*) from public.tasks where workspace_id=wid)<>1 then
+    raise exception 'Member personal task boundary changed'; end if;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('super1')::text,true);
+  if not exists(select 1 from public.platform_user_accounts(wid) where member_id=pg_temp.fixture_id('owner2') and deletable)
+    or not exists(select 1 from public.platform_user_accounts(wid) where member_id=pg_temp.fixture_id('admin2') and deletable)
+    or not exists(select 1 from public.platform_user_accounts(null) where member_id=pg_temp.fixture_id('super2') and deletable)
+    then raise exception 'Super Admin cannot delete eligible accounts'; end if;
+  if exists(select 1 from public.platform_user_accounts(null) where member_id=pg_temp.fixture_id('super1') and deletable)
+    or exists(select 1 from public.platform_user_accounts(foreign_wid) where member_id=pg_temp.fixture_id('foreign_owner') and deletable)
+    then raise exception 'Self or last workspace owner deletion was enabled'; end if;
+  perform public.delete_platform_user(wid,pg_temp.fixture_id('owner2'),'owner2@role-scope.test');
+  if exists(select 1 from public.platform_user_accounts(wid) where member_id=pg_temp.fixture_id('owner2'))
+    then raise exception 'Eligible owner deletion did not complete'; end if;
+end $$;
+rollback;
