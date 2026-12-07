@@ -4,8 +4,8 @@ import { DetailSheet } from './detail-sheet'
 import { RecordEditForm, RecordRemovalDialog } from './record-controls'
 import { deleteStaffAccount, moveStaffMember, removeStaffMember, transferAndRemoveStaff } from './staff-actions'
 
-export function MemberLifecycleControls({wid, member, name, email, filters, destinations, owner, successors}:{
-  wid:string; member:string; name:string; email:string|null; filters:string; owner?:boolean
+export function MemberLifecycleControls({wid, member, name, email, filters, destinations, owner, successors, platformAdmin=false}:{
+  wid:string; member:string; name:string; email:string|null; filters:string; owner?:boolean; platformAdmin?:boolean
   destinations:{id:string;name:string}[]; successors?:{id:string;name:string}[]
 }) {
   return <>
@@ -29,8 +29,8 @@ export function MemberLifecycleControls({wid, member, name, email, filters, dest
       size="sm" pendingLabel="Removing…" action={removeStaffMember.bind(null,wid,member,filters)}
       triggerVariant="ghost" triggerIcon={<UserRoundMinus aria-hidden="true"/>}
       description={name+' will lose access to this workspace and their tasks here will become unassigned.'}/>}
-    {!owner && email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete account for '+name} confirmationEmail={email}
+    {(!owner || platformAdmin) && email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete account for '+name} confirmationEmail={email}
       size="sm" pendingLabel="Deleting…" action={deleteStaffAccount.bind(null,wid,member,filters)}
-      description={<>Permanently delete <strong><bdi>{name}</bdi></strong>’s sign-in, profile, memberships, and personal time entries. Shared work is kept.</>}/>}
+      description={<>Permanently delete <strong><bdi>{name}</bdi></strong>’s sign-in, profile, memberships, and personal time entries. Shared work is kept. Sole ownership must be transferred before deletion.</>}/>}
   </>
 }
