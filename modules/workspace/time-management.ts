@@ -61,12 +61,16 @@ function choice<T extends string>(
     : fallback;
 }
 
+export const canViewTeamTime = (role: string) =>
+  ["owner", "admin", "md", "head", "manager", "lead"].includes(role);
+export const canReviewTeamTime = (role: string) => ["head", "owner", "md"].includes(role);
+
 export function timeFilters(query: TimeQuery, role: string) {
-  const canReview = ["head", "owner", "md"].includes(role);
+  const canView = canViewTeamTime(role);
   const page = z.coerce.number().int().min(1).max(100000).safeParse(query.page);
   return {
-    scope: canReview
-      ? choice(scopes, query.scope, role === "md" ? "review" : "mine")
+    scope: canView
+      ? choice(scopes, canReviewTeamTime(role) || query.scope !== "review" ? query.scope : undefined, "visible")
       : ("mine" as const),
     period: choice<keyof typeof periods>(periods, query.period, "all"),
     kind: choice({ all: "All", ...kinds }, query.kind, "all"),
