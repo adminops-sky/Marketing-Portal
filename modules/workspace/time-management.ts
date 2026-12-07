@@ -70,7 +70,7 @@ export function timeFilters(query: TimeQuery, role: string) {
   const page = z.coerce.number().int().min(1).max(100000).safeParse(query.page);
   return {
     scope: canView
-      ? choice(scopes, canReviewTeamTime(role) || query.scope !== "review" ? query.scope : undefined, "visible")
+      ? choice<keyof typeof scopes>(scopes, canReviewTeamTime(role) || query.scope !== "review" ? query.scope : undefined, "visible")
       : ("mine" as const),
     period: choice<keyof typeof periods>(periods, query.period, "all"),
     kind: choice({ all: "All", ...kinds }, query.kind, "all"),
