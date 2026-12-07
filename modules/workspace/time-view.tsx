@@ -25,6 +25,8 @@ import {
   scopes,
   timeDashboard,
   timeFilters,
+  canViewTeamTime,
+  canReviewTeamTime,
   type AccountOptions,
   type TimeEntry,
   type TimeQuery,
@@ -317,7 +319,8 @@ export async function TimeTracker({
   const filters = timeFilters(query, ctx.role);
   const canLog =
     ctx.sectionLevels.time !== "view" && !readOnlyRoles.includes(ctx.role);
-  const canReview = ["owner", "md", "head"].includes(ctx.role);
+  const canReview = canReviewTeamTime(ctx.role);
+  const canViewTeam = canViewTeamTime(ctx.role);
   const path = workspaceViewPath(wid, "time");
   const today = portalWallTime(new Date()).day;
   const isFortnight = filters.period === "2w" && filters.scope === "review";
@@ -485,6 +488,7 @@ export async function TimeTracker({
           today={today}
           canLog={canLog}
           canReview={canReview}
+          canViewTeam={canViewTeam}
           isFortnight={isFortnight}
         />
       </Suspense>
@@ -501,6 +505,7 @@ async function TimeLog({
   today,
   canLog,
   canReview,
+  canViewTeam,
   isFortnight,
 }: {
   ctx: Context;
@@ -511,6 +516,7 @@ async function TimeLog({
   today: string;
   canLog: boolean;
   canReview: boolean;
+  canViewTeam: boolean;
   isFortnight: boolean;
 }) {
   const wid = ctx.workspace.id;
@@ -705,8 +711,8 @@ async function TimeLog({
         className={styles.timeFilters}
         aria-label="Filter time entries"
       >
-        {canReview && <FormSelect label="Entry scope" name="scope" defaultValue={filters.scope}
-          options={Object.entries(scopes).map(([value,label])=>({value,label}))}/>}
+        {canViewTeam && <FormSelect label="Entry scope" name="scope" defaultValue={filters.scope}
+          options={Object.entries(scopes).filter(([value])=>value!=="review" || canReview).map(([value,label])=>({value,label}))}/>}
         <FormSelect label="Period" name="period" defaultValue={filters.period}
           options={Object.entries(periods).map(([value,label])=>({value,label}))}/>
         <FormSelect label="Type" name="kind" defaultValue={filters.kind}
