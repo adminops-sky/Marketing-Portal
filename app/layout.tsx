@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import Script from 'next/script'
 import { GeistSans } from 'geist/font/sans'
 import './globals.css'
 import localFont from 'next/font/local'
@@ -19,8 +18,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const nonce = (await headers()).get('x-nonce') ?? undefined
   // The theme bootstrap can update the document root before hydration.
   return <html lang="en" className={GeistSans.variable+' '+oxanium.variable} suppressHydrationWarning>
+    <head>
+      <script id="portal-theme" nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootstrap }}/>
+    </head>
     <body>
-      <Script id="portal-theme" strategy="beforeInteractive" nonce={nonce}>{themeBootstrap}</Script>
       {children}
     </body>
   </html>
