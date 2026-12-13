@@ -135,12 +135,6 @@
   .mobileLabel { display:block; font-size:.6875rem; color:var(--muted-text); margin-block-end:.125rem; }
 }
 
-.dashboardSource {
-  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.625rem 1rem;
-  padding:.75rem 1rem; font-size:.875rem;
-}
-.dashboardSource p { margin-block-start:.125rem; color:var(--muted-text); font-size:.8125rem; }
-.sourceLinks { display:flex; flex-wrap:wrap; gap:.5rem; }
 .advisorHeader { align-items:center; flex-wrap:wrap; gap:.75rem; }
 .advisorHeader h2 { display:flex; gap:.5rem; align-items:center; }
 .advisorHeader h2 svg,.advisorAction svg { color:var(--primary); flex:none; }

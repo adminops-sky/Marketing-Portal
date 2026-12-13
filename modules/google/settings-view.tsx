@@ -52,6 +52,7 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
   const selectedSource = asGoogleSource(query.googleSource)
   const notice = typeof query.google === 'string' && Object.hasOwn(settingNotices, query.google) ? settingNotices[query.google] : undefined
   const noticeIsError = ['denied','error','settingsError','setup','syncFailed','syncMigration','syncRate'].some(code=>query.google===code)
+  const now = new Date().getTime()
   const ready = settings?.setup.mappingStorage === true && settings.setup.missing.length === 0
   const update = updateGoogleIntegration.bind(null, wid)
 
@@ -80,7 +81,7 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
           <Submit secondary>{settings.enabled ? 'Disable reports' : 'Enable reports'}</Submit>
         </form>
       </div>
-      {(!ready || !settings.setup.workerSecret) && <section className={styles.setup} aria-label="Google deployment setup">
+      {(!ready || !settings.setup.workerSecret || settings.setup.vaultReady===false) && <section className={styles.setup} aria-label="Google deployment setup">
         <div>
           <h3>{ready ? 'Scheduled sync setup' : 'Google OAuth setup required'}</h3>
           <p>{ready ? 'An authorized source can sync from this page. Configure the worker for automatic updates.'
@@ -92,6 +93,7 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
               <code key={setting}>{setting}</code>)}
           </dd></div>}
           {!ready && settings.setup.callbackUrl && <div><dt>Google OAuth redirect URI</dt><dd><code>{settings.setup.callbackUrl}</code></dd></div>}
+          {settings.setup.vaultReady===false && <div><dt>Supabase schedule inactive</dt><dd>Match Vault entries <code>jupiter_google_worker_origin</code> and <code>jupiter_google_sync_secret</code> to the portal HTTPS origin and worker secret. Use Sync now while scheduling is offline.</dd></div>}
           {!settings.setup.workerSecret && <div><dt>Scheduled sync</dt><dd><code>GOOGLE_SYNC_CRON_SECRET</code> on the server and matching worker settings in Supabase Vault</dd></div>}
         </dl>
       </section>}
@@ -133,8 +135,11 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
                 </details>}
               </div>}
               {selected && <>
+                {!mapping && status==='connected' && <p>Choose a resource for this client to start collecting reports.</p>}
                 {mapping && <div className={styles.mappingStatus}>
                   <div><span className={'badge ' + styles.sourceStatus} data-status={mapping.status}>{googleMappingLabels[mapping.status]}</span>
+                    {mapping.syncEnabled && mapping.lastSuccessAt && now-Date.parse(mapping.lastSuccessAt)>mapping.refreshHours*3600000 &&
+                      <span>Past the refresh interval. Sync now and check the worker schedule.</span>}
                     <span>{mapping.lastSuccessAt ? <>Last successful sync <time dateTime={mapping.lastSuccessAt}>{formatPortalTime(mapping.lastSuccessAt)}</time></>
                       : !ready ? 'Waiting for deployment setup' : status!=='connected' ? 'Authorize this source to start syncing' : 'Waiting for the first sync'}</span></div>
                   <form action={update}>

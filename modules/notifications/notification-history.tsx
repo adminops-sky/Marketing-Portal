@@ -2,7 +2,8 @@
 
 import { CheckCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { Fragment, useEffect, useRef, useState, useTransition } from 'react'
+import { formatPortalDate, portalWallTime } from '@/lib/portal-time'
 import { Button } from '@/components/ui/button'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationStateEvent, saveNotificationState } from './notification-item'
@@ -61,8 +62,15 @@ export function NotificationHistory({page,filter}:{page:NotificationPage;filter:
         onClick={()=>void save(latest,true,true)}><CheckCheck aria-hidden="true"/>Mark all as read</Button>}
     </div>
     {failed && <p className={styles.feedback} role="alert">The notification could not be updated. Try again.</p>}
-    {current.items.length ? <ul className={styles.items} aria-label="Notifications">
-      {current.items.map(item=><NotificationItem key={item.id} item={item} saving={busy} onState={(id,read)=>void save(id,read)}/>)}
+    {current.items.length ? <ul className={styles.items} aria-label="Notifications" tabIndex={0}>
+      {current.items.map((item,index)=>{
+        const day=portalWallTime(item.when).day
+        return <Fragment key={item.id}>
+          {(!index || day!==portalWallTime(current.items[index-1].when).day) &&
+            <li className={styles.day}><time dateTime={day}>{formatPortalDate(day)}</time></li>}
+          <NotificationItem item={item} saving={busy} onState={(id,read)=>void save(id,read)}/>
+        </Fragment>
+      })}
     </ul> : <p className={styles.feedback}>{filter==='unread'?'No unread notifications match these filters.':'No notifications match these filters.'}</p>}
   </>
 }

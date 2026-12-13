@@ -46,20 +46,28 @@ export async function accountApproval(db: Awaited<ReturnType<typeof database>>) 
   return data
 }
 
-export const authenticatedSession = cache(async (invite?: string, authorizationId?: string) => {
+export const passwordSetupSession = cache(async (invite?: string, authorizationId?: string) => {
   const db = await database()
   const { data, error } = await db.auth.getClaims()
   const user = data?.claims.sub
   if (error || !user) redirect(authPagePath('/login',authContinuation(invite,authorizationId)))
   const name = data.claims.user_metadata?.display_name
   const displayName = typeof name === 'string' ? name.trim().slice(0,80) : ''
-  return { db, user, sessionId: data.claims.session_id, email: data.claims.email ?? '', displayName,
+  return { db, user, approval: await accountApproval(db), sessionId: data.claims.session_id, email: data.claims.email ?? '', displayName,
     avatarRevision:profileAvatarRevision(data.claims.user_metadata) }
+})
+
+export const authenticatedSession = cache(async (invite?: string, authorizationId?: string) => {
+  const session = await passwordSetupSession(invite,authorizationId)
+  if (session.approval === 'password-required') {
+    redirect(authPagePath('/auth/staff-invitation',authContinuation(invite,authorizationId)))
+  }
+  return session
 })
 
 export const authenticated = cache(async (invite?: string, authorizationId?: string) => {
   const session = await authenticatedSession(invite,authorizationId)
-  const approval = await accountApproval(session.db)
+  const { approval } = session
   const continuation = authContinuation(invite,authorizationId)
   if (approval === 'missing') redirect(authPagePath('/login',continuation,'session-ended'))
   if (approval !== 'approved') redirect(authPagePath('/pending-approval',continuation))

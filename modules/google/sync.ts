@@ -46,7 +46,7 @@ async function syncOne(db:Service,config:GoogleConfig,claim:Claim) {
     return await finish(db,claim,'ready',{totals,rows:rows.filter(row=>row.grain!=='total'),detailLimited})
   } catch (problem) {
     const error = problem instanceof GoogleError ? problem : new GoogleError('failed')
-    const outcome = error.code==='permission'?'permission':error.code==='rate'?'delayed':'failed'
+    const outcome = error.accessDenied?'permission':error.code==='rate'?'delayed':'failed'
     const jitter = Math.floor(Math.random()*30)
     const delay = Math.max(error.retryAfter ?? 0, 60 * 2 ** Math.min(claim.failure_count,outcome==='permission'?10:8)+jitter)
     return finish(db,claim,outcome,null,delay)

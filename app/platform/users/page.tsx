@@ -70,8 +70,10 @@ export default async function PlatformUsers({searchParams}:{
     && ['localhost','127.0.0.1','[::1]'].includes(new URL(endpoint).hostname)
   const managers=ctx && creating ? await staffManagerOptions(ctx,departmentNames) : []
   const person=target?.data
-  const roleOptions=availableRoles.filter(option=>!option.archived || option.code===person?.member_role)
+  const canPromote=superAdmin && !!ctx && !!person && !person.approval_pending
+  const roleOptions:{value:string;label:string}[]=availableRoles.filter(option=>!option.archived || option.code===person?.member_role)
     .map(option=>({value:option.code,label:option.name}))
+  if (canPromote) roleOptions.push({value:'super_admin',label:'Super Admin · All workspaces'})
   const title=ctx ? ctx.workspace.name+' users' : 'Super Admin accounts'
 
   function roleName(row:UserRow) {
@@ -161,7 +163,7 @@ export default async function PlatformUsers({searchParams}:{
                   description={<>Permanently delete the sign-in and profile for <strong><bdi>{name}</bdi></strong>? Shared work is kept, but personal time entries and completion history are removed. Transfer sole ownership before deletion.</>}/>
                   : <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
                     size="sm" pendingLabel="Revoking…" confirmationEmail={row.email} action={revokeSuperAdmin.bind(null,row.member_id)}
-                    description={<><bdi>{name}</bdi> will lose platform-wide access. Their sign-in and workspace memberships stay active.</>}/>)}
+                    description={<><bdi>{name}</bdi> will lose platform-wide access. They’ll become a Member in each workspace. Ownership and sign-in stay intact.</>}/>)}
                 {!ctx && row.deletable && row.email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Permanently delete '+name}
                   size="sm" triggerVariant="ghost" confirmationEmail={row.email} pendingLabel="Deleting…"
                   action={removePlatformUser.bind(null,null,row.member_id)}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compareReportNumbers, reportPeriod } from './report-presentation.ts'
+import { compareReportNumbers, googlePeakDay, reportPeriod } from './report-presentation.ts'
 
 const now = '2026-12-05'
 
@@ -29,4 +29,12 @@ test('sorts measured zeros with numbers and places unavailable values last in ei
   assert.deepEqual([...values].sort((a, b) => compareReportNumbers(a, b, 'asc')), [-2, 0, 8, null, undefined])
   assert.deepEqual([...values].sort((a, b) => compareReportNumbers(a, b, 'desc')), [8, 0, -2, null, undefined])
   assert.equal(compareReportNumbers(undefined, 0, 'desc'), 1)
+})
+
+test('peak insights require a complete period and non-flat observations',()=>{
+  const trend = [{date:'2026-12-01',metrics:{clicks:4,sessions:6}},{date:'2026-12-02',metrics:{clicks:8,sessions:6}}]
+  assert.equal(googlePeakDay('search_console',{complete:false,trend}), null)
+  assert.equal(googlePeakDay('ga4',{complete:true,trend}), null)
+  assert.equal(googlePeakDay('ads',{complete:true,trend}), null)
+  assert.equal(googlePeakDay('search_console',{complete:true,trend}), 'Clicks peaked at 8 on Dec 2, 2026.')
 })

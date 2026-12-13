@@ -18,8 +18,28 @@ const statuses = [
   { key:'finished', total:'finished', label:'Approved or completed', color:'var(--task-chart-finished)' },
 ] as const
 
-export function TaskReviewSummary({mine,totals,trend}:{mine:boolean;totals:MissionControlData['review'];trend:MissionControlData['trend']}) {
-  const total = totals ? totals.active + totals.in_review + totals.finished : 0
+export function TaskDistribution({totals}:{totals:Pick<NonNullable<MissionControlData['review']>,'active'|'in_review'|'finished'>}) {
+  const total = totals.active + totals.in_review + totals.finished
+  return <div className={styles.missionDistribution}>
+    <p className={styles.missionTotal}><strong>{formatCount.format(total)}</strong> {total===1 ? 'task' : 'tasks'}</p>
+    {total > 0
+      ? <div className={styles.taskDistribution} aria-hidden="true">
+        {statuses.filter(status=>totals[status.total]>0).map(({key,total:field,color})=>
+          <span key={key} style={{width:(totals[field]/total*100)+'%',background:color}}/>)}
+      </div>
+      : <p className={styles.missionNote}>No assignments in this scope.</p>}
+    <ul className={styles.missionStatusCounts} aria-label="Task status counts and shares">
+      {statuses.map(({key,total:field,label,color})=><li key={key}>
+        <span className="chart-key" style={{background:color}} aria-hidden="true"/>
+        <span>{label}</span>
+        <strong>{formatCount.format(totals[field])}</strong>
+        <small>{total ? formatPercent.format(totals[field]/total) : '—'}</small>
+      </li>)}
+    </ul>
+  </div>
+}
+
+export function TaskReviewSummary({mine,totals,trend,period}:{mine:boolean;period:string;totals:MissionControlData['review'];trend:MissionControlData['trend']}) {
   const hasActivity = trend.some(row=>row.active+row.review+row.finished>0)
   const dates = trend.map(row=>shortDate.format(new Date(row.day+'T12:00:00Z')))
 
@@ -27,31 +47,15 @@ export function TaskReviewSummary({mine,totals,trend}:{mine:boolean;totals:Missi
     <header className="panel-header">
       <div>
         <h2 id="operations-review-title">Task progress</h2>
-        <p>{mine ? 'Your assignments across all dates' : 'Visible assignments across all dates'}</p>
+        <p>{mine ? 'Your assignments' : 'Visible tasks'} created in {period}</p>
       </div>
     </header>
     {!totals ? <Empty title="Task progress could not load">Refresh the page to try again.</Empty>
       : <>
-        <div className={styles.missionDistribution}>
-          <p className={styles.missionTotal}><strong>{formatCount.format(total)}</strong> {total===1 ? 'task' : 'tasks'}</p>
-          {total > 0
-            ? <div className={styles.taskDistribution} aria-hidden="true">
-              {statuses.filter(status=>totals[status.total]>0).map(({key,total:field,color})=>
-                <span key={key} style={{width:(totals[field]/total*100)+'%',background:color}}/>)}
-            </div>
-            : <p className={styles.missionNote}>No assignments in this scope.</p>}
-          <ul className={styles.missionStatusCounts} aria-label="Task status counts and shares">
-            {statuses.map(({key,total:field,label,color})=><li key={key}>
-              <span className="chart-key" style={{background:color}} aria-hidden="true"/>
-              <span>{label}</span>
-              <strong>{formatCount.format(totals[field])}</strong>
-              <small>{total ? formatPercent.format(totals[field]/total) : '—'}</small>
-            </li>)}
-          </ul>
-        </div>
+        <TaskDistribution totals={totals}/>
         <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
-          <h3 id="mission-trend-title">Tasks created in the last 14 days</h3>
-          <p className={styles.missionNote}>Each bar shows tasks created that day, grouped by current status</p>
+          <h3 id="mission-trend-title">Tasks created in {period}</h3>
+          <p className={styles.missionNote}>Daily totals grouped by current status</p>
           {hasActivity
             ? <TaskStatusTrend trend={trend} series={statuses}/>
             : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}

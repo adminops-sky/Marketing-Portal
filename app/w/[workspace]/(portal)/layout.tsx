@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 import type { ReactNode } from 'react'
+import { RefreshAccess } from '@/modules/workspace/refresh-access'
 import { WorkspaceShell } from '@/components/workspace-shell'
 import { getGoogleReportAccess } from '@/modules/google/server'
 import { workspaceList } from '@/modules/workspace/data'
@@ -22,5 +23,8 @@ export default async function PortalLayout({children,params}: {
     initialOpen={jar.get('sidebar_state')?.value!=='false'} role={ctx.role} email={ctx.email} displayName={ctx.displayName}
     avatarRevision={ctx.avatarRevision} platformAdmin={ctx.platformAdmin} demo={demoWorkspace.data===workspace} googleReports={googleReports}
     canManageTopics={(ctx.role==='owner' || ctx.role==='admin') && ctx.features.includes('staff') && ctx.sectionLevels.staff==='full'}
-    workspaceRoleName={customRole?.data?.[0]?.name ?? ctx.roleNames[ctx.role]}>{children}</WorkspaceShell>
+    workspaceRoleName={customRole?.data?.[0]?.name ?? ctx.roleNames[ctx.role]}>
+    <RefreshAccess/>
+    {children}
+  </WorkspaceShell>
 }

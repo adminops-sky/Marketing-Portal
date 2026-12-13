@@ -31,11 +31,33 @@ insert into public.projects(id,workspace_id,name) values
   (pg_temp.fixture_id('other_project'),pg_temp.fixture_id('other_workspace'),'Other plan');
 insert into public.tasks(id,workspace_id,project_id,title,created_by,assignee,status,review_rating) values
   (pg_temp.fixture_id('task'),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Member task',pg_temp.fixture_id('owner'),pg_temp.fixture_id('member'),'doing',null),
-  (gen_random_uuid(),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Owner task',pg_temp.fixture_id('owner'),pg_temp.fixture_id('owner'),'done',4),
+  (gen_random_uuid(),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Owner task',pg_temp.fixture_id('owner'),pg_temp.fixture_id('owner'),'approved',4),
   (gen_random_uuid(),pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('other_project'),'Outside scope',pg_temp.fixture_id('other_owner'),pg_temp.fixture_id('other_owner'),'review',null);
+insert into public.time_accounts(id,workspace_id,name,account_group)
+values(pg_temp.fixture_id('workspace'),pg_temp.fixture_id('workspace'),'Portal client','ext');
+insert into public.google_report_mappings(workspace_id,client_id,source,resource_id,resource_name,history_days,refresh_hours,priorities,status)
+values(pg_temp.fixture_id('workspace'),pg_temp.fixture_id('workspace'),'ga4','12345','Analytics',30,24,'','pending');
+update public.google_report_mappings set status='failed' where workspace_id=pg_temp.fixture_id('workspace');
+update public.google_report_mappings set status='permission' where workspace_id=pg_temp.fixture_id('workspace');
+update public.google_report_mappings set status='ready' where workspace_id=pg_temp.fixture_id('workspace');
+do $$ begin
+  if (select count(*) from private.portal_notification_events where workspace_id=pg_temp.fixture_id('workspace')
+      and detail_code in ('google_failed','google_recovered'))<>2
+    then raise exception 'Google state transition alerts did not deduplicate'; end if;
+  if has_function_privilege('authenticated','public.google_worker_configured(text,text)','execute')
+    or has_function_privilege('anon','public.google_worker_configured(text,text)','execute')
+    then raise exception 'Google worker health check exposed'; end if;
+end $$;
 insert into private.agent_workspace_grants(workspace_id,user_id,oauth_client_id,resource_uri,expires_at) values
   (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('owner'),'fixture-client','https://dashboard.test/api/mcp',now()+interval '1 hour');
 
+update public.tasks set due_on=(statement_timestamp() at time zone 'Africa/Cairo')::date where id=pg_temp.fixture_id('task');
+select private.inbox_reminders();
+select private.inbox_reminders();
+do $$ begin
+  if (select count(*) from private.portal_notification_events where resource_id=pg_temp.fixture_id('task') and detail_code='due')<>1
+    then raise exception 'Expected one deadline alert'; end if;
+end $$;
 select set_config('request.jwt.claim.sub',pg_temp.fixture_id('owner')::text,true);
 set local role authenticated;
 
@@ -51,6 +73,15 @@ declare
   portal_counts jsonb;
   delegated jsonb;
 begin
+  perform public.management_advisor_pilot(wid,true);
+  if period#>>'{accounts,0,assigned}' is distinct from '0' or period#>>'{accounts,0,created_at}' is null
+    then raise exception 'Client totals missing'; end if;
+  if jsonb_array_length(public.mission_control_period(wid,false,true,false,today,today)->'queue')<>1
+    or public.command_center_period_tasks(wid,null,'all',1,today,today)->>'total' is distinct from '2'
+    or public.command_center_period_tasks(wid,null,'all',1,today,today)#>>'{rows,0,created_at}' is null
+    or public.command_center_period_tasks(wid,null,'all',1,today-1,today-1)->>'total' is distinct from '0'
+    or public.management_advisor_period(wid,today,today)->'current' is null
+    then raise exception 'Period dashboard failed'; end if;
   if (select count(*) from public.tasks where workspace_id=wid)<>2 or page->>'total' is distinct from '2'
     or period->'tasks'->>'assigned' is distinct from '2'
     or (select sum(active+in_review+finished) from public.task_progress_details(wid,null,false)) is distinct from 2::numeric
@@ -80,9 +111,10 @@ begin
   if not (public.mission_control_summary(wid,false,false,false) @> '{"review":null,"trend":[],"timers":[]}')
     then raise exception 'Disabled sections returned Mission Control values'; end if;
 
+  if public.overview(wid)->>'open_tasks' is distinct from '1' then raise exception 'Approved task counted as open'; end if;
   select jsonb_build_object(
     'projects',(select count(*) from public.projects where workspace_id=wid),
-    'open_tasks',(select count(*) from public.tasks where workspace_id=wid and status not in ('done','cancelled')),
+    'open_tasks',(select count(*) from public.tasks where workspace_id=wid and status not in ('approved','done','cancelled')),
     'collected_signals',(select count(*) from public.signals where workspace_id=wid),
     'unreviewed_signals',(select count(*) from public.signals where workspace_id=wid and review_status='pending')
   ) into portal_counts;
@@ -98,7 +130,7 @@ end $$;
 
 -- A newly invited owner has no reporting descendants or personal assignments.
 -- Shared dashboard results must be independent of those relationships.
-do $
+do $$
 declare
   wid uuid := pg_temp.fixture_id('workspace');
   outside uuid := pg_temp.fixture_id('other_workspace');
@@ -125,7 +157,7 @@ begin
     raise exception 'New owner opened a foreign workspace assignment page';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('owner')::text,true);
-end $;
+end $$;
 
 select set_config('request.jwt.claim.sub',pg_temp.fixture_id('member')::text,true);
 do $$

@@ -1,9 +1,8 @@
 'use client'
 
-import Link from 'next/link'
 import { useSyncExternalStore } from 'react'
 import { Submit } from '@/components/submit'
-import { invitePath } from '@/lib/invite-continuation'
+import styles from '@/app/login/login.module.css'
 import { staffEmailRedirectFragment, staffInvitationNotices } from '@/modules/workspace/staff-invitation'
 import { verifyStaffInvitation } from './actions'
 
@@ -17,24 +16,21 @@ export function StaffInvitationRedirect({ invite }: { invite: string }) {
   const fragment = useSyncExternalStore(subscribe, () => window.location.hash, () => null)
   if (fragment === null) return <>
     <p aria-live="polite">Checking your invitation…</p>
-    <noscript><Link className="quiet-link" href={invitePath('/login', invite)}>Continue to sign in</Link></noscript>
+    <noscript>Enable JavaScript to verify this link or sign in with your password.</noscript>
   </>
   const result = staffEmailRedirectFragment(invite, fragment)
 
   if (result.session) return <>
-    <p>Verify this email link to continue to the workspace.</p>
-    <form className="form-grid single" action={verifyStaffInvitation} onSubmit={() => {
+    <form className={styles.form} action={verifyStaffInvitation} onSubmit={() => {
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     }}>
       <input type="hidden" name="invite" value={result.session.invite}/>
       <input type="hidden" name="refresh_token" value={result.session.refresh_token}/>
       <input type="hidden" name="type" value={result.session.type}/>
-      <Submit>Verify invitation</Submit>
+      <div className={styles.submit}><Submit>Verify invitation</Submit></div>
     </form>
   </>
 
-  return <>
-    <div className="notice warning" role="alert">{staffInvitationNotices[result.notice]}</div>
-    <Link className="quiet-link" href={invitePath('/login', invite)}>Continue to sign in</Link>
-  </>
+  if (!fragment) return <p className="mt-4">Sign in with the invited email address, or request a setup link to create a password.</p>
+  return <div className="notice warning" role="alert">{staffInvitationNotices[result.notice]}</div>
 }

@@ -34,8 +34,8 @@ function DateControl({ label, name, unit, value, today, onChange }: {
   </div>
 }
 
-export function ChartPeriodFilter({ unit, date, end, today, sample = false, preserved }: {
-  unit:ChartPeriod; date:string; end?:string; today:string; sample?:boolean; preserved:Record<string,string>
+export function ChartPeriodFilter({ unit, date, end, today, preserved }: {
+  unit:ChartPeriod; date:string; end?:string; today:string; preserved:Record<string,string>
 }) {
   const [selected,setSelected] = useState(unit)
   const [value,setValue] = useState(unit==='range' ? (end ?? today) : date)
@@ -46,7 +46,6 @@ export function ChartPeriodFilter({ unit, date, end, today, sample = false, pres
     : activityRangeDays(from,to) > activityRangeLimit ? 'Select up to '+activityRangeLimit+' days.' : ''
 
   return <Form action="" scroll={false} prefetch={false} className={styles.filter} data-range={range || undefined} aria-label="Chart date filter">
-    {sample && <input type="hidden" name="sample" value="1"/>}
     {Object.entries(preserved).map(([name, value]) => <input key={name} type="hidden" name={name} value={value}/>)}
     <FormSelect name="period" label="Period" value={selected} options={units} onValueChange={next=>setSelected(next as ChartPeriod)}/>
     {range ? <>

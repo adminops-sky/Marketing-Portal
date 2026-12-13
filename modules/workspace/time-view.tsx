@@ -34,6 +34,7 @@ import {
 import { workspaceViewPath } from "./navigation";
 import { DetailSheet } from "./detail-sheet";
 import { RecordRemovalDialog } from "./record-controls";
+import { WorkingHours } from "./working-hours";
 import { TimeBulkReview } from "./time-bulk-review";
 import { WorkTimer } from "./work-timer";
 import { TimeDestinationFields, type TimeTaskOption } from "./time-destination-fields";
@@ -466,6 +467,9 @@ export async function TimeTracker({
             </li>)}
           </ul> : <Empty title="No saved task timers yet">Select a task and use Stop and save to log your time.</Empty>}
       </section>}
+      <Suspense fallback={<p role="status">Loading working hours…</p>}>
+        <WorkingHours ctx={ctx} query={query} today={today}/>
+      </Suspense>
       <Suspense
         key={JSON.stringify(filters)}
         fallback={
@@ -695,14 +699,6 @@ async function TimeLog({
             <dt>Approved</dt>
             <dd>{compactDuration(dashboard.summary?.approvedSeconds ?? 0)}</dd>
           </div>
-          {dashboard.capacityHours !== null &&
-            filters.kind === "all" &&
-            filters.status === "all" && (
-              <div>
-                <dt>Workday capacity</dt>
-                <dd>{dashboard.capacityHours} h</dd>
-              </div>
-            )}
         </dl>
       </header>
       <form

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { afterAuthPath, authContinuation, authPagePath } from '@/lib/invite-continuation'
-import { accountApproval, authenticatedSession } from '@/lib/supabase'
+import { authenticatedSession } from '@/lib/supabase'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { signOut } from '../auth/actions'
 import { AuthLayout } from '../login/auth-layout'
@@ -13,8 +13,7 @@ export default async function PendingApproval({ searchParams }: {
 }) {
   const query = await searchParams
   const continuation = authContinuation(query.invite, query.authorization_id)
-  const { db, email } = await authenticatedSession(continuation.invite, continuation.authorizationId)
-  const status = await accountApproval(db)
+  const { approval: status, email } = await authenticatedSession(continuation.invite, continuation.authorizationId)
   if (status === 'approved') redirect(afterAuthPath(continuation))
   if (status === 'missing') redirect(authPagePath('/login',continuation,'session-ended'))
 

@@ -10,8 +10,8 @@ type Member = CommandCenterAnalytics['members'][number] & { profile?: string; ta
 
 const hours = (seconds: number) => (seconds / 3600).toLocaleString('en', { maximumFractionDigits: 1 })
 
-export function TeamPerformance({ members, showTasks, showTime }: {
-  members: Member[]; showTasks: boolean; showTime: boolean
+export function TeamPerformance({ members, showTasks, showTime, period, hoursHref }: {
+  members: Member[]; showTasks: boolean; showTime: boolean; period:string; hoursHref:string
 }) {
   const [query, setQuery] = useState('')
   const term = query.trim().toLocaleLowerCase()
@@ -20,7 +20,7 @@ export function TeamPerformance({ members, showTasks, showTime }: {
   return <section id="team-performance" className="panel" aria-labelledby="team-performance-title">
     <header className="panel-header flex-wrap items-end gap-3">
       <div><h2 id="team-performance-title">Team performance</h2>
-        <p>{showTasks && 'Current task assignments'}{showTasks && showTime && ' · '}{showTime && 'Hours logged this month'}</p>
+        <p>{showTasks && 'Tasks created in ' + period}{showTasks && showTime && ' · '}{showTime && <Link className="quiet-link" href={hoursHref}>Hours logged in {period} · View targets</Link>}</p>
       </div>
       {members.length > 0 && <label className="team-member-search">
         <span className="sr-only">Search team by name or title</span>
@@ -57,8 +57,7 @@ export function TeamPerformance({ members, showTasks, showTime }: {
               </div>
             </>}
             {showTime && <div><dt className="text-xs text-muted-foreground">Logged hours</dt>
-              <dd className="mt-1 font-semibold tabular-nums">{hours(member.seconds)} h
-                {member.capacity !== null && <span className="font-normal"> / {member.capacity} h</span>}</dd>
+              <dd className="mt-1 font-semibold tabular-nums">{hours(member.seconds)} h</dd>
               {showTasks && <dd className="text-xs text-muted-foreground">{hours(member.taskSeconds)} h on tasks</dd>}
             </div>}
           </dl>}

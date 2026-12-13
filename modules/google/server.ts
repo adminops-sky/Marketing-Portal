@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { createHash } from 'node:crypto'
 import { cache } from 'react'
 import { z } from 'zod'
 import { serviceDatabase } from '@/lib/supabase'
@@ -91,12 +92,18 @@ function toMapping(row:MappingRecord):GoogleMapping {
 export async function getGoogleSettings(ctx:GoogleContext):Promise<GoogleSettings> {
   requireManager(ctx)
   const wid = ctx.workspace.id
-  const [settings,grants,clients] = await Promise.all([
+  const service = serviceDatabase()
+  const config = getGoogleConfig()
+  const secret = googleSyncSecret()
+  const [settings,grants,clients,worker] = await Promise.all([
     enabledWorkspace(ctx),ctx.db.rpc('google_grant_statuses',{wid}).abortSignal(AbortSignal.timeout(8000)),getGoogleClients(ctx),
+    service && config && secret ? service.rpc('google_worker_configured',{
+      expected_origin:config.origin, secret_digest:createHash('sha256').update(secret).digest('hex'),
+    }).abortSignal(AbortSignal.timeout(4000)) : null,
   ])
   if (settings.error || grants.error) throw new GoogleError('unavailable')
   const statuses = z.partialRecord(z.enum(googleSources),z.enum(['connected','permission','disconnected'])).parse(grants.data)
-  const setup = { ...googleOAuthSetup(), mappingStorage: Boolean(serviceDatabase()), workerSecret: Boolean(googleSyncSecret()) }
+  const setup = { ...googleOAuthSetup(), mappingStorage: Boolean(service), workerSecret: Boolean(secret), vaultReady:worker?.data ?? null }
   const mappings:GoogleMapping[] = []
   const limit = 500
   for (let from=0; clients.length; from+=limit) {
@@ -207,7 +214,7 @@ export async function saveGoogleMapping(ctx:GoogleContext,input:GoogleMappingInp
     resource = await verifyGoogleResource(connection,source,id,managerId)
   }
   const {error} = await db.rpc('google_save_mapping',{wid,actor:ctx.user,client:clientId,source_name:source,
-    resource:id,resource_label:resource.name,manager:resource.managerId,source_timezone:resource.timezone,source_currency:resource.currency,
+    resource:resource.id,resource_label:resource.name,manager:resource.managerId,source_timezone:resource.timezone,source_currency:resource.currency,
     history:input.historyDays ?? googleHistoryDays.default,refresh:input.refreshHours ?? googleRefreshHours.default,
     pilot_priorities:(input.priorities ?? '').slice(0,googlePrioritiesLimit),verified_revision:grant?.revision ?? null})
   if (error) throw mappingError(error.code)
@@ -310,7 +317,7 @@ export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & 
           ])
           for (const [result,target] of [[now,current],[prior,previous]] as const) {
             if (!result || !target.totals) continue
-            target.totals = {...target.totals,users:result.limited?null:result.metrics.users}
+            target.totals = result.limited ? {...target.totals,users:null} : presentMetrics('ga4', result.metrics)
             target.complete &&= !result.limited
           }
           if (details) {
@@ -320,7 +327,7 @@ export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & 
           }
         }
       } catch (problem) {
-        if (problem instanceof GoogleError && problem.code==='permission') base.status='permission'
+        if (problem instanceof GoogleError && problem.accessDenied) base.status='permission'
         else if (problem instanceof GoogleError && problem.code==='rate') base.status='delayed'
       }
     }

@@ -5,6 +5,11 @@
   {{ if and (ge (len .RedirectTo) (len $staffPrefix)) (eq (slice .RedirectTo 0 (len $staffPrefix)) $staffPrefix) }}
   <p style="margin:0 0 20px">Open your invitation to verify your email and join the workspace.</p>
   <p style="margin:0 0 20px"><a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}&amp;type=invite" style="display:inline-block;padding:10px 16px;background-color:#a83c1f;color:#fff;font-weight:bold;text-decoration:none">Open invitation</a></p>
+  {{ $code := slice .RedirectTo (len $staffPrefix) }}
+  {{ if eq (len $code) 64 }}
+  <p style="margin:0 0 16px">Already signed in with this address? Enter this one-time code under Accept invitation.</p>
+  <p style="word-break:break-all;margin:0 0 16px"><code>{{ $code }}</code></p>
+  {{ end }}
   <p style="margin:0;color:#625550;font-size:14px">This invitation expires in one hour and can be used once.</p>
   {{ else }}
   <p style="margin:0 0 20px">Open your invitation to confirm your email address.</p>

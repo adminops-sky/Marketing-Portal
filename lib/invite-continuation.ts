@@ -27,8 +27,9 @@ export function authContinuation(invite: unknown, authorizationId: unknown) {
 
 type AuthContinuation = ReturnType<typeof authContinuation>
 
-export function authPagePath(path: '/login' | '/register' | '/auth/forgot-password' | '/pending-approval', continuation: AuthContinuation, notice?: string) {
+export function authPagePath(path: '/login' | '/register' | '/auth/forgot-password' | '/pending-approval' | '/auth/staff-invitation', continuation: AuthContinuation, notice?: string) {
   const params = new URLSearchParams()
+  if (path === '/auth/staff-invitation') params.set('password','1')
   if (notice) params.set('notice', notice)
   if (continuation.invite) params.set('invite', continuation.invite)
   if (continuation.authorizationId) params.set('authorization_id', continuation.authorizationId)

@@ -49,7 +49,7 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
           <Input name="manager" value={manager} onChange={event => setManager(event.target.value)} maxLength={12}
             inputMode="numeric" autoComplete="off" {...invalidField('manager', 'google-ads-manager-hint')}/>
         </Field>
-        <small id="google-ads-manager-hint">Enter the manager ID if access to this customer is through a manager account.</small>
+        <small id="google-ads-manager-hint">Find accessible resources checks the first eight direct logins for managed accounts. Enter a manager ID to search that account directly.</small>
         {fieldError('manager')}
       </div>}
     </div>
@@ -91,7 +91,10 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
       {discovered && (discovered.length ? <FormSelect label="Accessible resources" placeholder="Choose a resource"
         value={discovered.some(item => item.id === resource) ? resource : ''}
         options={discovered.map(item => ({ value: item.id, label: item.name, detail: item.name !== item.id ? item.id : undefined }))}
-        onValueChange={setResource}/> : <p role="status">Google returned no accessible resources for this connection.</p>)}
+        onValueChange={id => {
+          setResource(id)
+          if (source === 'ads') setManager(discovered.find(item => item.id === id)?.managerId ?? '')
+        }}/> : <p role="status">Google returned no accessible resources for this connection.</p>)}
     </div>}
   </form>
 }

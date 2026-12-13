@@ -1,4 +1,4 @@
-import { googleReportLimit, googleSources, type GoogleMappingStatus, type GoogleMetric, type GoogleSource } from './contracts.ts'
+import { googleReportLimit, googleSources, type GoogleReportPeriod, type GoogleMappingStatus, type GoogleMetric, type GoogleSource } from './contracts.ts'
 import { addGoogleDays, googleRangeLength, isGoogleDate } from './report-math.ts'
 
 export function reportPeriod(from: string | undefined, to: string | undefined, today: string) {
@@ -22,7 +22,7 @@ export function asGoogleSource(value: unknown): GoogleSource | undefined {
 export const googleMappingLabels: Record<GoogleMappingStatus, string> = {
   pending: 'Awaiting first sync',
   unverified: 'Awaiting verification',
-  ready: 'Up to date',
+  ready: 'Data available',
   permission: 'Permission required',
   delayed: 'Sync delayed',
   failed: 'Sync failed',
@@ -92,4 +92,25 @@ export function compareReportNumbers(a: number | null | undefined, b: number | n
   if (a == null) return b == null ? 0 : 1
   if (b == null) return -1
   return direction === 'asc' ? a - b : b - a
+}
+
+// Never present an observed high as the period peak when dates are missing.
+export function googlePeakDay(source:GoogleSource, period:Pick<GoogleReportPeriod,'complete'|'trend'>) {
+  if (!period.complete || period.trend.length<2 || source==='tag_manager') return null
+  const metric = source==='ads' ? 'conversions' : source==='ga4' ? 'sessions' : 'clicks'
+  let peak = 0
+  let date = ''
+  let ties = 0
+  for (const day of period.trend) {
+    const value = day.metrics?.[metric]
+    if (value == null) return null
+    if (value>peak) {
+      date = day.date
+      peak = value
+      ties = 1
+    } else if (value===peak) ties++
+  }
+  if (!date || ties===period.trend.length) return null
+  return googleMetricLabels[metric]+' peaked at '+number.format(peak)+' on '+formatGoogleDate(date)
+    +(ties>1 ? ' and '+(ties-1)+' other '+(ties===2?'day':'days') : '')+'.'
 }

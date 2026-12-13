@@ -21,7 +21,7 @@ insert into public.workspace_members(workspace_id,user_id,role) values
  ('83000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000003','owner'),
  ('83000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000004','lead');
 
--- A delegated invitation from an older onboarding flow can still be cancelled by its inviter.
+-- A delegated invitation from an older onboarding flow can only be cancelled by an authorized manager.
 insert into private.workspace_invites(digest,workspace_id,email,member_role,invited_by,expires_at)
 values (sha256(convert_to(repeat('a',64),'UTF8')),'83000000-0000-4000-8000-000000000001','cancel@fixture.test',
  'member','81000000-0000-4000-8000-000000000004',statement_timestamp()+interval '30 minutes');
@@ -31,11 +31,27 @@ set local request.jwt.claim.sub='81000000-0000-4000-8000-000000000004';
 do $$
 declare wid uuid:='83000000-0000-4000-8000-000000000001'; expiry timestamptz;
 begin
-  select i.expires_at into expiry from public.staff_invitation_lifecycle(wid) i where i.email='cancel@fixture.test' and i.can_cancel;
+  select i.expires_at into expiry from public.staff_invitation_lifecycle(wid) i where i.email='cancel@fixture.test' and not i.can_cancel;
   if not found then raise exception 'Lead cannot see their own pending invitation'; end if;
+  begin
+    perform public.hide_staff_invitation(wid,(select invitation_id from public.staff_invitation_lifecycle(wid) where email='cancel@fixture.test'));
+    raise exception 'Pending invitation was hidden';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.cancel_staff_invitation(wid,'cancel@fixture.test',expiry);
+    raise exception 'Lead cancelled an invitation';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000003',true);
   perform public.cancel_staff_invitation(wid,'cancel@fixture.test',expiry);
+  perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000004',true);
   if not exists(select 1 from public.staff_invitation_lifecycle(wid) i where i.email='cancel@fixture.test' and i.status='cancelled' and not i.can_cancel)
     then raise exception 'Cancelled invitation did not reach its terminal state'; end if;
+  perform public.hide_staff_invitation(wid,(select invitation_id from public.staff_invitation_lifecycle(wid) where email='cancel@fixture.test'));
+  if exists(select 1 from public.staff_invitation_lifecycle(wid) where email='cancel@fixture.test')
+    then raise exception 'Hidden entry is still visible'; end if;
+  perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000003',true);
+  if not exists(select 1 from public.staff_invitation_lifecycle(wid) where email='cancel@fixture.test' and status='cancelled')
+    then raise exception 'Hiding an entry affected another viewer'; end if;
 end $$;
 reset role;
 do $$ begin

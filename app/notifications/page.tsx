@@ -1,3 +1,7 @@
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { Submit } from '@/components/submit'
+import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { z } from 'zod'
@@ -13,6 +17,16 @@ import styles from '@/modules/notifications/notifications.module.css'
 export const metadata={title:'Notifications'}
 const ranges=['30','7','1'] as const
 
+const optionalAreas=notificationAreas.filter(area=>area!=='permissions' && area!=='account')
+
+async function updatePreferences(form:FormData) {
+  'use server'
+  const {db}=await authenticatedSession()
+  const {error}=await db.rpc('notification_preferences',{muted_areas:optionalAreas.filter(area=>form.has(area))})
+  revalidatePath('/notifications')
+  redirect('/notifications?preferences='+(error?'failed':'saved'))
+}
+
 export default async function Notifications({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const [{db},query]=await Promise.all([authenticatedSession(),searchParams])
   const filter=z.enum(readFilters).safeParse(query.state).data ?? 'all'
@@ -21,8 +35,11 @@ export default async function Notifications({searchParams}:{searchParams:Promise
   const before=eventId.safeParse(query.before).data
   const anchor=z.iso.datetime().safeParse(query.at).data ?? new Date().toISOString()
   const anchorTime=Date.parse(anchor)
-  const {page}=await loadNotificationFeed(db,{view:'history',before,filter,area,
-    start:range==='30'?null:new Date(anchorTime-Number(range)*86_400_000).toISOString()})
+  const [{data:muted},{page}]=await Promise.all([
+    db.rpc('notification_preferences',{muted_areas:null}).abortSignal(AbortSignal.timeout(4000)),
+    loadNotificationFeed(db,{view:'history',before,filter,area,
+      start:range==='30'?null:new Date(anchorTime-Number(range)*86_400_000).toISOString()}),
+  ])
   function path(state=filter,cursor?:string) {
     const params=new URLSearchParams({state,range})
     if (area) params.set('type',area)
@@ -36,10 +53,21 @@ export default async function Notifications({searchParams}:{searchParams:Promise
   return <main className={styles.history}>
     <header className={styles.historyHeader}>
       <Brand/>
+      {muted && <DetailSheet title="Mute notification types" label="Preferences" triggerSize="sm"
+        description="Checked types are hidden in your inbox and bell across workspaces. Account and permission alerts stay on.">
+        <form action={updatePreferences} className="grid gap-3">
+          {optionalAreas.map(area=><label key={area} className="flex items-center gap-2">
+            <input type="checkbox" name={area} defaultChecked={muted.includes(area)}/>{notificationAreaLabels[area]}
+          </label>)}
+          <Submit>Save preferences</Submit>
+        </form>
+      </DetailSheet>}
       <Link href="/" className={buttonVariants({variant:'ghost'})}><ArrowLeft aria-hidden="true"/>Back to portal</Link>
     </header>
     <div className={styles.historyHeading}>
       <h1>Notifications</h1>
+      {query.preferences==='failed' && <p role="alert">Could not save preferences. Try again.</p>}
+      {query.preferences==='saved' && <p role="status">Preferences saved.</p>}
       <p>Notifications are kept for 30 days after they’re created.</p>
     </div>
     <section className="panel" aria-label="Notification history">

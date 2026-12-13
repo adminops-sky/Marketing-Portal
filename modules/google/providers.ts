@@ -99,9 +99,22 @@ async function googleRequest<T>(connection: GoogleConnection, url: string, schem
       if (!parsed.success) throw new GoogleError('failed')
       return parsed.data
     }
-    const errorStatus = z.object({ error: z.object({ status: z.string().optional(), errors: z.array(z.object({ reason: z.string() })).optional() }) }).safeParse(raw).data?.error
+    const errorStatus = z.object({ error: z.object({
+      status: z.string().optional(),
+      errors: z.array(z.object({ reason: z.string().optional() })).optional(),
+      details: z.array(z.object({
+        reason: z.string().optional(),
+        errors: z.array(z.object({ errorCode: z.record(z.string(), z.string()).optional() })).optional(),
+      })).optional(),
+    }) }).safeParse(raw).data?.error
+    const reasons = new Set([
+      ...errorStatus?.errors?.map(item => item.reason) ?? [],
+      ...errorStatus?.details?.flatMap(detail => [
+        detail.reason, ...detail.errors?.flatMap(item => Object.values(item.errorCode ?? {})) ?? [],
+      ]) ?? [],
+    ])
     const quota = response.status === 429 || errorStatus?.status === 'RESOURCE_EXHAUSTED' ||
-      errorStatus?.errors?.some(item => ['quotaExceeded', 'rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded'].includes(item.reason))
+      ['quotaExceeded', 'rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded'].some(reason => reasons.has(reason))
     const wait = retryAfter(response)
     if (quota || response.status >= 500) {
       if (attempt === 0 && (wait ?? 0) <= 4) {
@@ -110,7 +123,15 @@ async function googleRequest<T>(connection: GoogleConnection, url: string, schem
       }
       throw new GoogleError(quota ? 'rate' : 'unavailable', wait)
     }
-    if ([401, 403, 404].includes(response.status)) throw new GoogleError('permission')
+    if (reasons.has('SERVICE_DISABLED') || reasons.has('accessNotConfigured')) throw new GoogleError('apiDisabled')
+    if (response.status === 401 || reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT')) throw new GoogleError('scope')
+    if (reasons.has('CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION')) throw new GoogleError('adsProduction')
+    if (response.status === 404) throw new GoogleError('resourceMissing')
+    if (url.startsWith('https://googleads.googleapis.com/') && (response.status === 403 ||
+      reasons.has('CUSTOMER_NOT_FOUND') || reasons.has('INVALID_LOGIN_CUSTOMER_ID_SERVING_CUSTOMER_ID_COMBINATION'))) {
+      throw new GoogleError('adsCustomer')
+    }
+    if (response.status === 403) throw new GoogleError('permission')
     throw new GoogleError('failed')
   }
 }
@@ -189,7 +210,8 @@ export async function verifyGoogleResource(connection: GoogleConnection, source:
       'SELECT customer.id, customer.descriptive_name, customer.time_zone, customer.currency_code, customer.manager FROM customer',
       z.object({ customer: adsCustomer }), 1)
     const customer = result.rows[0]?.customer
-    if (!customer || customer.manager) throw new GoogleError('permission')
+    if (!customer) throw new GoogleError('adsCustomer')
+    if (customer.manager) throw new GoogleError('adsManager')
     return adResource(customer, managerId)
   }
   if (source === 'ga4') {
@@ -201,9 +223,9 @@ export async function verifyGoogleResource(connection: GoogleConnection, source:
     const container = await googleRequest(connection, `${gtmBase}/${path}`, gtmContainer)
     return { id: container.path, name: container.name, timezone: null, currency: null, managerId: null }
   }
-  const site = (await searchSites(connection)).find(item => item.siteUrl === id)
-  if (!site) throw new GoogleError('permission')
-  return { id, name: id, timezone: 'America/Los_Angeles', currency: null, managerId: null }
+  const site = (await searchSites(connection)).find(item => item.siteUrl === id || item.siteUrl === parseResourceUrl(id)?.href)
+  if (!site) throw new GoogleError('resourceMissing')
+  return { id: site.siteUrl, name: site.siteUrl, timezone: 'America/Los_Angeles', currency: null, managerId: null }
 }
 
 export async function listGoogleResources(connection: GoogleConnection, source: GoogleSource, managerId: string | null): Promise<GoogleResource[]> {
@@ -220,7 +242,20 @@ export async function listGoogleResources(connection: GoogleConnection, source: 
     const accountList = await googleRequest(connection,
       `https://googleads.googleapis.com/${connection.config.adsVersion}/customers:listAccessibleCustomers`,
       z.object({ resourceNames: z.array(z.string().regex(/^customers\/\d{10}$/)).default([]) }))
-    return accountList.resourceNames.slice(0, 200).map(resource => basic(resource.split('/')[1], resource.split('/')[1]))
+    // listAccessibleCustomers returns direct logins only. Resolve manager logins to
+    // their enabled clients and keep the login ID required for reporting.
+    const logins = accountList.resourceNames.map(resource => resource.split('/')[1])
+    const clients = new Map<string, GoogleResource>()
+    const results = await Promise.allSettled(logins.slice(0, 8).map(login => listGoogleResources(connection, 'ads', login)))
+    for (const result of results) {
+      if (result.status !== 'fulfilled') continue
+      for (const client of result.value) {
+        if (!clients.has(client.id)) clients.set(client.id, { ...client, managerId: logins.includes(client.id) ? null : client.managerId })
+      }
+    }
+    if (results.length && results.every(result => result.status === 'rejected')) throw results[0].reason
+    for (const id of logins.slice(8)) if (!clients.has(id)) clients.set(id, basic(id, id))
+    return [...clients.values()].slice(0, 200)
   }
   if (source === 'search_console') {
     return (await searchSites(connection)).slice(0, 200).map(site => ({ ...basic(site.siteUrl, site.siteUrl), timezone: 'America/Los_Angeles' }))
@@ -306,7 +341,10 @@ async function gaReport(connection: GoogleConnection, property: string, range: G
     dateRanges: [{ startDate: range.from, endDate: range.to }],
     metrics: gaMetricNames.map(name => ({ name })),
     dimensions: dimensions.map(name => ({ name })),
-    orderBys: dimensions.map(dimensionName => ({ dimension: { dimensionName } })),
+    orderBys: dimensions.length ? [
+      { metric: { metricName: 'sessions' }, desc: true },
+      ...dimensions.map(dimensionName => ({ dimension: { dimensionName } })),
+    ] : [],
     limit, offset,
   })
 }

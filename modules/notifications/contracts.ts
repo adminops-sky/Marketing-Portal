@@ -6,7 +6,7 @@ export const notificationAreas = ['account','workspace','task','project','campai
 
 export type NotificationEvent = {
   id:string; when:string; workspace:string|null; workspaceName:string|null; area:typeof notificationAreas[number]
-  action:string; read:boolean; task:string|null; invited:boolean; personal:boolean; staffView:boolean; report?:string|null; topics?:string[]|null
+  taskId?:string|null; eventDay?:string|null; action:string; read:boolean; task:string|null; invited:boolean; personal:boolean; staffView:boolean; report?:string|null; topics?:string[]|null
 }
 export type NotificationPage = {unread:number;latestUnread:string|null;items:NotificationEvent[];next:string|null}
 
@@ -35,8 +35,22 @@ export function notificationMessage(event:NotificationEvent) {
     href='/w/'+workspace+'/reports/'+event.report
   }
   if (area==='task') {
-    if (action==='status') heading = 'Task status changed'
+    if (event.taskId && href) href += '#task-'+event.taskId
+    if (action==='due') heading = 'Task due on '+event.eventDay
+    else if (action==='overdue') heading = 'Task overdue'
+    else if (action==='review') heading = 'Task ready for review'
+    else if (action==='changes') heading = 'Task changes requested'
+    else if (action==='approved') heading = 'Task approved'
+    else if (action==='status') heading = 'Task status changed'
     else if (action==='assigned' && personal) heading = 'A task was assigned to you'
+  }
+  if (area==='time' && event.eventDay && (action==='target' || action==='shortfall')) {
+    heading = (action==='target'?'Weekly hours target updated':'Below weekly hours target')+' · '+event.eventDay
+    if (href) href += '?hoursDate='+event.eventDay+'#working-hours'
+  }
+  if (area==='integration' && action.startsWith('google_')) {
+    heading = action==='google_failed'?'Google report sync needs attention':'Google report sync recovered'
+    if (href) href += '#google'
   }
   if (area==='invitation') {
     if (invited) { heading='You were invited to a workspace'; href='/join' }

@@ -9,6 +9,7 @@ export const readFilters = ['all','unread','read'] as const
 const response = z.object({unread:z.number().int().nonnegative(),latestUnread:eventId.nullable(),items:z.array(z.object({
   id:eventId,when:z.iso.datetime({offset:true}),workspace:z.uuid().nullable(),workspaceName:z.string().nullable(),
   area:z.enum(notificationAreas),action:z.string().regex(/^[a-z_]{1,24}$/),read:z.boolean(),task:z.string().nullable(),
+  taskId:z.uuid().nullish(),eventDay:z.iso.date().nullish(),
   report:z.uuid().nullable(),invited:z.boolean(),personal:z.boolean(),staffView:z.boolean(),
   topics:z.array(z.string().max(80)).max(60).nullish(),
 })).max(26)})

@@ -46,14 +46,15 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const customRoleOptions = [...new Map(assignments?.data?.map(row=>[row.role_id,row.name]))]
     .sort(([, first],[, second])=>first.localeCompare(second))
   const term = typeof query.member === 'string' ? query.member.trim().slice(0,120) : ''
-  const roleFilter = z.union([z.enum(workspaceRoles),z.uuid()]).safeParse(query.role).data
+  const roleFilter = z.union([z.enum(workspaceRoles),z.uuid(),z.literal('super_admin')]).safeParse(query.role).data
   const termLower = term.toLowerCase()
   const profiles = await memberProfiles(ctx, members.map(member => member.member_id))
   const filtered = members.filter(member => {
     const profile = profiles.get(member.member_id)
     const customRole = customRoles.get(member.member_id)
-    return (!roleFilter || (customRole?.role_id ?? member.member_role) === roleFilter) &&
-      (!termLower || [member.email, profile?.display_name, profile?.job_title, customRole?.name, ctx.roleNames[member.member_role as Role]]
+    const platform = profile?.member_role==='super_admin'
+    return (!roleFilter || (platform ? 'super_admin' : customRole?.role_id ?? member.member_role) === roleFilter) &&
+      (!termLower || [member.email, profile?.display_name, profile?.job_title, platform ? 'Super Admin' : customRole?.name ?? ctx.roleNames[member.member_role as Role]]
         .some(value => value?.toLowerCase().includes(termLower)))
   })
   const photos = await workspaceAvatarPhotos(ctx, filtered.map(member=>member.member_id))
@@ -63,8 +64,8 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const action=updateMemberRole.bind(null,ctx.workspace.id)
   const departmentAction=updateDepartment.bind(null,ctx.workspace.id)
   const editableRoles = ctx.builtinRoles.filter(({code})=>code!=='owner' && (ctx.role==='owner'||!['admin','md'].includes(code)))
-  const inviteRoles = editableRoles.filter(option=>!option.archived)
-  const managers = isAdmin && ctx.sectionLevels.staff==='full' && inviteRoles.length ? await staffManagerOptions(ctx,departmentNames) : []
+  const inviteRoles = ctx.builtinRoles.filter(({code,archived})=>!archived && code!=='owner' && (ctx.role!=='md'||code!=='admin'))
+  const managers = canManageDepartments && inviteRoles.length ? await staffManagerOptions(ctx,departmentNames) : []
   const delegatedInvitations=['md','head','lead'].includes(ctx.role) ? await ctx.db.rpc('staff_invitation_lifecycle',{wid:ctx.workspace.id}) : null
   return <>
     <PageHeading title={isAdmin?'User management':'Team'}
@@ -89,9 +90,9 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
         <div className="form-actions"><Submit>Create department</Submit></div>
       </form>
     </details>}
-    {isAdmin && ctx.sectionLevels.staff==='full' && inviteRoles.length > 0 && <details className="panel create-panel">
+    {canManageDepartments && inviteRoles.length > 0 && <details className="panel create-panel">
       <summary><UserPlus size={18}/> Invite teammate</summary>
-      <InviteForm workspace={ctx.workspace.id} roles={inviteRoles} managers={managers ?? []}/>
+      <InviteForm departments={departmentRows.data} workspace={ctx.workspace.id} roles={inviteRoles} managers={managers ?? []}/>
     </details>}
     <section className={'panel '+styles.directory} aria-labelledby="team-members-title">
       <div className="panel-header"><div><h2 id="team-members-title">{scoped ? 'Team members' : 'Workspace members'}</h2>
@@ -99,7 +100,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
       <form method="get" action={path} className={styles.timeFilters}>
         <Field label="Find a member"><Input name="member" type="search" maxLength={120} defaultValue={term} placeholder="Name, job title or email"/></Field>
         <FormSelect label="Workspace role" name="role" defaultValue={roleFilter??''}
-          options={[{value:'',label:'All roles'}, ...workspaceRoles.map(value=>({value,label:ctx.roleNames[value]})),
+          options={[{value:'',label:'All roles'}, {value:'super_admin',label:'Super Admin'}, ...workspaceRoles.map(value=>({value,label:ctx.roleNames[value]})),
             ...customRoleOptions.map(([value,label])=>({value,label}))]}/>
         <div className={styles.rowActions}>
           <Button type="submit" variant="outline" size="lg"><Search aria-hidden="true"/>Filter members</Button>
@@ -115,11 +116,13 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
             const name = profile?.display_name || email
             const you=member.member_id===ctx.user
             const customRole = customRoles.get(member.member_id)
-            const role=customRole?.name ?? ctx.roleNames[member.member_role as Role] ?? member.member_role
+            const role=profile?.member_role==='super_admin' ? 'Super Admin' : customRole?.name ?? ctx.roleNames[member.member_role as Role] ?? member.member_role
             const department=departments.get(member.member_id)
             const departmentLabel=department ? departmentNames.get(department) ?? department : 'Unassigned'
-            const protectedMember = you || member.member_role==='owner'
+            const protectedMember = you || profile?.member_role==='super_admin' || member.member_role==='owner'
               || (ctx.role!=='owner'&&['admin','md'].includes(member.member_role))
+            const canRemove = !you && (ctx.platformAdmin || (profile?.member_role!=='super_admin'
+              && (ctx.role==='owner' || (member.member_role!=='owner' && (ctx.role==='admin' || member.member_role!=='admin')))))
             const canEditRole = isAdmin && ctx.sectionLevels.staff==='full' && !protectedMember && !customRole
             const canEditDepartment = canManageDepartments && !protectedMember && member.member_role!=='md'
             const resetEmail = isAdmin && ctx.sectionLevels.staff==='full' && !protectedMember ? staffRecoveryRecipient(ctx.role, ctx.user, member.member_id, member) : null
@@ -135,17 +138,18 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
               </div></th>
               <td className={styles.fromTablet}><span className="badge">{role}</span></td>
               <td className={styles.fromTablet}>{departmentLabel}</td>
-              {canManageDepartments && <td className={styles.end}>{canEditRole||canEditDepartment
-                ? <StaffRowActions name={name} removalActions={ctx.role==='md' && !protectedMember && <MemberLifecycleControls wid={ctx.workspace.id} member={member.member_id}
-                  name={email} email={member.email} filters="view=team" destinations={destinations?.data ?? []}/>}>
-                  <DetailSheet key={member.member_role+':'+(department??'')} title="Edit member access" description={email}
+              {canManageDepartments && <td className={styles.end}>{canEditRole||canEditDepartment||canRemove
+                ? <StaffRowActions name={name} removalActions={canRemove && <MemberLifecycleControls wid={ctx.workspace.id} member={member.member_id}
+                  name={email} email={null} filters="view=team" destinations={protectedMember ? [] : destinations?.data ?? []}/>}>
+                  {(canEditRole || canEditDepartment) && <DetailSheet key={member.member_role+':'+(department??'')} title="Edit member access" description={email}
                   label="Edit access" accessibleLabel={'Edit access for '+email}>
                   {canEditRole && <section className={styles.sheetSection}>
                     <form className="form-grid single" action={action}>
                       <input type="hidden" name="member" value={member.member_id}/>
                       <FormSelect label="Workspace role" name="requested_role" defaultValue={member.member_role} aria-label={'Role for '+email}
-                        options={editableRoles.filter(option=>!option.archived || option.code===member.member_role)
-                          .map(({code,name})=>({value:code,label:name}))}/>
+                        options={[...editableRoles.filter(option=>!option.archived || option.code===member.member_role)
+                          .map(({code,name})=>({value:code,label:name})),
+                          ...(ctx.platformAdmin ? [{value:'super_admin',label:'Super Admin · All workspaces'}] : [])]}/>
                       <div className="form-actions"><Submit>Update role</Submit></div>
                     </form>
                   </section>}
@@ -153,11 +157,11 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
                     <form className="form-grid single" action={departmentAction}>
                       <input type="hidden" name="member" value={member.member_id}/>
                       <FormSelect label="Department" aria-label={'Department for '+email} name="department" defaultValue={department??''}
-                        options={[{value:'',label:'Unassigned'}, ...departmentRows.data.map(item=>({value:item.code,label:item.name}))]}/>
+                        options={[{value:'',label:'Unassigned',disabled:member.member_role==='head'}, ...departmentRows.data.map(item=>({value:item.code,label:item.name}))]}/>
                       <div className="form-actions"><Submit secondary>Save department</Submit></div>
                     </form>
                   </section>}
-                </DetailSheet>
+                </DetailSheet>}
                 {resetEmail && <StaffPasswordResetDialog key={resetEmail} workspace={ctx.workspace.id} member={member.member_id} email={resetEmail}/>}
                 </StaffRowActions> : <small>{you?'Your account':'Protected role'}</small>}</td>}
             </tr>

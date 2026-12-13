@@ -77,7 +77,7 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
       ...row, statuses:z.record(z.string(),z.number().int().nonnegative()).safeParse(row.statuses).data ?? {},
       titles:z.record(z.string(),z.array(z.string()).max(4)).safeParse(row.titles).data ?? {},
       name:memberLabel(id), photoUrl:id ? photos.get(id) : undefined,
-      detail:member && [profile?.custom_role_name ?? ctx.roleNames[member.member_role as Role],
+      detail:member && [profile?.member_role==='super_admin' ? 'Super Admin' : profile?.custom_role_name ?? ctx.roleNames[member.member_role as Role],
         profile?.department_name ?? departmentNames.get(member.department_code ?? '') ?? member.department_code]
         .filter(Boolean).join(' · '),
       profile:id && id!==ctx.user && profile ? memberProfilePath(wid,id,'tasks') : undefined,

@@ -169,12 +169,6 @@ export async function overview(ctx: Context) {
   }>(await ctx.db.rpc('overview',{ wid: ctx.workspace.id }),'overview')
 }
 
-export async function taskQueue(ctx: Context) {
-  return read<Pick<Task,'id'|'project_id'|'title'|'status'|'priority'|'due_on'>[]>(await ctx.db.from('tasks').select('id,project_id,title,status,priority,due_on')
-    .eq('workspace_id',ctx.workspace.id).not('status','in','(done,cancelled)')
-    .order('due_on',{nullsFirst:false}).order('created_at',{ascending:false}).limit(5),'task queue')
-}
-
 export async function workspaceList(ctx: Context) {
   return read<{id: string; name: string}[]>(await ctx.db.from('workspaces').select('id,name').order('name').limit(100),'workspace menu')
 }

@@ -32,7 +32,7 @@ Deploy the portal's `/auth/confirm-email` page before updating the hosted Invite
 
 A public app origin lets mail clients load `/logo-email.png`. The brand name remains visible as text when recipients block remote images. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 
-If someone lands on Sign in, **Complete your invitation** lets them request a fresh link for their invited email. A first-time invitee sets a password after email verification. Existing accounts keep their passwords. `INITIAL_PASSWORD_DEV_ONLY` is an optional direct-creation test credential for development against a local Supabase instance.
+On Sign in, **Accept invitation** lets recipients enter a shared invitation code. **Resend setup link** requests a fresh email for an active invitation. Apply `20261213092704_invited_password.sql` to require password setup for invited users after email verification or at first sign-in, even if their account is already approved. Existing passwords are preserved. `INITIAL_PASSWORD_DEV_ONLY` is an optional direct-creation test credential for development against a local Supabase instance.
 
 After saving the templates, send fresh invitations to a new address and an existing account, then verify a password reset. Open the messages in a separate browser session and check that the staff link waits for **Verify invitation**. Resend earlier invites that were consumed by a mail scanner or have expired. Workspace owners and admins with Full access can share the private `/join` link shown on email delivery failure. The recipient signs in with the matching email address to use it.
 
@@ -61,3 +61,13 @@ Under **Campaigns → Import from Meta**, enter your Meta ad account ID and a to
 For daily snapshots even when nobody opens Brand Hub, set a unique `META_SNAPSHOT_CRON_SECRET` of at least 32 characters. Configure an hourly HTTPS `POST` to `/api/internal/meta/snapshots` with `Authorization: Bearer <secret>`. The endpoint refreshes eligible portfolios in batches and stores at most one snapshot per Page and Cairo calendar day.
 
 ## Security review
+
+## Dashboard and invitation rollout
+
+Compare hosted migration history with the local SQL before applying the December 12–13 migrations in filename order. The two December 7 reporting migrations and the December 13 rollout files use their recorded hosted versions. Apply schema changes before deploying the portal. Publish both staff email templates to include the one-time code with the setup link. A shared code expires after 48 hours and an emailed invitation expires after one hour.
+
+Enable KPI evidence from the management dashboard for each participating workspace. The advisor uses Cairo dates. Delivery requires a completion event with a due date. Turnaround requires a submission and first review for the same assignee within the selected period. Incomplete event history suppresses comparisons.
+
+For Google reports, follow [the worker setup](integrations-setup.md). Use the canonical HTTPS origin without a trailing slash for `jupiter_google_worker_origin` and match `jupiter_google_sync_secret` to the server's `GOOGLE_SYNC_CRON_SECRET` of at least 32 characters. Store these in Vault. Check Integrations for setup warnings, map a resource per client and source, and run **Sync now**. Confirm that subsequent scheduled runs advance coverage. The reporting worker processes one historical day per mapping per run.
+
+The inbox reminder job requires pg_cron. Confirm that `portal-inbox-reminders` runs daily. Without pg_cron an administrator can schedule `select private.inbox_reminders()` on the database. Time targets use Sunday-start weeks and stopped time entries.

@@ -40,6 +40,7 @@ export async function AuthScreen({ searchParams, register = false }: AuthPagePro
   if (data?.claims.sub) {
     if (invite) redirect(afterAuthPath(continuation))
     const approval = await accountApproval(db)
+    if (approval === 'password-required') redirect(authPagePath('/auth/staff-invitation',continuation))
     if (approval === 'approved') redirect(afterAuthPath(continuation))
     if (approval !== 'missing') redirect(authPagePath('/pending-approval', continuation))
   }
@@ -72,7 +73,10 @@ export async function AuthScreen({ searchParams, register = false }: AuthPagePro
       </div>
       <div className={styles.submit}><Submit>{register ? 'Create account' : 'Sign in'}</Submit></div>
     </form>
-    {!register && <Link className="quiet-link" href={'/auth/staff-invitation'+(invite?'?invite='+invite:'')}>Complete your invitation</Link>}
+    {!register && <nav className={styles.invitation} aria-label="Staff invitation">
+      <Link className="quiet-link" href={'/auth/staff-invitation'+(invite?'?invite='+invite:'')}>Accept invitation</Link>
+      <Link className="quiet-link" href="/auth/staff-invitation?resend=1">Resend setup link</Link>
+    </nav>}
     <p className={styles.otherPage}>{register ? 'Already registered? ' : 'New to Marketing Portal? '}
       <Link className="quiet-link" href={authPagePath(register ? '/login' : '/register', continuation)}>
         {register ? 'Sign in' : 'Create an account'}

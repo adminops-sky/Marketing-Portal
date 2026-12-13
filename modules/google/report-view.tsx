@@ -16,7 +16,7 @@ import { googleReportLimit, googleSourceLabels, googleSources, type GoogleDateRa
 import { ReportDateField } from './report-date-fields'
 import { GoogleReportDetails, MetricReading } from './report-details'
 import { comparisonRange } from './report-math'
-import { asGoogleSource, formatGoogleChange, formatGoogleDate, googleMappingLabels, googleMetricLabels, googleMetricUnit, reportPeriod, sourceMetrics } from './report-presentation'
+import { asGoogleSource, googlePeakDay, formatGoogleChange, formatGoogleDate, googleMappingLabels, googleMetricLabels, googleMetricUnit, reportPeriod, sourceMetrics } from './report-presentation'
 import { GoogleTagReport } from './report-tags'
 import { GoogleReportTrend } from './report-trend'
 import { getGoogleClients, getGoogleReport, getGoogleReportState } from './server'
@@ -130,6 +130,7 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
   const settings = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.integrations === 'full'
     ? `${workspaceViewPath(wid, 'integrations')}?${settingsQuery.toString()}#google` : null
   const metrics = !isTagManager ? sourceMetrics[source] : null
+  const peak = report?.current && googlePeakDay(report.source,report.current)
   const hasTotals = metrics?.some(metric => report?.current?.totals?.[metric] != null || report?.previous?.totals?.[metric] != null)
   const viewKey = [client?.id, source, period.from, period.to].join(':')
 
@@ -167,6 +168,7 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
         <ReportStatus report={report} settings={settings}/>
         {report.current && metrics && <>
           {hasTotals && <HeadlineMetrics report={report} metrics={metrics}/>}
+          {peak && <p className={styles.comparison}>{peak}</p>}
           <GoogleReportTrend key={viewKey} current={report.current} previous={report.previous} metrics={metrics} currency={report.mapping?.currency ?? null}
             awaitingData={report.current.coveredDays === 0 && !report.previous?.coveredDays && !report.mapping?.lastSuccessAt}/>
           {(report.current.coveredDays > 0 || report.rows.length > 0) && <GoogleReportDetails key={viewKey + ':rows'} report={report} metrics={metrics}/>}

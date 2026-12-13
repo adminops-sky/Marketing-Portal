@@ -6,6 +6,7 @@ import { serviceDatabase } from '@/lib/supabase'
 import { workspaceClassifierSchema } from '@/modules/listening/classify'
 import { classificationProviderNames } from '@/modules/listening/work-classification'
 import { taskOperators } from './contracts'
+import { chartPeriod, reportingDays, type PeriodQuery } from './command-center-period'
 import { commandCenterAnalytics } from './command-center-data'
 import { managementAdviceCandidates, resolveManagementAdvice, type ManagementAdviceResult } from './management-advice'
 import { buildManagementKpis, managementEvidence, managementKpiReportSchema } from './management-evidence'
@@ -20,15 +21,16 @@ export async function changeManagementKpiPilot(wid:string,enabled:boolean) {
   return null
 }
 
-export async function generateManagementAdvice(wid: string): Promise<ManagementAdviceResult> {
+export async function generateManagementAdvice(wid: string, query: PeriodQuery): Promise<ManagementAdviceResult> {
   const ctx = await requireWorkspace(wid)
   if (!taskOperators.includes(ctx.role)) notFound()
 
+  const period = chartPeriod(query)
   // Both RPCs use the authenticated session. The KPI RPC rechecks permissions and
   // resolves current department and reporting membership before returning any facts.
   const [analytics, evidenceResult] = await Promise.all([
-    commandCenterAnalytics(ctx),
-    ctx.features.includes('tasks') ? ctx.db.rpc('management_advisor_kpis', { wid: ctx.workspace.id }) : null,
+    commandCenterAnalytics(ctx, period),
+    ctx.features.includes('tasks') ? ctx.db.rpc('management_advisor_period', { wid: ctx.workspace.id, ...reportingDays(period) }) : null,
   ])
   const report = evidenceResult && !evidenceResult.error ? managementKpiReportSchema.safeParse(evidenceResult.data).data : null
   const kpis = report ? buildManagementKpis(report) : []

@@ -142,8 +142,8 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
   const path = '/w/'+wid+'/settings/team'
   const isOwner = ctx.role === 'owner'
   const canManage = ctx.sectionLevels.staff==='full'
-  const assignableRoles = ctx.builtinRoles.filter(({code})=>isOwner || !['owner','admin','md'].includes(code))
-  const inviteRoles = assignableRoles.filter(({code,archived})=>code!=='owner' && !archived)
+  const assignableRoles = ctx.builtinRoles.filter(({code})=>code!=='owner' && (isOwner || !['admin','md'].includes(code)))
+  const inviteRoles = ctx.builtinRoles.filter(({archived,code})=>!archived && code!=='owner')
   const department = typeof query.department === 'string' && /^[A-Z][A-Z0-9]{1,7}$/.test(query.department) ? query.department : ''
   const page = typeof query.page === 'string' && /^[1-9][0-9]{0,4}$/.test(query.page) ? Number(query.page) : 1
   const listFilters = memberPage('',department,page).slice(1)
@@ -240,8 +240,11 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
             const photoUrl = photos.get(member.member_id) ?? (photosAvailable && revision ? signedProfilePhoto(member.member_id,revision) : undefined)
             const role = member.member_role as Role
             const customRole = customRoles.get(member.member_id)
-            const canManageRow = canManage && member.member_id !== ctx.user && (isOwner || !['owner','admin','md'].includes(role))
-            const canEdit = canManageRow && role !== 'owner' && (isOwner || !customRole)
+            const platformMember = profiles.get(member.member_id)?.member_role==='super_admin' || (member.member_id===ctx.user && ctx.platformAdmin)
+            const canManageRow = canManage && (!platformMember || ctx.platformAdmin) && member.member_id !== ctx.user && (isOwner || !['owner','admin','md'].includes(role))
+            const canRemove = canManage && member.member_id!==ctx.user && (ctx.platformAdmin ||
+              (!platformMember && (isOwner || (ctx.role==='admin' && role!=='owner'))))
+            const canEdit = canManageRow && !platformMember && role !== 'owner' && (isOwner || !customRole)
             const resetEmail = staffRecoveryRecipient(ctx.role, ctx.user, member.member_id, member)
             const featureQuery = new URLSearchParams(listFilters)
             featureQuery.set('access',member.member_id)
@@ -254,7 +257,6 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
             const departmentLabel = member.department_code ? departmentNames.get(member.department_code) ?? member.department_code : 'Unassigned'
             const title = stats?.job_title ?? member.job_title
             const isSelf = member.member_id===ctx.user
-            const platformSelf = isSelf && ctx.platformAdmin
             const level = customRole?.access_level ?? memberLevels.get(member.member_id)
             const roleName = customRole?.name ?? ctx.roleNames[role]
             return <tr role="row" key={member.member_id} data-self={isSelf || undefined}>
@@ -275,10 +277,10 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
               </th>
               <td role="cell" className={styles.roleCell}>
                 <span className={styles.cellLabel} aria-hidden="true">Role</span>
-                <span className={styles.roleName} data-platform={platformSelf || undefined}>
-                  {platformSelf ? <><ShieldCheck size={14} aria-hidden="true"/>Super Admin</> : <bdi>{roleName}</bdi>}
+                <span className={styles.roleName} data-platform={platformMember || undefined}>
+                  {platformMember ? <><ShieldCheck size={14} aria-hidden="true"/>Super Admin</> : <bdi>{roleName}</bdi>}
                 </span>
-                {level && <small className={styles.accessLabel}>{platformSelf ? <><bdi>{roleName}</bdi> in this workspace</> : 'Default: '+workspaceAccessLabels[level]}</small>}
+                {level && !platformMember && <small className={styles.accessLabel}>Default: {workspaceAccessLabels[level]}</small>}
               </td>
               <td role="cell" className={styles.departmentCell}>
                 <span className={styles.cellLabel} aria-hidden="true">Department</span>
@@ -303,21 +305,19 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
               {canManage && <td role="cell" className={styles.actionsCell}><div className={styles.actions}>
                 {isOwner && <Link className={buttonVariants({variant:'outline',size:'sm'})} href={path+'?'+detailQuery}
                   aria-label={'Edit staff details for '+name}><Pencil aria-hidden="true"/>Edit details</Link>}
-                {(canEdit || (canManageRow && (ctx.platformAdmin || ctx.role==='admin'))) ? <StaffRowActions name={name} removalActions={(ctx.platformAdmin || ctx.role==='admin') && <MemberLifecycleControls
-                  wid={wid} member={member.member_id} name={name} email={member.email} filters={listFilters}
+                {(canEdit || canRemove) ? <StaffRowActions name={name} removalActions={canRemove && <MemberLifecycleControls
+                  wid={wid} member={member.member_id} name={name} email={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? member.email : null} filters={listFilters}
                   owner={role==='owner'} platformAdmin={ctx.platformAdmin} successors={role==='owner' && ctx.platformAdmin
                     ? (ownerCandidates?.data ?? []).filter(person=>person.member_id!==member.member_id)
                       .map(person=>({id:person.member_id,name:person.display_name || person.email || 'Workspace member'})) : undefined}
-                  destinations={destinations.data ?? []}/>}>
-                  {canEdit && <StaffAccessDialog workspace={wid} member={member.member_id} memberName={name}
+                  destinations={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? destinations.data ?? [] : []}/>}>
+                  {canEdit && <StaffAccessDialog allowSuperAdmin={ctx.platformAdmin} workspace={wid} member={member.member_id} memberName={name}
                     memberRole={role} customRole={customRole} customRoles={roles?.data ?? []}
-                    roles={assignableRoles.filter(option=>customRole
-                      ? option.code!=='owner' && !option.archived
-                      : !option.archived || option.code===role)}
+                    roles={assignableRoles.filter(option=>!option.archived || (!customRole && option.code===role))}
                     memberDepartment={member.department_code ?? ''} departments={departments.data}/>}
                   {canEdit && !customRole && <Link className={buttonVariants({variant:'ghost',size:'sm'})} href={path+'?'+featureQuery}
                     aria-label={'Permissions for '+name}><ShieldCheck aria-hidden="true"/> Permissions</Link>}
-                  {role !== 'owner' && resetEmail && <StaffPasswordResetDialog key={resetEmail} workspace={wid} member={member.member_id} email={resetEmail}/>}
+                  {!platformMember && role !== 'owner' && resetEmail && <StaffPasswordResetDialog key={resetEmail} workspace={wid} member={member.member_id} email={resetEmail}/>}
                 </StaffRowActions> : !isOwner && <small>{member.member_id === ctx.user ? 'Your access' : 'Protected role'}</small>}
               </div></td>}
             </tr>

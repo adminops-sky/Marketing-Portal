@@ -68,12 +68,19 @@ export function getGoogleConfig(env = process.env) {
 export type GoogleConfig = NonNullable<ReturnType<typeof getGoogleConfig>>
 
 type GoogleErrorCode = 'invalid' | 'forbidden' | 'permission' | 'rate' | 'disconnected'
+  | 'adsProduction' | 'adsManager' | 'adsCustomer' | 'apiDisabled' | 'resourceMissing' | 'scope'
   | 'unavailable' | 'failed' | 'changed' | 'setup' | 'migration'
 
 const messages: Record<GoogleErrorCode, string> = {
   invalid: 'Check the Google resource and reporting settings.',
   forbidden: 'You do not have access to this workspace or client.',
-  permission: 'The Google grant cannot read this resource. Check its permissions or reconnect.',
+  permission: 'Google denied access. Use Find accessible resources to check the connected account, or reconnect with an account that has read access.',
+  adsProduction: 'The OAuth client’s Google Cloud project needs Google Ads production access. Request Explorer access or higher in the Google Ads API overview.',
+  adsManager: 'This ID belongs to a manager account. Enter it in Ads manager ID and select a client account under Find accessible resources.',
+  adsCustomer: 'Verify the Ads customer ID. For access through a manager, enter the manager ID and use Find accessible resources. Check that the connected user can open the client in Google Ads.',
+  apiDisabled: 'Enable the API for this source in the OAuth client’s Google Cloud project. Analytics requires both Analytics Admin and Analytics Data.',
+  resourceMissing: 'Google could not find this resource. Choose an exact match from Find accessible resources or check the ID and account access.',
+  scope: 'Reconnect this source and grant the requested Google access.',
   rate: 'Google reporting reached a request limit. Try again later.',
   disconnected: 'Connect this Google source to continue.',
   unavailable: 'Google reporting is unavailable.',
@@ -86,6 +93,10 @@ const messages: Record<GoogleErrorCode, string> = {
 export class GoogleError extends Error {
   readonly code: GoogleErrorCode
   readonly retryAfter: number | undefined
+
+  get accessDenied() {
+    return ['permission','scope','adsProduction','adsCustomer','adsManager','apiDisabled','resourceMissing'].includes(this.code)
+  }
 
   constructor(code: GoogleErrorCode, retryAfter?: number) {
     super(messages[code])

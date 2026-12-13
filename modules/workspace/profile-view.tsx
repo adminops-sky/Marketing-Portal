@@ -113,7 +113,7 @@ async function TeamMemberProfile({ ctx, member, from }: { ctx: Context; member: 
       <ArrowLeft aria-hidden="true"/> Back to {workspaceViewName(back, ctx.role, ctx.features)}
     </Link>
     <ProfileIdentity name={display_name || email || 'Workspace member'} email={email} jobTitle={job_title}
-      role={custom_role_name ?? ctx.roleNames[member_role as Role] ?? member_role}
+      platform={member_role==='super_admin'} role={member_role==='super_admin' ? 'Super Admin' : custom_role_name ?? ctx.roleNames[member_role as Role] ?? member_role}
       department={department_name} photoUrl={photos.get(member)}/>
     <ProfileHours ctx={ctx} member={member}/>
     <ProfileProgress progress={progress} tasksLabel="Assigned tasks" tasksPath={ctx.features.includes('tasks') && taskOperators.includes(ctx.role)

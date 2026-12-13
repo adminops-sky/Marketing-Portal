@@ -49,12 +49,16 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & {
       command_center_period_analytics: { Args: { wid:string; period_unit:string; anchor_day:string }; Returns:Json }
       command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
+      command_center_period_tasks: { Args: { wid:string; person:string|null; stage:string; page_number:number; from_day:string; to_day:string }; Returns:Json }
+      mission_control_period: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean;from_day:string;to_day:string}; Returns:Json }
+      management_advisor_period: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
       command_center_task_page: { Args: { wid:string; person:string|null; stage:string; page_number:number }; Returns:Json }
       mission_control_summary: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean}; Returns:Json }
+      hide_staff_invitation: {Args:{wid:string|null;target:string};Returns:undefined}
       cancel_staff_invitation: {Args:{wid:string;invite_email:string;expected_expiry:string};Returns:undefined}
       staff_invitation_lifecycle: {Args:{wid:string|null};Returns:{
         workspace_id:string;workspace_name:string;email:string;display_name:string;member_role:string;department_code:string|null;
-        status:string;updated_at:string;expires_at:string;reports_to:string|null;supervisor_name:string|null;can_cancel:boolean;inviter_name:string
+        status:string;updated_at:string;expires_at:string;reports_to:string|null;supervisor_name:string|null;can_cancel:boolean;inviter_name:string;invitation_id?:string
       }[]}
       platform_invitation_workspaces: {Args:Record<PropertyKey,never>;Returns:{id:string;name:string}[]}
       platform_recoverable_accounts: {Args:Record<PropertyKey,never>;Returns:{
@@ -89,6 +93,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       preview_portal_notification_topic: { Args:{wid:string;selected_mappings:string[]}; Returns:Json }
       change_portal_notification_topic: { Args:{wid:string;operation:string;topic_id:string|null;expected_revision:number|null;
         topic_name:string|null;topic_enabled:boolean|null;selected_mappings:string[]|null}; Returns:string|null }
+      google_worker_configured: { Args:{expected_origin:string;secret_digest:string}; Returns:boolean }
+      notification_preferences: { Args:{muted_areas:string[]|null}; Returns:string[] }
       google_set_enabled: { Args:{wid:string;requested:boolean}; Returns:undefined }
       google_grant_statuses: { Args:{wid:string}; Returns:Json }
       google_read_grant: { Args:{wid:string;source_name:string}; Returns:Json }
@@ -165,7 +171,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Args: { resource: string; wid: string; category_name: string; description: string }; Returns: Json
       }
       current_account_display_name: { Args: Record<PropertyKey, never>; Returns: string }
-      my_account_approval: { Args: Record<PropertyKey, never>; Returns: 'missing' | 'pending' | 'approved' }
+      my_account_approval: { Args: Record<PropertyKey, never>; Returns: 'missing' | 'pending' | 'approved' | 'password-required' }
       pending_account_approvals: { Args: { page_offset: number }; Returns: {
         user_id: string; email: string; requested_at: string; email_confirmed: boolean; total: number
       }[] }
@@ -263,6 +269,11 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       connect_meta_page_credential: { Args: { wid:string; actor_id:string; selected_id:string; selected_name:string;
         selected_token:string; selected_ig_id:string|null; selected_ig_name:string|null }; Returns:undefined }
       meta_refresh_credentials: { Args: { wid:string; lease:string }; Returns: Array<Functions['get_meta_page_tokens']['Returns'][number] & { page_only:boolean }> }
+      set_weekly_hours: {Args:{wid:string;member:string;week_of:string;target:number;days:number[]};Returns:undefined}
+      working_hours: {Args:{wid:string;anchor_day:string;period_unit:string;scheduled_only:boolean};Returns:{
+        member_id:string;member_name:string;first_day:string;last_day:string;logged_seconds:number;planned_seconds:number;
+        target_hours:number|null;planned_days:number;working_days:number[];can_plan:boolean
+      }[]}
       time_log: {
         Args: Pick<Functions['time_insights']['Args'], 'wid' | 'period_code' | 'scope_code' | 'kind_filter' | 'status_filter' | 'page_number'>
         Returns: Functions['time_insights']['Returns']

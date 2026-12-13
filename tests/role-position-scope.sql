@@ -65,7 +65,7 @@ begin
     current_page:=public.command_center_task_page(wid,null,'all',1);
     current_dashboard:=public.command_center_period_analytics(wid,'month',today);
     if original_page is distinct from current_page or original_dashboard is distinct from current_dashboard
-      or (current_page->>'total')::int <> case when pair[1] in ('head1','manager1','lead1') then 1 else 2 end
+      or (current_page->>'total')::int <> (case when pair[1] in ('head1','manager1','lead1') then 1 else 2 end)
       then raise exception 'Unequal shared dashboard for %',pair; end if;
     if pair[1] not like 'super%' then
       begin
@@ -74,6 +74,14 @@ begin
       exception when insufficient_privilege then null; end;
     end if;
   end loop;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('analyst')::text,true);
+  if exists(select 1 from public.tasks where workspace_id=wid) then raise exception 'Analyst saw unrelated tasks'; end if;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('viewer')::text,true);
+  if (select count(*) from public.tasks where workspace_id=wid)<>2 then raise exception 'Viewer lost workspace read access'; end if;
+  begin
+    perform public.move_task(wid,(select id from public.tasks where workspace_id=wid limit 1),'review');
+    raise exception 'Viewer moved a task';
+  exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('member2')::text,true);
   if (select count(*) from public.tasks where workspace_id=wid)<>1 then
     raise exception 'Member personal task boundary changed'; end if;

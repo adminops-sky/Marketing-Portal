@@ -112,7 +112,9 @@ declare wid uuid:='30000000-0000-4000-8000-000000000001';
   task uuid:='50000000-0000-4000-8000-000000000001';
   timer uuid;
 begin
-  if not exists(select 1 from public.tasks where id=task) then raise exception 'Task was not visible to its reporting lead'; end if;
+  if exists(select 1 from public.tasks where id=task) then raise exception 'Reporting line crossed department scope'; end if;
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+  if not exists(select 1 from public.tasks where id=task) then raise exception 'Assignee cannot see their task'; end if;
   timer:=(public.change_live_timer(wid,'start',null,task,'Review the brief','task',null)->>'id')::uuid;
   if timer is null then raise exception 'An eligible task could not start a timer'; end if;
   perform public.change_live_timer(wid,'stop',timer,null,'','task',null);

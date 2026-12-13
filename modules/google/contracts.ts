@@ -58,6 +58,7 @@ export type GoogleSettings = {
     missing: string[]
     mappingStorage: boolean
     workerSecret: boolean
+    vaultReady: boolean | null
   }
   sources: {source: GoogleSource; status: GoogleGrantStatus}[]
   clients: GoogleClient[]

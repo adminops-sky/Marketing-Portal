@@ -5,7 +5,7 @@ import type { requireWorkspace } from './session'
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
 export async function staffManagerOptions(ctx:Context,departments:Map<string,string>) {
-  if (ctx.sectionLevels.staff!=='full') return []
+  if (ctx.sectionLevels[ctx.role==='md'?'team':'staff']!=='full') return []
   const wid=ctx.workspace.id
   const choices=await ctx.db.rpc('staff_manager_choices',{wid})
   const directory=choices.error ? await ctx.db.rpc('staff_directory',{wid})

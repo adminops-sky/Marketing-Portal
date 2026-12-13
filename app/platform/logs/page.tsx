@@ -34,6 +34,8 @@ const workspaceEntities: Record<string, string> = {
   campaign: 'Campaign', listening_source: 'Listening source', report: 'Report',
 }
 const eventLabels: Record<string,string> = {
+  platform_access_granted: 'Super Admin access granted',
+  platform_access_revoked: 'Super Admin access revoked',
   signal_review_updated: 'Signal review changed',
   ...Object.fromEntries(['created','updated','deleted'].flatMap(action =>
     Object.entries(workspaceEntities).map(([key, label]) => [key + '_' + action, label + ' ' + action])

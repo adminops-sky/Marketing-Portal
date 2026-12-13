@@ -5,11 +5,17 @@ import { ArrowRight, ChartNoAxesCombined } from 'lucide-react'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
-import { formatKpiValue, type ManagementSuggestion } from './management-advice'
+import { formatKpiValue } from './management-advice'
 import { changeManagementKpiPilot, generateManagementAdvice } from './management-advice-action'
 import { taskStates, type TaskState } from './contracts'
 import { managementKpiLabels, type ManagementKpi, type ManagementKpiFact } from './management-evidence'
 import styles from './command-center.module.css'
+
+function emptyMetric(kind: ManagementKpi['kind']) {
+  if (kind === 'delivery') return 'No completions with due dates'
+  if (kind === 'review') return 'No submissions with a recorded first review'
+  return 'No dated backlog history'
+}
 
 const evidenceAnchor = (id: string) => 'advisor-' + id
 const count = (value: number) => value.toLocaleString('en')
@@ -66,7 +72,7 @@ function EvidenceDetail({ kpi }: { kpi: ManagementKpi }) {
   return <details className={styles.advisorEvidence} id={evidenceAnchor(id)} tabIndex={-1}>
     <summary>
       <span dir="auto">{scope.label} · {managementKpiLabels[kind]}</span>
-      <strong>{value === null ? 'Unavailable' : formatKpiValue(kind, value)}</strong>
+      <strong>{value === null ? emptyMetric(kind) : formatKpiValue(kind, value)}</strong>
     </summary>
     <div className={styles.advisorEvidenceBody}>
       <p>{comparison}</p>
@@ -89,7 +95,7 @@ function KpiEvidence({ kpis }: { kpis: ManagementKpi[] }) {
   const isWorkspace = scopes.some(scope => scope.kind === 'department')
   return <section className={styles.advisorKpis} aria-labelledby="advisor-kpis">
     <h3 id="advisor-kpis">{isWorkspace ? 'Department KPIs' : 'Your team’s KPIs'}</h3>
-    <p className={styles.advisorSampleNote}>Last 28 days in Cairo time. Backlog is measured at the cutoff.</p>
+    <p className={styles.advisorSampleNote}>Selected period in Cairo time. Partial history includes recorded events only. Backlog is measured at the cutoff.</p>
     <div className={styles.advisorTable} tabIndex={0} role="region" aria-label="KPI comparison">
       <table>
         <thead><tr>
@@ -101,8 +107,8 @@ function KpiEvidence({ kpis }: { kpis: ManagementKpi[] }) {
           {kinds.map(kind => {
             const id = scope.id + '-' + kind
             const kpi = kpis.find(kpi => kpi.id === id)
-            if (!kpi) return <td key={kind}>Unavailable</td>
-            const value = kpi.value === null ? 'Unavailable' : formatKpiValue(kind, kpi.value)
+            if (!kpi) return <td key={kind}>{emptyMetric(kind)}</td>
+            const value = kpi.value === null ? emptyMetric(kind) : formatKpiValue(kind, kpi.value)
             return <td key={kind}>
               <a href={'#' + evidenceAnchor(id)} onClick={() => showEvidence(id)}
                 aria-label={`${scope.label} ${managementKpiLabels[kind]}: ${value}. View evidence`}>{value}</a>
@@ -115,31 +121,30 @@ function KpiEvidence({ kpis }: { kpis: ManagementKpi[] }) {
   </section>
 }
 
-export function ManagementAdvisor({ workspace, sample, pilot }: { workspace:string; sample?:ManagementSuggestion[]; pilot?:boolean }) {
-  const [result, generate, pending] = useActionState(generateManagementAdvice.bind(null, workspace), null)
+export function ManagementAdvisor({ workspace, query, pilot }: { workspace:string; query:Record<string,string>; pilot?:boolean }) {
+  const [result, generate, pending] = useActionState(generateManagementAdvice.bind(null, workspace, query), null)
   const [pilotError,togglePilot] = useActionState(
     () => changeManagementKpiPilot(workspace,pilot!==true),null,
   )
-  const displayed = sample ? { source: 'Example guidance from sample data', suggestions: sample, kpis: [] } : result
   return <section className="panel" aria-labelledby="management-advisor-heading">
     <header className={'panel-header ' + styles.advisorHeader}>
       <div>
         <h2 id="management-advisor-heading"><ChartNoAxesCombined size={18} aria-hidden="true"/>AI management advisor</h2>
-        <p>Review delivery risks, gaps in coverage and next steps for the work you oversee.</p>
+        <p>Review department and individual performance for the selected period.</p>
       </div>
-      {!sample && <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         {pilot!==undefined && <form action={togglePilot}><Submit secondary>{pilot?'Pause KPI evidence':'Enable KPI evidence'}</Submit></form>}
         <form action={generate}><Submit>{result && 'suggestions' in result ? 'Refresh advice' : 'Get advice'}</Submit></form>
-      </div>}
+      </div>
     </header>
     <div aria-busy={pending}>
       {pilotError && <p className="px-4 py-3 text-sm" role="alert">{pilotError}</p>}
       {result && 'error' in result && <p className="px-4 py-3 text-sm" role="status">{result.error}</p>}
-      {displayed && 'suggestions' in displayed && <div className={styles.advisorContent}>
+      {result && 'suggestions' in result && <div className={styles.advisorContent}>
         <p className={styles.advisorSource} role="status">
-          {displayed.source}{'notice' in displayed && displayed.notice && ' · ' + displayed.notice}
+          {result.source}{'notice' in result && result.notice && ' · ' + result.notice}
         </p>
-        {displayed.suggestions.length ? <ul className={styles.advisorCards}>{displayed.suggestions.map(item =>
+        {result.suggestions.length ? <ul className={styles.advisorCards}>{result.suggestions.map(item =>
           <li key={item.evidenceId ?? item.subject + item.measure}>
             <h3 dir="auto">{item.subject}</h3>
             <p className={styles.advisorMeasure}>{item.measure}</p>
@@ -152,7 +157,7 @@ export function ManagementAdvisor({ workspace, sample, pilot }: { workspace:stri
             </a>}
           </li>
         )}</ul> : <p className={styles.advisorSampleNote}>No action suggested from the available evidence.</p>}
-        {displayed.kpis.length > 0 && <KpiEvidence kpis={displayed.kpis}/>}
+        {result.kpis.length > 0 && <KpiEvidence kpis={result.kpis}/>}
       </div>}
     </div>
   </section>

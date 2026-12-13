@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildManagementKpis, type ManagementKpiReport } from '../modules/workspace/management-evidence.ts'
+import { buildManagementKpis, managementEvidence, type ManagementKpiReport } from '../modules/workspace/management-evidence.ts'
 import { resolveManagementAdvice } from '../modules/workspace/management-advice.ts'
 
 const start = '2026-11-08T08:00:00Z'
@@ -42,13 +42,14 @@ test('scoped evidence reconciles dates, denominators, baseline and drill-down', 
   assert.deepEqual(delivery.period, { start, end })
 })
 
-test('withholds historical comparisons and incomplete coverage', () => {
+test('shows recorded events during partial coverage and withholds comparisons', () => {
   const [delivery, backlog, review] = buildManagementKpis({ ...report, captureSince: '2026-11-16T00:00:00Z' })
-  assert.equal(delivery.available, false)
+  assert.equal(delivery.value, 50)
+  assert.equal(delivery.hasHistory, false)
   assert.equal(backlog.value, 2)
   assert.equal(backlog.baseline.available, false)
   assert.equal(backlog.delta, null)
-  assert.equal(review.available, false)
+  assert.equal(review.value, 7200)
 })
 
 test('provider sees only aggregates and fallback stays actionable during an outage', async () => {
@@ -67,4 +68,14 @@ test('provider sees only aggregates and fallback stays actionable during an outa
   assert.match(response.suggestions[0].action, /reviewer/i)
   assert.equal(response.suggestions[0].followUp?.date, '2026-12-13')
   assert.equal(response.suggestions[0].evidenceId, 'department-DG-backlog')
+})
+
+test('the advisor excludes client, project and listening suggestions',()=>{
+  const evidence = managementEvidence({
+    accounts:[{people:1}], projects:[{assigned:0}], listening:{signals:10,pending:9},
+    tasks:{assigned:4,finished:1,overdue:2},
+    members:[{name:'Employee A',overdue:2,assigned:4,finished:1,seconds:3600,active:3}],
+  } as Parameters<typeof managementEvidence>[0])
+  assert.ok(evidence.some(item=>item.subject==='Employee A'))
+  assert.doesNotMatch(JSON.stringify(evidence),/signal|client|project|account/i)
 })

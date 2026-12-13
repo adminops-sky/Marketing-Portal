@@ -5,9 +5,11 @@ import { Pagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { formatPortalDate } from '@/lib/portal-time'
-import type { PeriodQuery } from './command-center-period'
+import { reportingDays, type chartPeriod, type PeriodQuery } from './command-center-period'
 import type { CommandCenterAnalytics } from './command-center-data'
 import type { requireWorkspace } from './session'
+import { assignmentCounts } from './dashboard-counts'
+import { TaskDistribution } from './task-review-summary'
 import { TaskStatus } from './task-status'
 import styles from './command-center.module.css'
 
@@ -18,7 +20,7 @@ const taskPage = z.object({
   total:z.number().int().nonnegative(),
   statuses:z.record(z.string(),z.number().int().nonnegative()),
   rows:z.array(z.object({
-    id:z.uuid(),title:z.string(),status:z.enum(stages),due:z.string().nullable(),
+    id:z.uuid(),title:z.string(),created_at:z.string(),status:z.enum(stages),due:z.string().nullable(),
     person:z.uuid(),seconds:z.number().nonnegative().nullable(),
   })),
 })
@@ -37,20 +39,10 @@ export function analyticsFilters(query:PeriodQuery) {
   return {person,stage,page}
 }
 
-export function sampleAssignments(rows:AnalyticsTaskPage['rows'], filters:ReturnType<typeof analyticsFilters>) {
-  const scoped = rows.filter(row=>!filters.person || row.person===filters.person)
-  const statuses:Record<string,number> = {}
-  for (const row of scoped) statuses[row.status] = (statuses[row.status] ?? 0) + 1
-  const matching = scoped.filter(row=>filters.stage==='all' ||
-    (filters.stage==='open' ? workflow[row.status]<4 : filters.stage===row.status))
-  matching.sort((a,b)=>(a.due??'9999').localeCompare(b.due??'9999') || a.title.localeCompare(b.title))
-  const page = Math.min(filters.page,Math.max(1,Math.ceil(matching.length/workloadSize)))
-  return {page,result:{total:matching.length,statuses,rows:matching.slice((page-1)*workloadSize,page*workloadSize)}}
-}
-
-export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWorkspace>>,filters:ReturnType<typeof analyticsFilters>) {
+export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWorkspace>>,filters:ReturnType<typeof analyticsFilters>,period:ReturnType<typeof chartPeriod>) {
   const fetchPage = async (page:number) => {
-    const {data,error} = await ctx.db.rpc('command_center_task_page',{
+    const {data,error} = await ctx.db.rpc('command_center_period_tasks',{
+      ...reportingDays(period),
       wid:ctx.workspace.id,person:filters.person??null,stage:filters.stage,page_number:page,
     })
     return error ? undefined : taskPage.safeParse(data).data
@@ -68,11 +60,7 @@ export async function TaskAnalytics({members, assignments, filters, params, show
   const {person,stage} = filters
   const {page = 1,result} = await assignments ?? {}
   const options = Array.from(people.values()).sort((a,b)=>a.name.localeCompare(b.name))
-  const currentStage = (value:Stage) => result && (value==='all'
-    ? Object.values(result.statuses).reduce((sum,count)=>sum+count,0)
-    : value==='open'
-      ? stages.filter(status=>workflow[status]<4).reduce((sum,status)=>sum+(result.statuses[status]??0),0)
-      : result.statuses[value]??0)
+  const counts = assignmentCounts(result?.statuses ?? {})
   const href = (nextStage:Stage=stage,nextPage=1) => {
     const query = new URLSearchParams(params)
     if (person) query.set('assignee',person)
@@ -83,7 +71,7 @@ export async function TaskAnalytics({members, assignments, filters, params, show
   const assigneeName = person ? people.get(person)?.name ?? 'Selected assignee' : 'All team members'
   return <section className={'panel '+styles.analytics} id="task-analytics" aria-labelledby="task-analytics-title">
     <header className={'panel-header '+styles.analyticsHeader}><div><h2 id="task-analytics-title">Task analytics</h2>
-      <p>Current assignments by status and assignee</p></div>
+      <p>Created in the selected period, excluding cancelled tasks</p></div>
       <Form action="" scroll={false} prefetch={false} className={styles.assignmentFilter}>
         {Array.from(params).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}
         <input type="hidden" name="status" value={stage}/>
@@ -96,11 +84,12 @@ export async function TaskAnalytics({members, assignments, filters, params, show
       </Form>
     </header>
     {!result ? <p className="px-5 pb-5 text-sm" role="status">Current assignments could not be loaded.</p> : <>
+      <TaskDistribution totals={counts}/>
       <nav aria-label="Task status" className={styles.statusFilters}>
         {(['open','all',...stages] as const).map(value=><Link key={value} href={href(value)} scroll={false} prefetch={false}
           aria-current={stage===value ? 'page' : undefined}>
           {value==='open'?'Open':value==='all'?'All':<TaskStatus status={value} variant="label"/>}
-          <strong>{currentStage(value)?.toLocaleString('en')}</strong>
+          <strong>{(value==='open' || value==='all' ? counts[value] : result.statuses[value]??0).toLocaleString('en')}</strong>
         </Link>)}
       </nav>
       <div className={styles.assignmentSummary}>
@@ -122,7 +111,7 @@ export async function TaskAnalytics({members, assignments, filters, params, show
             const step = workflow[row.status]
             const overdue = row.due && row.due<today && step<4
             return <tr key={row.id} role="row">
-              <th role="rowheader" scope="row" className={styles.taskTitle}><bdi>{row.title}</bdi></th>
+              <th role="rowheader" scope="row" className={styles.taskTitle}><bdi>{row.title}</bdi><small className="block font-normal">Created {formatPortalDate(row.created_at)}</small></th>
               <td role="cell" className={styles.taskStage}>
                 <span className={styles.stageCount}>{step} of 4 stages</span>
                 <progress className="team-completion" value={step} max={4} aria-hidden="true"/>

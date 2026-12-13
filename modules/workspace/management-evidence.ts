@@ -32,7 +32,7 @@ function sample(kind: ManagementKpiKind, rows: ManagementKpiFact[], hasHistory: 
   const values = rows.flatMap(row => row.value === null ? [] : [row.value])
   const denominator = values.length
   const numerator = kind === 'review' ? denominator : values.reduce((sum, value) => sum + value, 0)
-  const available = hasHistory && (denominator > 0 || (kind === 'backlog' && !rows.length))
+  const available = kind === 'backlog' ? hasHistory && (denominator > 0 || !rows.length) : denominator > 0
   const value = !available ? null : kind === 'backlog' ? numerator
     : kind === 'delivery' ? 100 * numerator / denominator : median(values.sort((a, b) => a - b))
   return { available, hasHistory, value, numerator, denominator, eligible: rows.length, rows }
@@ -55,7 +55,7 @@ export function buildManagementKpis(report: ManagementKpiReport) {
     const baseline = sample(kind, rowsByEvidence.get(id + '-baseline') ?? [], coveredSince(report.baseline))
     // Small dated samples stay visible but cannot establish a period-over-period trend.
     const threshold = backlog ? 0 : 3
-    const delta = current.value !== null && baseline.value !== null && current.denominator >= threshold
+    const delta = current.hasHistory && baseline.hasHistory && current.value !== null && baseline.value !== null && current.denominator >= threshold
       && baseline.denominator >= threshold ? current.value - baseline.value : null
     return {
       ...current, id, scope, kind, period: report.current,
@@ -77,17 +77,10 @@ export function managementEvidence(data: CommandCenterAnalytics): ManagementEvid
     add('Overdue delivery', `${tasks.overdue} overdue tasks in your scope.`,
       'Review the overdue queue with the assignees. Agree on a revised deadline or move blocked work to someone available.')
   }
-  const accounts = data.accounts ?? []
-  const singleAssigneeAccounts = accounts.filter(account => account.people === 1).length
-  if (singleAssigneeAccounts) {
-    add('Client coverage', `${singleAssigneeAccounts} of ${accounts.length} assigned client accounts have only one assignee on your team.`,
-      'Confirm who can cover each account during absences and arrange a handoff where coverage is missing.')
-  }
-  const overCapacity = data.members.filter(member => member.capacity !== null
-    && member.seconds > member.capacity * 3600)
-  if (overCapacity.length) {
-    add('Monthly hours', `${overCapacity.length} team members have logged more than their monthly hour target.`,
-      'Check remaining commitments with the team and redistribute upcoming work where needed.')
+  const busiest = data.members.filter(member => member.overdue > 0).sort((a,b) => b.overdue - a.overdue)[0]
+  if (busiest) {
+    add(busiest.name, `${busiest.overdue} overdue out of ${busiest.assigned} assigned tasks, ${busiest.finished} finished.`,
+      'Review the oldest overdue task together and agree on the next delivery date.')
   }
   if (tasks?.review) {
     add('Review queue', `${tasks.review} tasks are awaiting review.`,
@@ -102,10 +95,6 @@ export function managementEvidence(data: CommandCenterAnalytics): ManagementEvid
         'Check effort and deadlines with the team, then move a task if another assignee has capacity.')
     }
   }
-  if (data.listening?.pending) {
-    add('Signal review', `${data.listening.pending} of ${data.listening.signals} signals collected in the last seven days are pending review.`,
-      'Schedule a triage session and assign an owner to follow up on signals that need a response.')
-  }
   if (tasks?.rated && tasks.rating !== null) {
     add('Review quality', `Average task rating is ${tasks.rating.toFixed(1)} out of 5 across ${tasks.rated} rated tasks.`,
       'Read a sample of completed task reviews with the team and agree on one quality practice for the next assignment.')
@@ -114,23 +103,9 @@ export function managementEvidence(data: CommandCenterAnalytics): ManagementEvid
     add('Task delivery', `${tasks.finished} finished tasks out of ${tasks.assigned} tasks in scope.`,
       'Review the unfinished work against the next delivery dates and confirm each owner’s next step.')
   }
-  if (accounts.length && !singleAssigneeAccounts) {
-    add('Account coverage', `All ${accounts.length} visible accounts have at least one visible assigned staff member.`,
-      'Check upcoming handoffs with account owners and confirm who can cover any planned absence.')
-  }
-  if (data.projects?.length) {
-    const withoutTasks = data.projects.filter(project => project.assigned === 0).length
-    if (tasks && withoutTasks) {
-      add('Project planning', `${withoutTasks} of ${data.projects.length} visible projects have no tasks in scope.`,
-        'Confirm which projects are active and capture the next deliverable and owner for each.')
-    } else {
-      add('Project portfolio', `${data.projects.length} projects in scope.`,
-        'Review the next milestone with each project owner and flag dependencies that need a decision.')
-    }
-  }
   const logged = data.members.reduce((sum, member) => sum + member.seconds, 0)
   if (logged) {
-    add('Tracked effort', `${(logged / 3600).toFixed(1)} hours logged by visible team members this month.`,
+    add('Tracked effort', `${(logged / 3600).toFixed(1)} hours logged by visible team members in this period.`,
       'Compare logged hours with upcoming commitments and ask the team where extra coverage would help.')
   }
   return evidence

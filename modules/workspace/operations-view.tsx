@@ -4,7 +4,7 @@ import { ArrowUpRight, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardL
 import { z } from 'zod'
 import { Empty, Field } from '@/components/fields'
 import { chartPeriod, chartPeriodParams, type PeriodQuery } from './command-center-period'
-import { dashboardSample } from './dashboard-sample'
+import { ChartPeriodFilter } from './command-center-period-filter'
 import { LiveTime } from '@/components/live-time'
 import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
@@ -26,14 +26,9 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
   const wid = ctx.workspace.id
   const period = chartPeriod(query)
-  const sample = query.sample==='1' ? dashboardSample(period) : null
-  const sampleParams = chartPeriodParams(period)
-  sampleParams.set('sample','1')
-  const sampleDashboard = workspaceViewPath(wid,'overview')+'?'+sampleParams.toString()
-  const operationsHref = workspaceViewPath(wid,'operations')
-  const canSeeTime = Boolean(sample) || ctx.features.includes('time')
-  const canSeeTasks = Boolean(sample) || ctx.features.includes('tasks')
-  const mission = !sample && (canSeeTasks || canSeeTime) ? loadMissionControl(ctx,canSeeTasks,canSeeTime) : null
+  const canSeeTime = ctx.features.includes('time')
+  const canSeeTasks = ctx.features.includes('tasks')
+  const mission = (canSeeTasks || canSeeTime) ? loadMissionControl(ctx,canSeeTasks,canSeeTime,period) : null
   const destinations = [
     { view: 'tasks', name: 'Task board', description: 'See the current stage of the tasks you can access.', icon: ClipboardList, query: '?layout=board' },
     { view: 'accounts', name: 'Client accounts', description: 'See which accounts are available for time logging.', icon: BriefcaseBusiness, query: '' },
@@ -45,30 +40,21 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
         icon: CalendarCheck, query: '?scope=review&period=2w&status=pending' }]
       : []),
   ] as const
-  const links = sample ? [
-    {href:sampleDashboard+'#task-analytics',name:'Task analytics',description:'Browse sample assignments by assignee or status.',icon:ClipboardList},
-    {href:sampleDashboard+'#client-accounts',name:'Client accounts',description:'Compare contributors and logged hours.',icon:BriefcaseBusiness},
-    {href:sampleDashboard+'#assigned-projects',name:'Projects',description:'Inspect delivery progress by project.',icon:FolderKanban},
-    {href:sampleDashboard+'#listening-analytics',name:'Social listening',description:'Explore signal activity and sentiment.',icon:Megaphone},
-  ] : destinations.filter(item=>ctx.features.includes(item.view)).map(item=>({...item,href:workspaceViewPath(wid,item.view)+item.query}))
+  const links = destinations.filter(item=>ctx.features.includes(item.view)).map(item=>({...item,href:workspaceViewPath(wid,item.view)+item.query}))
 
   return <>
-    <PageHeading title="Mission Control" description={sample
-      ? 'Preview task progress, ratings, and timers with fictional assignments.'
-      : 'Review task progress, check your timers, and open work that needs attention.'}
-      action={<div className={styles.headingActions}>
-        {sample && <Link className={buttonVariants({variant:'ghost'})} href={sampleDashboard}>Sample dashboard</Link>}
-        <Link className={buttonVariants({variant:'outline'})} href={sample ? operationsHref : operationsHref+'?'+sampleParams.toString()}>
-          {sample ? 'Back to workspace data' : 'View sample dashboard'}
-        </Link>
-      </div>}/>
+    <PageHeading title="Mission Control" description="Review task progress, check your timers, and open work that needs attention."/>
+    {canSeeTasks && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <strong className="text-sm">Tasks created in {period.label} · Cairo time</strong>
+      <ChartPeriodFilter key={chartPeriodParams(period).toString()} {...period} preserved={{}}/>
+    </div>}
     <div className={styles.missionGrid} data-with-aside={Boolean(canSeeTasks && (canSeeTime || links.length))}>
       {canSeeTasks && <Suspense fallback={<MissionPanelLoading title="Task progress"/>}>
-        <MissionTaskProgress mission={mission} sample={sample}/>
+        <MissionTaskProgress mission={mission} period={period.label}/>
       </Suspense>}
       {(canSeeTime || links.length>0) && <div className={styles.panelStack}>
         {canSeeTime && <Suspense fallback={<MissionPanelLoading title="Time tracker"/>}>
-          <MissionTimerPanel mission={mission} sample={sample} wid={wid}/>
+          <MissionTimerPanel mission={mission} wid={wid}/>
         </Suspense>}
         {links.length>0 && <section className="panel" aria-labelledby="operations-work">
           <header className="panel-header"><h2 id="operations-work">Work and approvals</h2></header>
@@ -88,7 +74,6 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
 
 type MissionData = {
   mission:ReturnType<typeof loadMissionControl> | null
-  sample:ReturnType<typeof dashboardSample> | null
 }
 
 function MissionPanelLoading({title}:{title:string}) {
@@ -98,26 +83,26 @@ function MissionPanelLoading({title}:{title:string}) {
   </section>
 }
 
-async function MissionTaskProgress({mission,sample}:MissionData) {
+async function MissionTaskProgress({mission,period}:MissionData & {period:string}) {
   const result = await mission
   return <TaskReviewSummary mine={result?.mine??false}
-    totals={sample?.review.totals ?? result?.data?.review ?? null}
-    trend={sample?.missionTrend ?? result?.data?.trend ?? []}/>
+    period={period} totals={result?.data?.review ?? null}
+    trend={result?.data?.trend ?? []}/>
 }
 
-async function MissionTimerPanel({mission:pendingMission,sample,wid}:MissionData & {wid:string}) {
+async function MissionTimerPanel({mission:pendingMission,wid}:MissionData & {wid:string}) {
   const mission = await pendingMission
-  const timers = sample?.timers.map(timer=>({...timer,title:timer.tasks.title})) ?? mission?.data?.timers ?? []
+  const timers = mission?.data?.timers ?? []
   const running = mission?.data?.running ?? timers.filter(timer=>timer.state==='running').length
   const paused = mission?.data?.paused ?? timers.length-running
   return <section className={'panel '+styles.missionTimer} aria-labelledby="operations-timer-title">
     <header className="panel-header">
       <div className={styles.missionTimerTitle}><Clock3 size={17} aria-hidden="true"/><h2 id="operations-timer-title">Time tracker</h2></div>
-      {!sample && <Link className="quiet-link" href={workspaceViewPath(wid,'time')}>
+      <Link className="quiet-link" href={workspaceViewPath(wid,'time')}>
         Open tracker <ArrowUpRight size={14} aria-hidden="true"/>
-      </Link>}
+      </Link>
     </header>
-    {!sample && !mission?.data ? <p className={styles.missionHint} role="status">Timer status could not load.</p>
+    {!mission?.data ? <p className={styles.missionHint} role="status">Timer status could not load.</p>
       : timers.length ? <>
         <p className={styles.missionHint}>
           <strong>{running}</strong> running <span aria-hidden="true">·</span> <strong>{paused}</strong> paused

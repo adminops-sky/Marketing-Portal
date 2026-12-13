@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import { authenticated } from '@/lib/supabase'
 import { canonicalAppOrigin } from '@/lib/config'
-import { inviteCode } from '@/lib/invite-continuation'
+import { inviteCode, invitePath } from '@/lib/invite-continuation'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import { requestPasswordRecovery } from '@/lib/password-recovery-auth'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
@@ -18,32 +19,36 @@ import { staffInvitationLink } from './staff-invitation'
 const department = z.preprocess(value => value || null, z.string().regex(/^[A-Z][A-Z0-9]{1,7}$/).nullable())
 const inviteInput = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
-  name: z.string().trim().min(1).max(80),
-  title: z.string().trim().max(100),
+  name: z.string().trim().min(1).max(80).default(''),
+  title: z.string().trim().max(100).default(''),
+  delivery:z.enum(['code','email']).default('email'),
   requested_role: z.union([z.enum(workspaceRoles).exclude(['owner']),z.literal('super_admin')]),
   supervisor:z.preprocess(value=>value || null,z.uuid().nullable()),
   department,
 })
 
-type StaffInvitationState = { sent?: string; error?: string; link?: string }
+type StaffInvitationState = { code?: string; sent?: string; error?: string; link?: string }
 type StaffAccessState = { saved?: true; error?: string }
 
 export async function inviteStaff(wid: string, _previous: StaffInvitationState, form: FormData): Promise<StaffInvitationState> {
   const ctx = await requireWorkspace(wid)
-  if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'Staff invitations require workspace admin access.' }
+  const section = ctx.role==='md' ? 'team' : 'staff'
+  if (ctx.sectionLevels[section]!=='full' || (!sourceAdmins.includes(ctx.role) && ctx.role!=='md') || !ctx.features.includes(section))
+    return { error: 'Staff invitations require workspace management access.' }
   const input = inviteInput.safeParse(Object.fromEntries(form))
   if (!input.success) return { error: 'Enter a valid name, email, job title, role, and department.' }
   const { email, name, title, requested_role:role, department, supervisor } = input.data
   if (role==='super_admin' && !ctx.platformAdmin) return { error:'Only a Super Admin can invite another Super Admin.' }
-  if (ctx.role !== 'owner' && (role === 'admin' || role === 'md')) return { error: 'Only a workspace owner can invite someone to this role.' }
   if (role === 'head' && !department) return { error: 'Select a department for the department head.' }
-  const sendInvitationEmail = staffMailer()
+  const send = input.data.delivery==='email'
+  if (!send && role==='super_admin') return {error:'Super Admin invitations require email verification.'}
+  const sendInvitationEmail = send ? staffMailer() : null
   const app = canonicalAppOrigin()
-  if (!sendInvitationEmail || !app) return { error: 'Invitation email is unavailable. Check the app URL and Supabase Auth configuration.' }
+  if (send && (!sendInvitationEmail || !app)) return { error: 'Invitation email is unavailable. Check the app URL and Supabase Auth configuration.' }
 
   const { data, error } = await ctx.db.rpc('issue_staff_invitation', {
     wid, invite_email: email, invite_role: role, department: role==='md' || role==='super_admin' ? null : department,
-    invite_name:name, invite_title:title, supervisor, send_email:true,
+    invite_name:name, invite_title:title, supervisor, send_email:send,
   })
   const code = inviteCode(data)
   if (error?.code === 'PT409') return { error: 'This role was archived. Choose another role.' }
@@ -51,14 +56,18 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   if (error?.code === 'PT429') return { error: 'Too many invitations. Wait a minute and try again.' }
   if (error?.code === '23503') return { error: 'Choose an eligible manager and department from this workspace.' }
   if (error || !code) return { error: 'The invitation could not be created. Check your access and pending invitations.' }
-  const redirectTo = staffInvitationLink(app, code)
-  if (!redirectTo) return { error: 'The invitation email destination is unavailable.' }
-  const deliveryError = await sendInvitationEmail(email, redirectTo).catch(() => true)
   revalidatePath('/w/'+wid+'/settings/team')
+  revalidatePath('/w/'+wid+'/team')
   revalidatePath('/platform/users')
+  const path = invitePath('/join',code)
+  const link = app ? new URL(path,app).href : path
+  if (!send) return {code,link}
+  const redirectTo = staffInvitationLink(app ?? undefined, code)
+  if (!redirectTo || !sendInvitationEmail) return { error: 'The invitation email destination is unavailable.' }
+  const deliveryError = await sendInvitationEmail(email, redirectTo).catch(() => true)
   if (deliveryError) {
     return { error: 'The invitation was saved, but email delivery failed. The recipient can request a fresh email from Sign in.',
-      link: redirectTo }
+      link: role==='super_admin' ? undefined : link }
   }
   return { sent: email }
 }
@@ -82,12 +91,9 @@ export async function sendStaffPasswordReset(wid: string, member: string, expect
     return { error: forbidden }
   }
 
-  const directory = await ctx.db.rpc('staff_directory', { wid }).select('member_id,member_role,email').in('member_id', [ctx.user, member])
-  if (directory.error) return { error: forbidden }
-  const actor = directory.data.find(row => row.member_id === ctx.user)
-  const role = z.enum(workspaceRoles).safeParse(actor?.member_role).data
-  const target = directory.data.find(row => row.member_id === member) ?? null
-  const email = role && staffRecoveryRecipient(role, ctx.user, member, target)
+  const {data:target,error} = await ctx.db.rpc('workspace_member_profiles',{wid,member_ids:[member]}).maybeSingle()
+  if (error) return { error: forbidden }
+  const email = staffRecoveryRecipient(ctx.role, ctx.user, member, target)
   if (!email) return { error: forbidden }
   if (email !== expectedEmail) return { error: 'This member’s email changed. Reload the page and try again.' }
 
@@ -100,16 +106,17 @@ export async function sendStaffPasswordReset(wid: string, member: string, expect
 export async function updateMemberRole(wid: string, _previous: StaffAccessState, form: FormData): Promise<StaffAccessState> {
   const ctx = await requireWorkspace(wid)
   if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'This change requires workspace admin access.' }
-  const input = z.object({ member: z.uuid(), requested_role: z.union([z.enum(workspaceRoles),z.uuid()]), department }).safeParse(Object.fromEntries(form))
+  const input = z.object({ member: z.uuid(), requested_role: z.union([inviteInput.shape.requested_role,z.uuid()]), department }).safeParse(Object.fromEntries(form))
   if (!input.success) return { error: 'Select a valid role and department.' }
   const { member, requested_role, department: selectedDepartment } = input.data
+  if (requested_role === 'super_admin' && (!ctx.platformAdmin || member===ctx.user)) return { error:'Only another Super Admin can grant platform access.' }
   if (requested_role === 'head' && !selectedDepartment) return { error: 'Select a department for the department head.' }
   const customRole = z.uuid().safeParse(requested_role)
   if (customRole.success && ctx.role !== 'owner') return { error:'Only workspace owners can assign custom roles.' }
 
   const { error } = customRole.success
     ? await ctx.db.rpc('assign_workspace_custom_role',{ wid,member,custom_role:customRole.data,department:selectedDepartment })
-    : await ctx.db.rpc('update_staff_access',{ wid,member,requested_role,department:requested_role === 'md' ? null : selectedDepartment })
+    : await ctx.db.rpc('update_staff_access',{ wid,member,requested_role,department:requested_role === 'md' || requested_role === 'super_admin' ? null : selectedDepartment })
   if (error?.code === '42501') return { error: 'Your role cannot make this change.' }
   if (error?.code === 'PT409') return { error: 'This role was archived. Choose another role.' }
   if (error?.code === 'PT429') return { error: 'Too many access changes. Wait a minute and try again.' }
@@ -117,6 +124,7 @@ export async function updateMemberRole(wid: string, _previous: StaffAccessState,
     ? 'Select a role and department from this workspace.' : 'Select a department from this workspace.' }
   if (error) return { error: 'Access could not be saved. Try again.' }
   revalidatePath('/w/'+wid,'layout')
+  revalidatePath('/platform','layout')
   return { saved: true }
 }
 
@@ -160,11 +168,13 @@ export async function updateMemberFeatures(wid: string, member: string, _state: 
 
 export async function removeStaffMember(wid: string, member: string, listFilters: string) {
   const ctx = await requireWorkspace(wid)
-  if (ctx.sectionLevels[ctx.role==='md'?'team':'staff'] !== 'full' || !(ctx.platformAdmin || ctx.role==='admin' || ctx.role==='md') || !ctx.features.includes(ctx.role==='md'?'team':'staff')
+  const section = ctx.role==='md' ? 'team' : 'staff'
+  if (ctx.sectionLevels[section] !== 'full' || (!['owner','admin','md'].includes(ctx.role) && !ctx.platformAdmin) || !ctx.features.includes(section)
     || !z.uuid().safeParse(member).success || member === ctx.user) return 'You cannot remove this workspace member.'
   const { error } = await ctx.db.rpc('remove_workspace_staff', { wid, member })
   if (error?.code === '42501') return 'You cannot remove this workspace member.'
   if (error?.code === 'PT429') return 'Too many changes. Try again in a minute.'
+  if (error?.code === 'PT412') return 'Assign another active owner before removing this owner.'
   if (error?.code === 'PGRST202') return 'Update the database to remove workspace members.'
   if (error) return 'The member could not be removed. Try again.'
   revalidatePath('/platform/users')
@@ -253,4 +263,16 @@ export async function cancelStaffInvitation(wid:string,email:string,expiry:strin
   revalidatePath('/platform/users')
   redirect(from==='platform'?'/platform/users?notice=invitationCancelled':
     '/w/'+wid+(from==='team'?'/team':'/settings/team')+'?notice=invitationCancelled')
+}
+
+export async function hideStaffInvitation(wid:string,target:string,from:'platform'|'team'|'staff') {
+  if (!z.uuid().safeParse(wid).success || !z.uuid().safeParse(target).success)
+    return 'Refresh the invitation list and try again.'
+  const {db}=await authenticated()
+  const {error}=await db.rpc('hide_staff_invitation',{wid:from==='platform'?null:wid,target})
+  if (error) return 'Could not hide this invitation. Refresh the list and try again.'
+  revalidatePath('/w/'+wid+'/settings/team')
+  revalidatePath('/w/'+wid+'/team')
+  revalidatePath('/platform/users')
+  redirect(from==='platform'?'/platform/users':'/w/'+wid+(from==='team'?'/team':'/settings/team'))
 }

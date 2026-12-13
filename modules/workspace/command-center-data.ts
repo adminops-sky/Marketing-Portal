@@ -24,8 +24,8 @@ const schema = z.object({
     id:z.uuid(), title:z.string(), due:z.string().nullable(), status:z.string(), priority:z.string(),
     person:z.uuid().nullable(), project:z.string().nullable(), seconds:count,
   })) }).nullable(),
-  accounts:z.array(z.object({id:z.uuid(),name:z.string(),people:count,seconds:count})).nullable(),
-  projects:z.array(z.object({id:z.uuid(),name:z.string(),assigned:count,finished:count})).nullable(),
+  accounts:z.array(z.object({id:z.uuid(),name:z.string(),created_at:z.string(),people:count,seconds:count,assigned:count,finished:count})).nullable(),
+  projects:z.array(z.object({id:z.uuid(),name:z.string(),created_at:z.string(),assigned:count,finished:count})).nullable(),
   listening:z.object({series,breakdown,signals:count,pending:count,sources:count,lastSync:z.string().nullable()}).nullable(),
 })
 

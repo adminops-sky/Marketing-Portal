@@ -1,74 +1,83 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { Brand } from '@/components/brand'
-import { Field } from '@/components/fields'
+import { AuthLayout } from '@/app/login/auth-layout'
+import { PasswordInput } from '@/app/login/password-input'
+import styles from '@/app/login/login.module.css'
 import { Submit } from '@/components/submit'
 import { Input } from '@/components/ui/input'
-import { inviteCode, invitePath } from '@/lib/invite-continuation'
-import { authenticatedSession } from '@/lib/supabase'
-import { staffInvitationAvailability, verifiedInvitation } from '@/modules/workspace/staff-email'
-import { staffEmailCredentials, staffInvitationNotice, staffInvitationNoticePath, staffInvitationNotices } from '@/modules/workspace/staff-invitation'
-import { resendStaffSetup, setStaffPassword, verifyStaffInvitation } from './actions'
-import { StaffInvitationRedirect } from './staff-invitation-redirect'
-import { PasswordInput } from '@/app/login/password-input'
+import { authContinuation, invitePath } from '@/lib/invite-continuation'
 import { roleLabels, type Role } from '@/modules/workspace/contracts'
+import { staffInvitationAvailability } from '@/modules/workspace/staff-email'
+import { staffEmailCredentials, staffInvitationNotice, staffInvitationNotices, staffInvitationPath } from '@/modules/workspace/staff-invitation'
+import { signOut } from '../actions'
+import { resendStaffSetup, setStaffPassword, verifyStaffInvitation } from './actions'
+import { staffPasswordSetup } from './setup'
+import { StaffInvitationRedirect } from './staff-invitation-redirect'
 
-export const metadata: Metadata = { title:'Accept staff invitation', referrer:'same-origin' }
+export const metadata: Metadata = { title: 'Staff invitation', referrer: 'same-origin' }
 
 export default async function StaffInvitation({ searchParams }: { searchParams: Promise<Record<string,string|string[]|undefined>> }) {
   const query = await searchParams
-  const invite = inviteCode(query.invite)
-  const credentials = staffEmailCredentials(query)
-  const settingPassword = !!invite && query.password === '1'
+  const continuation = authContinuation(query.invite, query.authorization_id)
+  const { invite, authorizationId } = continuation
   const notice = staffInvitationNotice(query.notice)
-  const availability = invite && !settingPassword && !notice ? await staffInvitationAvailability(invite) : null
-  let workspace:string|undefined
-  let role:string|undefined
-  if (settingPassword) {
-    const { db } = await authenticatedSession(invite)
-    const eligibility=await verifiedInvitation(db,invite)
-    if (eligibility.error) redirect(staffInvitationNoticePath(invite,'unavailable'))
-    if (!eligibility.detail) redirect(staffInvitationNoticePath(invite,'recipient'))
-    if (eligibility.detail.needsPassword===false) redirect(invitePath('/join',invite))
-    workspace=eligibility.detail.workspace
-    role=eligibility.detail.role==='super_admin'?'Super Admin':roleLabels[eligibility.detail.role as Role]
+
+  if (query.password === '1') {
+    const { email, detail } = await staffPasswordSetup(continuation)
+    const role = detail?.role === 'super_admin' ? 'Super Admin' : roleLabels[detail?.role as Role]
+    return <AuthLayout title="Create your password" description="Choose a password with 8 to 128 characters to continue.">
+      <p className="wrap-anywhere mt-4"><bdi>{email}</bdi>{detail && <> · <bdi>{detail.workspace}</bdi>{role && <> ({role})</>}</>}</p>
+      {query.notice === 'password' && <p className="notice warning" role="alert">Use 8 to 128 characters and make sure both passwords match.</p>}
+      {query.notice === 'save-failed' && <p className="notice warning" role="alert">We couldn’t save your password. Try a stronger password or reopen your invitation.</p>}
+      <form className={styles.form} action={setStaffPassword}>
+        {invite && <input type="hidden" name="invite" value={invite}/>}
+        {authorizationId && <input type="hidden" name="authorization_id" value={authorizationId}/>}
+        <div className={styles.field}><label htmlFor="staff-password">New password</label><PasswordInput id="staff-password" newPassword/></div>
+        <div className={styles.field}><label htmlFor="staff-confirm">Confirm new password</label><PasswordInput id="staff-confirm" name="confirm_password" label="password confirmation" newPassword/></div>
+        <div className={styles.submit}><Submit>Save password and continue</Submit></div>
+      </form>
+      <form className={styles.otherPage} action={signOut}><button className="quiet-link" type="submit">Sign out</button></form>
+    </AuthLayout>
   }
 
-  return <main className="entry">
-    <div className="entry-inner"><Brand/>
-      <section className="entry-card">
-        <h1>{settingPassword ? 'Set your password' : 'Accept your staff invitation'}</h1>
-        {settingPassword ? <>
-          <p>{workspace ? <>You’ve been invited to <strong><bdi>{workspace}</bdi></strong>{role && <> as {role}</>}. </> : null}
-            Choose a password with at least eight characters to continue.</p>
-          {query.notice === 'password' && <div className="notice warning" role="alert">Use at least eight characters and make sure both passwords match.</div>}
-          <form className="form-grid single" action={setStaffPassword}>
-            <input type="hidden" name="invite" value={invite}/>
-            <div className="field"><label htmlFor="staff-password">New password</label><PasswordInput id="staff-password" newPassword/></div>
-            <Field label="Confirm new password"><Input name="confirm_password" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/></Field>
-            <Submit>Set password</Submit>
-          </form>
-        </> : availability === 'active' && credentials ? <>
-          <p>Verify this email link to continue to the workspace.</p>
-          <form className="form-grid single" action={verifyStaffInvitation}>
-            <input type="hidden" name="invite" value={credentials.invite}/>
-            <input type="hidden" name="token_hash" value={credentials.token_hash}/>
-            <input type="hidden" name="type" value={credentials.type}/>
-            <Submit>Verify invitation</Submit>
-          </form>
-        </> : <>
-          {invite && availability==='active' ? <StaffInvitationRedirect invite={invite}/> :
-            notice || availability ? <div className={notice==='recovery-sent'?'notice success':'notice warning'} role="status">
-              {staffInvitationNotices[notice ?? staffInvitationNotice(availability) ?? 'incomplete']}
-            </div> : <p>Enter the email your inviter used. We’ll send a new setup link if your invitation is still active.</p>}
-          {notice!=='recovery-sent' && <form className="form-grid single" action={resendStaffSetup}>
-            <Field label="Invited email"><Input name="email" type="email" autoComplete="email" required maxLength={254}/></Field>
-            <Submit>Send setup link</Submit>
-          </form>}
-          <Link className="quiet-link" href={invitePath('/login',invite)}>Sign in with an existing password</Link>
-        </>}
-      </section>
-    </div>
-  </main>
+  if (query.resend === '1' || notice === 'invalid-email' || notice === 'recovery-sent') {
+    return <AuthLayout title="Resend setup link" description="Use the email address your teammate invited.">
+      {notice === 'recovery-sent' ? <p className="notice success" role="status">{staffInvitationNotices[notice]}</p> :
+        <form className={styles.form} action={resendStaffSetup}>
+          {notice === 'invalid-email' && <p className="notice warning" role="alert">{staffInvitationNotices[notice]}</p>}
+          <div className={styles.field}>
+            <label htmlFor="staff-email">Invited email</label>
+            <Input id="staff-email" name="email" type="email" autoComplete="email" required maxLength={254}/>
+          </div>
+          <div className={styles.submit}><Submit>Send setup link</Submit></div>
+        </form>}
+      <p className={styles.otherPage}><Link className="quiet-link" href="/login">Back to sign in</Link></p>
+    </AuthLayout>
+  }
+
+  const credentials = staffEmailCredentials(query)
+  const availability = invite && !notice ? await staffInvitationAvailability(invite) : null
+  const issue = notice ?? staffInvitationNotice(availability)
+  return <AuthLayout title="Accept invitation" description={invite
+    ? 'Verify your email to continue to the workspace.'
+    : 'Open the link in your invitation email or enter the code your teammate shared.'}>
+    {issue ? <p className="notice warning" role="alert">{staffInvitationNotices[issue]}</p> :
+      credentials ? <form className={styles.form} action={verifyStaffInvitation}>
+        <input type="hidden" name="invite" value={credentials.invite}/>
+        <input type="hidden" name="token_hash" value={credentials.token_hash}/>
+        <input type="hidden" name="type" value={credentials.type}/>
+        <div className={styles.submit}><Submit>Verify invitation</Submit></div>
+      </form> : invite ? <StaffInvitationRedirect invite={invite}/> :
+        <form className={styles.form} action="/join" method="get">
+          <div className={styles.field}>
+            <label htmlFor="invitation-code">Invitation code</label>
+            <Input id="invitation-code" name="invite" required pattern="[a-f0-9]{64}" title="Enter the 64-character invitation code" maxLength={64} autoComplete="off" spellCheck={false}/>
+          </div>
+          <div className={styles.submit}><Submit>Continue with code</Submit></div>
+        </form>}
+    <nav className={styles.invitation} aria-label="Invitation options">
+      <Link className="quiet-link" href={invitePath('/login',invite)}>Sign in with a password</Link>
+      <Link className="quiet-link" href={staffInvitationPath+'?resend=1'}>Resend setup link</Link>
+    </nav>
+  </AuthLayout>
 }

@@ -53,7 +53,6 @@ function StaffAccessFields({ role, roles, customRoles = [], departments, departm
     <FormSelect label="Department" name="department" value={withoutDepartment ? '' : department} required={role==='head'}
       disabled={withoutDepartment} onValueChange={changeDepartment}
       options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(option=>({value:option.code,label:option.name,detail:option.code}))]}/>
-    {role === 'head' && <small className="col-span-full">Assigning a new head changes the current department head’s role to Member.</small>}
     {customRole && <small className="col-span-full">
       Assigning {customRole.name} replaces this member’s section permissions, individual exceptions and access level.
     </small>}
@@ -83,13 +82,17 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
     setDepartment('')
   }
 
-  return <StaffDialog invite title="Invite team member" description="Send a workspace invitation that expires after one hour.">
+  return <StaffDialog invite title="Invite team member" description="Send a setup email or share a private invitation code.">
     {state.sent && state.sent === email.trim().toLowerCase() ?
       <div className="form-grid single">
         <p className="notice success" role="status">Invitation sent to {state.sent}.</p>
         <Button type="button" variant="outline" className="justify-self-start" onClick={startAnotherInvite}>Invite another person</Button>
       </div> :
       <form action={action} className="form-grid">
+        {role!=='super_admin' && <FormSelect name="delivery" label="Delivery" defaultValue="email" options={[
+          {value:'email',label:'Email code and setup link · 1 hour'},
+          {value:'code',label:'Create a private code · 48 hours'},
+        ]}/>}
         <Field label="Full name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={80} autoComplete="name"/></Field>
         <Field label="Email"><Input name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email"/></Field>
         <div className="col-span-full"><Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field></div>
@@ -99,6 +102,9 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
           emptyLabel="No manager" placeholder="Search managers" triggerLabel="Show reporting managers"/></div>
         {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
         {state.link && <div className="col-span-full flex flex-col gap-2">
+          {state.code && <Field label="Private invitation code · 48 hours">
+            <Input readOnly value={state.code} onFocus={event=>event.currentTarget.select()}/>
+          </Field>}
           <Field label="Invitation link"><Input ref={linkInput} readOnly value={state.link} onFocus={event=>event.currentTarget.select()}/></Field>
           <Button type="button" className="self-start" variant="outline" onClick={async()=>{
             const link = state.link
@@ -107,14 +113,14 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
             }
           }}>{copied === state.link ? 'Link copied' : 'Copy link'}</Button>
         </div>}
-        <div className="form-actions"><Submit>Send invitation</Submit></div>
+        <div className="form-actions"><Submit>Create invitation</Submit></div>
       </form>}
   </StaffDialog>
 }
 
-export function StaffAccessDialog({ workspace, member, memberName, memberRole, customRole, customRoles, memberDepartment, roles, departments }: {
+export function StaffAccessDialog({ workspace, member, memberName, memberRole, customRole, customRoles, memberDepartment, roles, departments, allowSuperAdmin }: {
   workspace: string; member: string; memberName: string; memberRole: string; memberDepartment: string;
-  customRole?: RoleOption; customRoles?: RoleOption[]; roles: BuiltinRoleOption[]; departments: Department[]
+  customRole?: RoleOption; customRoles?: RoleOption[]; roles: BuiltinRoleOption[]; departments: Department[]; allowSuperAdmin:boolean
 }) {
   const [state, action] = useActionState(updateMemberRole.bind(null,workspace),{})
   const [role, setRole] = useState(customRole?.role_id ?? memberRole)
@@ -124,8 +130,9 @@ export function StaffAccessDialog({ workspace, member, memberName, memberRole, c
     label={<><UserCog aria-hidden="true"/>Edit role</>} accessibleLabel={'Edit access for '+memberName}>
     <form className="form-grid" action={action}>
       <input type="hidden" name="member" value={member}/>
-      <StaffAccessFields role={role} roles={roles} customRoles={customRoles} department={department} departments={departments}
+      <StaffAccessFields role={role} roles={allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles} customRoles={customRoles} department={department} departments={departments}
         changeRole={setRole} changeDepartment={setDepartment}/>
+      {role==='super_admin' && <p className="notice warning col-span-full">Super Admin grants full access to every workspace and platform settings.</p>}
       {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
       {state.saved && <p role="status" className="notice success col-span-full">Access updated.</p>}
       <div className="form-actions"><Submit>Save access</Submit></div>

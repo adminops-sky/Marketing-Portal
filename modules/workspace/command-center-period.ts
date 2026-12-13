@@ -55,3 +55,12 @@ export function chartPeriodParams(period: PeriodSelection) {
     ? {period:period.unit,from:period.date,to:period.end}
     : {period:period.unit,date:period.date})
 }
+
+export function reportingDays({unit,date,end,today}:ReturnType<typeof chartPeriod>) {
+  if (unit==='range' || unit==='day') return {from_day:date,to_day:end ?? date}
+  const from_day = unit==='year' ? date.slice(0,4)+'-01-01' : date.slice(0,7)+'-01'
+  const last = dateTime(from_day)
+  last.setUTCMonth(last.getUTCMonth()+(unit==='year'?12:1),0)
+  const through = last.toISOString().slice(0,10)
+  return {from_day,to_day:through<today ? through : today}
+}

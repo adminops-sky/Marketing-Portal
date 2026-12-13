@@ -91,12 +91,13 @@ export async function createPlatformUser(wid:string|null,_previous:string, form:
 
 export async function savePlatformUser(wid:string|null, member:string, _previous:string, form:FormData) {
   const {db}=await authenticated()
-  const input=profile.safeParse(Object.fromEntries(form))
+  const input=profile.extend({role:z.union([profile.shape.role,z.literal('super_admin')])}).safeParse(Object.fromEntries(form))
   if (!input.success || !z.uuid().safeParse(member).success) return 'Enter a valid display name, job title, role and department.'
   const {name,title,role,department}=input.data
+  if (role==='super_admin' && (!wid || !await hasPlatformAccess())) return 'Only a Super Admin can grant platform access.'
   if (wid && role==='head' && !department) return 'Choose a department for the department head.'
   const {error}=await db.rpc('edit_platform_user',{
-    wid,member,member_name:name,title,requested_role:wid ? role ?? null : null,department:!wid || role==='md' ? null : department,
+    wid,member,member_name:name,title,requested_role:wid ? role ?? null : null,department:!wid || role==='md' || role==='super_admin' ? null : department,
   })
   if (error) return errors[error.code] ?? 'The account could not be saved. Try again.'
   return destination(wid,'platformAccountUpdated')
@@ -127,5 +128,6 @@ export async function revokeSuperAdmin(member:string,_previous:string,form:FormD
   const {error}=await db.rpc('revoke_platform_administrator',{member,confirmation:confirmation.data})
   if (error?.code==='23514') return 'Enter the account’s current sign-in email.'
   if (error) return errors[error.code] ?? 'Super Admin access could not be revoked. Try again.'
+  revalidatePath('/w/[workspace]','layout')
   return destination(null,'platformAccessRevoked')
 }
