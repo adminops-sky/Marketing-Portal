@@ -25,3 +25,9 @@
 - Used Superpowers TDD and Supabase/Postgres RLS, policy and grant guidance. RED: as a synthetic authenticated Member, the legacy directory returned a contact on another reporting team. GREEN covers both roster RPCs, direct member rows, task people, avatar and profile contacts, an unassigned Member, a Manager of another team, a pending account and a foreign workspace.
 - Reused the existing reporting relationship table. Team contacts follow assigned reporting groups; approved Admins/Owners retain their workspace roster. Kept the operational profile scope separate from contact fields. Existing SQL fixtures still passed.
 - Verified 129 migrations, eleven integrated SQL suites, TypeScript and diff hygiene. Treat `20261213203243_team_roster_boundary.sql` as compatibility-sensitive because it narrows existing directory and assignment-picker reads.
+
+## T05 — Auth origins and callback
+
+- Used Systematic Debugging, TDD, Supabase SSR and the installed Next.js Route Handler/header documentation. Verified the SSR library uses PKCE and reviewed the current Supabase token-hash template.
+- RED: the origin contract accepted the retired preview, and the built callback response sent the global referrer header. Differentiated canonical config from request origin, bounded callback codes, and configured strict-origin for auth form routes with no-referrer on the callback. Added signup token-hash confirmation alongside the legacy PKCE callback.
+- GREEN: three auth-origin tests and fourteen provider tests passed. The local production HTTP regression passed with forged host headers and an invalid code. Hosted Auth Site URL, provider redirects, SMTP and actual email-based cross-device confirmation remain operator verification.

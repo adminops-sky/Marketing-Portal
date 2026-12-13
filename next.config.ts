@@ -25,6 +25,13 @@ const config: NextConfig = {
           ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }]
           : []),
       ],
+    }, ...['/auth/confirm-email','/auth/staff-invitation','/auth/reset-password',
+      '/join','/login','/register','/pending-approval'].map(source => ({
+      source,
+      headers: [{ key:'Referrer-Policy', value:'strict-origin' }],
+    })), {
+      source:'/auth/callback',
+      headers:[{ key:'Referrer-Policy', value:'no-referrer' }],
     }]
   },
 }

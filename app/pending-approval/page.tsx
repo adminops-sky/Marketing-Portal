@@ -6,7 +6,7 @@ import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { signOut } from '../auth/actions'
 import { AuthLayout } from '../login/auth-layout'
 
-export const metadata = { title: 'Account approval', referrer: 'no-referrer' as const }
+export const metadata = { title: 'Account approval', referrer: 'strict-origin' as const }
 
 export default async function PendingApproval({ searchParams }: {
   searchParams: Promise<{ invite?: string; authorization_id?: string }>

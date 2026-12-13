@@ -19,7 +19,8 @@ export async function GET(request:NextRequest) {
   if (!canManageGoogle(ctx)) return new Response(null,{status:404,headers:googleRouteHeaders})
   const session = z.uuid().safeParse(ctx.sessionId)
   const config = getGoogleConfig()
-  const origin = canonicalAppOrigin() ?? request.nextUrl.origin
+  const origin = canonicalAppOrigin()
+  if (!origin) return new Response(null,{status:503,headers:googleRouteHeaders})
   if (!session.success || !config || !serviceDatabase()) return googleSettingsRedirect({origin},workspace,source,'setup',client)
   if (config.origin!==request.nextUrl.origin) return googleSettingsRedirect(config,workspace,source,'canonical',client)
   const settings = await ctx.db.from('google_report_settings').select('enabled').eq('workspace_id',workspace).maybeSingle()

@@ -4,27 +4,17 @@ export function supabaseConfig() {
   return url && key ? { url, key } : null
 }
 
+const productionOrigin = 'https://marketing-portal-brown.vercel.app'
+const localOrigin = 'http://localhost:3000'
+
 export function appOrigin(configuredOrigin: string | undefined) {
-  if (!configuredOrigin) return null
-  try {
-    const url = new URL(configuredOrigin)
-    const local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    if ((!local && url.protocol !== 'https:') || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null
-    return url.origin
-  } catch {
-    return null
-  }
+  return [productionOrigin, localOrigin].find(origin => configuredOrigin === origin || configuredOrigin === origin + '/') ?? null
 }
 
-export function canonicalAppOrigin(env: Readonly<Record<string,string|undefined>> = process.env) {
+export function canonicalAppOrigin(env: Readonly<Record<string, string | undefined>> = process.env) {
   const configured = appOrigin(env.APP_URL)
   if (!env.VERCEL_ENV || env.VERCEL_ENV === 'development') return configured
-
-  const production = appOrigin(env.VERCEL_PROJECT_PRODUCTION_URL && 'https://' + env.VERCEL_PROJECT_PRODUCTION_URL)
-  if (!configured) return production
-  const { protocol, hostname } = new URL(configured)
-  const host = hostname.replace(/\.$/, '')
-  if (protocol !== 'https:' || ['localhost','[::1]','0.0.0.0'].includes(host) || /^127\./.test(host) || host.endsWith('.localhost')) return production
-  if (host.endsWith('.vercel.app')) return production ?? (env.VERCEL_ENV==='production' ? configured : null)
-  return configured
+  if (configured === productionOrigin) return productionOrigin
+  const platformOrigin = appOrigin(env.VERCEL_PROJECT_PRODUCTION_URL && 'https://' + env.VERCEL_PROJECT_PRODUCTION_URL)
+  return platformOrigin === productionOrigin ? platformOrigin : null
 }

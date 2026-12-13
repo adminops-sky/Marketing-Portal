@@ -5,7 +5,7 @@ import { Submit } from '@/components/submit'
 import { emailLinkCredentials } from '@/lib/email-link'
 import { confirmEmail } from '../actions'
 
-export const metadata: Metadata = { title:'Verify email', referrer:'same-origin' }
+export const metadata: Metadata = { title:'Verify email', referrer:'strict-origin' }
 
 export default async function ConfirmEmail({searchParams}:{
   searchParams:Promise<Record<string,string|string[]|undefined>>

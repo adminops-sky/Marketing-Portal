@@ -4,7 +4,7 @@ import { AuthLayout } from '../../login/auth-layout'
 import styles from '../../login/login.module.css'
 import { PasswordForm } from './password-form'
 
-export const metadata = { title: 'Set a new password', referrer: 'same-origin' as const }
+export const metadata = { title: 'Set a new password', referrer: 'strict-origin' as const }
 
 export default async function ResetPassword({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams

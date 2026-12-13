@@ -11,7 +11,7 @@ enabled = false
 
 [auth]
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://localhost:3000/auth/staff-invitation", "http://localhost:3000/auth/reset-password"]
+additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://localhost:3000/auth/confirm-email", "http://localhost:3000/auth/staff-invitation", "http://localhost:3000/auth/reset-password"]
 enable_signup = true
 minimum_password_length = 8
 
@@ -22,6 +22,10 @@ sign_in_sign_ups = 30
 enable_signup = true
 enable_confirmations = false
 otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Verify your Marketing Portal email"
+content_path = "./supabase/templates/signup-confirmation.html"
 
 [auth.email.template.invite]
 subject = "You were invited to Marketing Portal"

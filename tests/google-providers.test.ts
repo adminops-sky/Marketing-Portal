@@ -22,14 +22,14 @@ const date = '2026-11-25'
 
 test('hosted auth and Google OAuth use the production origin for Vercel aliases', () => {
   const preview = {
-    NODE_ENV:'test' as const, VERCEL_ENV:'preview', APP_URL:'https://example-preview.vercel.app', VERCEL_PROJECT_PRODUCTION_URL:'example.vercel.app',
+    NODE_ENV:'test' as const, VERCEL_ENV:'preview', APP_URL:'https://marketing-portal-sky-test.vercel.app', VERCEL_PROJECT_PRODUCTION_URL:'marketing-portal-brown.vercel.app',
   }
-  assert.equal(canonicalAppOrigin(preview),'https://example.vercel.app')
+  assert.equal(canonicalAppOrigin(preview),'https://marketing-portal-brown.vercel.app')
   assert.equal(canonicalAppOrigin({...preview,VERCEL_PROJECT_PRODUCTION_URL:undefined}),null)
-  assert.equal(canonicalAppOrigin({...preview,APP_URL:'https://portal.example.test'}),'https://portal.example.test')
+  assert.equal(canonicalAppOrigin({...preview,APP_URL:'https://portal.example.test',VERCEL_PROJECT_PRODUCTION_URL:undefined}),null)
   assert.equal(canonicalAppOrigin({NODE_ENV:'test',APP_URL:'http://localhost:3000'}),'http://localhost:3000')
   assert.deepEqual(googleOAuthSetup(preview),{
-    callbackUrl:'https://example.vercel.app/api/auth/google/callback',
+    callbackUrl:'https://marketing-portal-brown.vercel.app/api/auth/google/callback',
     missing:['GOOGLE_OAUTH_CLIENT_ID','GOOGLE_OAUTH_CLIENT_SECRET','GOOGLE_CREDENTIAL_KEY'],
   })
 })

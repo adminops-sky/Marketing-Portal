@@ -3,6 +3,8 @@ import { z } from 'zod'
 export const inviteCallbackCookie = 'jupiter-invite-callback'
 export const authorizationCallbackCookie = 'jupiter-authorization-callback'
 export const inviteCallbackPath = '/auth/callback'
+export const signupConfirmationPath = '/auth/confirm-email'
+export const authContinuationCookiePath = '/auth'
 // Supabase authorization request IDs are opaque and are sent in URL paths.
 export const oauthAuthorizationId = z.string().min(32).max(128).regex(/^[A-Za-z0-9_-]+$/)
 

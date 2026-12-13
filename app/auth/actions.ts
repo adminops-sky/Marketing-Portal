@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { canonicalAppOrigin } from '@/lib/config'
 import { emailLinkCredentials } from '@/lib/email-link'
-import { afterAuthPath, authContinuation, authPagePath, authorizationCallbackCookie, inviteCallbackCookie, inviteCallbackPath, invitePath } from '@/lib/invite-continuation'
+import { afterAuthPath, authContinuation, authContinuationCookiePath, authPagePath, authorizationCallbackCookie, inviteCallbackCookie, invitePath, signupConfirmationPath } from '@/lib/invite-continuation'
 import { authenticated, database } from '@/lib/supabase'
 import { passwordBudget } from '@/lib/password-budget'
 import { signInErrorNotice, signupErrorNotice } from '@/lib/signup'
@@ -27,11 +27,12 @@ export async function signUp(form: FormData) {
   if (!input.success) redirect(authPagePath('/register', continuation, 'invalid'))
   const budget = await passwordBudget(input.data.email)
   if (budget!=='allowed') redirect(authPagePath('/register',continuation,budget==='limited' ? 'rate' : 'auth-unavailable'))
-  const db = await database()
   const app = canonicalAppOrigin()
+  if (!app) redirect(authPagePath('/register', continuation, 'auth-unavailable'))
+  const db = await database()
   const { data, error } = await db.auth.signUp({
     ...input.data,
-    options: app ? { emailRedirectTo: new URL(inviteCallbackPath, app).href } : undefined,
+    options: { emailRedirectTo: new URL(signupConfirmationPath, app).href },
   })
   if (error) redirect(authPagePath('/register', continuation, signupErrorNotice(error)))
   if (data.session) redirect(afterAuthPath(continuation))
@@ -39,8 +40,8 @@ export async function signUp(form: FormData) {
   const jar = await cookies()
   for (const [name, value] of [[inviteCallbackCookie, continuation.invite], [authorizationCallbackCookie, continuation.authorizationId]] as const) {
     jar.set(name, value ?? '', {
-      httpOnly: true, sameSite: 'lax', path: inviteCallbackPath,
-      secure: app?.startsWith('https://') ?? process.env.NODE_ENV === 'production',
+      httpOnly: true, sameSite: 'lax', path: authContinuationCookiePath,
+      secure: app.startsWith('https://'),
       ...(value ? { maxAge: 48 * 60 * 60 } : { expires: new Date(0) }),
     })
   }
@@ -56,11 +57,16 @@ export async function signOut() {
 
 export async function confirmEmail(form:FormData) {
   const credentials = emailLinkCredentials(Object.fromEntries(form))
-  if (!credentials) redirect('/auth/confirm-email')
+  if (!credentials) redirect(signupConfirmationPath)
   const db = await database()
   const {data,error} = await db.auth.verifyOtp(credentials)
-  if (error || !data.session) redirect('/auth/confirm-email')
-  redirect('/')
+  if (error || !data.session) redirect(signupConfirmationPath)
+  const jar = await cookies()
+  const continuation = authContinuation(jar.get(inviteCallbackCookie)?.value, jar.get(authorizationCallbackCookie)?.value)
+  for (const name of [inviteCallbackCookie, authorizationCallbackCookie]) {
+    if (jar.has(name)) jar.set(name, '', { path:authContinuationCookiePath, expires:new Date(0), httpOnly:true, sameSite:'lax' })
+  }
+  redirect(afterAuthPath(continuation))
 }
 
 export async function switchInviteAccount(form: FormData) {
