@@ -268,7 +268,8 @@
   border-top:1px solid var(--line);
   padding:.75rem 1rem;
 }
-.timeFilters > :global(.field) { flex:1 1 min(100%,9rem); }
+.timeFilters > :global(.field), .durationBound { flex:1 1 min(100%,9rem); min-inline-size:0; }
+.durationBound small { display:block; margin-block-start:.25rem; }
 .bulkBar {
   display:flex;
   flex-wrap:wrap;

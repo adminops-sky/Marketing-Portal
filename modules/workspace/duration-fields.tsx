@@ -6,6 +6,7 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { durationBounds, durationDisplay, durationInSeconds, durationModes, durationSelection, durationUnits, type DurationMode, type DurationUnit } from './duration-filter'
 import type { TimeQuery } from './time-management'
+import styles from './operations.module.css'
 
 export function DurationFields({ query }: { query:TimeQuery }) {
   const [selection,setSelection] = useState(() => durationSelection(query))
@@ -35,7 +36,7 @@ export function DurationFields({ query }: { query:TimeQuery }) {
   function field(name:'minimum'|'maximum',label:string,required:boolean) {
     const {text,seconds} = values[name]
     const approximate = seconds!==null && durationDisplay(seconds,unit).approximate
-    return <div>
+    return <div className={styles.durationBound}>
       <Field label={label}><Input name={name} value={text} maxLength={30} required={required}
         inputMode="decimal" autoComplete="off" onChange={event=>setValues(current=>({
           ...current,[name]:{text:event.target.value,seconds:null},

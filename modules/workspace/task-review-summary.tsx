@@ -33,7 +33,10 @@ export function TaskDistribution({totals}:{totals:Pick<NonNullable<MissionContro
         <span className="chart-key" style={{background:color}} aria-hidden="true"/>
         <span>{label}</span>
         <strong>{formatCount.format(totals[field])}</strong>
-        <small>{total ? formatPercent.format(totals[field]/total) : '—'}</small>
+        <small>{total ? <>
+          {formatPercent.format(totals[field]/total)}
+          <span className="sr-only"> of {formatCount.format(total)} non-cancelled tasks</span>
+        </> : '—'}</small>
       </li>)}
     </ul>
   </div>
@@ -61,6 +64,7 @@ export function TaskReviewSummary({mine,totals,trend,period}:{mine:boolean;perio
             : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
           {trend.length>0 && <details className={styles.missionTrendDetails}>
             <summary><span>Daily task counts</span><ChevronDown size={14} aria-hidden="true"/></summary>
+            <div className={styles.missionTableScroll} role="region" aria-label="Daily task counts" tabIndex={0}>
             <table>
               <caption className="sr-only">Tasks created by date and current status</caption>
               <thead><tr>
@@ -72,6 +76,7 @@ export function TaskReviewSummary({mine,totals,trend,period}:{mine:boolean;perio
                 {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
               </tr>)}</tbody>
             </table>
+            </div>
           </details>}
         </section>
         <section className={operationsStyles.ratings} aria-labelledby="operations-ratings">

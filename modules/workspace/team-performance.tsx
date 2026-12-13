@@ -25,7 +25,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
       {members.length > 0 && <label className="team-member-search">
         <span className="sr-only">Search team by name or title</span>
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true"/>
-        <Input type="search" placeholder="Search name or title" value={query}
+        <Input type="search" placeholder="Search name or title…" value={query}
           maxLength={120} onChange={event=>setQuery(event.target.value)}/>
       </label>}
     </header>
@@ -34,10 +34,10 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
         const completion = member.assigned ? Math.round(member.finished * 100 / member.assigned) : 0
         return <li key={member.id} className="grid items-start gap-3 px-4 py-3 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-5 sm:px-5">
           <div className="min-w-0">
-            {member.profile ? <Link className="quiet-link inline-flex min-h-8 items-center font-semibold wrap-anywhere"
+            {member.profile ? <Link className="quiet-link inline-flex min-h-10 items-center font-semibold wrap-anywhere"
               href={member.profile}><bdi>{member.name}</bdi></Link>
-              : <strong className="inline-flex min-h-8 items-center font-semibold wrap-anywhere"><bdi>{member.name}</bdi></strong>}
-            <p className="text-xs text-muted-foreground">{[...new Set([member.jobTitle,member.role,member.department])].filter(Boolean).join(' · ')}</p>
+              : <strong className="inline-flex min-h-10 items-center font-semibold wrap-anywhere"><bdi>{member.name}</bdi></strong>}
+            <p className="text-xs text-muted-foreground wrap-anywhere">{[...new Set([member.jobTitle,member.role,member.department])].filter(Boolean).join(' · ')}</p>
           </div>
           {(showTasks || showTime) && <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
             {showTasks && <>
@@ -49,7 +49,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
               <div><dt className="text-xs text-muted-foreground">Progress</dt>
                 <dd className="mt-1 font-semibold tabular-nums">{member.assigned ? completion + '%' : '—'}</dd>
                 {member.assigned > 0 && <dd><progress className="team-completion" max={member.assigned} value={member.finished} aria-label={member.name + ' task completion'}/></dd>}
-                <dd className="text-xs text-muted-foreground">{member.finished} finished · {member.review} in review</dd>
+                <dd className="text-xs text-muted-foreground">{member.finished} of {member.assigned} finished. {member.review} in review.</dd>
               </div>
               <div><dt className="text-xs text-muted-foreground">Review rating</dt>
                 <dd className="mt-1 font-semibold tabular-nums">{member.rating === null ? '—' : member.rating + ' / 5'}</dd>

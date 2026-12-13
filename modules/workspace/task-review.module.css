@@ -212,6 +212,9 @@
 .trendLegend li { display:flex; align-items:center; gap:.5rem; }
 .missionNote { margin-block:.25rem .625rem; color:var(--muted-text); font-size:.8125rem; }
 .missionTrendDetails { margin-block-start:.625rem; }
+.missionTableScroll { max-inline-size:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
+.missionTableScroll table { min-inline-size:23rem; }
+.missionTableScroll:focus-visible { outline-offset:-2px; }
 .missionTrendDetails summary {
   display:flex; align-items:center; justify-content:space-between; gap:.5rem; cursor:pointer;
   min-block-size:2.75rem; padding-inline:.5rem; border-block-end:1px solid var(--line); font-size:.8125rem;

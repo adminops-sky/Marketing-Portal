@@ -27,8 +27,8 @@ export default async function JoinWorkspace({searchParams}:{searchParams:Promise
     {next==='identify' ? <>
       <p>Use the email address your teammate invited. If you opened a setup email, use its verification link to continue.</p>
       {invite ? <div className="flex flex-wrap gap-2">
-        <Link className={buttonVariants()} href={authPagePath('/register',continuation)}>Create account</Link>
-        <Link className={buttonVariants({variant:'outline'})} href={authPagePath('/login',continuation)}>Sign in</Link>
+        <Link className={buttonVariants({className:'min-h-11'})} href={authPagePath('/register',continuation)}>Create account</Link>
+        <Link className={buttonVariants({variant:'outline',className:'min-h-11'})} href={authPagePath('/login',continuation)}>Sign in</Link>
       </div> : <form className="form-grid single" action="/join" method="get">
         <Field label="Invitation code"><input name="invite" required pattern="[a-f0-9]{64}" maxLength={64} autoComplete="off" spellCheck={false}/></Field>
         <Submit>Continue with code</Submit>
