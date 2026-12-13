@@ -6,7 +6,7 @@ Branch: `codex/portal-remediation`
 
 ## Current task
 
-T04 — Map and tighten the team directory and related database authorization. Existing account approval remains the upstream guard. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
+T05 — Canonical auth and OAuth origins, callback destinations and cross-device signup confirmation. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
 
 ## Evidence so far
 
@@ -17,11 +17,12 @@ T04 — Map and tighten the team directory and related database authorization. E
 - T01 baseline inventory and available checks are recorded in `docs/portal-remediation/baseline.md`. Full production-equivalent auth and browser fixture reproduction remains pending. Incoming work is captured in commit `a1654c8`.
 - T02 pre-paint theme regression is verified. `app/layout.tsx` now renders the static nonce-bearing bootstrap synchronously. `tests/browser/theme.mjs` passed two cases each against local development and a production build. Real extension verification remains pending.
 - T03 locally verified role invariants, staff and platform controls, and a focused SQL regression. PGlite replayed 128 migrations and passed ten integrated fixtures. Lint, type check and 36 Node tests passed. Migration `20261213202823_privileged_role_invariants.sql` is deferred from remote apply pending deployed-app compatibility and hosted recovery verification. Native hosted-equivalent replay is pending.
+- T04 scoped Team directory and related surfaces to existing reporting assignments. Added `tests/team-roster-boundary.sql`; eleven SQL fixtures and typecheck passed. Migration `20261213203243_team_roster_boundary.sql` is deferred pending deployed-app compatibility checks.
 - No migrations applied during this work. No application deployment, GitHub push, pull request merge or workflow trigger.
 
 ## Remaining tasks and dependencies
 
-T04 authorization and RLS → T05 auth origins → T06 onboarding → T07 email and resend → T08 approval and revocation → T09 staff UX → T10 notifications → T11 and T11-B reporting and duration filters → T12 mobile and T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
+T05 auth origins → T06 onboarding → T07 email and resend → T08 approval and revocation → T09 staff UX → T10 notifications → T11 and T11-B reporting and duration filters → T12 mobile and T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
 
 ## Resume
 

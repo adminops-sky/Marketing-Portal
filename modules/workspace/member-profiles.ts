@@ -3,7 +3,7 @@ import type { Role } from './contracts'
 import { workspaceViewPath } from './navigation'
 import type { requireWorkspace } from './session'
 
-export const teamDirectoryScopedRoles: readonly Role[] = ['md', 'head', 'manager', 'lead']
+export const teamDirectoryScopedRoles: readonly Role[] = ['md', 'head', 'manager', 'lead', 'member', 'analyst', 'viewer']
 
 export function memberProfilePath(wid: string, member: string, from: 'overview' | 'tasks' | 'team' | 'staff') {
   return workspaceViewPath(wid, 'profile') + '?' + new URLSearchParams({ member, from })

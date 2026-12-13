@@ -19,3 +19,9 @@
 - RED: the new SQL fixture reached the real database and failed because Admin accepted a department. It now covers Admin/MD versus ordinary department assignment, promotion from a department-bearing role, valid and invalid supervisors, and cycle prevention. Existing access and invitation fixtures now explicitly reject an ordinary workspace Admin as supervisor for a Super Admin invite.
 - Applied an additive migration and server validation for role/department invariants, plus conditional Lyra fields in staff, team and platform UI. The existing workspace Owner role and platform capability remain separate. The hosted preflight query found zero affected existing Admin, MD or Super Admin department rows.
 - GREEN: 128 migrations and ten integrated transaction/RLS fixtures passed on synthetic local PGlite. Root lint, typecheck and 36 Node tests passed. The migration is deferred for compatibility with the current app's legacy role forms and unverified hosted recovery checks.
+
+## T04 — Team authorization
+
+- Used Superpowers TDD and Supabase/Postgres RLS, policy and grant guidance. RED: as a synthetic authenticated Member, the legacy directory returned a contact on another reporting team. GREEN covers both roster RPCs, direct member rows, task people, avatar and profile contacts, an unassigned Member, a Manager of another team, a pending account and a foreign workspace.
+- Reused the existing reporting relationship table. Team contacts follow assigned reporting groups; approved Admins/Owners retain their workspace roster. Kept the operational profile scope separate from contact fields. Existing SQL fixtures still passed.
+- Verified 129 migrations, eleven integrated SQL suites, TypeScript and diff hygiene. Treat `20261213203243_team_roster_boundary.sql` as compatibility-sensitive because it narrows existing directory and assignment-picker reads.
