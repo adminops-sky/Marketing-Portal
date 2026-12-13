@@ -1,3 +1,4 @@
+import { invitationRowKey, recentInvitationRows } from '@/modules/workspace/staff-invitation'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
@@ -82,6 +83,7 @@ export default async function PlatformUsers({searchParams}:{
         ?? ctx?.builtinRoles.find(option=>option.code===row.member_role)?.name ?? row.member_role
   }
 
+  const recentInvitations = recentInvitationRows(pending?.data ?? [])
   return <main className={styles.page}>
     <header className={styles.header}>
       <Brand/>
@@ -179,8 +181,8 @@ export default async function PlatformUsers({searchParams}:{
       <section className={styles.directory} aria-labelledby="platform-invitations">
         <header className={styles.directoryHeader}><h2 id="platform-invitations">Super Admin invitations</h2></header>
         {pending?.error ? <p className={styles.empty} role="status">Invitation history is unavailable.</p> :
-          pending?.data.length ? <ul className={styles.list}>{pending.data.map(invite=>
-            <li className={styles.userRow} key={invite.workspace_id+invite.email+invite.updated_at}>
+          recentInvitations.length ? <ul className={styles.list}>{recentInvitations.map(invite=>
+            <li className={styles.userRow} key={invitationRowKey(invite)}>
               <div className={styles.userIdentity}><strong><bdi>{invite.display_name || invite.email}</bdi></strong>
                 <small><bdi>{invite.email}</bdi></small><small>Invited by <bdi>{invite.inviter_name}</bdi></small></div>
               <div className={styles.userAccess}><strong><bdi>{invite.workspace_name}</bdi></strong>

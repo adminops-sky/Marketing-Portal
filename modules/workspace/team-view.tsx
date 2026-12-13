@@ -1,3 +1,4 @@
+import { invitationRowKey, recentInvitationRows } from './staff-invitation'
 import { FormSelect } from '@/components/ui/filter-select'
 import Link from 'next/link'
 import { Search, UserPlus } from 'lucide-react'
@@ -67,6 +68,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const inviteRoles = ctx.builtinRoles.filter(({code,archived})=>!archived && code!=='owner' && (ctx.role!=='md'||code!=='admin'))
   const managers = canManageDepartments && inviteRoles.length ? await staffManagerOptions(ctx,departmentNames) : []
   const delegatedInvitations=['md','head','lead'].includes(ctx.role) ? await ctx.db.rpc('staff_invitation_lifecycle',{wid:ctx.workspace.id}) : null
+  const recentInvitations = recentInvitationRows(delegatedInvitations?.data ?? [])
   return <>
     <PageHeading title={isAdmin?'User management':'Team'}
       description={isAdmin ? 'Invite teammates and manage their workspace roles and departments.'
@@ -74,10 +76,10 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
       action={ctx.role==='owner' && <Link href={'/w/'+ctx.workspace.id+'/settings/team'} className={buttonVariants({variant:'outline',size:'lg'})}>
         Staff details and departments
       </Link>}/>
-    {!!delegatedInvitations?.data?.length && <section className="panel" aria-labelledby="team-invitations">
+    {recentInvitations.length>0 && <section className="panel" aria-labelledby="team-invitations">
       <div className="panel-header"><h2 id="team-invitations">Your invitations</h2></div>
-      <ul className="divide-y px-4">{delegatedInvitations.data.map(invite=>
-        <li key={invite.email+invite.updated_at} className="flex flex-wrap items-center justify-between gap-2 py-3">
+      <ul className="divide-y px-4">{recentInvitations.map(invite=>
+        <li key={invitationRowKey(invite)} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <span><bdi>{invite.email}</bdi> <small className="capitalize">{invite.status}</small></span>
           <InvitationCancelControl invite={invite} from="team"/>
         </li>)}</ul>

@@ -121,10 +121,13 @@ function AccountMenu({ path, email, displayName, avatarRevision, roleName, canMa
         <ChevronDown className="account-chevron" size={16} aria-hidden="true"/>
       </DropdownMenuTrigger>
       <DropdownMenuContent ref={popup} className="account-popup" side="top" align="start" positionMethod="fixed">
-        <div className="menu-identity">
-          <strong>{displayName || email}</strong>
-          {displayName && <span>{email}</span>}
-          <span>{roleName}</span>
+        <div className="menu-identity menu-identity-with-avatar">
+          <ProfileAvatar revision={avatarRevision} initial={displayName||email||'J'} size={36}/>
+          <div className="menu-identity-details">
+            <strong>{displayName || email}</strong>
+            {displayName && <span>{email}</span>}
+            <span>{roleName}</span>
+          </div>
         </div>
         <DropdownMenuSeparator className="menu-divider"/>
         <DropdownMenuLink className="menu-item" render={<Link href={path+'/profile'} onClick={()=>setOpenMobile(false)}/> }><UserRound size={17}/> My profile</DropdownMenuLink>

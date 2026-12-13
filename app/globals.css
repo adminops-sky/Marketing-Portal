@@ -480,6 +480,8 @@ td { color:var(--muted-text); }
 .workspace-menu-list { max-height:min(18rem,45vh); overflow:auto; }
 .menu-caption,.menu-identity { padding:.48rem .58rem; font-size:.75rem; color:var(--muted-text); }
 .menu-identity { display:grid; gap:.1rem; }
+.menu-identity-with-avatar { grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.55rem; }
+.menu-identity-details { display:grid; min-width:0; gap:.1rem; }
 .menu-identity :is(strong,span) { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
 .menu-identity strong { color:var(--text); font-size:.83rem; }
 .account-popup { width:min(17rem,calc(100vw - 20px)); max-block-size:var(--available-height,calc(100dvh - 1.25rem)); overflow:auto; overscroll-behavior:contain; }

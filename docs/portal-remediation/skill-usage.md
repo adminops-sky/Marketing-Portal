@@ -50,3 +50,9 @@
 - Used Superpowers TDD, Supabase/Postgres role checks and Lyra form controls. RED: a banned account still resolved as approved under the legacy data check. The new approval action requires a selected, currently eligible workspace and rechecks it under the workspace lock. The revoked-link eligibility check also enforces current Auth status.
 - The pending page explicitly distinguishes suspended accounts and refreshes approval while visible. Approval leaves invitation acceptance and password completion to the verified recipient.
 - GREEN: 131 migrations and thirteen integrated SQL fixtures, including assigned/foreign/no-workspace approval, idempotent approval, suspended identity and activation only after redemption. Typecheck and lint passed. Concurrent real PostgreSQL sessions and production-auth cookie flows remain open.
+
+## T09 — Staff lists and avatar
+
+- Applied Systematic Debugging/TDD, Impeccable Operate, both Frontend Design references under the pinned Lyra design, shadcn UX and React stable identity/state guidance. The lifecycle RPC provides an immutable key. Old fallback data returns one row per workspace/email.
+- Replaced email/timestamp keys in staff, team and platform lists. Repeated identities render once and cancelled invitations leave recent rows. The account dropdown now renders the shared avatar with its existing authenticated image path and initials fallback.
+- Two invitation list tests, lint, typecheck and diff review passed. The authenticated avatar storage round trip and screenshot evidence remain pending.

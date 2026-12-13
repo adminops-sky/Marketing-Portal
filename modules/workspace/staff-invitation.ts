@@ -75,3 +75,20 @@ export function invitationDeliveryResult(error: { status?: number; code?: string
   if (error.status === 429 || error.code === 'over_email_send_rate_limit') return 'rate_limited'
   return 'failed'
 }
+
+type InvitationRow = { invitation_id?: string; workspace_id:string; email:string; status:string }
+
+export function invitationRowKey({ invitation_id,workspace_id,email }: InvitationRow) {
+  // The legacy RPC returns one row per normalized email in the workspace.
+  return invitation_id ?? 'legacy:'+workspace_id+':'+email.trim().toLowerCase()
+}
+
+export function recentInvitationRows<T extends InvitationRow>(rows: readonly T[]) {
+  const seen = new Set<string>()
+  return rows.filter(row => {
+    const id = invitationRowKey(row)
+    if (seen.has(id)) return false
+    seen.add(id)
+    return row.status !== 'cancelled'
+  })
+}

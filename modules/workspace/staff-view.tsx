@@ -1,3 +1,4 @@
+import { invitationRowKey, recentInvitationRows } from './staff-invitation'
 import { formatPortalTime } from '@/lib/portal-time'
 import { FormSelect } from '@/components/ui/filter-select'
 import Link from 'next/link'
@@ -58,11 +59,12 @@ function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:
           const role = invite.member_role==='super_admin'?'Super Admin':roleNames[invite.member_role as Role]
           const department = invite.department_code ? departmentNames.get(invite.department_code) ?? invite.department_code : 'Unassigned'
           const accepted = invite.status === 'accepted'
-          const options=managers.filter(manager=>!['md','super_admin'].includes(invite.member_role) || ['owner','admin'].includes(manager.role))
+          const options=managers.filter(manager=>invite.member_role==='super_admin' ? manager.role==='super_admin'
+            : invite.member_role!=='md' || ['owner','admin'].includes(manager.role))
             .map(manager=>({value:manager.id,label:manager.name}))
           const canEdit=invite.status==='pending' && ctx.sectionLevels.staff==='full' && (invite.member_role==='super_admin'?ctx.platformAdmin:
             ctx.role==='owner' || !['admin','md'].includes(invite.member_role))
-          return <tr key={invite.email+invite.updated_at}>
+          return <tr key={invitationRowKey(invite)}>
             <th scope="row" className="wrap-anywhere"><div>{invite.display_name || invite.email}</div>{invite.display_name && <small>{invite.email}</small>}
               <small className="block md:hidden">{role} · {department}</small>
             </th>
@@ -169,9 +171,9 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
   ])
   if (members.error || departments.error) throw new Error('Staff management is unavailable')
   const legacyInvitations=lifecycle.error ? await ctx.db.rpc('staff_invitation_details',{wid}) : null
-  const invitations:StaffInvitation[]=lifecycle.data ?? legacyInvitations?.data?.map(invite=>({
+  const invitations=recentInvitationRows<StaffInvitation>(lifecycle.data ?? legacyInvitations?.data?.map(invite=>({
     ...invite,workspace_id:wid,workspace_name:ctx.workspace.name,can_cancel:false,
-  })) ?? []
+  })) ?? [])
   const invitationError=!!(lifecycle.error && legacyInvitations?.error)
   const total = members.count ?? members.data.length
   const departmentNames = new Map(departments.data.map(row=>[row.code,row.name]))
