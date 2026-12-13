@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { buttonVariants } from '@/components/ui/button'
+import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { Columns3, List, Pencil, Plus } from 'lucide-react'
 import { PageHeading } from '@/components/page-heading'
@@ -41,15 +44,19 @@ function ProjectFields({ item }: { item?: Project }) {
   </>
 }
 
-export async function Projects({ ctx }: {ctx:Context}) {
-  const items = await projects(ctx)
+export async function Projects({ ctx,selected }: {ctx:Context;selected?:unknown}) {
+  const id = z.uuid().safeParse(selected)
+  if (selected!==undefined && !id.success) notFound()
+  const items = await projects(ctx,id.data)
+  if (id.success && !items.length) notFound()
   const wid = ctx.workspace.id
   const action = workspaceAction.bind(null, wid, 'project')
   const canCreate = managers.includes(ctx.role) && ctx.sectionLevels.projects !== 'view'
   const canEdit = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.projects !== 'view'
   return <>
-    <PageHeading title="Projects" description="Group campaign work and listening sources under the same project." />
-    {canCreate ? <details className="panel create-panel" open={!items.length}>
+    <PageHeading title={id.success ? items[0].name : 'Projects'} description={id.success ? 'View project information and manage workspace access.' : 'Group campaign work and listening sources under the same project.'}
+      action={id.success && <Link className={buttonVariants({variant:'outline'})} href={workspaceViewPath(wid,'projects')}>All projects</Link>}/>
+    {canCreate && !id.success ? <details className="panel create-panel" open={!items.length}>
       <summary><Plus size={17} /> Create project</summary>
       <form className="form-grid" action={action}>
         <ProjectFields/>
@@ -80,20 +87,21 @@ export async function Tasks({ ctx, create, ...filters }: TaskFilters & { ctx:Con
   const work = await loadTaskWorkspace(ctx,filters)
   const { mine, companyScope, person, canCreate, progressError, progressViewRows, sourceId, source } = work
   const { layout } = filters
+  if (work.selected && !work.items.length) notFound()
   return <>
-    <PageHeading title={mine?'My tasks':'Tasks'} description={mine ? 'See your assignments, progress and review feedback.' :
+    <PageHeading title={work.selected ? work.items[0].title : mine?'My tasks':'Tasks'} description={mine ? 'See your assignments, progress and review feedback.' :
       ctx.role==='md' ? 'Track each department and review work assigned to department heads.' :
       companyScope ? 'Track assignments and progress across this workspace.' :
       'Track your department’s work and review tasks assigned to your team.'}
-      action={<TaskLayout work={work} layout={layout}/>}/>
-    <TaskFiltersBar work={work} layout={layout}/>
+      action={work.selected ? <Link className={buttonVariants({variant:'outline'})} href={work.path}>All tasks</Link> : <TaskLayout work={work} layout={layout}/>}/>
+    {!work.selected && <TaskFiltersBar work={work} layout={layout}/>}
     {person && <div className={styles.filtered}><span>Assigned to</span>{displayPerson(work,person)}
       <Link className="quiet-link" href={work.view(layout==='board',false)}>Clear assignee</Link>
     </div>}
-    {progressError ? <p className="notice warning" role="status">Task progress is temporarily unavailable.</p>
-      : <TaskProgress rows={progressViewRows} mine={mine} person={person}/>}
+    {!work.selected && (progressError ? <p className="notice warning" role="status">Task progress is temporarily unavailable.</p>
+      : <TaskProgress rows={progressViewRows} mine={mine} person={person}/>)}
     {sourceId && !source && <p className="notice warning" role="status">The source signal is unavailable.</p>}
-    {canCreate && <NewTask work={work} open={create}/>}
+    {canCreate && !work.selected && <NewTask work={work} open={create}/>}
     <TaskResults work={work} ctx={ctx} layout={layout}/>
   </>
 }

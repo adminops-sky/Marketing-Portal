@@ -54,9 +54,9 @@ export default async function Workspace({ params,searchParams }: {
     profile: <Profile ctx={ctx} member={query.member} from={query.from}/>,
     assets: <Assets ctx={ctx}/>,
     integrations: <IntegrationSettings ctx={ctx} query={query} classificationNotice={typeof query.classificationNotice==='string' ? query.classificationNotice : undefined}/>,
-    projects: <Projects ctx={ctx}/>,
+    projects: <Projects ctx={ctx} selected={query.project}/>,
     tasks: <Tasks ctx={ctx} mine={query.mine==='1'} create={query.create==='1'} layout={query.layout==='board'?'board':'list'}
-      signal={query.signal} department={query.department} page={query.page} person={query.person}/>,
+      signal={query.signal} department={query.department} page={query.page} person={query.person} selected={query.task}/>,
     campaigns: <Campaigns ctx={ctx} page={query.page}/>,
     sources: <Sources ctx={ctx}/>,
     signals: <Signals ctx={ctx} query={query}/>,

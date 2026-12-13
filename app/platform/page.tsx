@@ -1,3 +1,4 @@
+import { SearchPalette } from '@/modules/search/search-palette'
 import { formatPortalTime } from '@/lib/portal-time'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -66,6 +67,7 @@ export default async function PlatformPage({ searchParams }: {
       <Brand />
       <form action={signOut} className={styles.account}>
         <span>{email}</span>
+        <SearchPalette key={user}/>
         <NotificationCenter key={user} viewerId={user}/>
         <Link href="/settings/account/password?from=platform" className={buttonVariants({variant:'ghost'})}>Change password</Link>
         <Button type="submit" variant="ghost">Sign out</Button>

@@ -1,3 +1,4 @@
+import { SearchPalette } from '@/modules/search/search-palette'
 import { invitationRowKey, recentInvitationRows } from '@/modules/workspace/staff-invitation'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -88,6 +89,7 @@ export default async function PlatformUsers({searchParams}:{
     <header className={styles.header}>
       <Brand/>
       <div className={styles.headerActions}>
+        <SearchPalette key={user+':'+(wid??'platform')} workspace={wid??undefined}/>
         <NotificationCenter key={user} viewerId={user}/>
         <Link className={buttonVariants({variant:'ghost'})} href="/platform"><ArrowLeft aria-hidden="true"/>Back to platform</Link>
       </div>

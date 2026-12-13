@@ -1,3 +1,4 @@
+import { SearchPalette } from '@/modules/search/search-palette'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { Submit } from '@/components/submit'
@@ -28,7 +29,7 @@ async function updatePreferences(form:FormData) {
 }
 
 export default async function Notifications({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
-  const [{db},query]=await Promise.all([authenticatedSession(),searchParams])
+  const [{db,user,approval},query]=await Promise.all([authenticatedSession(),searchParams])
   const filter=z.enum(readFilters).safeParse(query.state).data ?? 'all'
   const area=z.enum(notificationAreas).safeParse(query.type).data ?? null
   const range=z.enum(ranges).safeParse(query.range).data ?? '30'
@@ -53,6 +54,7 @@ export default async function Notifications({searchParams}:{searchParams:Promise
   return <main className={styles.history}>
     <header className={styles.historyHeader}>
       <Brand/>
+      {approval==='approved' && <SearchPalette key={user}/>}
       {muted && <DetailSheet title="Mute notification types" label="Preferences" triggerSize="sm"
         description="Checked types are hidden in your inbox and bell across workspaces. Account and permission alerts stay on.">
         <form action={updatePreferences} className="grid gap-3">

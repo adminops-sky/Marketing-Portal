@@ -49,6 +49,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & {
       pending_account_workspace_options: { Args:{requested_members:string[]}; Returns:{member_id:string;workspace_id:string;workspace_name:string}[] }
       approve_workspace_account: { Args:{wid:string;member:string}; Returns:undefined }
+      portal_search_entities: { Args:{wid:string;query_text:string;search_kind:string;result_limit:number;result_offset:number};
+        Returns:{entity_kind:string;entity_id:string;title:string}[] }
       time_log_duration: { Args:{wid:string;period_code:string;scope_code:string;kind_filter:string;status_filter:string;
         page_number:number;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number}; Returns:Json }
       task_time_duration: { Args:{wid:string;period_code:string;scope_code:string;status_filter:string;page_number:number;

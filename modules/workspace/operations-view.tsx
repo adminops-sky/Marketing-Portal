@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { ArrowUpRight, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardList, Clock3, FolderKanban, Megaphone, Pencil, Plus, Users } from 'lucide-react'
@@ -213,6 +214,8 @@ export async function ClientAccounts({ ctx, selected, manageGroups }: { ctx: Con
   const groupNames = new Map(groups.map(({ code, name }) => [code, name]))
   const rows = canManage ? registry.parse(records?.data) : []
   const account = rows.find(row => !row.archived && row.id === selected)
+  const assigned = own.accounts.find(row=>row.id===selected)
+  if (selected!==undefined && !account && !assigned) notFound()
   const [result, departments] = account ? await Promise.all([
     ctx.db.rpc('time_account_members', { wid, account: account.id }),
     ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid),
@@ -228,7 +231,7 @@ export async function ClientAccounts({ ctx, selected, manageGroups }: { ctx: Con
       : 'Accounts assigned to you for time logging.'} action={canEdit && groups.length ? <AccountEditor key={rows.length} wid={wid} groups={groups}/> : undefined}/>
     {ctx.role === 'owner' && <AccountGroupSettings wid={wid} groups={groups} open={manageGroups} needsMigration={needsMigration}/>}
     {!canManage && <section className={'panel '+styles.directory} aria-label="My client accounts">
-      {own.accounts.length ? <ul className="queue-list">{own.accounts.map(row => <li key={row.id}>
+      {own.accounts.length ? <ul className="queue-list">{own.accounts.filter(row=>!assigned || row.id===assigned.id).map(row => <li key={row.id} id={'account-'+row.id}>
         <strong>{row.name}</strong><span className="badge">{row.groupName ?? groupNames.get(row.group)}</span>
       </li>)}</ul> : <Empty title="No assigned accounts">Accounts assigned to you will appear here.</Empty>}
     </section>}

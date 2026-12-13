@@ -1,3 +1,4 @@
+import { SearchPalette } from '@/modules/search/search-palette'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Box, KeyRound, LogOut, Ticket } from 'lucide-react'
@@ -37,7 +38,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
       <header className={styles.header}>
         <Brand />
         <div className={styles.headerActions}>
-          <NotificationCenter key={user} viewerId={user}/>
+          <SearchPalette key={user}/>
+        <NotificationCenter key={user} viewerId={user}/>
           {platformRole && <Link className={styles.back} href="/platform"><ArrowLeft aria-hidden="true" /> <span>Back to platform</span></Link>}
         </div>
       </header>

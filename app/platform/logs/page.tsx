@@ -1,3 +1,4 @@
+import { SearchPalette } from '@/modules/search/search-palette'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowRight, RotateCcw, ShieldCheck } from 'lucide-react'
@@ -97,7 +98,8 @@ export default async function PlatformLogsPage({ searchParams }: {
   return <main className={styles.page}>
     <header className={styles.header}>
       <Brand/>
-      <div className={styles.headerActions}><NotificationCenter key={user} viewerId={user}/>
+      <div className={styles.headerActions}><SearchPalette key={user}/>
+        <NotificationCenter key={user} viewerId={user}/>
       <Link href="/platform" className={buttonVariants({variant:'ghost'})}>
         <ArrowLeft aria-hidden="true"/>Back to platform
       </Link></div>

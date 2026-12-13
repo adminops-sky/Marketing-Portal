@@ -1,5 +1,7 @@
 'use client'
 
+import { SearchPalette } from '@/modules/search/search-palette'
+
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -204,6 +206,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
           <span className="sr-only">{platformAdmin ? 'Platform role ' : 'Workspace role '}</span>
           <span className="max-w-[min(36vw,13rem)] truncate" title={roleName}>{roleName}</span>
         </span>
+        <SearchPalette key={viewerId+':'+workspace.id} workspace={workspace.id}/>
         <NotificationCenter key={viewerId} viewerId={viewerId} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
         {(platformAdmin || role === 'admin') && <Link href="/platform" aria-label="Exit workspace"
           className={buttonVariants({variant:'ghost', className:'workspace-exit'})}>

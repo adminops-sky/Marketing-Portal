@@ -25,13 +25,15 @@ type Report = {id: string; title: string; created_at: string; period_start: stri
 type Sync = { id: string; source_id: string; state: string; created_at: string; credits: number | null; rows_saved: number;
   approval_triggered: boolean; scheduled: boolean; parent_signal_id: string | null }
 
-export async function projects(ctx: Context) {
-  return read<Project[]>(await ctx.db.from('projects').select('id,name,brand,description').eq('workspace_id',ctx.workspace.id).order('name').limit(100), 'projects')
+export async function projects(ctx: Context, selected?:string) {
+  const query = ctx.db.from('projects').select('id,name,brand,description').eq('workspace_id',ctx.workspace.id)
+  if (selected) query.eq('id',selected)
+  return read<Project[]>(await query.order('name').limit(100), 'projects')
 }
 
 const missingColumn = (code?:string) => code==='42703' || code==='PGRST204'
 
-export async function tasks(ctx: Context, mine: boolean, department: string | undefined, page: number, size: number, person?: string) {
+export async function tasks(ctx: Context, mine: boolean, department: string | undefined, page: number, size: number, person?: string, selected?:string) {
   const fields = 'id,project_id,signal_id,title,description,status,priority,due_on,assignee'
   const reviewFields = ',review_rating,review_note,reviewed_at'
   const wid = ctx.workspace.id
@@ -42,6 +44,7 @@ export async function tasks(ctx: Context, mine: boolean, department: string | un
       : ctx.db.from('tasks').select(columns,{count:'exact'})).eq('workspace_id',wid)
     const assignee = mine ? ctx.user : person
     if (assignee) query = query.eq('assignee',assignee)
+    if (selected) query = query.eq('id',selected).neq('status','cancelled')
     return query.order('due_on',{nullsFirst:false}).order('id').range(offset,offset+size-1)
   }
   async function readPage(requestedPage: number) {

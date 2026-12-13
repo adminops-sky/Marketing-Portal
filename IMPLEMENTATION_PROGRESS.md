@@ -6,7 +6,7 @@ Branch: `codex/portal-remediation`
 
 ## Current task
 
-T12-B — Build permission-aware global search and verify that result links open scoped records. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
+T13 — Audit route and mutation contracts, cover the absent website catalog contract and finish security/performance evidence. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
 
 ## Evidence so far
 
@@ -26,11 +26,12 @@ T12-B — Build permission-aware global search and verify that result links open
 - T10 verified individual recipient snapshots, join-time history, isolated read state and live toast watermark. Four inbox unit tests and fourteen integrated SQL fixtures passed. Migration `20261213204819_individual_notification_recipients.sql` remains local. Realtime, push and notification email remain open.
 - T11 and T11-B verified weekly assignment scope, exact duration conversion, server-side aggregate versus row filters, totals and pagination. Fifteen integrated SQL fixtures and 49 Node tests passed. Migration `20261213205236_scoped_time_duration.sql` remains local.
 - T12 passed production Chromium widths and both themes for public entry, sign-in and not-found. Dashboard/filters got scoped accessibility refinements. The authenticated device and screenshot matrix remains open.
+- T12-B verified role-scoped entity search, literal query and pagination tests, actual authenticated PostgreSQL role checks and local production palette navigation in Chromium. Migration `20261213205948_portal_permission_search.sql` remains local.
 - No migrations applied during this work. No application deployment, GitHub push, pull request merge or workflow trigger.
 
 ## Remaining tasks and dependencies
 
-T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
+T13 API/performance → T14 Google Ads → T15 release gate.
 
 ## Resume
 
