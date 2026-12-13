@@ -44,6 +44,15 @@ export default async function PlatformPage({ searchParams }: {
   const next = (count ?? 0) > offset + PAGE_SIZE
   const requests = approvals.data ?? []
   const pending = requests[0]?.total ?? 0
+  const assignments = requests.length
+    ? await db.rpc('pending_account_workspace_options',{requested_members:requests.map(request=>request.user_id)})
+    : null
+  const workspaceOptions = new Map<string,{ value:string;label:string }[]>()
+  for (const row of assignments?.data ?? []) {
+    const options = workspaceOptions.get(row.member_id) ?? []
+    options.push({value:row.workspace_id,label:row.workspace_name})
+    workspaceOptions.set(row.member_id,options)
+  }
 
   function platformPath(workspacePage: number, accountPage: number) {
     const params = new URLSearchParams()
@@ -89,7 +98,9 @@ export default async function PlatformPage({ searchParams }: {
               <strong><bdi>{request.email}</bdi></strong>
               <small>Requested <time dateTime={request.requested_at}>{formatPortalTime(request.requested_at)}</time></small>
             </div>
-            {request.email_confirmed ? <ApproveAccountForm member={request.user_id} email={request.email}/>
+            {request.email_confirmed ? assignments?.error
+              ? <small role="alert">Workspace assignments are unavailable.</small>
+              : <ApproveAccountForm member={request.user_id} email={request.email} workspaces={workspaceOptions.get(request.user_id) ?? []}/>
               : <span className="badge">Email unconfirmed</span>}
           </li>)}
         </ul> : <p className={styles.empty}>{approvalPage > 1 ? 'No requests on this page.'

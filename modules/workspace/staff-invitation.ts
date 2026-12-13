@@ -65,7 +65,7 @@ export function invitationNextStep(approval: string | null, { hasCode, recipient
   recipient: { needsPassword: boolean | undefined } | null
 }) {
   if (approval === null || approval === 'missing') return 'identify'
-  if (approval === 'unavailable' || (hasCode && !recipient)) return 'unavailable'
+  if (approval === 'unavailable' || approval === 'disabled' || (hasCode && !recipient)) return 'unavailable'
   if (approval === 'password-required' || recipient?.needsPassword) return 'password'
   return 'accept'
 }

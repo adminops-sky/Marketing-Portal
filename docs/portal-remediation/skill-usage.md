@@ -44,3 +44,9 @@
 - Removed the public resend action. The administrative action rotates the code under the same workspace lock used by revocation. Authenticated actors must have authority over the invitation and its role. A private attempt record deduplicates delivery per version and stores a sanitized outcome. Ordinary password recovery remains separate.
 - Explicit link-only delivery is available to authorized Super Admin invitations. A link always requires the matching verified recipient. Provider acceptance stays separate from invitation and inbox delivery. When a request's provider status is uncertain, the UI supports a scoped retry after cooldown with a new code. An automatic delivery worker and actual SMTP verification remain open.
 - Green: 130 migrations and twelve integrated SQL fixtures, including protected rotation, stale code, duplicate attempts and 429 cooldown. Lint, typecheck and 43 unit tests passed. Added a public-route browser regression for the full release run.
+
+## T08 — Approval scope and revocation
+
+- Used Superpowers TDD, Supabase/Postgres role checks and Lyra form controls. RED: a banned account still resolved as approved under the legacy data check. The new approval action requires a selected, currently eligible workspace and rechecks it under the workspace lock. The revoked-link eligibility check also enforces current Auth status.
+- The pending page explicitly distinguishes suspended accounts and refreshes approval while visible. Approval leaves invitation acceptance and password completion to the verified recipient.
+- GREEN: 131 migrations and thirteen integrated SQL fixtures, including assigned/foreign/no-workspace approval, idempotent approval, suspended identity and activation only after redemption. Typecheck and lint passed. Concurrent real PostgreSQL sessions and production-auth cookie flows remain open.

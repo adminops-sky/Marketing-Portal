@@ -4,12 +4,16 @@ import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 
 // Another administrator may have changed this account's access while the tab was hidden.
-export function RefreshAccess() {
+export function RefreshAccess({ waitingForApproval = false }: { waitingForApproval?:boolean } = {}) {
   const router = useRouter()
   useEffect(() => {
     const refresh = () => { if (!document.hidden) router.refresh() }
     document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
-  }, [router])
+    const interval = waitingForApproval ? window.setInterval(refresh,30_000) : undefined
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.clearInterval(interval)
+    }
+  }, [router,waitingForApproval])
   return null
 }
