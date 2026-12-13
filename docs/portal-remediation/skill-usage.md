@@ -37,3 +37,10 @@
 - Used Systematic Debugging, TDD, Supabase SSR/Auth and Playwright. RED: the built app redirected a signed-out invitation to sign-in and offered no setup entry. The pure next-step tests cover unverified visitors, password-required accounts, established users and mismatched or unavailable recipients.
 - The join page now chooses a safe setup or sign-in route without looking up account existence. Verified sessions use the recipient RPC before showing acceptance or setup. A staff email link can no longer replace another account's session silently.
 - GREEN: three state tests, typecheck, local production build, and signed-out Chromium invitation/callback tests. Existing SQL fixtures cover expiry, revocation, recipient checks and activation guards. Real GoTrue account-switch and cross-device email delivery remain unverified.
+
+## T07 — Setup email delivery
+
+- Used Superpowers TDD, Supabase, Email Best Practices and Postgres least-privilege guidance. Read the provider reliability reference and current Supabase SMTP and Auth rate-limit docs.
+- Removed the public resend action. The administrative action rotates the code under the same workspace lock used by revocation. Authenticated actors must have authority over the invitation and its role. A private attempt record deduplicates delivery per version and stores a sanitized outcome. Ordinary password recovery remains separate.
+- Explicit link-only delivery is available to authorized Super Admin invitations. A link always requires the matching verified recipient. Provider acceptance stays separate from invitation and inbox delivery. When a request's provider status is uncertain, the UI supports a scoped retry after cooldown with a new code. An automatic delivery worker and actual SMTP verification remain open.
+- Green: 130 migrations and twelve integrated SQL fixtures, including protected rotation, stale code, duplicate attempts and 429 cooldown. Lint, typecheck and 43 unit tests passed. Added a public-route browser regression for the full release run.

@@ -5,8 +5,6 @@ export const staffInvitationPath = '/auth/staff-invitation'
 
 export const staffInvitationNotices = {
   cancelled: 'This invitation was cancelled. Ask your inviter to send a new one.',
-  'recovery-sent': 'If an active invitation matches that email, we’ll send a fresh setup link.',
-  'invalid-email': 'Enter the email address on your invitation.',
   expired: 'This invitation has expired, was replaced, or has already been accepted. Ask your workspace administrator to resend it.',
   incomplete: 'This email link is incomplete. Ask your workspace administrator to resend it.',
   rate: 'Too many verification attempts. Wait a few minutes and reopen the link from your email.',
@@ -70,4 +68,10 @@ export function invitationNextStep(approval: string | null, { hasCode, recipient
   if (approval === 'unavailable' || (hasCode && !recipient)) return 'unavailable'
   if (approval === 'password-required' || recipient?.needsPassword) return 'password'
   return 'accept'
+}
+
+export function invitationDeliveryResult(error: { status?: number; code?: string } | null) {
+  if (!error) return 'accepted'
+  if (error.status === 429 || error.code === 'over_email_send_rate_limit') return 'rate_limited'
+  return 'failed'
 }

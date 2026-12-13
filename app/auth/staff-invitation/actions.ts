@@ -3,11 +3,9 @@
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { afterAuthPath, authContinuation, authPagePath, inviteCode, invitePath } from '@/lib/invite-continuation'
-import { canonicalAppOrigin } from '@/lib/config'
-import { passwordBudget } from '@/lib/password-budget'
-import { currentPortalSession, database, serviceDatabase } from '@/lib/supabase'
-import { staffEmailCredentials, staffEmailSession, staffInvitationLink, staffInvitationNoticePath, staffInvitationPath } from '@/modules/workspace/staff-invitation'
-import { staffInvitationAuth, staffInvitationAvailability, staffMailer, verifiedInvitation } from '@/modules/workspace/staff-email'
+import { currentPortalSession, database } from '@/lib/supabase'
+import { staffEmailCredentials, staffEmailSession, staffInvitationNoticePath, staffInvitationPath } from '@/modules/workspace/staff-invitation'
+import { staffInvitationAuth, staffInvitationAvailability, verifiedInvitation } from '@/modules/workspace/staff-email'
 import { staffPasswordSetup } from './setup'
 
 export async function verifyStaffInvitation(form: FormData) {
@@ -61,19 +59,4 @@ export async function setStaffPassword(form: FormData) {
   const { error } = await db.auth.updateUser({ password: password.data })
   if (error) redirect(authPagePath(staffInvitationPath, continuation, 'save-failed'))
   redirect(afterAuthPath(continuation))
-}
-
-export async function resendStaffSetup(form:FormData) {
-  const email=z.string().trim().toLowerCase().pipe(z.email().max(254)).safeParse(form.get('email'))
-  if (!email.success) redirect(staffInvitationNoticePath(undefined,'invalid-email'))
-  const confirmation=staffInvitationNoticePath(undefined,'recovery-sent')
-  const db=serviceDatabase()
-  const mail=staffMailer()
-  const app=canonicalAppOrigin()
-  if (!db || !mail || !app || await passwordBudget(email.data,'recovery')!=='allowed') redirect(confirmation)
-  const {data,error}=await db.rpc('refresh_staff_invitation_email',{invite_email:email.data})
-  if (error) console.warn('Invitation recovery unavailable',{code:error.code})
-  const link=staffInvitationLink(app,data)
-  if (link) await mail(email.data,link).catch(()=>null)
-  redirect(confirmation)
 }

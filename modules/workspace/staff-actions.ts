@@ -14,7 +14,7 @@ import { workspaceFeatureKeys, type WorkspaceFeature } from './features'
 import { workspaceViewPath } from './navigation'
 import { hasPlatformAccess, requireWorkspace, workspaceAccessLevels } from './session'
 import { staffMailer } from './staff-email'
-import { staffInvitationLink } from './staff-invitation'
+import { invitationDeliveryResult, staffInvitationLink } from './staff-invitation'
 
 const department = z.preprocess(value => value || null, z.string().regex(/^[A-Z][A-Z0-9]{1,7}$/).nullable())
 const inviteInput = z.object({
@@ -42,10 +42,6 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   if (department && roleHasNoDepartment(role)) return { error: 'This role cannot have a department.' }
   if (role === 'head' && !department) return { error: 'Select a department for the department head.' }
   const send = input.data.delivery==='email'
-  if (!send && role==='super_admin') return {error:'Super Admin invitations require email verification.'}
-  const sendInvitationEmail = send ? staffMailer() : null
-  const app = canonicalAppOrigin()
-  if (send && (!sendInvitationEmail || !app)) return { error: 'Invitation email is unavailable. Check the app URL and Supabase Auth configuration.' }
 
   const { data, error } = await ctx.db.rpc('issue_staff_invitation', {
     wid, invite_email: email, invite_role: role, department,
@@ -60,17 +56,38 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   revalidatePath('/w/'+wid+'/settings/team')
   revalidatePath('/w/'+wid+'/team')
   revalidatePath('/platform/users')
-  const path = invitePath('/join',code)
-  const link = app ? new URL(path,app).href : path
-  if (!send) return {code,link}
-  const redirectTo = staffInvitationLink(app ?? undefined, code)
-  if (!redirectTo || !sendInvitationEmail) return { error: 'The invitation email destination is unavailable.' }
-  const deliveryError = await sendInvitationEmail(email, redirectTo).catch(() => true)
-  if (deliveryError) {
-    return { error: 'The invitation was saved, but email delivery failed. The recipient can request a fresh email from Sign in.',
-      link: role==='super_admin' ? undefined : link }
-  }
-  return { sent: email }
+  const app = canonicalAppOrigin()
+  const link = app ? new URL(invitePath('/join',code),app).href : undefined
+  if (!send) return link ? {code,link} : {error:'Invitation saved, but the portal URL is unavailable. Contact your administrator.'}
+  return deliverStaffSetup(ctx,code,link)
+}
+
+async function deliverStaffSetup(ctx: Awaited<ReturnType<typeof requireWorkspace>>, code: string, link?: string): Promise<StaffInvitationState> {
+  const reserved = await ctx.db.rpc('reserve_staff_invitation_delivery',{wid:ctx.workspace.id,invite_code:code})
+  const attempt = reserved.data?.[0]
+  if (!attempt) return { error:'Invitation saved. Email delivery could not start. Retry from user management.', link }
+  const mail = staffMailer()
+  const redirectTo = staffInvitationLink(canonicalAppOrigin() ?? undefined,code)
+  const provider = mail && redirectTo ? await mail(attempt.recipient,redirectTo).catch(() => ({status:0})) : {status:503}
+  const status = invitationDeliveryResult(provider)
+  const finish = await ctx.db.rpc('finish_staff_invitation_delivery',{delivery:attempt.delivery_id,result:status})
+  if (finish.error) console.warn('Invitation delivery status could not be recorded',{code:finish.error.code})
+  if (status==='accepted') return { sent:attempt.recipient }
+  return { error:status==='rate_limited'
+    ? 'Invitation saved. The email service is limiting sends. Retry from user management in a few minutes.'
+    : 'Invitation saved. Email delivery failed. Retry from user management.', link }
+}
+
+export async function resendStaffInvitation(wid: string, target: string): Promise<StaffInvitationState> {
+  if (!z.uuid().safeParse(wid).success || !z.uuid().safeParse(target).success) return {error:'Refresh the invitation list and try again.'}
+  const ctx = await requireWorkspace(wid)
+  const rotated = await ctx.db.rpc('rotate_staff_setup_invitation',{wid,target})
+  if (rotated.error?.code==='PT429') return {error:'Wait a few minutes before sending another setup link.'}
+  const code = inviteCode(rotated.data)
+  if (!code) return {error:'This invitation is unavailable or outside your access.'}
+  revalidatePath('/w/'+wid,'layout')
+  revalidatePath('/platform/users')
+  return deliverStaffSetup(ctx,code)
 }
 
 export async function saveInvitationSupervisor(wid:string,email:string,expires:string,_previous:string,form:FormData) {

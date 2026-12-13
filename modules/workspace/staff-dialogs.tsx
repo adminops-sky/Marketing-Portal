@@ -89,14 +89,14 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   return <StaffDialog invite title="Invite team member" description="Send a setup email or share a private invitation code.">
     {state.sent && state.sent === email.trim().toLowerCase() ?
       <div className="form-grid single">
-        <p className="notice success" role="status">Invitation sent to {state.sent}.</p>
+        <p className="notice success" role="status">Email accepted for delivery to {state.sent}.</p>
         <Button type="button" variant="outline" className="justify-self-start" onClick={startAnotherInvite}>Invite another person</Button>
       </div> :
       <form action={action} className="form-grid">
-        {role!=='super_admin' && <FormSelect name="delivery" label="Delivery" defaultValue="email" options={[
+        <FormSelect name="delivery" label="Delivery" defaultValue="email" options={[
           {value:'email',label:'Email code and setup link · 1 hour'},
-          {value:'code',label:'Create a private code · 48 hours'},
-        ]}/>}
+          {value:'code',label:'Copy a private setup link'},
+        ]}/>
         <Field label="Full name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={80} autoComplete="name"/></Field>
         <Field label="Email"><Input name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email"/></Field>
         <div className="col-span-full"><Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field></div>

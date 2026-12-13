@@ -47,6 +47,9 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       | 'start_time_entry' | 'review_time_entry' | 'save_time_account' | 'start_account_time_entry'
       | 'log_account_cairo_time' | 'time_insights' | 'finish_rate_limited_collection_page'
       | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & {
+      reserve_staff_invitation_delivery: { Args:{wid:string;invite_code:string}; Returns:{delivery_id:string;recipient:string}[] }
+      finish_staff_invitation_delivery: { Args:{delivery:string;result:string}; Returns:undefined }
+      rotate_staff_setup_invitation: { Args:{wid:string;target:string}; Returns:string }
       command_center_period_analytics: { Args: { wid:string; period_unit:string; anchor_day:string }; Returns:Json }
       command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
       command_center_period_tasks: { Args: { wid:string; person:string|null; stage:string; page_number:number; from_day:string; to_day:string }; Returns:Json }

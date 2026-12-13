@@ -15,7 +15,7 @@ export function PlatformInviteForm({workspaces,account}:{
   const [state,action]=useActionState(inviteFromPlatform.bind(null,account?'recover':'super_admin'),{})
   const [role,setRole]=useState('member')
   if (!workspaces.length) return <p>No workspaces are available for invitations.</p>
-  if (state.sent) return <p role="status" className="notice success">Invitation sent to <bdi>{state.sent}</bdi>.</p>
+  if (state.sent) return <p role="status" className="notice success">Email accepted for delivery to <bdi>{state.sent}</bdi>.</p>
   const defaultWorkspace=account?.workspace && workspaces.some(workspace=>workspace.id===account.workspace)
     ? account.workspace : workspaces.length===1 ? workspaces[0].id : ''
   return <form className="form-grid single" action={action}>
@@ -28,8 +28,12 @@ export function PlatformInviteForm({workspaces,account}:{
       options={[{value:'super_admin',label:'Super Admin'},...(['admin','md','manager','lead','member','analyst','viewer'] as const)
         .map(value=>({value,label:roleLabels[value]}))]}/> : <p>This invitation grants platform-wide Super Admin access after acceptance.</p>}
     {account && role==='super_admin' && <p>This role grants platform-wide access after acceptance.</p>}
+    <FormSelect label="Delivery" name="delivery" defaultValue="email" options={[
+      {value:'email',label:'Send setup email'},
+      {value:'code',label:'Copy a private setup link'},
+    ]}/>
     {state.error && <p className="notice warning" role="alert">{state.error}</p>}
     {state.link && <Field label="Invitation recovery link"><Input value={state.link} readOnly onFocus={event=>event.currentTarget.select()}/></Field>}
-    <div className="form-actions"><Submit>Send invitation</Submit></div>
+    <div className="form-actions"><Submit>Create invitation</Submit></div>
   </form>
 }

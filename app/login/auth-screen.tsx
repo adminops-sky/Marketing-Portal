@@ -75,7 +75,6 @@ export async function AuthScreen({ searchParams, register = false }: AuthPagePro
     </form>
     {!register && <nav className={styles.invitation} aria-label="Staff invitation">
       <Link className="quiet-link" href={'/auth/staff-invitation'+(invite?'?invite='+invite:'')}>Accept invitation</Link>
-      <Link className="quiet-link" href="/auth/staff-invitation?resend=1">Resend setup link</Link>
     </nav>}
     <p className={styles.otherPage}>{register ? 'Already registered? ' : 'New to Marketing Portal? '}
       <Link className="quiet-link" href={authPagePath(register ? '/login' : '/register', continuation)}>

@@ -1,0 +1,54 @@
+-- Run on an isolated migrated test database; no provider is contacted.
+begin;
+insert into auth.users(id,email,email_confirmed_at) values
+  ('e1000000-0000-4000-8000-000000000001','platform@delivery-fixture.test',now()),
+  ('e1000000-0000-4000-8000-000000000002','member@delivery-fixture.test',now());
+update private.account_approvals set approved_at=now() where user_id::text like 'e1000000-%';
+insert into private.platform_administrators(user_id) values('e1000000-0000-4000-8000-000000000001');
+insert into public.organizations(id,name) values('e2000000-0000-4000-8000-000000000001','Mail scope');
+insert into public.workspaces(id,organization_id,name)
+values('e3000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000001','Mail scope');
+insert into public.workspace_members(workspace_id,user_id,role)
+values('e3000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000002','member');
+
+set local role authenticated;
+do $$
+declare
+ wid uuid := 'e3000000-0000-4000-8000-000000000001';
+ code text;
+ rotated text;
+ target uuid;
+ attempt uuid;
+begin
+ perform set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+ code:=public.issue_staff_invitation(wid,'invitee@delivery-fixture.test','super_admin',null,'Invitee','',null,false);
+ select invitation_id into strict target from public.staff_invitation_lifecycle(wid) where email='invitee@delivery-fixture.test';
+ perform set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000002',true);
+ begin
+   perform public.rotate_staff_setup_invitation(wid,target);
+   raise exception 'Member rotated a Super Admin invitation';
+ exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+ rotated:=public.rotate_staff_setup_invitation(wid,target);
+ if rotated=code then raise exception 'Resending kept the original code'; end if;
+ begin
+   perform public.reserve_staff_invitation_delivery(wid,code);
+   raise exception 'A stale code reserved a delivery';
+ exception when insufficient_privilege then null; end;
+ select delivery_id into strict attempt from public.reserve_staff_invitation_delivery(wid,rotated)
+ where recipient='invitee@delivery-fixture.test';
+ if exists(select 1 from public.reserve_staff_invitation_delivery(wid,rotated)) then
+   raise exception 'Same code reserved a duplicate provider attempt';
+ end if;
+ perform public.finish_staff_invitation_delivery(attempt,'rate_limited');
+ begin
+   perform public.rotate_staff_setup_invitation(wid,target);
+   raise exception 'Resending skipped the cooldown';
+ exception when sqlstate 'PT429' then null; end;
+end $$;
+reset role;
+do $$ begin
+  if not exists(select 1 from private.staff_invitation_deliveries where status='rate_limited' and finished_at is not null)
+    then raise exception 'Provider outcome was lost'; end if;
+end $$;
+rollback;

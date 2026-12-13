@@ -8,9 +8,9 @@ import { Input } from '@/components/ui/input'
 import { authContinuation, invitePath } from '@/lib/invite-continuation'
 import { roleLabels, type Role } from '@/modules/workspace/contracts'
 import { staffInvitationAvailability } from '@/modules/workspace/staff-email'
-import { staffEmailCredentials, staffInvitationNotice, staffInvitationNotices, staffInvitationPath } from '@/modules/workspace/staff-invitation'
+import { staffEmailCredentials, staffInvitationNotice, staffInvitationNotices } from '@/modules/workspace/staff-invitation'
 import { signOut } from '../actions'
-import { resendStaffSetup, setStaffPassword, verifyStaffInvitation } from './actions'
+import { setStaffPassword, verifyStaffInvitation } from './actions'
 import { staffPasswordSetup } from './setup'
 import { StaffInvitationRedirect } from './staff-invitation-redirect'
 
@@ -40,17 +40,8 @@ export default async function StaffInvitation({ searchParams }: { searchParams: 
     </AuthLayout>
   }
 
-  if (query.resend === '1' || notice === 'invalid-email' || notice === 'recovery-sent') {
-    return <AuthLayout title="Resend setup link" description="Use the email address your teammate invited.">
-      {notice === 'recovery-sent' ? <p className="notice success" role="status">{staffInvitationNotices[notice]}</p> :
-        <form className={styles.form} action={resendStaffSetup}>
-          {notice === 'invalid-email' && <p className="notice warning" role="alert">{staffInvitationNotices[notice]}</p>}
-          <div className={styles.field}>
-            <label htmlFor="staff-email">Invited email</label>
-            <Input id="staff-email" name="email" type="email" autoComplete="email" required maxLength={254}/>
-          </div>
-          <div className={styles.submit}><Submit>Send setup link</Submit></div>
-        </form>}
+  if (query.resend === '1') {
+    return <AuthLayout title="Setup link unavailable" description="Ask your administrator to send you a new setup link.">
       <p className={styles.otherPage}><Link className="quiet-link" href="/login">Back to sign in</Link></p>
     </AuthLayout>
   }
@@ -80,7 +71,6 @@ export default async function StaffInvitation({ searchParams }: { searchParams: 
     </form>}
     <nav className={styles.invitation} aria-label="Invitation options">
       <Link className="quiet-link" href={invitePath('/login',invite)}>Sign in with a password</Link>
-      <Link className="quiet-link" href={staffInvitationPath+'?resend=1'}>Resend setup link</Link>
     </nav>
   </AuthLayout>
 }

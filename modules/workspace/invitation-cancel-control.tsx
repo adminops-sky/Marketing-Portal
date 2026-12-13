@@ -1,4 +1,5 @@
 import { Archive, Link2Off } from 'lucide-react'
+import { InvitationResendControl } from './invitation-resend-control'
 import { RecordRemovalDialog } from './record-controls'
 import { cancelStaffInvitation, hideStaffInvitation } from './staff-actions'
 
@@ -12,8 +13,11 @@ export function InvitationCancelControl({invite,from}:{
       description={<>Hide <bdi>{invite.email}</bdi> from your recent invitations? Other administrators keep their history.</>}
       action={hideStaffInvitation.bind(null,invite.workspace_id,invite.invitation_id,from)}/>
   if (!invite.can_cancel) return null
-  return <RecordRemovalDialog label="Revoke link" accessibleLabel={'Revoke link for '+invite.email} size="sm"
+  return <div className="flex flex-wrap items-start gap-2">
+    {invite.invitation_id && <InvitationResendControl workspace={invite.workspace_id} invitation={invite.invitation_id} recipient={invite.email}/>}
+    <RecordRemovalDialog label="Revoke link" accessibleLabel={'Revoke link for '+invite.email} size="sm"
     triggerVariant="ghost" triggerIcon={<Link2Off aria-hidden="true"/>} pendingLabel="Revoking…"
     description={<>Revoke the invitation link for <bdi>{invite.email}</bdi> to join <bdi>{invite.workspace_name}</bdi>?</>}
     action={cancelStaffInvitation.bind(null,invite.workspace_id,invite.email,invite.expires_at,from)}/>
+  </div>
 }

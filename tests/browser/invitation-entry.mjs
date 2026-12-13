@@ -22,3 +22,16 @@ test('a signed-out invitation retains the code and offers setup and sign-in with
     await browser.close()
   }
 })
+
+test('public setup resend shows administrator instructions and no delivery form', async () => {
+  const browser = await chromium.launch({ channel:'chromium' })
+  try {
+    const page = await browser.newPage()
+    await page.goto(new URL('/auth/staff-invitation?resend=1',origin).href)
+    await page.getByRole('heading',{name:'Setup link unavailable'}).waitFor({timeout:4000})
+    assert.equal(await page.locator('form').count(),0)
+    assert.equal(await page.getByRole('link',{name:'Back to sign in'}).getAttribute('href'),'/login')
+  } finally {
+    await browser.close()
+  }
+})
