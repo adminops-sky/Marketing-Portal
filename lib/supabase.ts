@@ -46,15 +46,21 @@ export async function accountApproval(db: Awaited<ReturnType<typeof database>>) 
   return data
 }
 
-export const passwordSetupSession = cache(async (invite?: string, authorizationId?: string) => {
+export const currentPortalSession = cache(async () => {
   const db = await database()
   const { data, error } = await db.auth.getClaims()
   const user = data?.claims.sub
-  if (error || !user) redirect(authPagePath('/login',authContinuation(invite,authorizationId)))
+  if (error || !user) return null
   const name = data.claims.user_metadata?.display_name
   const displayName = typeof name === 'string' ? name.trim().slice(0,80) : ''
   return { db, user, approval: await accountApproval(db), sessionId: data.claims.session_id, email: data.claims.email ?? '', displayName,
     avatarRevision:profileAvatarRevision(data.claims.user_metadata) }
+})
+
+export const passwordSetupSession = cache(async (invite?: string, authorizationId?: string) => {
+  const session = await currentPortalSession()
+  if (!session) redirect(authPagePath('/login', authContinuation(invite, authorizationId)))
+  return session
 })
 
 export const authenticatedSession = cache(async (invite?: string, authorizationId?: string) => {

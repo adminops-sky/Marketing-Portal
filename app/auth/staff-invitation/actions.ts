@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { afterAuthPath, authContinuation, authPagePath, inviteCode, invitePath } from '@/lib/invite-continuation'
 import { canonicalAppOrigin } from '@/lib/config'
 import { passwordBudget } from '@/lib/password-budget'
-import { database, serviceDatabase } from '@/lib/supabase'
+import { currentPortalSession, database, serviceDatabase } from '@/lib/supabase'
 import { staffEmailCredentials, staffEmailSession, staffInvitationLink, staffInvitationNoticePath, staffInvitationPath } from '@/modules/workspace/staff-invitation'
 import { staffInvitationAuth, staffInvitationAvailability, staffMailer, verifiedInvitation } from '@/modules/workspace/staff-email'
 import { staffPasswordSetup } from './setup'
@@ -18,6 +18,15 @@ export async function verifyStaffInvitation(form: FormData) {
   const { invite, type } = credentials
   const availability = await staffInvitationAvailability(invite)
   if (availability !== 'active') redirect(staffInvitationNoticePath(invite, availability))
+  const current = await currentPortalSession()
+  if (current) {
+    const eligibility = await verifiedInvitation(current.db, invite)
+    if (eligibility.error) redirect(staffInvitationNoticePath(invite, 'unavailable'))
+    if (!eligibility.detail) redirect(staffInvitationNoticePath(invite, 'recipient'))
+    redirect(eligibility.detail.needsPassword || current.approval === 'password-required'
+      ? authPagePath(staffInvitationPath, authContinuation(invite, undefined))
+      : invitePath('/join', invite))
+  }
   const verification = staffInvitationAuth()
   if (!verification) redirect(staffInvitationNoticePath(invite, 'unavailable'))
 

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { test } from 'node:test'
+
+const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://127.0.0.1:3207')
+assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname), 'Use a loopback test server')
+const playwrightEntry = process.env.PLAYWRIGHT_MODULE
+const { chromium } = await import(playwrightEntry ? pathToFileURL(resolve(playwrightEntry)).href : 'playwright')
+
+test('a signed-out invitation retains the code and offers setup and sign-in without account disclosure', async () => {
+  const browser = await chromium.launch({ channel:'chromium' })
+  try {
+    const code = '1'.repeat(64)
+    const page = await browser.newPage({ viewport:{ width:375,height:700 } })
+    await page.goto(new URL('/join?invite=' + code,origin).href)
+    await page.getByRole('heading',{ name:'Join a workspace' }).waitFor({ timeout:4000 })
+    assert.equal(new URL(page.url()).pathname,'/join')
+    assert.equal(await page.getByRole('link',{ name:'Create account' }).getAttribute('href'),'/register?invite=' + code)
+    assert.equal(await page.getByRole('link',{ name:'Sign in' }).getAttribute('href'),'/login?invite=' + code)
+  } finally {
+    await browser.close()
+  }
+})

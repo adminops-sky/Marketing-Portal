@@ -31,3 +31,9 @@
 - Used Systematic Debugging, TDD, Supabase SSR and the installed Next.js Route Handler/header documentation. Verified the SSR library uses PKCE and reviewed the current Supabase token-hash template.
 - RED: the origin contract accepted the retired preview, and the built callback response sent the global referrer header. Differentiated canonical config from request origin, bounded callback codes, and configured strict-origin for auth form routes with no-referrer on the callback. Added signup token-hash confirmation alongside the legacy PKCE callback.
 - GREEN: three auth-origin tests and fourteen provider tests passed. The local production HTTP regression passed with forged host headers and an invalid code. Hosted Auth Site URL, provider redirects, SMTP and actual email-based cross-device confirmation remain operator verification.
+
+## T06 — Invitation entry and identity binding
+
+- Used Systematic Debugging, TDD, Supabase SSR/Auth and Playwright. RED: the built app redirected a signed-out invitation to sign-in and offered no setup entry. The pure next-step tests cover unverified visitors, password-required accounts, established users and mismatched or unavailable recipients.
+- The join page now chooses a safe setup or sign-in route without looking up account existence. Verified sessions use the recipient RPC before showing acceptance or setup. A staff email link can no longer replace another account's session silently.
+- GREEN: three state tests, typecheck, local production build, and signed-out Chromium invitation/callback tests. Existing SQL fixtures cover expiry, revocation, recipient checks and activation guards. Real GoTrue account-switch and cross-device email delivery remain unverified.

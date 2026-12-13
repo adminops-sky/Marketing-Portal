@@ -14,7 +14,7 @@ import { resendStaffSetup, setStaffPassword, verifyStaffInvitation } from './act
 import { staffPasswordSetup } from './setup'
 import { StaffInvitationRedirect } from './staff-invitation-redirect'
 
-export const metadata: Metadata = { title: 'Staff invitation', referrer: 'same-origin' }
+export const metadata: Metadata = { title: 'Staff invitation', referrer: 'strict-origin' }
 
 export default async function StaffInvitation({ searchParams }: { searchParams: Promise<Record<string,string|string[]|undefined>> }) {
   const query = await searchParams
@@ -75,6 +75,9 @@ export default async function StaffInvitation({ searchParams }: { searchParams: 
           </div>
           <div className={styles.submit}><Submit>Continue with code</Submit></div>
         </form>}
+    {notice === 'recipient' && <form className={styles.otherPage} action={signOut}>
+      <button className="quiet-link" type="submit">Sign out and reopen your invitation</button>
+    </form>}
     <nav className={styles.invitation} aria-label="Invitation options">
       <Link className="quiet-link" href={invitePath('/login',invite)}>Sign in with a password</Link>
       <Link className="quiet-link" href={staffInvitationPath+'?resend=1'}>Resend setup link</Link>

@@ -6,7 +6,7 @@ Branch: `codex/portal-remediation`
 
 ## Current task
 
-T06 — Verify signed-out invitation entry and recipient-bound onboarding. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
+T07 — Scope staff invitation resend to authorized administrative actions and persist provider attempt outcomes. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
 
 ## Evidence so far
 
@@ -19,11 +19,12 @@ T06 — Verify signed-out invitation entry and recipient-bound onboarding. The s
 - T03 locally verified role invariants, staff and platform controls, and a focused SQL regression. PGlite replayed 128 migrations and passed ten integrated fixtures. Lint, type check and 36 Node tests passed. Migration `20261213202823_privileged_role_invariants.sql` is deferred from remote apply pending deployed-app compatibility and hosted recovery verification. Native hosted-equivalent replay is pending.
 - T04 scoped Team directory and related surfaces to existing reporting assignments. Added `tests/team-roster-boundary.sql`; eleven SQL fixtures and typecheck passed. Migration `20261213203243_team_roster_boundary.sql` is deferred pending deployed-app compatibility checks.
 - T05 pinned app and provider origins to the two authorized addresses. Auth origin/provider tests and production callback HTTP checks passed. Signup template is local, with hosted confirmation and Auth settings pending.
+- T06 split signed-out invitation entry from authenticated acceptance and protected existing signed-in sessions. Onboarding state tests, typecheck, local production build and Chromium checks passed. Full provider-backed E2E remains open.
 - No migrations applied during this work. No application deployment, GitHub push, pull request merge or workflow trigger.
 
 ## Remaining tasks and dependencies
 
-T06 onboarding → T07 email and resend → T08 approval and revocation → T09 staff UX → T10 notifications → T11 and T11-B reporting and duration filters → T12 mobile and T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
+T07 email and resend → T08 approval and revocation → T09 staff UX → T10 notifications → T11 and T11-B reporting and duration filters → T12 mobile and T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
 
 ## Resume
 

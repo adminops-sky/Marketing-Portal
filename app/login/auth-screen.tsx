@@ -46,7 +46,7 @@ export async function AuthScreen({ searchParams, register = false }: AuthPagePro
   }
 
   const message = query.notice === 'check-email' && invite
-    ? 'Confirm your email in this browser to keep your invitation. Your account needs approval before you can join.'
+    ? 'Confirm your email, then reopen your invitation if you use another device. Your account may need approval before you can join.'
     : query.notice && Object.hasOwn(messages, query.notice) ? messages[query.notice] : null
   const signedOut = query.notice === 'signed-out'
   const informational = signedOut || query.notice === 'check-email' || query.notice === 'account-deleted'
