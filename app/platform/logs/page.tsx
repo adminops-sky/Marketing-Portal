@@ -66,7 +66,7 @@ const eventLabels: Record<string,string> = {
 export default async function PlatformLogsPage({ searchParams }: {
   searchParams: Promise<{ category?: string | string[]; q?: string | string[]; before?: string | string[]; view?:string|string[]; notice?:string|string[] }>
 }) {
-  const [{ db }, query, role] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
+  const [{ db, user }, query, role] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
   if (!role) notFound()
   const superAdmin = role === 'super-admin'
   const category = categories.find(option => option.value === query.category)?.value ?? 'all'
@@ -97,7 +97,7 @@ export default async function PlatformLogsPage({ searchParams }: {
   return <main className={styles.page}>
     <header className={styles.header}>
       <Brand/>
-      <div className={styles.headerActions}><NotificationCenter/>
+      <div className={styles.headerActions}><NotificationCenter key={user} viewerId={user}/>
       <Link href="/platform" className={buttonVariants({variant:'ghost'})}>
         <ArrowLeft aria-hidden="true"/>Back to platform
       </Link></div>

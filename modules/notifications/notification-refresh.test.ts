@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createNotificationRefresh, inboxRefreshInterval } from './notification-refresh.ts'
+import { createNotificationAnnouncement, createNotificationRefresh, inboxRefreshInterval } from './notification-refresh.ts'
 
 test('coalesces duplicate refreshes and queues a single inbox fetch when the badge is in flight', async () => {
   const requests: string[] = []
@@ -57,4 +57,16 @@ test('a canceled read cannot overwrite a mark-read update or launch a queued rea
   complete(12)
   assert.deepEqual(await Promise.all([badge, queued]), [undefined, undefined])
   assert.equal(requests, 1)
+})
+
+test('announcements ignore initial, read and stale results and handle bigint event IDs', () => {
+  const announcement = createNotificationAnnouncement()
+  assert.equal(announcement('999999999999999999'),false)
+  assert.equal(announcement(null),false)
+  assert.equal(announcement('9007199254740994'),false)
+  assert.equal(announcement('1000000000000000000'),true)
+  assert.equal(announcement('1000000000000000000'),false)
+  const initiallyEmpty = createNotificationAnnouncement()
+  assert.equal(initiallyEmpty(null),false)
+  assert.equal(initiallyEmpty('4'),true)
 })

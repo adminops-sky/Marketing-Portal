@@ -56,3 +56,9 @@
 - Applied Systematic Debugging/TDD, Impeccable Operate, both Frontend Design references under the pinned Lyra design, shadcn UX and React stable identity/state guidance. The lifecycle RPC provides an immutable key. Old fallback data returns one row per workspace/email.
 - Replaced email/timestamp keys in staff, team and platform lists. Repeated identities render once and cancelled invitations leave recent rows. The account dropdown now renders the shared avatar with its existing authenticated image path and initials fallback.
 - Two invitation list tests, lint, typecheck and diff review passed. The authenticated avatar storage round trip and screenshot evidence remain pending.
+
+## T10 — Individual inbox
+
+- Used Superpowers TDD, Supabase/Postgres private-table and recipient-key guidance, shadcn/React accessibility patterns, and the existing notification endpoint. RED: a synthetic member joining later received a previous workspace notification.
+- New events persist a unique recipient snapshot and continue to check resource access at read time. Previously issued events retain explicit recipients and respect member/admin join time. The inbox, mark-read and badge use the same visibility check. Added a generic live announcement with an account-scoped watermark, bigint-safe ordering and cross-tab deduplication.
+- Green: 132 migrations, fourteen integrated SQL fixtures, four focused inbox tests, lint and typecheck. Live polling remains the existing delivery transport. Realtime subscriptions, Web Push and non-auth notification email delivery are open. No provider credentials or delivery claims.

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationEndpoint, notificationStateEvent, saveNotificationState } from './notification-item'
-import { createNotificationRefresh, inboxRefreshInterval } from './notification-refresh'
+import { createNotificationAnnouncement, createNotificationRefresh, inboxRefreshInterval } from './notification-refresh'
 import styles from './notifications.module.css'
 
 const initial:NotificationPage = {unread:0,latestUnread:null,items:[],next:null}
@@ -18,10 +18,12 @@ async function getInbox(view:'count'|'inbox',signal:AbortSignal) {
   return response.json() as Promise<NotificationPage>
 }
 
-export function NotificationCenter({settingsHref}: {settingsHref?:string}) {
+export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;settingsHref?:string}) {
   const [open,setOpen]=useState(false)
   const [loaded,setLoaded]=useState(false)
   const [page,setPage]=useState(initial)
+  const [announced, setAnnounced] = useState<string|null>(null)
+  const [observeAnnouncement] = useState(createNotificationAnnouncement)
   const [failed,setFailed]=useState(false)
   const [saving,setSaving]=useState(false)
   const [retry,setRetry]=useState(0)
@@ -39,7 +41,21 @@ export function NotificationCenter({settingsHref}: {settingsHref?:string}) {
         if (disposed || savingRef.current || !result) return
         setPage(current=>open?result:{...current,unread:result.unread,latestUnread:result.latestUnread})
         if (open) setLoaded(true)
-        setFailed(false)
+        const latest = result.latestUnread
+        if (observeAnnouncement(latest) && latest && !open) {
+          const key = 'portal-notification-announced:v1:' + viewerId
+          const claim = () => {
+            try {
+              const previous = localStorage.getItem(key)
+              if (previous && BigInt(previous) >= BigInt(latest)) return false
+              localStorage.setItem(key,latest)
+            } catch { /* The in-memory watermark still prevents repeats in this tab. */ }
+            return true
+          }
+          const claimed = navigator.locks ? await navigator.locks.request(key,claim) : claim()
+          if (!disposed && claimed) setAnnounced(latest)
+        }
+        if (!disposed) setFailed(false)
       } catch {
         if (!disposed) setFailed(true)
       } finally {
@@ -63,9 +79,14 @@ export function NotificationCenter({settingsHref}: {settingsHref?:string}) {
       window.removeEventListener(notificationStateEvent,onChange)
       document.removeEventListener('visibilitychange',onVisibility)
     }
-  },[open,refresh,retry])
+  },[observeAnnouncement,open,refresh,retry,viewerId])
 
   useEffect(()=>()=>refresh.cancel(),[refresh])
+  useEffect(() => {
+    if (!announced) return
+    const timer = window.setTimeout(() => setAnnounced(null),5000)
+    return () => window.clearTimeout(timer)
+  },[announced])
 
   async function markRead(id:string,all=false) {
     if (savingRef.current) return
@@ -88,7 +109,11 @@ export function NotificationCenter({settingsHref}: {settingsHref?:string}) {
   }
 
   const count=page.unread>99?'99+':String(page.unread)
-  return <Popover.Root open={open} onOpenChange={value=>{
+  return <>
+    <div role="status" aria-live="polite" className={announced && !open ? styles.toast : 'sr-only'}>
+      {announced && !open ? 'New notification' : ''}
+    </div>
+    <Popover.Root open={open} onOpenChange={value=>{
     setOpen(value)
     if (value) {
       setLoaded(false)
@@ -129,5 +154,6 @@ export function NotificationCenter({settingsHref}: {settingsHref?:string}) {
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
-  </Popover.Root>
+    </Popover.Root>
+  </>
 }

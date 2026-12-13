@@ -14,7 +14,7 @@ export default async function PendingApproval({ searchParams }: {
 }) {
   const query = await searchParams
   const continuation = authContinuation(query.invite, query.authorization_id)
-  const { approval: status, email } = await authenticatedSession(continuation.invite, continuation.authorizationId)
+  const { approval: status, email, user } = await authenticatedSession(continuation.invite, continuation.authorizationId)
   if (status === 'approved') redirect(afterAuthPath(continuation))
   if (status === 'missing') redirect(authPagePath('/login',continuation,'session-ended'))
 
@@ -27,7 +27,7 @@ export default async function PendingApproval({ searchParams }: {
     {!disabled && <RefreshAccess waitingForApproval/>}
     <p className="wrap-anywhere"><bdi>{email}</bdi></p>
     <div className="flex flex-wrap gap-2">
-      {!disabled && <NotificationCenter/>}
+      {!disabled && <NotificationCenter key={user} viewerId={user}/>}
       {!disabled && <form action="/pending-approval" method="get">
         {continuation.invite && <input type="hidden" name="invite" value={continuation.invite}/>}
         {continuation.authorizationId && <input type="hidden" name="authorization_id" value={continuation.authorizationId}/>}

@@ -153,10 +153,10 @@ function WorkspaceHome({ path }: { path: string }) {
   return <Link href={path} className="workspace-brand" aria-label="Marketing Portal overview" onClick={()=>setOpenMobile(false)}><Brand/></Link>
 }
 
-export function WorkspaceShell({ workspace, workspaces, role, features, email, displayName, avatarRevision, initialOpen,
+export function WorkspaceShell({ workspace, workspaces, role, features, email, displayName, avatarRevision, viewerId, initialOpen,
   canCreate = false, platformAdmin = false, workspaceRoleName, demo = false, googleReports = false, canManageTopics = false, children }: {
   workspace: Workspace; workspaces: Workspace[]; role: Role; features: readonly WorkspaceFeature[];
-  email: string; displayName: string; avatarRevision: string | null; initialOpen: boolean; children: React.ReactNode
+  email: string; displayName: string; avatarRevision: string | null; viewerId:string; initialOpen: boolean; children: React.ReactNode
   canCreate?: boolean; platformAdmin?: boolean; workspaceRoleName?: string; demo?: boolean; googleReports?: boolean; canManageTopics?: boolean
 }) {
   const path = '/w/'+workspace.id
@@ -204,7 +204,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
           <span className="sr-only">{platformAdmin ? 'Platform role ' : 'Workspace role '}</span>
           <span className="max-w-[min(36vw,13rem)] truncate" title={roleName}>{roleName}</span>
         </span>
-        <NotificationCenter key={email} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
+        <NotificationCenter key={viewerId} viewerId={viewerId} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
         {(platformAdmin || role === 'admin') && <Link href="/platform" aria-label="Exit workspace"
           className={buttonVariants({variant:'ghost', className:'workspace-exit'})}>
           <DoorOpen aria-hidden="true"/>

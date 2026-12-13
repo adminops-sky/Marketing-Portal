@@ -49,3 +49,13 @@ export function createNotificationRefresh<T>(
     },
   }
 }
+
+export function createNotificationAnnouncement() {
+  let highest: bigint | undefined
+  return (latest: string | null) => {
+    const next = latest === null ? 0n : BigInt(latest)
+    const announce = highest !== undefined && next > highest
+    if (highest === undefined || next > highest) highest = next
+    return announce
+  }
+}

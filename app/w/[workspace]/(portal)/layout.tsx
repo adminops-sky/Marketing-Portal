@@ -21,7 +21,7 @@ export default async function PortalLayout({children,params}: {
   ])
   return <WorkspaceShell canCreate={canCreate} workspace={ctx.workspace} workspaces={workspaces} features={ctx.features}
     initialOpen={jar.get('sidebar_state')?.value!=='false'} role={ctx.role} email={ctx.email} displayName={ctx.displayName}
-    avatarRevision={ctx.avatarRevision} platformAdmin={ctx.platformAdmin} demo={demoWorkspace.data===workspace} googleReports={googleReports}
+    avatarRevision={ctx.avatarRevision} viewerId={ctx.user} platformAdmin={ctx.platformAdmin} demo={demoWorkspace.data===workspace} googleReports={googleReports}
     canManageTopics={(ctx.role==='owner' || ctx.role==='admin') && ctx.features.includes('staff') && ctx.sectionLevels.staff==='full'}
     workspaceRoleName={customRole?.data?.[0]?.name ?? ctx.roleNames[ctx.role]}>
     <RefreshAccess/>

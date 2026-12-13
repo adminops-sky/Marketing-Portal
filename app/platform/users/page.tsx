@@ -88,7 +88,7 @@ export default async function PlatformUsers({searchParams}:{
     <header className={styles.header}>
       <Brand/>
       <div className={styles.headerActions}>
-        <NotificationCenter/>
+        <NotificationCenter key={user} viewerId={user}/>
         <Link className={buttonVariants({variant:'ghost'})} href="/platform"><ArrowLeft aria-hidden="true"/>Back to platform</Link>
       </div>
     </header>

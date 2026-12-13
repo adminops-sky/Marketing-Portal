@@ -19,7 +19,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
     <pre className="setup"><code>{'NEXT_PUBLIC_SUPABASE_URL\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'}</code></pre>
   </section></div></main>
 
-  const [{ email }, query, platformRole] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
+  const [{ email, user }, query, platformRole] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
   if (query.new !== '1' && !query.notice) {
     const { id, error } = await workspaceEntry()
     if (error) {
@@ -37,7 +37,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
       <header className={styles.header}>
         <Brand />
         <div className={styles.headerActions}>
-          <NotificationCenter/>
+          <NotificationCenter key={user} viewerId={user}/>
           {platformRole && <Link className={styles.back} href="/platform"><ArrowLeft aria-hidden="true" /> <span>Back to platform</span></Link>}
         </div>
       </header>

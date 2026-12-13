@@ -6,7 +6,7 @@ Branch: `codex/portal-remediation`
 
 ## Current task
 
-T10 — Persist individual notification recipients and enforce recipient-only read state. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
+T11 and T11-B — Check reporting permission boundaries and extend the time tracker with precise duration filters. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
 
 ## Evidence so far
 
@@ -23,11 +23,12 @@ T10 — Persist individual notification recipients and enforce recipient-only re
 - T07 verified scoped redelivery, attempt idempotency and email outcome classification with twelve integrated SQL fixtures and 43 unit tests. Migration `20261213204029_scoped_staff_delivery.sql` is local. Automatic delivery retry and live SMTP verification are still open.
 - T08 verified assigned-workspace approval, suspended-account denial and later recipient activation. Thirteen integrated SQL fixtures, typecheck and lint passed. Migration `20261213204435_workspace_approval_boundary.sql` remains local.
 - T09 verified stable invitation identity and deduplication tests. Staff, team and platform lists no longer use timestamp keys. Account popup reuses the authenticated profile avatar. Lint and typecheck passed.
+- T10 verified individual recipient snapshots, join-time history, isolated read state and live toast watermark. Four inbox unit tests and fourteen integrated SQL fixtures passed. Migration `20261213204819_individual_notification_recipients.sql` remains local. Realtime, push and notification email remain open.
 - No migrations applied during this work. No application deployment, GitHub push, pull request merge or workflow trigger.
 
 ## Remaining tasks and dependencies
 
-T10 notifications → T11 and T11-B reporting and duration filters → T12 mobile and T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
+T11 and T11-B reporting and duration filters → T12 mobile and T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
 
 ## Resume
 

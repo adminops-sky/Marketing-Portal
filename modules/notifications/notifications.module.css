@@ -58,3 +58,10 @@
   display:block; position:sticky; inset-block-start:0; z-index:1; padding:.4rem 1rem;
   background:var(--surface); font-size:.8rem; font-weight:600; color:var(--muted-text);
 }
+
+.toast {
+  position:fixed; z-index:45; inset-inline-end:1rem; inset-block-end:1rem;
+  max-inline-size:calc(100vw - 2rem); padding:.625rem .875rem;
+  border:1px solid var(--line); color:var(--text); background:var(--surface);
+  font-size:.875rem;
+}
