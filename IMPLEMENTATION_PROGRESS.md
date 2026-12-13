@@ -1,0 +1,28 @@
+# Marketing Portal implementation progress
+
+Plan: `/Users/omarkhaled/Downloads/marketing-portal-codex-implementation-plan-skills-db-only-.md`
+Base: `bc727f8abb2821bacded553c585fa673fed69d4d`
+Branch: `codex/portal-remediation`
+
+## Current task
+
+T03 — Canonical role, department and reporting validation. Read T03 and T04 in the plan before making any related change. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
+
+## Evidence so far
+
+- Existing Node test suite: 36 passed, zero failed using `node --conditions=react-server --test` across the app, components, lib, modules and tests.
+- Installed versions: Next 16.4.6, React 19.3.1, Supabase JS 2.119.2 and SSR 0.12.7. Package declares Node 24.x; the installed shell runtime is Node 26.13.1.
+- Supabase project identity matched the repository's configured host and connected project metadata. Remote history has 127 versions, including the ten December 13 migrations already present as untracked files in the starting checkout. Full version parity and content drift review are pending.
+- The requested UX Pilot canvas is unavailable. The plan explicitly permits local Lyra design and browser testing as equivalents for unblocked changes.
+- T01 baseline inventory and available checks are recorded in `docs/portal-remediation/baseline.md`. Full production-equivalent auth and browser fixture reproduction remains pending. Incoming work is captured in commit `a1654c8`.
+- T02 pre-paint theme regression is verified. `app/layout.tsx` now renders the static nonce-bearing bootstrap synchronously. `tests/browser/theme.mjs` passed two cases each against local development and a production build. Real extension verification remains pending.
+- PGlite replayed 127 migrations and passed nine transaction fixtures using synthetic Auth/Vault. Native hosted-equivalent replay is pending.
+- No migrations applied during this work. No application deployment, GitHub push, pull request merge or workflow trigger.
+
+## Remaining tasks and dependencies
+
+T03 roles → T04 authorization and RLS → T05 auth origins → T06 onboarding → T07 email and resend → T08 approval and revocation → T09 staff UX → T10 notifications → T11 and T11-B reporting and duration filters → T12 mobile and T12-B search → T13 API/performance → T14 Google Ads → T15 release gate.
+
+## Resume
+
+Read this file, `docs/portal-remediation/baseline.md` when present, and the recorded skill evidence. Check `git log -8 --oneline` and `git status --short` on `codex/portal-remediation`. The working copy for this run is `/private/tmp/marketing-portal-remediation-pai56xlz/jupiter-dashboard-main`; the attached handoff worktree is `/Users/omarkhaled/.codex/worktrees/portal-remediation/jupiter-dashboard-main`. Resume from the current task or next incomplete gate and preserve the source checkout. Use only loopback/synthetic identities in local tests. Remote writes require the database-only compatibility and recovery gates in the plan.

@@ -1,0 +1,14 @@
+# Skill usage
+
+## T01 — Baseline
+
+- Read Find Skills and checked the installed inventory, official skill directory and enabled tools. Selected Playwright CLI and Codebase Design for later browser and boundary checks. No external skill installed. UX Pilot is unavailable, so use the implementation plan's Lyra and local-browser fallback.
+- Read Superpowers Using Superpowers, Using Git Worktrees, Executing Plans, Systematic Debugging, Test-Driven Development, Writing Good Tests and Verification Before Completion. Captured the incoming dirty state, created and attached the isolated branch, ran baseline tests, and recorded failure evidence before editing. The task extraction script rejects the supplied T-numbered headings. Use the original section headings in the persistent ledger.
+- Read Supabase, checked the current changelog and confirmed the project by configured host plus connected metadata. Queried history, schema summaries and advisor results with no remote writes. Version parity and findings are recorded in the baseline.
+- Read Ponytail and Codebase Design. Inventory the current interfaces and use existing policy, session, navigation, reporting and UI components where possible. Existing lint, TypeScript, 36 Node tests and the production build passed at baseline. Browser fixtures and SQL replay are tracked separately.
+
+## T02 — Hydration and theme
+
+- Used Superpowers Systematic Debugging and TDD, Playwright CLI guidance and the installed Next.js script, layout and CSP references. Applied the React Best Practices rule for running a synchronous saved-theme bootstrap before hydration.
+- The new browser regression failed against the baseline because the theme was unset when framework script requests were blocked. The initial `next/script` rendered a bootstrap queue consumed by the runtime. A static nonce-bearing script in the server root head applies the theme earlier. The hydration exception remains limited to the root HTML element.
+- Green on development and locally served production: two browser tests in each mode, including persisted/system themes, refresh, storage synchronization and nonce rotation. Lint, 36 Node tests, and the production build passed. A real extension profile remains unverified.
