@@ -9,7 +9,7 @@ import { inviteCode, invitePath } from '@/lib/invite-continuation'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import { requestPasswordRecovery } from '@/lib/password-recovery-auth'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
-import { sourceAdmins, workspaceRoles } from './contracts'
+import { roleHasNoDepartment, sourceAdmins, workspaceRoles } from './contracts'
 import { workspaceFeatureKeys, type WorkspaceFeature } from './features'
 import { workspaceViewPath } from './navigation'
 import { hasPlatformAccess, requireWorkspace, workspaceAccessLevels } from './session'
@@ -39,6 +39,7 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   if (!input.success) return { error: 'Enter a valid name, email, job title, role, and department.' }
   const { email, name, title, requested_role:role, department, supervisor } = input.data
   if (role==='super_admin' && !ctx.platformAdmin) return { error:'Only a Super Admin can invite another Super Admin.' }
+  if (department && roleHasNoDepartment(role)) return { error: 'This role cannot have a department.' }
   if (role === 'head' && !department) return { error: 'Select a department for the department head.' }
   const send = input.data.delivery==='email'
   if (!send && role==='super_admin') return {error:'Super Admin invitations require email verification.'}
@@ -47,7 +48,7 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   if (send && (!sendInvitationEmail || !app)) return { error: 'Invitation email is unavailable. Check the app URL and Supabase Auth configuration.' }
 
   const { data, error } = await ctx.db.rpc('issue_staff_invitation', {
-    wid, invite_email: email, invite_role: role, department: role==='md' || role==='super_admin' ? null : department,
+    wid, invite_email: email, invite_role: role, department,
     invite_name:name, invite_title:title, supervisor, send_email:send,
   })
   const code = inviteCode(data)
@@ -110,13 +111,14 @@ export async function updateMemberRole(wid: string, _previous: StaffAccessState,
   if (!input.success) return { error: 'Select a valid role and department.' }
   const { member, requested_role, department: selectedDepartment } = input.data
   if (requested_role === 'super_admin' && (!ctx.platformAdmin || member===ctx.user)) return { error:'Only another Super Admin can grant platform access.' }
+  if (selectedDepartment && roleHasNoDepartment(requested_role)) return { error: 'This role cannot have a department.' }
   if (requested_role === 'head' && !selectedDepartment) return { error: 'Select a department for the department head.' }
   const customRole = z.uuid().safeParse(requested_role)
   if (customRole.success && ctx.role !== 'owner') return { error:'Only workspace owners can assign custom roles.' }
 
   const { error } = customRole.success
     ? await ctx.db.rpc('assign_workspace_custom_role',{ wid,member,custom_role:customRole.data,department:selectedDepartment })
-    : await ctx.db.rpc('update_staff_access',{ wid,member,requested_role,department:requested_role === 'md' || requested_role === 'super_admin' ? null : selectedDepartment })
+    : await ctx.db.rpc('update_staff_access',{ wid,member,requested_role,department:selectedDepartment })
   if (error?.code === '42501') return { error: 'Your role cannot make this change.' }
   if (error?.code === 'PT409') return { error: 'This role was archived. Choose another role.' }
   if (error?.code === 'PT429') return { error: 'Too many access changes. Wait a minute and try again.' }

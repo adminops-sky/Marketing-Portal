@@ -80,7 +80,11 @@ begin
   perform public.issue_staff_invitation(other_wid,'extra-super@fixture.test','super_admin',null,'Extra admin','',null,true);
   if not exists(select 1 from public.staff_invitation_details(other_wid) where member_role='super_admin') then
     raise exception 'Archiving workspace Admin prevented a Super Admin invitation'; end if;
-  super_code:=public.issue_staff_invitation(wid,'new-platform@fixture.test','super_admin',null,'New admin','',admin_id,true);
+  begin
+    perform public.issue_staff_invitation(wid,'new-platform@fixture.test','super_admin',null,'New admin','',admin_id,true);
+    raise exception 'A workspace Admin was accepted as supervisor for a Super Admin invite';
+  exception when foreign_key_violation then null; end;
+  super_code:=public.issue_staff_invitation(wid,'new-platform@fixture.test','super_admin',null,'New admin','',null,true);
   staff_code:=public.issue_staff_invitation(wid,'staff@fixture.test','member',null,'New staff','',admin_id,true);
   perform public.save_owner_staff_details(wid,admin_id,'Admin','Updated job title',reviewer,100);
   if not exists(select 1 from public.staff_reporting_lines(wid,array[admin_id]) where reports_to=reviewer) then

@@ -14,9 +14,9 @@ export async function staffManagerOptions(ctx:Context,departments:Map<string,str
     console.warn('Reporting managers could not be loaded',{choices:choices.error?.code,directory:directory.error.code})
     return null
   }
-  const managers=choices.data ?? directory?.data?.filter(person=>['owner','admin','md','head','manager','lead'].includes(person.member_role)) ?? []
+  const managers=choices.data ?? directory?.data?.filter(person=>['owner','admin','md','head','manager','lead','super_admin'].includes(person.member_role)) ?? []
   return managers.map(manager=>({
     id:manager.member_id,name:manager.display_name || ('email' in manager && typeof manager.email==='string' ? manager.email : '') || 'Workspace member',role:manager.member_role,
-    detail:[ctx.roleNames[manager.member_role as Role],manager.department_code && departments.get(manager.department_code)].filter(Boolean).join(' · '),
+    detail:[manager.member_role==='super_admin' ? 'Super Admin' : ctx.roleNames[manager.member_role as Role],manager.department_code && departments.get(manager.department_code)].filter(Boolean).join(' · '),
   })) satisfies (AssigneeOption & {role:string})[]
 }

@@ -9,7 +9,7 @@ import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { customRoleAccessLabels, type CustomRole } from '@/modules/administration/custom-role-permissions'
-import type { BuiltinRoleOption } from './contracts'
+import { roleHasNoDepartment, type BuiltinRoleOption } from './contracts'
 import { AssigneePicker, type AssigneeOption } from './assignee-picker'
 import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
 
@@ -42,17 +42,20 @@ function StaffAccessFields({ role, roles, customRoles = [], departments, departm
   role: string; roles: StaffRoleOption[]; customRoles?: RoleOption[]; department: string; departments: Department[];
   changeRole: (role: string) => void; changeDepartment: (department: string) => void;
 }) {
-  const withoutDepartment = role==='md' || role==='super_admin'
+  const withoutDepartment = roleHasNoDepartment(role)
   const customRole = customRoles.find(option=>option.role_id===role)
   return <>
-    <FormSelect label="Workspace role" name="requested_role" value={role} onValueChange={changeRole}
+    <FormSelect label="Workspace role" name="requested_role" value={role} onValueChange={nextRole => {
+      if (roleHasNoDepartment(nextRole)) changeDepartment('')
+      changeRole(nextRole)
+    }}
       options={[
         ...roles.map(({ code, name, archived })=>({value:code,label:name,detail:archived ? 'Archived' : undefined})),
         ...customRoles.map(option=>({value:option.role_id,label:option.name,detail:customRoleAccessLabels[option.access_level]})),
       ]}/>
-    <FormSelect label="Department" name="department" value={withoutDepartment ? '' : department} required={role==='head'}
-      disabled={withoutDepartment} onValueChange={changeDepartment}
-      options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(option=>({value:option.code,label:option.name,detail:option.code}))]}/>
+    {!withoutDepartment && <FormSelect label="Department" name="department" value={department} required={role==='head'}
+      onValueChange={changeDepartment}
+      options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(option=>({value:option.code,label:option.name,detail:option.code}))]}/>}
     {customRole && <small className="col-span-full">
       Assigning {customRole.name} replaces this member’s section permissions, individual exceptions and access level.
     </small>}
@@ -70,7 +73,8 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   const [role, setRole] = useState<string>(defaultRole)
   const [department, setDepartment] = useState('')
   const choices = allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles
-  const eligibleManagers = role==='md' || role==='super_admin' ? managers.filter(manager=>['owner','admin'].includes(manager.role)) : managers
+  const eligibleManagers = role==='super_admin' ? managers.filter(manager=>manager.role==='super_admin')
+    : role==='md' ? managers.filter(manager=>['owner','admin'].includes(manager.role)) : managers
   const [copied, setCopied] = useState<string>()
   const linkInput = useRef<HTMLInputElement>(null)
 

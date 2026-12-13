@@ -4,7 +4,6 @@ import { ArrowLeft, Pencil, Plus } from 'lucide-react'
 import { z } from 'zod'
 import { Brand } from '@/components/brand'
 import { Field, Notice } from '@/components/fields'
-import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { buttonVariants } from '@/components/ui/button'
 import { formatPortalTime } from '@/lib/portal-time'
@@ -18,6 +17,7 @@ import { RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-
 import { hasPlatformAccess, requireWorkspace } from '@/modules/workspace/session'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { InvitationCancelControl } from '@/modules/workspace/invitation-cancel-control'
+import { AccountRoleFields } from './account-role-fields'
 import { PlatformInviteForm } from './invite-form'
 import { createPlatformUser, removePlatformUser, revokeSuperAdmin, savePlatformUser } from './actions'
 import styles from '../platform.module.css'
@@ -119,12 +119,10 @@ export default async function PlatformUsers({searchParams}:{
               aria-describedby="initial-password-help"/></Field>
             <p className={styles.formHelp} id="initial-password-help">{localPasswordConfigured?'Leave blank to use the configured local test password.':'Use at least 8 characters and share the password privately. The user can change it after signing in.'}</p>
           </>}
-          {ctx && !person?.custom_role_name && roleOptions.length>0 && <>
-            <FormSelect label="Workspace role" name="role" required options={roleOptions}
-              defaultValue={person?.member_role ?? (roleOptions.some(option=>option.value==='member')?'member':roleOptions[0].value)}/>
-            <FormSelect label="Department" name="department" defaultValue={person?.department_code ?? ''}
-              options={[{value:'',label:'Unassigned'},...departmentRows.map(item=>({value:item.code,label:item.name}))]}/>
-          </>}
+          {ctx && !person?.custom_role_name && roleOptions.length>0 && <AccountRoleFields
+            options={roleOptions} departments={departmentRows}
+            initialRole={person?.member_role ?? (roleOptions.some(option=>option.value==='member')?'member':roleOptions[0].value)}
+            initialDepartment={person?.department_code ?? ''}/>}
           {creating && <AssigneePicker label="Reports to" name="supervisor" options={managers ?? []} disabled={managers===null} emptyLabel="No manager"
             placeholder="Search managers" triggerLabel="Show reporting managers"
             description={managers===null?'Manager choices are temporarily unavailable. You can set the reporting line in Staff management.':undefined}/>}

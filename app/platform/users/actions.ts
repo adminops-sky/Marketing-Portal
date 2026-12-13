@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { supabaseConfig } from '@/lib/config'
 import { authenticated, serviceDatabase } from '@/lib/supabase'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
-import { workspaceRoles } from '@/modules/workspace/contracts'
+import { roleHasNoDepartment, workspaceRoles } from '@/modules/workspace/contracts'
 import { hasPlatformAccess } from '@/modules/workspace/session'
 
 const role = z.enum(workspaceRoles).exclude(['owner'])
@@ -54,7 +54,8 @@ export async function createPlatformUser(wid:string|null,_previous:string, form:
   const password=credential.data
   const requested_role=input.data.role
   if (!requested_role) return 'Choose a workspace role.'
-  const department=requested_role==='md' ? null : input.data.department
+  const department=input.data.department
+  if (department && roleHasNoDepartment(requested_role)) return 'This role cannot have a department.'
   if (requested_role==='head' && !department) return 'Choose a department for the department head.'
   const service=serviceDatabase()
   if (!service) return 'Account creation is unavailable. Contact your administrator.'
@@ -95,9 +96,10 @@ export async function savePlatformUser(wid:string|null, member:string, _previous
   if (!input.success || !z.uuid().safeParse(member).success) return 'Enter a valid display name, job title, role and department.'
   const {name,title,role,department}=input.data
   if (role==='super_admin' && (!wid || !await hasPlatformAccess())) return 'Only a Super Admin can grant platform access.'
+  if (wid && department && roleHasNoDepartment(role)) return 'This role cannot have a department.'
   if (wid && role==='head' && !department) return 'Choose a department for the department head.'
   const {error}=await db.rpc('edit_platform_user',{
-    wid,member,member_name:name,title,requested_role:wid ? role ?? null : null,department:!wid || role==='md' || role==='super_admin' ? null : department,
+    wid,member,member_name:name,title,requested_role:wid ? role ?? null : null,department:wid ? department : null,
   })
   if (error) return errors[error.code] ?? 'The account could not be saved. Try again.'
   return destination(wid,'platformAccountUpdated')

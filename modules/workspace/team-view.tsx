@@ -13,7 +13,7 @@ import { requireWorkspace } from './session'
 import { Submit } from '@/components/submit'
 import { updateMemberRole } from './invitations'
 import { createDepartment, updateDepartment } from './department-actions'
-import { sourceAdmins, workspaceRoles, type Role } from './contracts'
+import { roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
 import { ProfileAvatar } from './profile-avatar-image'
 import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 import { memberProfilePath, memberProfiles, teamDirectoryScopedRoles } from './member-profiles'
@@ -124,7 +124,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
             const canRemove = !you && (ctx.platformAdmin || (profile?.member_role!=='super_admin'
               && (ctx.role==='owner' || (member.member_role!=='owner' && (ctx.role==='admin' || member.member_role!=='admin')))))
             const canEditRole = isAdmin && ctx.sectionLevels.staff==='full' && !protectedMember && !customRole
-            const canEditDepartment = canManageDepartments && !protectedMember && member.member_role!=='md'
+            const canEditDepartment = canManageDepartments && !protectedMember && !roleHasNoDepartment(member.member_role)
             const resetEmail = isAdmin && ctx.sectionLevels.staff==='full' && !protectedMember ? staffRecoveryRecipient(ctx.role, ctx.user, member.member_id, member) : null
             return <tr key={member.member_id}>
               <th scope="row" className="team-member-email"><div className={styles.memberIdentity}>
