@@ -6,7 +6,7 @@ import { Empty, Field } from "@/components/fields";
 import { PageHeading } from "@/components/page-heading";
 import { Submit } from "@/components/submit";
 import { StarRating, StarRatingInput } from "@/components/star-rating";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { DatePickerField } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
@@ -15,17 +15,18 @@ import { timeTaskChoices } from "./data";
 import { requireWorkspace } from "./session";
 import { deleteTimeLogEntry, timeAction } from "./time-actions";
 import { readTimeLog } from "./time-log";
+import { durationBounds, durationQueryParams } from './duration-filter';
+import { durationReportParams, loadDurationReport } from './duration-reports';
+import { TaskTimeReport } from './task-time-report';
+import { TimeReportControls } from './time-report-controls';
 import { Pagination } from "@/components/pagination";
 import {
   accountOptions,
   compactDuration,
   kinds,
-  periods,
   reviewStates,
-  scopes,
   timeDashboard,
   timeFilters,
-  canViewTeamTime,
   canReviewTeamTime,
   type AccountOptions,
   type TimeEntry,
@@ -41,7 +42,7 @@ import { TimeDestinationFields, type TimeTaskOption } from "./time-destination-f
 import styles from "./operations.module.css";
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>;
-type Filters = ReturnType<typeof timeFilters>;
+type Filters = ReturnType<typeof timeFilters> & { durationParams?:Record<string,string> };
 type TaskChoice = TimeTaskOption;
 const notices: Record<string, string> = {
   saved: "Saved.",
@@ -80,9 +81,10 @@ function Fields({
 }
 
 function SavedFilters({ filters }: { filters: Filters }) {
+  const { durationParams, ...base } = filters
   return (
     <>
-      {Object.entries(filters).map(([key, value]) => (
+      {Object.entries({...base,...durationParams}).map(([key, value]) => (
         <input key={key} type="hidden" name={"filter_" + key} value={value} />
       ))}
     </>
@@ -317,12 +319,14 @@ export async function TimeTracker({
   query?: TimeQuery;
 }) {
   const wid = ctx.workspace.id;
-  const filters = timeFilters(query, ctx.role);
+  const filters = { ...timeFilters(query,ctx.role),durationParams:durationQueryParams(query) };
   const canLog =
     ctx.sectionLevels.time !== "view" && !readOnlyRoles.includes(ctx.role);
   const canReview = canReviewTeamTime(ctx.role);
-  const canViewTeam = canViewTeamTime(ctx.role);
   const path = workspaceViewPath(wid, "time");
+  if (query.report==='tasks' && ctx.features.includes('tasks')) return <TaskTimeReport ctx={ctx} path={path} query={query}/>;
+  const logQuery = {...query,report:undefined};
+  const duration = durationBounds(logQuery);
   const today = portalWallTime(new Date()).day;
   const isFortnight = filters.period === "2w" && filters.scope === "review";
   const message =
@@ -338,8 +342,12 @@ export async function TimeTracker({
     status_filter: filters.status,
     page_number: filters.page,
   };
-  const dashboardRequest = readTimeLog(
-    () => ctx.db.rpc("time_log", logArgs),
+  const durationRequest = loadDurationReport(ctx,logQuery);
+  const dashboardRequest = !duration.valid || !durationRequest ? Promise.resolve({data:null,error:{code:'invalid_duration'}})
+    : duration.min!==null || duration.max!==null ? Promise.resolve(durationRequest)
+    : readTimeLog(
+    () => durationRequest,
+    () => readTimeLog(() => ctx.db.rpc("time_log", logArgs),
     () =>
       ctx.db.rpc("time_insights", {
         ...logArgs,
@@ -347,7 +355,7 @@ export async function TimeTracker({
         end_date: null,
         person_id: null,
         account_filter: null,
-      }),
+      })),
   );
   const [activeResult, loadedTasks, options, savedTimers] = await Promise.all([
     canLog ? ctx.db
@@ -491,8 +499,7 @@ export async function TimeTracker({
           accounts={accounts}
           today={today}
           canLog={canLog}
-          canReview={canReview}
-          canViewTeam={canViewTeam}
+          query={logQuery}
           isFortnight={isFortnight}
         />
       </Suspense>
@@ -508,8 +515,7 @@ async function TimeLog({
   accounts,
   today,
   canLog,
-  canReview,
-  canViewTeam,
+  query,
   isFortnight,
 }: {
   ctx: Context;
@@ -519,8 +525,7 @@ async function TimeLog({
   accounts: AccountOptions;
   today: string;
   canLog: boolean;
-  canReview: boolean;
-  canViewTeam: boolean;
+  query: TimeQuery;
   isFortnight: boolean;
 }) {
   const wid = ctx.workspace.id;
@@ -535,6 +540,7 @@ async function TimeLog({
         kind: filters.kind,
         status: filters.status,
         page: String(page),
+        ...filters.durationParams,
       }) +
       "#time-log-title"
     );
@@ -542,14 +548,14 @@ async function TimeLog({
   const result = await dashboardRequest;
   const parsed = timeDashboard.safeParse(result.data);
   if (result.error || !parsed.success) {
-    console.error("Time log read failed", {
+    if (result.error?.code!=="invalid_duration") console.error("Time log read failed", {
       code: result.error?.code ?? "invalid_payload",
     });
     return (
       <section className="panel history" id="time-log-title">
-        <Empty title="Time log unavailable">
-          You can still use the timer. Reload the page to retry the time log.
-        </Empty>
+        <TimeReportControls path={path} role={ctx.role} query={query}/>
+        {result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
+          : <Empty title="Time log unavailable">Reload the page to retry the time log.</Empty>}
       </section>
     );
   }
@@ -686,6 +692,8 @@ async function TimeLog({
             </p>
           )}
         </div>
+        {ctx.features.includes('tasks') && <Link className={buttonVariants({variant:'outline'})}
+          href={path+'?'+new URLSearchParams({...durationReportParams(query,ctx.role),report:'tasks',page:'1'})+'#time-log-title'}>View task time</Link>}
         <dl className={styles.logStats}>
           <div>
             <dt>Entries</dt>
@@ -701,24 +709,7 @@ async function TimeLog({
           </div>
         </dl>
       </header>
-      <form
-        method="get"
-        action={path + "#time-log-title"}
-        className={styles.timeFilters}
-        aria-label="Filter time entries"
-      >
-        {canViewTeam && <FormSelect label="Entry scope" name="scope" defaultValue={filters.scope}
-          options={Object.entries(scopes).filter(([value])=>value!=="review" || canReview).map(([value,label])=>({value,label}))}/>}
-        <FormSelect label="Period" name="period" defaultValue={filters.period}
-          options={Object.entries(periods).map(([value,label])=>({value,label}))}/>
-        <FormSelect label="Type" name="kind" defaultValue={filters.kind}
-          options={[{value:"all",label:"All work types"}, ...Object.entries(kinds).map(([value,label])=>({value,label}))]}/>
-        <FormSelect label="Review status" name="status" defaultValue={filters.status}
-          options={[{value:"all",label:"All statuses"}, ...Object.entries(reviewStates).map(([value,label])=>({value,label}))]}/>
-        <Button type="submit" variant="outline" size="lg">
-          Apply filters
-        </Button>
-      </form>
+      <TimeReportControls path={path} role={ctx.role} query={query}/>
       {bulk ? (
         <TimeBulkReview
           key={
@@ -734,7 +725,7 @@ async function TimeLog({
         table
       ) : (
         <Empty title="No matching time entries">
-          Try another period or review status.
+          Try another duration, period or review status.
         </Empty>
       )}
       <Pagination

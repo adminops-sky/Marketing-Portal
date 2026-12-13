@@ -1,5 +1,7 @@
 'use server'
 
+import { durationQueryParams } from './duration-filter'
+
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
@@ -87,6 +89,13 @@ export async function timeAction(wid: string, command: Command, form: FormData) 
     const value = form.get('filter_' + key)
     if (typeof value === 'string' && /^[a-z0-9]{1,8}$/.test(value)) params.set(key,value)
   }
+  const duration = durationQueryParams(Object.fromEntries(
+    ['duration','unit','minimum','maximum','minimumSeconds','maximumSeconds'].flatMap(key=>{
+      const value = form.get('filter_'+key)
+      return typeof value==='string' ? [[key,value]] : []
+    }),
+  ))
+  for (const [key,value] of Object.entries(duration)) params.set(key,value)
   function finish(message: string): never {
     params.set('timeNotice',message)
     redirect(path + '?' + params)

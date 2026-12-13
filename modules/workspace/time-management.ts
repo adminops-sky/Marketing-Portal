@@ -121,11 +121,12 @@ export const timeDashboard = z.object({
 });
 
 export function compactDuration(seconds: number) {
-  const hours = Math.floor(seconds / 3600);
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds / 3600) % 24;
   const minutes = Math.floor(seconds / 60) % 60;
   const rest = seconds % 60;
   return (
-    [hours && hours + " h", minutes && minutes + " m", rest && rest + " s"]
+    [days && days + " d", hours && hours + " h", minutes && minutes + " m", rest && rest + " s"]
       .filter(Boolean)
       .join(" ") || "0 s"
   );
