@@ -90,3 +90,23 @@ returns boolean language sql stable set search_path='' as $$
     and private.eligible_staff_supervisor(invite.workspace_id,invite.reports_to,
       case when invite.grants_platform_admin then 'super_admin' else invite.member_role end)
 $$;
+
+-- A legacy caller can confirm only an unambiguous assignment.
+create function private.approve_account_legacy(member uuid)
+returns void language plpgsql security definer set search_path='' as $$
+declare candidate uuid; count_options integer;
+begin
+  select count(*), (array_agg(o.workspace_id order by o.workspace_id))[1]
+  into count_options,candidate from private.account_workspace_options(array[member]) o;
+  if count_options<>1 then raise insufficient_privilege; end if;
+  perform private.approve_workspace_account(candidate,member);
+end $$;
+
+revoke all on function private.approve_account_legacy(uuid) from public,anon,authenticated,service_role;
+grant execute on function private.approve_account_legacy(uuid) to authenticated;
+revoke execute on function private.approve_account(uuid) from authenticated;
+
+create or replace function public.approve_account(member uuid)
+returns void language sql security invoker set search_path='' as $$
+  select private.approve_account_legacy(member)
+$$;

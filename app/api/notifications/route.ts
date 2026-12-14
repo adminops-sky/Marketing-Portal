@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { appOrigin, supabaseConfig } from '@/lib/config'
+import { canonicalAppOrigin, supabaseConfig } from '@/lib/config'
 import { database } from '@/lib/supabase'
 import { eventId, loadNotificationFeed } from '@/modules/notifications/feed'
 
@@ -13,11 +13,15 @@ function failure(status:number) {
 
 export async function GET(request:Request) {
   const query=new URL(request.url).searchParams
+  if (['before','view'].some(key=>query.getAll(key).length>1)) return failure(400)
   const before=eventId.nullable().safeParse(query.get('before'))
   const view=z.enum(['count','bell','history','inbox']).safeParse(query.get('view') ?? 'count')
   if (!before.success || !view.success || (before.data && !['history','inbox'].includes(view.data))) return failure(400)
   if (!supabaseConfig()) return failure(503)
-  const result=await loadNotificationFeed(await database(),{view:view.data==='inbox'?'history':view.data,before:before.data},
+  const db=await database()
+  const {data:auth,error:authError}=await db.auth.getClaims()
+  if (authError || !auth?.claims.sub) return failure(401)
+  const result=await loadNotificationFeed(db,{view:view.data==='inbox'?'history':view.data,before:before.data},
     AbortSignal.any([request.signal,AbortSignal.timeout(8000)]))
   return result.page ? Response.json(result.page,{headers}) : failure(result.status)
 }
@@ -25,7 +29,8 @@ export async function GET(request:Request) {
 export async function POST(request:Request) {
   const url=new URL(request.url)
   const origin=request.headers.get('origin')
-  if (!origin || ![url.origin,appOrigin(process.env.APP_URL)].includes(origin)) return failure(403)
+  if (!origin || origin!==canonicalAppOrigin()) return failure(403)
+  if (['id','through','state'].some(key=>url.searchParams.getAll(key).length>1)) return failure(400)
   const target=eventId.nullable().safeParse(url.searchParams.get('id'))
   const through=eventId.nullable().safeParse(url.searchParams.get('through'))
   const state=z.enum(['read','unread']).safeParse(url.searchParams.get('state') ?? 'read')
@@ -33,6 +38,8 @@ export async function POST(request:Request) {
     || (through.data && state.data==='unread')) return failure(400)
   if (!supabaseConfig()) return failure(503)
   const db=await database()
+  const {data:auth,error:authError}=await db.auth.getClaims()
+  if (authError || !auth?.claims.sub) return failure(401)
   const {error,status}=await db.rpc('set_portal_notification_state',{
     target:target.data,through_event:through.data,mark_read:state.data==='read',
   }).abortSignal(AbortSignal.any([request.signal,AbortSignal.timeout(8000)]))

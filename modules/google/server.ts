@@ -130,7 +130,7 @@ export async function grantConnection(db:Service,config:GoogleConfig,wid:string,
     const token = await refreshGoogleAccess(config,source,refresh,signal)
     return {config,token,signal}
   } catch (error) {
-    if (error instanceof GoogleError && error.code==='permission') {
+    if (error instanceof GoogleError && ['authExpired','scope'].includes(error.code)) {
       await db.rpc('google_mark_grant_permission',{wid,source_name:source,expected_revision:grant.revision})
     }
     throw error

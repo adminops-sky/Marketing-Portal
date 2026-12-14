@@ -82,6 +82,7 @@ export async function resendStaffInvitation(wid: string, target: string): Promis
   if (!z.uuid().safeParse(wid).success || !z.uuid().safeParse(target).success) return {error:'Refresh the invitation list and try again.'}
   const ctx = await requireWorkspace(wid)
   const rotated = await ctx.db.rpc('rotate_staff_setup_invitation',{wid,target})
+  if (rotated.error?.code==='PT409') return {error:'A newer invitation is active. Resend it from the invitation list.'}
   if (rotated.error?.code==='PT429') return {error:'Wait a few minutes before sending another setup link.'}
   const code = inviteCode(rotated.data)
   if (!code) return {error:'This invitation is unavailable or outside your access.'}

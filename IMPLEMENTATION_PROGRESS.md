@@ -2,11 +2,11 @@
 
 Plan: `/Users/omarkhaled/Downloads/marketing-portal-codex-implementation-plan-skills-db-only-.md`
 Base: `bc727f8abb2821bacded553c585fa673fed69d4d`
-Branch: `codex/portal-remediation`
+Branch: `main`
 
 ## Current task
 
-T13 — Audit route and mutation contracts, cover the absent website catalog contract and finish security/performance evidence. The source checkout was on `main` with 65 tracked paths changed and 23 untracked paths. Those changes are the starting application state. An isolated branch is attached to this chat. Its direct writes are sandboxed, so implementation and checks run in a writable isolated local checkout before verified commits are transferred to the attached branch. The source checkout was neither switched nor staged.
+T15 local release checks completed. The full plan remains open for the explicit missing channels and the deployment gates. All recovered implementation and follow-up work is on local `main`.
 
 ## Evidence so far
 
@@ -29,10 +29,20 @@ T13 — Audit route and mutation contracts, cover the absent website catalog con
 - T12-B verified role-scoped entity search, literal query and pagination tests, actual authenticated PostgreSQL role checks and local production palette navigation in Chromium. Migration `20261213205948_portal_permission_search.sql` remains local.
 - No migrations applied during this work. No application deployment, GitHub push, pull request merge or workflow trigger.
 
+## Final local evidence
+
+- TypeScript, ESLint, production webpack build on Node 26.13.1, 53 unit tests, 20 SQL fixtures, and eight final Chromium/HTTP checks passed.
+- Independent review found four important issues. Repairs cover competing invitation versions, legacy approval, platform time notification eligibility, and manual Google sync messaging. Dedicated SQL regressions exercise the authorization findings.
+- T13–T14 modified the API route handlers, Next.js security headers, Google provider/worker flow, role and inbox migrations, and local fixtures. See local commit history and `docs/portal-remediation/implementation-report.md`.
+- Hosted ledger is 127 versions through `20261213093341`. All eight remediation migrations are deferred. No application deployment or remote repository write.
+
 ## Remaining tasks and dependencies
 
-T13 API/performance → T14 Google Ads → T15 release gate.
+- T07 durable automatic delivery retry and live SMTP exercise.
+- T10 Realtime subscription transport, device Web Push and notification email dispatch.
+- Other partial and open R01–R59 cases in `docs/portal-remediation/regression-matrix.md`, including host-equivalent Auth, concurrency, full role/browser coverage, and Node 24 deployment parity.
+- Hosted recovery readiness, full function-body drift and current-app upgrade rehearsal before database changes. Operator-owned Google production approval and Vercel deployment.
 
 ## Resume
 
-Read this file, `docs/portal-remediation/baseline.md` when present, and the recorded skill evidence. Check `git log -8 --oneline` and `git status --short` on `codex/portal-remediation`. The working copy for this run is `/private/tmp/marketing-portal-remediation-pai56xlz/jupiter-dashboard-main`; the attached handoff worktree is `/Users/omarkhaled/.codex/worktrees/portal-remediation/jupiter-dashboard-main`. Resume from the current task or next incomplete gate and preserve the source checkout. Use only loopback/synthetic identities in local tests. Remote writes require the database-only compatibility and recovery gates in the plan.
+Work in this checkout on local `main`. It fast-forwarded to `5582207` and recovered the previous executor's uncommitted T13 and T14 edits. The original dirty snapshot and older checkpoint are preserved in the local stash named `Preserve main before integrating recovered portal implementation`. Leave the stash intact. Check `git log -15 --oneline` and `git status --short`, then use the release reports and evidence in `docs/portal-remediation`. The deployed database still lists 127 versions through `20261213093341`. Verify compatibility and hosted recovery before considering any deferred migration. The npm advisory submission was blocked and the user chose to keep dependency metadata local. Do not send it.

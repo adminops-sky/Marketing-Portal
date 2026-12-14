@@ -23,7 +23,7 @@ async function finish(db:Service,claim:Claim,outcome:string,bundle:Json,retry=0)
   return data ? outcome : 'interrupted'
 }
 
-async function syncOne(db:Service,config:GoogleConfig,claim:Claim) {
+async function syncOne(db:Service,config:GoogleConfig,claim:Claim,interactive = false) {
   const signal = AbortSignal.timeout(42000)
   const source = claim.source
   try {
@@ -49,7 +49,9 @@ async function syncOne(db:Service,config:GoogleConfig,claim:Claim) {
     const outcome = error.accessDenied?'permission':error.code==='rate'?'delayed':'failed'
     const jitter = Math.floor(Math.random()*30)
     const delay = Math.max(error.retryAfter ?? 0, 60 * 2 ** Math.min(claim.failure_count,outcome==='permission'?10:8)+jitter)
-    return finish(db,claim,outcome,null,delay)
+    const finished = await finish(db,claim,outcome,null,delay)
+    if (interactive && finished===outcome) throw error
+    return finished
   }
 }
 
@@ -72,5 +74,5 @@ export async function syncGoogleClient(ctx:Parameters<typeof claimClientGoogleSy
   if (!config) throw new GoogleError('setup')
   const {db,data} = await claimClientGoogleSync(ctx,{clientId:client,source,mappingId:mapping})
   const [claim] = claims.parse(data)
-  return claim ? syncOne(db,config,claim) : 'idle'
+  return claim ? syncOne(db,config,claim,true) : 'idle'
 }

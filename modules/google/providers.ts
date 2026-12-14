@@ -124,13 +124,19 @@ async function googleRequest<T>(connection: GoogleConnection, url: string, schem
       throw new GoogleError(quota ? 'rate' : 'unavailable', wait)
     }
     if (reasons.has('SERVICE_DISABLED') || reasons.has('accessNotConfigured')) throw new GoogleError('apiDisabled')
-    if (response.status === 401 || reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT')) throw new GoogleError('scope')
-    if (reasons.has('CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION')) throw new GoogleError('adsProduction')
-    if (response.status === 404) throw new GoogleError('resourceMissing')
-    if (url.startsWith('https://googleads.googleapis.com/') && (response.status === 403 ||
-      reasons.has('CUSTOMER_NOT_FOUND') || reasons.has('INVALID_LOGIN_CUSTOMER_ID_SERVING_CUSTOMER_ID_COMBINATION'))) {
-      throw new GoogleError('adsCustomer')
+    if (reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT')) throw new GoogleError('scope')
+    if (response.status === 401 || errorStatus?.status === 'UNAUTHENTICATED') throw new GoogleError('authExpired')
+    if (url.startsWith('https://googleads.googleapis.com/')) {
+      if (reasons.has('CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION')
+        || (Number(connection.config.adsVersion.slice(1)) <= 24 && reasons.has('ACTION_NOT_PERMITTED'))) {
+        throw new GoogleError('adsProduction')
+      }
+      if (['CUSTOMER_NOT_FOUND','CUSTOMER_NOT_ENABLED','USER_PERMISSION_DENIED',
+        'INVALID_LOGIN_CUSTOMER_ID_SERVING_CUSTOMER_ID_COMBINATION'].some(reason => reasons.has(reason))) {
+        throw new GoogleError('adsCustomer')
+      }
     }
+    if (response.status === 404) throw new GoogleError('resourceMissing')
     if (response.status === 403) throw new GoogleError('permission')
     throw new GoogleError('failed')
   }

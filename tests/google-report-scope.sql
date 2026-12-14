@@ -51,6 +51,7 @@ insert into public.client_readers values ('40000000-0000-4000-8000-000000000001'
 \ir ../supabase/migrations/20261205221826_google_marketing_reports.sql
 \ir ../supabase/migrations/20261205221847_google_report_schedule.sql
 \ir ../supabase/migrations/20261206191807_google_on_demand_sync.sql
+\ir ../supabase/migrations/20261214102225_pause_google_permission_retries.sql
 
 set local fixture.actor='30000000-0000-4000-8000-000000000001';
 -- Save a client mapping before Google OAuth or the report pilot is enabled.
@@ -185,6 +186,17 @@ begin
   end if;
   if public.google_claim_client_sync(wid,owner_id,client,'tag_manager',mapping)<>'[]' then
     raise exception 'On-demand sync ignored rate limiting';
+  end if;
+end $$;
+reset role;
+update public.google_report_mappings set status='permission',next_due_at=now()-interval '1 hour',lease=null,lease_until=null;
+do $$
+declare item public.google_report_mappings;
+begin
+  if public.google_claim_sync(3)<>'[]' then raise exception 'Scheduled jobs retried a permanent permission failure'; end if;
+  select * into strict item from public.google_report_mappings where source='tag_manager';
+  if private.google_claim_due_sync(1,item.id)->0->>'id' is distinct from item.id::text then
+    raise exception 'Explicit recheck could not recover a permission-paused mapping';
   end if;
 end $$;
 rollback;

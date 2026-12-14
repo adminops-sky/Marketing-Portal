@@ -40,6 +40,10 @@ begin
     perform public.approve_workspace_account(wid,unassigned);
     raise exception 'Approved an account without a workspace assignment';
   exception when insufficient_privilege then null; end;
+  begin
+    perform public.approve_account(unassigned);
+    raise exception 'Legacy approval bypassed workspace assignment';
+  exception when insufficient_privilege then null; end;
   perform public.approve_workspace_account(wid,pending);
   perform public.approve_workspace_account(wid,pending);
   if exists(select 1 from public.workspace_members where workspace_id=wid and user_id=pending) then

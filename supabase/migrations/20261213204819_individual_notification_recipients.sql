@@ -138,8 +138,8 @@ begin
     ) or (event.action='removed' and event.subject_id=viewer) is true;
   end if;
   if event.area='time' then
-    return (event.subject_id=viewer or (role_name in ('owner','md','head')
-      and event.subject_id in (select private.workspace_reporting_members(event.workspace_id)))) is true;
+    if event.action='submitted' then return private.can_review_time(event.workspace_id,event.subject_id) is true; end if;
+    return event.subject_id=viewer;
   end if;
   if event.area='collection' then
     return (event.subject_id=viewer or role_name in ('owner','admin','md','head','manager','analyst')) is true;

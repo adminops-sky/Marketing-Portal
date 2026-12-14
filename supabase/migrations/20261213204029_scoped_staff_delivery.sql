@@ -50,6 +50,10 @@ begin
   if not found or invite.cancelled_at is not null or invite.consumed_at is not null
     or private.can_cancel_staff_invitation(invite) is not true or private.invitation_issuer_valid(invite) is not true
     then raise insufficient_privilege; end if;
+  if exists(select 1 from private.workspace_invites i
+    where i.workspace_id=wid and i.email=invite.email and i.invitation_id<>target
+      and i.cancelled_at is null and i.consumed_at is null and i.expires_at>now_at)
+    then raise sqlstate 'PT409' using message='A newer invitation is active'; end if;
   if invite.email_requested_at>now_at-interval '1 minute'
     or exists(select 1 from private.staff_invitation_deliveries d
       where d.invitation_id=target and d.version_digest=invite.digest and d.status='rate_limited'

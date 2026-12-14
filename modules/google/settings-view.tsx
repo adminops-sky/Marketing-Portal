@@ -14,6 +14,7 @@ import { googleSourceLabels, type GoogleGrantStatus } from './contracts'
 import { asGoogleSource, googleMappingLabels } from './report-presentation'
 import { editGoogleMapping, updateGoogleIntegration } from './settings-actions'
 import { GoogleMappingForm } from './settings-forms'
+import { googleSyncDiagnostic } from './oauth'
 import { getGoogleReportState, getGoogleSettings } from './server'
 import styles from './google.module.css'
 
@@ -50,7 +51,8 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
   const settings = reportState === 'migration' ? null : await getGoogleSettings(ctx).catch(() => null)
   const selected = settings?.clients.find(client => client.id === query.googleClient) ?? settings?.clients[0]
   const selectedSource = asGoogleSource(query.googleSource)
-  const notice = typeof query.google === 'string' && Object.hasOwn(settingNotices, query.google) ? settingNotices[query.google] : undefined
+  const diagnostic = query.google==='syncFailed' ? googleSyncDiagnostic(query.googleIssue) : undefined
+  const notice = diagnostic ?? (typeof query.google === 'string' && Object.hasOwn(settingNotices, query.google) ? settingNotices[query.google] : undefined)
   const noticeIsError = ['denied','error','settingsError','setup','syncFailed','syncMigration','syncRate'].some(code=>query.google===code)
   const now = new Date().getTime()
   const ready = settings?.setup.mappingStorage === true && settings.setup.missing.length === 0

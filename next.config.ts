@@ -29,10 +29,11 @@ const config: NextConfig = {
       '/join','/login','/register','/pending-approval'].map(source => ({
       source,
       headers: [{ key:'Referrer-Policy', value:'strict-origin' }],
-    })), {
-      source:'/auth/callback',
+    })), ...['/auth/callback','/api/auth/google/start','/api/auth/google/callback',
+      '/api/auth/meta/login','/api/auth/meta/callback'].map(source => ({
+      source,
       headers:[{ key:'Referrer-Policy', value:'no-referrer' }],
-    }]
+    }))]
   },
 }
 export default config

@@ -68,7 +68,7 @@ export function getGoogleConfig(env = process.env) {
 export type GoogleConfig = NonNullable<ReturnType<typeof getGoogleConfig>>
 
 type GoogleErrorCode = 'invalid' | 'forbidden' | 'permission' | 'rate' | 'disconnected'
-  | 'adsProduction' | 'adsManager' | 'adsCustomer' | 'apiDisabled' | 'resourceMissing' | 'scope'
+  | 'adsProduction' | 'adsManager' | 'adsCustomer' | 'apiDisabled' | 'resourceMissing' | 'scope' | 'authExpired'
   | 'unavailable' | 'failed' | 'changed' | 'setup' | 'migration'
 
 const messages: Record<GoogleErrorCode, string> = {
@@ -80,6 +80,7 @@ const messages: Record<GoogleErrorCode, string> = {
   adsCustomer: 'Verify the Ads customer ID. For access through a manager, enter the manager ID and use Find accessible resources. Check that the connected user can open the client in Google Ads.',
   apiDisabled: 'Enable the API for this source in the OAuth client’s Google Cloud project. Analytics requires both Analytics Admin and Analytics Data.',
   resourceMissing: 'Google could not find this resource. Choose an exact match from Find accessible resources or check the ID and account access.',
+  authExpired: 'The Google authorization expired or was revoked. Reconnect this source.',
   scope: 'Reconnect this source and grant the requested Google access.',
   rate: 'Google reporting reached a request limit. Try again later.',
   disconnected: 'Connect this Google source to continue.',
@@ -90,12 +91,19 @@ const messages: Record<GoogleErrorCode, string> = {
   migration: 'Google reporting needs a database update.',
 }
 
+const manualSyncDiagnostics = ['adsProduction','adsCustomer','adsManager','apiDisabled','authExpired','scope','resourceMissing','permission'] as const
+
+export function googleSyncDiagnostic(value: unknown) {
+  const code = manualSyncDiagnostics.find(code => code === value)
+  return code ? messages[code] : undefined
+}
+
 export class GoogleError extends Error {
   readonly code: GoogleErrorCode
   readonly retryAfter: number | undefined
 
   get accessDenied() {
-    return ['permission','scope','adsProduction','adsCustomer','adsManager','apiDisabled','resourceMissing'].includes(this.code)
+    return ['permission','authExpired','scope','adsProduction','adsCustomer','adsManager','apiDisabled','resourceMissing'].includes(this.code)
   }
 
   constructor(code: GoogleErrorCode, retryAfter?: number) {
@@ -189,7 +197,7 @@ async function requestToken(config: GoogleConfig, params: Record<string, string>
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 429) throw new GoogleError('rate')
-    if (body && typeof body === 'object' && 'error' in body && body.error === 'invalid_grant') throw new GoogleError('permission')
+    if (body && typeof body === 'object' && 'error' in body && body.error === 'invalid_grant') throw new GoogleError('authExpired')
     throw new GoogleError('unavailable')
   }
   return tokenResponse.parse(body)
@@ -199,12 +207,12 @@ export async function exchangeGoogleCode(config: GoogleConfig, source: GoogleSou
   const token = await requestToken(config, {
     grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: config.callback,
   })
-  if (!token.refresh_token || !token.scope?.split(/\s+/).includes(googleScopes[source])) throw new GoogleError('permission')
+  if (!token.refresh_token || !token.scope?.split(/\s+/).includes(googleScopes[source])) throw new GoogleError('scope')
   return token.refresh_token
 }
 
 export async function refreshGoogleAccess(config: GoogleConfig, source: GoogleSource, refreshToken: string, signal?: AbortSignal) {
   const token = await requestToken(config, { grant_type: 'refresh_token', refresh_token: refreshToken }, signal)
-  if (token.scope && !token.scope.split(/\s+/).includes(googleScopes[source])) throw new GoogleError('permission')
+  if (token.scope && !token.scope.split(/\s+/).includes(googleScopes[source])) throw new GoogleError('scope')
   return token.access_token
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { supabaseConfig } from '@/lib/config'
 import { database } from '@/lib/supabase'
 import { profilePhotoResponse, unavailableProfilePhoto } from '@/modules/workspace/profile-photo-response'
 
@@ -8,6 +9,7 @@ export async function GET(request: Request) {
   const query = avatarQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams))
   if (!query.success) return unavailableProfilePhoto(404)
 
+  if (!supabaseConfig()) return unavailableProfilePhoto(503)
   const db = await database()
   const { data: auth, error: authError } = await db.auth.getClaims()
   if (authError || !auth?.claims.sub) return unavailableProfilePhoto(401)

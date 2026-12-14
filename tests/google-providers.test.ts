@@ -56,7 +56,7 @@ test('OAuth validates expiry and tampering, and encrypts refresh tokens for the 
 
 test('an expired grant becomes a recoverable permission state', async (context) => {
   context.mock.method(globalThis,'fetch',async ()=>Response.json({error:'invalid_grant'},{status:400}))
-  await assert.rejects(refreshGoogleAccess(config,'ga4','revoked-refresh'),{code:'permission'})
+  await assert.rejects(refreshGoogleAccess(config,'ga4','revoked-refresh'),{code:'authExpired'})
 })
 
 test('Ads keeps total and two breakdowns separate and follows the campaign page cursor', async (context) => {
@@ -194,4 +194,32 @@ test('a staged GTM public ID uses the verified API path for all snapshot request
   })
   assert.equal((await fetchGoogleTagSnapshot(connection, 'GTM-ABCDEFG')).live?.id, '9')
   assert.equal(requests.length, 3)
+})
+
+test('Ads authorization distinguishes cloud entitlement, customer access, expired auth and scope with no retries', async context => {
+  const replies:{status:number;reason:string}[] = [
+    {status:403,reason:'CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION'},
+    {status:403,reason:'ACTION_NOT_PERMITTED'},
+    {status:403,reason:'USER_PERMISSION_DENIED'},
+    {status:401,reason:'UNAUTHENTICATED'},
+    {status:403,reason:'ACCESS_TOKEN_SCOPE_INSUFFICIENT'},
+    {status:403,reason:'UNKNOWN_PERMISSION_STATE'},
+  ]
+  let requests=0
+  context.mock.method(globalThis,'fetch',async()=>{
+    const current=replies.shift()
+    assert.ok(current)
+    requests++
+    return Response.json({error:{details:[{errors:[{errorCode:{authorizationError:current.reason}}]}]}},{status:current.status})
+  })
+  const check = (adsVersion:string,code:string) => assert.rejects(
+    verifyGoogleResource({config:{...config,adsVersion},token:'local-fixture-token'},'ads','1111111111',null),{code},
+  )
+  await check('v26','adsProduction')
+  await check('v24','adsProduction')
+  await check('v26','adsCustomer')
+  await check('v26','authExpired')
+  await check('v26','scope')
+  await check('v26','permission')
+  assert.equal(requests,6)
 })

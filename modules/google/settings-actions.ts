@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { googleHistoryDays, googlePrioritiesLimit, googleRefreshHours, googleResourceFields, type GoogleResource, type GoogleSource } from './contracts'
-import { GoogleError } from './oauth'
+import { GoogleError, googleSyncDiagnostic } from './oauth'
 import { asGoogleSource } from './report-presentation'
 import { disconnectGoogle, discoverGoogleResources, saveGoogleMapping, setGoogleMappingSync, setGoogleWorkspaceEnabled } from './server'
 import { syncGoogleClient } from './sync'
@@ -83,6 +83,7 @@ export async function updateGoogleIntegration(workspace: string, form: FormData)
   const client = z.uuid().safeParse(form.get('client'))
   const operation = form.get('operation')
   let outcome = 'settingsSaved'
+  let syncDiagnostic:string|undefined
   try {
     if (operation === 'enable' || operation === 'disable') {
       await setGoogleWorkspaceEnabled(ctx, operation === 'enable')
@@ -100,10 +101,16 @@ export async function updateGoogleIntegration(workspace: string, form: FormData)
     }
     refreshGoogleViews(workspace)
   } catch (error) {
-    outcome = operation==='sync' && error instanceof GoogleError && error.code==='migration' ? 'syncMigration'
+    if (operation==='sync' && error instanceof GoogleError) {
+      if (googleSyncDiagnostic(error.code)) syncDiagnostic=error.code
+      refreshGoogleViews(workspace)
+    }
+    outcome = syncDiagnostic ? 'syncFailed'
+      : operation==='sync' && error instanceof GoogleError && error.code==='migration' ? 'syncMigration'
       : operation==='sync' && error instanceof GoogleError && error.code==='rate' ? 'syncRate' : 'settingsError'
   }
   const query = new URLSearchParams({ google: outcome })
+  if (syncDiagnostic) query.set('googleIssue', syncDiagnostic)
   if (source) query.set('googleSource', source)
   if (client.success) query.set('googleClient', client.data)
   redirect(workspaceViewPath(workspace, 'integrations') + '?' + query.toString() + '#google')

@@ -47,6 +47,22 @@ begin
  exception when sqlstate 'PT429' then null; end;
 end $$;
 reset role;
+update private.workspace_invites set expires_at=statement_timestamp()-interval '1 hour',
+  email_requested_at=statement_timestamp()-interval '2 hours'
+where email='invitee@delivery-fixture.test';
+set local role authenticated;
+do $$
+declare wid uuid:='e3000000-0000-4000-8000-000000000001'; older uuid;
+begin
+  select invitation_id into strict older from public.staff_invitation_lifecycle(wid)
+  where email='invitee@delivery-fixture.test' and status='expired';
+  perform public.issue_staff_invitation(wid,'invitee@delivery-fixture.test','super_admin',null,'Invitee','',null,false);
+  begin
+    perform public.rotate_staff_setup_invitation(wid,older);
+    raise exception 'Expired invitation revived beside its replacement';
+  exception when sqlstate 'PT409' then null; end;
+end $$;
+reset role;
 do $$ begin
   if not exists(select 1 from private.staff_invitation_deliveries where status='rate_limited' and finished_at is not null)
     then raise exception 'Provider outcome was lost'; end if;
