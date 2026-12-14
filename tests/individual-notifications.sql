@@ -1,10 +1,19 @@
 -- Synthetic same-role and late-joining identities; run only database-local.
 begin;
+do $$ begin
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime'
+   and schemaname='public' and tablename='portal_notification_wakeups') then
+   raise exception 'Personal wakeups are missing from the Realtime publication';
+ end if;
+end $$;
 insert into auth.users(id,email,email_confirmed_at) values
  ('b5100000-0000-4000-8000-000000000001','first@inbox-fixture.test',now()),
  ('b5100000-0000-4000-8000-000000000002','second@inbox-fixture.test',now()),
  ('b5100000-0000-4000-8000-000000000003','late@inbox-fixture.test',now()),
  ('b5100000-0000-4000-8000-000000000004','reviewer@inbox-fixture.test',now());
+insert into auth.sessions(id,user_id) values
+ ('b5400000-0000-4000-8000-000000000001','b5100000-0000-4000-8000-000000000001'),
+ ('b5400000-0000-4000-8000-000000000003','b5100000-0000-4000-8000-000000000003');
 update private.account_approvals set approved_at=now() where user_id::text like 'b5100000-%';
 insert into public.organizations(id,name) values('b5200000-0000-4000-8000-000000000001','Inbox');
 insert into public.workspaces(id,organization_id,name)
@@ -26,6 +35,22 @@ set local role authenticated;
 do $$
 declare event bigint;
 begin
+ perform set_config('request.jwt.claim.sub','b5100000-0000-4000-8000-000000000003',true);
+ perform set_config('request.jwt.claims','{"session_id":"b5400000-0000-4000-8000-000000000003"}',true);
+ if exists(select 1 from public.portal_notification_wakeups where viewer<>auth.uid()) then
+   raise exception 'Late joiner could see another inbox wakeup';
+ end if;
+ perform set_config('request.jwt.claim.sub','b5100000-0000-4000-8000-000000000001',true);
+ if exists(select 1 from public.portal_notification_wakeups) then raise exception 'Mismatched session read a wakeup'; end if;
+ perform set_config('request.jwt.claims','{"session_id":"b5400000-0000-4000-8000-000000000001"}',true);
+ if (select count(*) from public.portal_notification_wakeups)<>1
+    or not exists(select 1 from public.portal_notification_wakeups where viewer=auth.uid()) then
+   raise exception 'Original recipient cannot see exactly their own wakeup';
+ end if;
+ begin
+   update public.portal_notification_wakeups set changed_at=clock_timestamp() where viewer=auth.uid();
+   raise exception 'Recipient could forge Realtime wakeups';
+ exception when insufficient_privilege then null; end;
  perform set_config('request.jwt.claim.sub','b5100000-0000-4000-8000-000000000004',true);
  if public.portal_notification_feed('history',null,'all','time',null,null)->'items'='[]'::jsonb then
    raise exception 'Authorized platform reviewer did not receive a time submission';

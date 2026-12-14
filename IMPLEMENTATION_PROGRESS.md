@@ -46,3 +46,27 @@ T15 local release checks completed. The full plan remains open for the explicit 
 ## Resume
 
 Work in this checkout on local `main`. It fast-forwarded to `5582207` and recovered the previous executor's uncommitted T13 and T14 edits. The original dirty snapshot and older checkpoint are preserved in the local stash named `Preserve main before integrating recovered portal implementation`. Leave the stash intact. Check `git log -15 --oneline` and `git status --short`, then use the release reports and evidence in `docs/portal-remediation`. The deployed database still lists 127 versions through `20261213093341`. Verify compatibility and hosted recovery before considering any deferred migration. The npm advisory submission was blocked and the user chose to keep dependency metadata local. Do not send it.
+
+## V5 continuation on local main
+
+Plan: `/Users/omarkhaled/Downloads/marketing-portal-codex-continuation-plan-v5.md`
+Starting commit: `e2e1490`
+Local continuation commit subject: `Complete portal notification delivery and invitation retries`
+
+### Completed and verified
+
+- T07 automatic setup email retry. The worker stores an authenticated encrypted copy of the current link, leases due jobs, honors provider cooldowns, stops on stale or revoked invitations, and records delivery separately from invite acceptance. Live SMTP remains open.
+- T10 personal Realtime. A session-scoped RLS policy protects an opaque wakeup row. Chromium exercised reconnect, sign-out, account switching and event deduplication. Push device enrollment/removal, opt-in email and Push outboxes, safe click handling and generic messages passed local tests. Live hosted transport and delivery remain open.
+- T16 related React key fix. Local production headers render one Search and one Notifications control across account changes and bell re-renders. Reusing the separate running development server was outside the synthetic test fixture.
+- Final verification on Node 24.22.3. `npm run typecheck`, `npm run lint`, local webpack `npm run build`, 64 Node tests, replay of 138 SQL migrations and 21 SQL fixtures, and 13 local production Chromium/HTTP checks passed. The worker lint and diff whitespace check also passed.
+- Changed files cover the notification and staff modules, App Router routes and headers, public service worker, typed Supabase contracts, three migrations, focused tests and the linked implementation, skill, security, regression and release reports.
+
+### Remaining and deployment status
+
+- Local-only migrations are `20261214110406_automatic_staff_invitation_delivery.sql`, `20261214110648_personal_notification_realtime.sql` and `20261214110803_notification_external_channels.sql`. Hosted Supabase history remains 127 migrations through `20261213093341`. The prior eight remediation migrations are also deferred. Recovery readiness, native concurrency and deployed-app compatibility are still open.
+- Hosted Realtime and live browser Push, SMTP and notification email require configured staging. No production mail or alerts were sent. Runtime dependency metadata stayed local.
+- The expanded V5 regression matrix records the other open original and T17–T20 cases. The current repo still lacks independent date ranges for each Command Center section. No application deployment, remote repository write or migration apply was performed.
+
+### Resume
+
+Start on local `main` and verify `git status --short --branch` and `git log -1 --oneline`. Keep the prior recovery stash. Read `docs/portal-remediation/regression-matrix.md` and `docs/portal-remediation/release-runbook.md` for the remaining release gates. Continue with the open cases and staging checks there, using the synthetic Supabase fixture and the declared Node 24 runtime. Run the SQL fixture with `PORTAL_PGLITE_DIST=/private/tmp/marketing-portal-remediation-pai56xlz/pglite-runtime/package/dist node tests/sql/run-pglite.mjs` if that local runtime is still available. Use the checked-in browser fixtures on loopback and the canonical localhost Origin for authenticated device mutations. Keep hosted schema changes deferred until recovery, drift and deployed-app compatibility have been verified. Application deployment stays with the portal operator.

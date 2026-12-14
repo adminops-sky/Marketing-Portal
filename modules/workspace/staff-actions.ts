@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { authenticated } from '@/lib/supabase'
+import { envelope } from '@/modules/notifications/delivery-policy'
+import { invitationDeliveryKey } from '@/modules/notifications/delivery-config'
 import { canonicalAppOrigin } from '@/lib/config'
 import { inviteCode, invitePath } from '@/lib/invite-continuation'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
@@ -27,7 +29,7 @@ const inviteInput = z.object({
   department,
 })
 
-type StaffInvitationState = { code?: string; sent?: string; error?: string; link?: string }
+type StaffInvitationState = { code?: string; sent?: string; queued?: string | true; error?: string; link?: string }
 type StaffAccessState = { saved?: true; error?: string }
 
 export async function inviteStaff(wid: string, _previous: StaffInvitationState, form: FormData): Promise<StaffInvitationState> {
@@ -59,10 +61,19 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   const app = canonicalAppOrigin()
   const link = app ? new URL(invitePath('/join',code),app).href : undefined
   if (!send) return link ? {code,link} : {error:'Invitation saved, but the portal URL is unavailable. Contact your administrator.'}
-  return deliverStaffSetup(ctx,code,link)
+  return deliverStaffSetup(ctx,code,link,email)
 }
 
-async function deliverStaffSetup(ctx: Awaited<ReturnType<typeof requireWorkspace>>, code: string, link?: string): Promise<StaffInvitationState> {
+async function deliverStaffSetup(ctx: Awaited<ReturnType<typeof requireWorkspace>>, code: string, link?: string, recipient?: string): Promise<StaffInvitationState> {
+  const key = invitationDeliveryKey()
+  if (key) {
+    const queued = await ctx.db.rpc('enqueue_staff_invitation_delivery',{
+      wid:ctx.workspace.id, invite_code:code, sealed:envelope(code,key).sealed,
+    })
+    if (!queued.error || !['PGRST202','42883'].includes(queued.error.code)) {
+      return queued.data ? {queued:recipient ?? true} : {error:'Invitation saved. Email could not be queued. Retry from user management.',link}
+    }
+  }
   const reserved = await ctx.db.rpc('reserve_staff_invitation_delivery',{wid:ctx.workspace.id,invite_code:code})
   const attempt = reserved.data?.[0]
   if (!attempt) return { error:'Invitation saved. Email delivery could not start. Retry from user management.', link }

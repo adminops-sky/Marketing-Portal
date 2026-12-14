@@ -98,8 +98,8 @@ export default async function PlatformLogsPage({ searchParams }: {
   return <main className={styles.page}>
     <header className={styles.header}>
       <Brand/>
-      <div className={styles.headerActions}><SearchPalette key={user}/>
-        <NotificationCenter key={user} viewerId={user}/>
+      <div className={styles.headerActions}><SearchPalette key={'search:'+user}/>
+        <NotificationCenter key={'notifications:'+user} viewerId={user}/>
       <Link href="/platform" className={buttonVariants({variant:'ghost'})}>
         <ArrowLeft aria-hidden="true"/>Back to platform
       </Link></div>

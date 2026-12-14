@@ -8,6 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationEndpoint, notificationStateEvent, saveNotificationState } from './notification-item'
 import { createNotificationAnnouncement, createNotificationRefresh, inboxRefreshInterval } from './notification-refresh'
+import { useNotificationRealtime } from './notification-realtime'
 import styles from './notifications.module.css'
 
 const initial:NotificationPage = {unread:0,latestUnread:null,items:[],next:null}
@@ -29,15 +30,16 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
   const [retry,setRetry]=useState(0)
   const [refresh]=useState(()=>createNotificationRefresh(getInbox))
   const savingRef=useRef(false)
+  useNotificationRealtime(viewerId,()=>window.dispatchEvent(new Event(notificationStateEvent)))
 
   useEffect(()=>{
     let disposed=false
     let timer:number
-    const load=async (force=false)=>{
+    const load=async (force=false, afterActive=false)=>{
       window.clearTimeout(timer)
       try {
         if (document.hidden || savingRef.current) return
-        const result=await refresh.request(open?'inbox':'count',force)
+        const result=await refresh.request(open?'inbox':'count',force,afterActive)
         if (disposed || savingRef.current || !result) return
         setPage(current=>open?result:{...current,unread:result.unread,latestUnread:result.latestUnread})
         if (open) setLoaded(true)
@@ -66,10 +68,16 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
       }
     }
     const onVisibility=()=>{if (!document.hidden) void load(true)}
-    const onChange=()=>{if (!savingRef.current) void load(true)}
+    const onChange=()=>{if (!savingRef.current) void load(true,true)}
     const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel(notificationStateEvent):null
     channel?.addEventListener('message',onChange)
     window.addEventListener(notificationStateEvent,onChange)
+    const onPush=(event:MessageEvent)=>{
+      if (event.data!==notificationStateEvent || document.hidden) return
+      onChange()
+      event.ports[0]?.postMessage(true)
+    }
+    navigator.serviceWorker?.addEventListener('message',onPush)
     document.addEventListener('visibilitychange',onVisibility)
     void load(open)
     return ()=>{
@@ -77,6 +85,7 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
       window.clearTimeout(timer)
       channel?.close()
       window.removeEventListener(notificationStateEvent,onChange)
+      navigator.serviceWorker?.removeEventListener('message',onPush)
       document.removeEventListener('visibilitychange',onVisibility)
     }
   },[observeAnnouncement,open,refresh,retry,viewerId])

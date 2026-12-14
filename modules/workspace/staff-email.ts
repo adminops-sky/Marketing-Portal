@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseConfig } from '@/lib/config'
 import type { ApplicationDatabase } from '@/lib/database'
-import { serviceDatabase } from '@/lib/supabase'
+import { serviceDatabase, type database } from '@/lib/supabase'
 
 const options = {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -43,18 +43,31 @@ export function staffMailer() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!env || !key) return null
 
-  const admin = createClient(env.url, key, options)
-  const auth = createClient(env.url, env.key, options).auth
-
   return async function sendInvitationEmail(email: string, redirectTo: string) {
+    let retryAfter: string | null = null
+    const deliveryOptions = { ...options, global: { fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await options.global.fetch(input, init)
+      retryAfter = response.headers.get('retry-after')
+      return response
+    } } }
+    const admin = createClient(env.url, key, deliveryOptions)
+    const auth = createClient(env.url, env.key, deliveryOptions).auth
+    const withHint = (error: {status?: number; code?: string} | null) =>
+      error && {status:error.status, code:error.code, retryAfter}
+
     const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo })
     if (!error) return null
-    if (error.code !== 'email_exists' && error.code !== 'user_already_exists') return error
+    if (error.code !== 'email_exists' && error.code !== 'user_already_exists') return withHint(error)
 
     const existing = await auth.signInWithOtp({
       email,
       options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
     })
-    return existing.error
+    return withHint(existing.error)
   }
+}
+
+export async function staffInvitationHistory(db:Awaited<ReturnType<typeof database>>,wid:string|null) {
+  const history = await db.rpc('staff_invitation_delivery_lifecycle',{wid})
+  return history.error && ['PGRST202','42883'].includes(history.error.code) ? db.rpc('staff_invitation_lifecycle',{wid}) : history
 }

@@ -70,3 +70,18 @@ test('announcements ignore initial, read and stale results and handle bigint eve
   assert.equal(initiallyEmpty(null),false)
   assert.equal(initiallyEmpty('4'),true)
 })
+
+test('a new event during a badge fetch queues one follow-up read', async () => {
+  let complete!: (value: number) => void
+  let requests = 0
+  const refresh = createNotificationRefresh(() => ++requests === 1
+    ? new Promise<number>(resolve => { complete = resolve })
+    : Promise.resolve(2))
+  const badge = refresh.request('count')
+  const wakeup = refresh.request('count',true,true)
+  const duplicate = refresh.request('count',true,true)
+  await Promise.resolve()
+  complete(1)
+  assert.deepEqual(await Promise.all([badge,wakeup,duplicate]),[1,2,2])
+  assert.equal(requests,2)
+})

@@ -87,9 +87,9 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   }
 
   return <StaffDialog invite title="Invite team member" description="Send a setup email or share a private invitation code.">
-    {state.sent && state.sent === email.trim().toLowerCase() ?
+    {email && (state.queued === email.trim().toLowerCase() || state.sent === email.trim().toLowerCase()) ?
       <div className="form-grid single">
-        <p className="notice success" role="status">Email accepted for delivery to {state.sent}.</p>
+        <p className="notice success" role="status">{state.queued ? 'Invitation saved. Setup email queued.' : 'Email accepted for delivery to '+state.sent+'.'}</p>
         <Button type="button" variant="outline" className="justify-self-start" onClick={startAnotherInvite}>Invite another person</Button>
       </div> :
       <form action={action} className="form-grid">

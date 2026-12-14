@@ -1,3 +1,4 @@
+import { staffInvitationHistory } from '@/modules/workspace/staff-email'
 import { invitationRowKey, recentInvitationRows } from './staff-invitation'
 import { formatPortalTime } from '@/lib/portal-time'
 import { FormSelect } from '@/components/ui/filter-select'
@@ -40,7 +41,7 @@ type Query = Record<string,string|string[]|undefined>
 const pageSize = 30
 const hoursFormat = new Intl.NumberFormat('en',{maximumFractionDigits:1})
 
-type StaffInvitation = Omit<ApplicationDatabase['public']['Functions']['staff_invitation_lifecycle']['Returns'][number],'expires_at'|'inviter_name'> & {expires_at:string|null}
+type StaffInvitation = Omit<ApplicationDatabase['public']['Functions']['staff_invitation_lifecycle']['Returns'][number],'expires_at'|'inviter_name'> & {expires_at:string|null;delivery_status?:string|null;can_resend?:boolean}
 
 function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:{
   invitations:StaffInvitation[];departmentNames:Map<string,string>;roleNames:Record<Role,string>;
@@ -165,7 +166,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
 
   const [destinations, members, lifecycle, departments, roles] = await Promise.all([
     ctx.db.rpc('member_move_destinations',{wid}),membersQuery,
-    ctx.db.rpc('staff_invitation_lifecycle',{ wid }),
+    staffInvitationHistory(ctx.db,wid),
     ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('is_core',{ascending:false}).order('name'),
     isOwner ? ctx.db.rpc('workspace_custom_roles',{wid}) : null,
   ])

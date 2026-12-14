@@ -5,6 +5,8 @@ import { test } from 'node:test'
 
 const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://127.0.0.1:3207')
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname), 'Use a loopback test server')
+const themePage = new URL(process.env.PORTAL_THEME_PATH ?? '/',origin)
+assert.equal(themePage.origin,origin.origin)
 const playwrightEntry = process.env.PLAYWRIGHT_MODULE
 const { chromium } = await import(playwrightEntry ? pathToFileURL(resolve(playwrightEntry)).href : 'playwright')
 
@@ -21,7 +23,7 @@ test('the saved theme applies before any framework JavaScript can execute', asyn
         if (event.violatedDirective.startsWith('script')) window.recordPolicyViolation(event.violatedDirective)
       })
     })
-    const response = await page.goto(origin.href)
+    const response = await page.goto(themePage.href)
     assert.equal(response.status(), 200)
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
     const nonce = response.headers()['content-security-policy'].match(/'nonce-([^']+)'/)?.[1]
@@ -44,7 +46,7 @@ test('refreshes and clean hydration respect light, dark and system preferences',
       if (['warning', 'error'].includes(message.type()) &&
         /hydrat|synchronous script|content security policy/i.test(message.text())) problems.push(message.text())
     })
-    const first = await page.goto(origin.href)
+    const first = await page.goto(themePage.href)
     const firstPolicy = first.headers()['content-security-policy']
     await page.evaluate(() => localStorage.setItem('jupiter-theme', 'dark'))
     const refreshed = await page.reload()

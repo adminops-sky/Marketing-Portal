@@ -38,8 +38,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
       <header className={styles.header}>
         <Brand />
         <div className={styles.headerActions}>
-          <SearchPalette key={user}/>
-        <NotificationCenter key={user} viewerId={user}/>
+          <SearchPalette key={'search:'+user}/>
+          <NotificationCenter key={'notifications:'+user} viewerId={user}/>
           {platformRole && <Link className={styles.back} href="/platform"><ArrowLeft aria-hidden="true" /> <span>Back to platform</span></Link>}
         </div>
       </header>

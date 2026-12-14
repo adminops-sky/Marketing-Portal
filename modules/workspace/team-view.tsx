@@ -1,3 +1,4 @@
+import { staffInvitationHistory } from '@/modules/workspace/staff-email'
 import { invitationRowKey, recentInvitationRows } from './staff-invitation'
 import { FormSelect } from '@/components/ui/filter-select'
 import Link from 'next/link'
@@ -67,7 +68,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const editableRoles = ctx.builtinRoles.filter(({code})=>code!=='owner' && (ctx.role==='owner'||!['admin','md'].includes(code)))
   const inviteRoles = ctx.builtinRoles.filter(({code,archived})=>!archived && code!=='owner' && (ctx.role!=='md'||code!=='admin'))
   const managers = canManageDepartments && inviteRoles.length ? await staffManagerOptions(ctx,departmentNames) : []
-  const delegatedInvitations=['md','head','lead'].includes(ctx.role) ? await ctx.db.rpc('staff_invitation_lifecycle',{wid:ctx.workspace.id}) : null
+  const delegatedInvitations=['md','head','lead'].includes(ctx.role) ? await staffInvitationHistory(ctx.db,ctx.workspace.id) : null
   const recentInvitations = recentInvitationRows(delegatedInvitations?.data ?? [])
   return <>
     <PageHeading title={isAdmin?'User management':'Team'}

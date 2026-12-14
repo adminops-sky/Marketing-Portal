@@ -27,3 +27,20 @@ Use forward repair for isolated policy, RPC or grant mistakes. Do not roll back 
 - In Supabase Auth, confirm the site URL and exact callback paths documented in [deployment.md](../deployment.md). Install the checked-in confirmation and invitation templates, verify the SMTP sender and SPF/DKIM/DMARC, and test one authorized staging inbox. Preserve normal password recovery. The portal has no verified Realtime, Web Push or notification email worker release path.
 - In the Cloud Console project that issued the Google OAuth client, enable Google Ads and request Explorer or higher on the Ads API overview. Verify the exact OAuth callback and connected customer or manager relationship. After approval, use a read-only authorized customer query and the portal's manual sync. If the project is already approved but still receives authorization errors, compare Google's documented post-sunset known issue. [Google Ads access and migration](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) · [Google Ads errors](https://developers.google.com/google-ads/api/docs/common-errors)
 - After the operator deploys, smoke-test login and invitation/password continuation, selected-workspace approval, revoked users and invitations, notification isolation, staff avatars, exact duration export parity, authorized search result links, and saved reports through a provider outage. Include representative roles in two workspaces, mobile widths and both themes.
+
+## V5 delivery prerequisites
+
+| Local migration | Purpose |
+|---|---|
+| `20261214110406_automatic_staff_invitation_delivery.sql` | Versioned setup email lease, retry and administrative delivery status. |
+| `20261214110648_personal_notification_realtime.sql` | Personal Realtime publication, active session RLS and recipient trigger. |
+| `20261214110803_notification_external_channels.sql` | Preferences, session-bound devices, optional channel jobs and Cron dispatch. |
+
+- The three migrations also require the prior remediation schema. Confirm remote drift, recovery, native locking behavior and deployed-app compatibility in a hosted-equivalent rehearsal before applying them. The hosted ledger remains at 127 versions through `20261213093341`.
+- For the approved rollout, configure `PORTAL_DELIVERY_CRON_SECRET` in the app and the matching `jupiter_portal_delivery_secret` in Supabase Vault. Set Vault key `jupiter_portal_delivery_origin` to the canonical production app origin after coordinating the worker rollout. The scheduler requires `pg_cron` and `pg_net`.
+- Automatic invitation retries require a stable `PORTAL_INVITATION_DELIVERY_KEY` and the existing Supabase Auth SMTP setup. Generate a random 32-byte base64url key. Preserve it while deliveries are pending. Retrying a timed-out Auth request can send another message for the same portal link.
+- Browser Push requires `PORTAL_WEB_PUSH_PRIVATE_KEY` and `PORTAL_WEB_PUSH_CONTACT_EMAIL`. Generate a P-256 key, pad the private scalar to 32 bytes, and encode it as base64url. Preserve the key across releases. Changing it requires browser re-enrollment.
+- Optional notification email uses `RESEND_API_KEY` and `PORTAL_NOTIFICATION_FROM_EMAIL` when Resend is the approved sender. Verify the sender domain and SPF, DKIM and DMARC with the provider. Keep this configuration separate from necessary Auth messages.
+- Use synthetic staging accounts for permission, device switch and retry tests. Verify scheduled worker invocation, receiving-browser notification, unsubscribing, email acceptance and real delivery before enabling channels for production users. Coordinate application deployment separately.
+
+Implementation references: [Supabase Realtime Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes), [Supabase Auth SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [VAPID RFC 8292](https://www.rfc-editor.org/rfc/rfc8292.html), [PushManager subscription](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe), and [Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys).

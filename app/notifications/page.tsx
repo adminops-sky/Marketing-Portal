@@ -12,6 +12,8 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { authenticatedSession } from '@/lib/supabase'
 import { notificationAreaLabels, notificationAreas } from '@/modules/notifications/contracts'
 import { eventId, loadNotificationFeed, readFilters } from '@/modules/notifications/feed'
+import { notificationEmailConfig, webPushConfig } from '@/modules/notifications/delivery-config'
+import { PushDeviceSettings } from '@/modules/notifications/push-device-settings'
 import { NotificationHistory } from '@/modules/notifications/notification-history'
 import styles from '@/modules/notifications/notifications.module.css'
 
@@ -23,7 +25,10 @@ const optionalAreas=notificationAreas.filter(area=>area!=='permissions' && area!
 async function updatePreferences(form:FormData) {
   'use server'
   const {db}=await authenticatedSession()
-  const {error}=await db.rpc('notification_preferences',{muted_areas:optionalAreas.filter(area=>form.has(area))})
+  const muted_areas=optionalAreas.filter(area=>form.has(area))
+  const {error}=form.has('channels') ? await db.rpc('notification_channel_preferences',{
+    muted_areas,email_choice:form.has('channel-email'),push_choice:form.has('channel-push'),
+  }) : await db.rpc('notification_preferences',{muted_areas})
   revalidatePath('/notifications')
   redirect('/notifications?preferences='+(error?'failed':'saved'))
 }
@@ -36,11 +41,17 @@ export default async function Notifications({searchParams}:{searchParams:Promise
   const before=eventId.safeParse(query.before).data
   const anchor=z.iso.datetime().safeParse(query.at).data ?? new Date().toISOString()
   const anchorTime=Date.parse(anchor)
-  const [{data:muted},{page}]=await Promise.all([
+  const emailConfigured=!!notificationEmailConfig()
+  const pushKey=webPushConfig()?.publicKey ?? null
+  const [{data:muted},{page},channels]=await Promise.all([
     db.rpc('notification_preferences',{muted_areas:null}).abortSignal(AbortSignal.timeout(4000)),
     loadNotificationFeed(db,{view:'history',before,filter,area,
       start:range==='30'?null:new Date(anchorTime-Number(range)*86_400_000).toISOString()}),
+    approval==='approved' ? db.rpc('notification_channel_preferences',{
+      muted_areas:null,email_choice:null,push_choice:null,
+    }).abortSignal(AbortSignal.timeout(4000)).maybeSingle() : null,
   ])
+  const delivery=channels?.data
   function path(state=filter,cursor?:string) {
     const params=new URLSearchParams({state,range})
     if (area) params.set('type',area)
@@ -55,14 +66,34 @@ export default async function Notifications({searchParams}:{searchParams:Promise
     <header className={styles.historyHeader}>
       <Brand/>
       {approval==='approved' && <SearchPalette key={user}/>}
-      {muted && <DetailSheet title="Mute notification types" label="Preferences" triggerSize="sm"
-        description="Checked types are hidden in your inbox and bell across workspaces. Account and permission alerts stay on.">
+      {muted && <DetailSheet title="Notification preferences" label="Preferences" triggerSize="sm"
+        description="Choose delivery channels and mute notification types across workspaces.">
         <form action={updatePreferences} className="grid gap-3">
-          {optionalAreas.map(area=><label key={area} className="flex items-center gap-2">
+          {delivery && <fieldset className="grid gap-2 border-b border-border pb-3">
+            <legend className="font-medium">Optional delivery</legend>
+            <input type="hidden" name="channels" value="enabled"/>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="channel-email" defaultChecked={delivery.email_enabled}
+                disabled={!emailConfigured && !delivery.email_enabled}/>Email alerts
+            </label>
+            {!emailConfigured && <p className="text-sm text-muted-foreground">Email alerts are unavailable.</p>}
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="channel-push" defaultChecked={delivery.push_enabled}
+                disabled={!pushKey && !delivery.push_enabled}/>Browser push
+            </label>
+            {pushKey ? <p className="text-sm text-muted-foreground">Save browser push, then enable it on each browser.</p>
+              : <p className="text-sm text-muted-foreground">Browser push is unavailable.</p>}
+          </fieldset>}
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 font-medium">Muted types</legend>
+            <p className="text-sm text-muted-foreground">Account and permission alerts stay on.</p>
+            {optionalAreas.map(area=><label key={area} className="flex items-center gap-2">
             <input type="checkbox" name={area} defaultChecked={muted.includes(area)}/>{notificationAreaLabels[area]}
-          </label>)}
+            </label>)}
+          </fieldset>
           <Submit>Save preferences</Submit>
         </form>
+        {delivery && <PushDeviceSettings key={user} viewer={user} publicKey={pushKey} enabled={delivery.push_enabled}/>}
       </DetailSheet>}
       <Link href="/" className={buttonVariants({variant:'ghost'})}><ArrowLeft aria-hidden="true"/>Back to portal</Link>
     </header>

@@ -53,3 +53,14 @@ The remote project still reports 127 migrations through `20261213093341`. No dat
 | Chromium and production HTTP contracts | Eight passed. Public viewport checks covered six widths in light and dark. The authenticated search fixture verified keyboard navigation and saved mobile and desktop screenshots. |
 
 Four important independent review findings were addressed. SQL regressions now cover the approval guard, competing invitation history and a platform reviewer's inbox. Manual Google sync carries allowlisted diagnostics through the integration settings rather than raw provider responses. The scheduler SQL case verifies automatic permission pause and explicit manual recheck.
+
+## V5 local continuation
+
+| Work | Result |
+|---|---|
+| T07 | Durable invitation retry uses bounded leases, existing Supabase Auth mail, and encrypted setup links bound to the current invitation digest. Administrative lists expose delivery and invitation state separately. |
+| T10 Realtime | Authenticated browsers subscribe to a personal, opaque wakeup row. SQL RLS verifies the recipient, current authentication session and account approval. The inbox fetch remains the source for unread state. |
+| T10 Web Push and email | External channels are opt-in. The app binds Web Push to the current browser and session, and rechecks active access, preferences and read state before the worker sends. Browser and email alerts use generic copy. |
+| T16 | Namespaced the search and notification keys across shared headers. Local Chromium checks covered re-render and account switch. |
+
+Node 24.22.3 passed TypeScript, ESLint, the webpack production build, 64 Node tests, 21 SQL fixtures after replaying 138 migrations, and 13 Chromium/HTTP checks. PostgreSQL replay uses PGlite, and browser transport and provider fixtures use synthetic accounts and addresses. Hosted Realtime, SMTP, notification email and OS-level Web Push require authorized staging verification. The database ledger still ends at `20261213093341`. The eight prior remediation migrations and three continuation migrations remain local. The V5 regression matrix records the other open work, including full role removal, User Logs and staff UI, duration display controls, and independent Command Center date filters.

@@ -29,3 +29,13 @@ test('bound comparison semantics distinguish strict and inclusive zero limits', 
     valid:true,min:3600,max:7200,exclusive:false,
   })
 })
+
+test('a 120-minute threshold keeps its exact value through an approximate display in days', () => {
+  const seconds=durationInSeconds('120','minutes')
+  assert.equal(seconds,7200)
+  const displayed=durationDisplay(seconds!,'days')
+  assert.equal(displayed.approximate,true)
+  assert.deepEqual(durationBounds({
+    duration:'atLeast',unit:'days',minimum:displayed.value,minimumSeconds:'7200',
+  }),{valid:true,min:7200,max:null,exclusive:false})
+})

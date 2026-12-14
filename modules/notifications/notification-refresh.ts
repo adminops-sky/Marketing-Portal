@@ -12,9 +12,9 @@ export function createNotificationRefresh<T>(
 
   const msUntilRetry = () => Math.max(0, retryAt - now())
 
-  async function request(mode: RefreshMode, force = false): Promise<T | undefined> {
+  async function request(mode: RefreshMode, force = false, afterActive = false): Promise<T | undefined> {
     if (active) {
-      if (active.mode === 'inbox' || mode === 'count') return active.result
+      if (!afterActive && (active.mode === 'inbox' || mode === 'count')) return active.result
       const currentGeneration = generation
       await active.result.catch(() => undefined)
       return currentGeneration === generation ? request(mode, force) : undefined

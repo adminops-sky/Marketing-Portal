@@ -13,3 +13,13 @@
 | Open | Native concurrency tests, hosted Auth/SMTP, production role matrix, hosted-versus-file function body drift and recovery readiness. | Required before remote migration or an unconditional release. Synthetic PostgreSQL and browser results cover only their recorded scopes. |
 
 The hosted catalog identified 127 migrations, every public table had RLS, and no public security-definer function was executable by anonymous users at baseline. Source checks found no recognized private-key or Supabase secret patterns in the changed app source. Read-only inspection used project metadata and aggregate catalog data. No live identity, email, integration credential or provider payload was used as a test fixture.
+
+## V5 delivery review
+
+| Boundary | Verification |
+|---|---|
+| Realtime | Publication carries viewer and wakeup timestamp only. SQL denies cross-viewer reads, invalid sessions and browser writes. The feed enforces resource authorization after each wakeup. |
+| Optional channels | Private outbox and subscriptions are service-only. SQL tests cover disabled channels, stale leases, removed subscriptions and removed workspace access. Device mutations require a canonical Origin and verified matching account/session. |
+| Outbound push and email | Push accepts approved HTTPS provider hosts and rejects redirects, alternate ports and embedded credentials. The VAPID private scalar stays on the server. Email goes to the current confirmed address through the configured provider with a stable idempotency key and generic content. |
+| Invitation links | AES-GCM ciphertext uses the invitation digest as authenticated data. Stale versions, expired links and invalid issuer authority are discarded. Provider errors are reduced to categories. Supabase Auth does not expose a caller-supplied idempotency key, so a mail-provider timeout can leave acceptance ambiguous and a retry can produce a second message. |
+| Release controls | Hosted read-only review found the existing RLS-without-policy advisory, authenticated security-definer advisory and leaked-password protection warning. Runtime dependency metadata stayed local. Hosted recovery and concurrent native PostgreSQL verification remain open. |

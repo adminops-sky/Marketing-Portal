@@ -7,6 +7,11 @@ type GoogleMappingRow = {
   manager_id:string|null; timezone:string|null; currency:string|null; history_days:number; refresh_hours:number;
   priorities:string; sync_enabled:boolean; status:string; last_success_at:string|null
 }
+type StaffInvitationLifecycle = {
+  workspace_id:string;workspace_name:string;email:string;display_name:string;member_role:string;department_code:string|null;
+  status:string;updated_at:string;expires_at:string;reports_to:string|null;supervisor_name:string|null;can_cancel:boolean;
+  inviter_name:string;invitation_id?:string
+}
 type NullableArgument<Function extends { Args: object }, Key extends keyof Function['Args']> =
   Omit<Function, 'Args'> & {
     Args: Omit<Function['Args'], Key> & { [Property in Key]: Function['Args'][Property] | null }
@@ -17,6 +22,7 @@ type NullableArgument<Function extends { Args: object }, Key extends keyof Funct
 export type ApplicationDatabase = Omit<Database, 'public'> & {
   public: Omit<Database['public'], 'Functions' | 'Tables'> & {
     Tables: Omit<Database['public']['Tables'], 'campaigns' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
+      portal_notification_wakeups: { Row:{viewer:string;changed_at:string}; Insert:never; Update:never; Relationships:[] }
       google_report_settings: { Row:{workspace_id:string;enabled:boolean}; Insert:never; Update:never; Relationships:[] }
       google_report_mappings: { Row:GoogleMappingRow; Insert:never; Update:never; Relationships:[] }
       sync_runs: Database['public']['Tables']['sync_runs'] & {
@@ -55,6 +61,11 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         page_number:number;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number}; Returns:Json }
       task_time_duration: { Args:{wid:string;period_code:string;scope_code:string;status_filter:string;page_number:number;
         min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number}; Returns:Json }
+      enqueue_staff_invitation_delivery: { Args:{wid:string;invite_code:string;sealed:string}; Returns:boolean }
+      claim_staff_invitation_deliveries: { Args:Record<never,never>; Returns:{
+        id:string;lease:string;recipient:string;sealed:string;digest:string;attempts:number
+      }[] }
+      complete_staff_invitation_delivery: { Args:{job:string;claim:string;result:string;delay_seconds:number|null}; Returns:boolean }
       reserve_staff_invitation_delivery: { Args:{wid:string;invite_code:string}; Returns:{delivery_id:string;recipient:string}[] }
       finish_staff_invitation_delivery: { Args:{delivery:string;result:string}; Returns:undefined }
       rotate_staff_setup_invitation: { Args:{wid:string;target:string}; Returns:string }
@@ -67,10 +78,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       mission_control_summary: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean}; Returns:Json }
       hide_staff_invitation: {Args:{wid:string|null;target:string};Returns:undefined}
       cancel_staff_invitation: {Args:{wid:string;invite_email:string;expected_expiry:string};Returns:undefined}
-      staff_invitation_lifecycle: {Args:{wid:string|null};Returns:{
-        workspace_id:string;workspace_name:string;email:string;display_name:string;member_role:string;department_code:string|null;
-        status:string;updated_at:string;expires_at:string;reports_to:string|null;supervisor_name:string|null;can_cancel:boolean;inviter_name:string;invitation_id?:string
-      }[]}
+      staff_invitation_delivery_lifecycle: {Args:{wid:string|null};Returns:(StaffInvitationLifecycle & {
+        delivery_status:string|null;can_resend:boolean
+      })[]}
+      staff_invitation_lifecycle: {Args:{wid:string|null};Returns:StaffInvitationLifecycle[]}
       platform_invitation_workspaces: {Args:Record<PropertyKey,never>;Returns:{id:string;name:string}[]}
       platform_recoverable_accounts: {Args:Record<PropertyKey,never>;Returns:{
         member_id:string;email:string;display_name:string;workspace_id:string|null;workspace_name:string|null;
@@ -105,6 +116,13 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       change_portal_notification_topic: { Args:{wid:string;operation:string;topic_id:string|null;expected_revision:number|null;
         topic_name:string|null;topic_enabled:boolean|null;selected_mappings:string[]|null}; Returns:string|null }
       google_worker_configured: { Args:{expected_origin:string;secret_digest:string}; Returns:boolean }
+      notification_channel_preferences: { Args:{muted_areas:string[]|null;email_choice:boolean|null;push_choice:boolean|null};
+        Returns:{email_enabled:boolean;push_enabled:boolean}[] }
+      portal_push_device: { Args:{actor:string;session_key:string;address:string;operation:'lookup'|'bind'|'remove'}; Returns:boolean }
+      claim_notification_deliveries: { Args:{enable_email:boolean;enable_push:boolean}; Returns:{
+        id:string;claim:string;channel:'email'|'push';address:string;attempts:number
+      }[] }
+      complete_notification_delivery: { Args:{job:string;claim:string;result:string;delay_seconds:number|null}; Returns:boolean }
       notification_preferences: { Args:{muted_areas:string[]|null}; Returns:string[] }
       google_set_enabled: { Args:{wid:string;requested:boolean}; Returns:undefined }
       google_grant_statuses: { Args:{wid:string}; Returns:Json }

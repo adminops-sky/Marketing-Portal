@@ -1,3 +1,4 @@
+import { staffInvitationHistory } from '@/modules/workspace/staff-email'
 import { SearchPalette } from '@/modules/search/search-palette'
 import { invitationRowKey, recentInvitationRows } from '@/modules/workspace/staff-invitation'
 import Link from 'next/link'
@@ -52,7 +53,7 @@ export default async function PlatformUsers({searchParams}:{
     editing ? db.rpc('platform_user_accounts',{wid}).eq('member_id',editing).maybeSingle() : null,
     ctx ? db.from('workspace_departments').select('code,name').eq('workspace_id',ctx.workspace.id).order('name') : null,
     !ctx ? db.rpc('platform_invitation_workspaces') : null,
-    !ctx ? db.rpc('staff_invitation_lifecycle',{wid:null}) : null,
+    !ctx ? staffInvitationHistory(db,null) : null,
     !ctx ? db.rpc('platform_recoverable_accounts',undefined,{count:'exact'}).range((recoveryPage-1)*pageSize,recoveryPage*pageSize-1) : null,
   ])
   if (list.error?.code==='42501' || list.error?.code==='PGRST103') notFound()
@@ -89,8 +90,8 @@ export default async function PlatformUsers({searchParams}:{
     <header className={styles.header}>
       <Brand/>
       <div className={styles.headerActions}>
-        <SearchPalette key={user+':'+(wid??'platform')} workspace={wid??undefined}/>
-        <NotificationCenter key={user} viewerId={user}/>
+        <SearchPalette key={'search:'+user+':'+(wid??'platform')} workspace={wid??undefined}/>
+        <NotificationCenter key={'notifications:'+user} viewerId={user}/>
         <Link className={buttonVariants({variant:'ghost'})} href="/platform"><ArrowLeft aria-hidden="true"/>Back to platform</Link>
       </div>
     </header>
