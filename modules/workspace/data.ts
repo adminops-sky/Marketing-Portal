@@ -2,6 +2,8 @@ import 'server-only'
 import { normalizeSearch } from '@/modules/listening/scrapecreators'
 import type { ModelProvider } from '@/modules/listening/classify'
 import { requireWorkspace } from './session'
+import { durationBounds } from './duration-filter'
+import { periods,reviewStates,type TimeQuery } from './time-management'
 import type { TaskState } from './contracts'
 import { teamDirectoryScopedRoles } from './member-profiles'
 
@@ -16,7 +18,7 @@ function read<T>(result: Result, operation: string): T {
 }
 
 export type Project = {id: string; name: string; brand: string; description: string}
-export type Task = { id: string; project_id: string | null; client_account_id: string | null; signal_id: string | null; title: string; description: string; status: TaskState; priority: string; due_on: string | null; assignee: string | null; review_rating?: number | null; review_note?: string | null; reviewed_at?: string | null }
+export type Task = { id: string; project_id: string | null; client_account_id: string | null; signal_id: string | null; title: string; description: string; status: TaskState; priority: string; due_on: string | null; assignee: string | null; review_rating?: number | null; review_note?: string | null; reviewed_at?: string | null; logged_seconds?:number|null }
 export type Campaign = {id: string; project_id: string; name: string; objective: string; starts_on: string | null;
   ends_on: string | null; status: string; meta_campaign_id?: string | null; ai_category?:string|null; ai_category_provider?:ModelProvider|null}
 type Report = {id: string; title: string; created_at: string; period_start: string; period_end: string;
@@ -33,10 +35,35 @@ export async function projects(ctx: Context, selected?:string) {
 
 const missingColumn = (code?:string) => code==='42703' || code==='PGRST204'
 
-export async function tasks(ctx: Context, mine: boolean, department: string | undefined, page: number, size: number, person?: string, selected?:string) {
+export async function tasks(ctx: Context, mine: boolean, department: string | undefined, page: number, size: number, person?: string, selected?:string, timeQuery:TimeQuery={}) {
   const fields = 'id,project_id,signal_id,title,description,status,priority,due_on,assignee'
   const reviewFields = ',review_rating,review_note,reviewed_at'
   const wid = ctx.workspace.id
+  const bounds=durationBounds(selected ? {} : timeQuery)
+  const wantsDuration=!selected && (timeQuery.duration!==undefined && timeQuery.duration!=='any')
+  const option=(value:unknown,choices:object,fallback:string)=>
+    typeof value==='string' && Object.hasOwn(choices,value) ? value : fallback
+  const period=option(timeQuery.taskPeriod,periods,'all')
+  const review=option(timeQuery.taskReview,reviewStates,'all')
+  if (!bounds.valid) return {rows:[] as Task[],total:0,reviewsReady:true,clientTasksReady:true,page:1,
+    durationError:'Enter valid duration bounds in whole seconds.'}
+  if (ctx.features.includes('time')) {
+    const query=ctx.db.rpc('tasks_with_logged_time',{wid,department:department ?? null,person:(mine ? ctx.user : person) ?? null,
+      task:selected ?? null,period_code:period,status_filter:review,min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive},
+      {count:'exact'}).order('due_on',{nullsFirst:false}).order('id')
+    const load=(number:number)=>query.range((number-1)*size,number*size-1)
+    let currentPage=page
+    let result=await load(currentPage)
+    if (currentPage>1 && result.error?.code==='PGRST103') {
+      currentPage=1
+      result=await load(currentPage)
+    }
+    if (!result.error) return {rows:result.data as Task[],total:result.count ?? 0,
+      reviewsReady:true,clientTasksReady:true,page:currentPage,durationError:null}
+    if (!['PGRST202','42883'].includes(result.error.code)) read(result,'task durations')
+  }
+  if (wantsDuration) return {rows:[] as Task[],total:0,reviewsReady:true,clientTasksReady:true,page:1,
+    durationError:'Duration filtering is unavailable for this workspace.'}
   function request(columns:string, requestedPage:number) {
     const offset = (requestedPage-1)*size
     let query = (department
@@ -74,7 +101,7 @@ export async function tasks(ctx: Context, mine: boolean, department: string | un
     }
   }
   const rows = read<Task[]>(result,'tasks').map(task=>({...task,client_account_id:task.client_account_id??null}))
-  return { rows, total:result.count ?? 0, reviewsReady, clientTasksReady, page:currentPage }
+  return { rows, total:result.count ?? 0, reviewsReady, clientTasksReady, page:currentPage, durationError:null }
 }
 
 export async function timeTaskChoices(ctx: Context) {

@@ -47,6 +47,7 @@ declare
   wid uuid:=pg_temp.fixture_id('workspace');
   foreign_wid uuid:=pg_temp.fixture_id('foreign_workspace');
   pair text[];
+  custom uuid;
   original_page jsonb;
   original_dashboard jsonb;
   current_page jsonb;
@@ -93,6 +94,23 @@ begin
   if exists(select 1 from public.platform_user_accounts(null) where member_id=pg_temp.fixture_id('super1') and deletable)
     or exists(select 1 from public.platform_user_accounts(foreign_wid) where member_id=pg_temp.fixture_id('foreign_owner') and deletable)
     then raise exception 'Self or last workspace owner deletion was enabled'; end if;
+  custom:=public.save_workspace_custom_role(wid,null,'Fixture custom role','view',array['tasks']);
+  perform public.assign_workspace_custom_role(wid,pg_temp.fixture_id('member2'),custom,null);
+  begin
+    perform public.delete_workspace_custom_role(wid,custom);
+    raise exception 'Custom role deleted while membership depended on it';
+  exception when foreign_key_violation then null; end;
+  begin
+    perform public.delete_workspace_custom_role(wid,pg_temp.fixture_id('owner1'));
+    raise exception 'A non-custom identifier deleted a built-in role';
+  exception when no_data_found then null; end;
+  perform public.remove_workspace_access(wid,pg_temp.fixture_id('member2'),null);
+  perform public.delete_workspace_custom_role(wid,custom);
+  perform public.remove_workspace_access(wid,pg_temp.fixture_id('manager2'),null);
+  perform public.remove_workspace_access(wid,pg_temp.fixture_id('viewer'),null);
+  if exists(select 1 from public.workspace_members where workspace_id=wid and user_id in
+    (pg_temp.fixture_id('member2'),pg_temp.fixture_id('manager2'),pg_temp.fixture_id('viewer')))
+    then raise exception 'Super Admin did not remove every targeted membership'; end if;
   perform public.delete_platform_user(wid,pg_temp.fixture_id('owner2'),'owner2@role-scope.test');
   if exists(select 1 from public.platform_user_accounts(wid) where member_id=pg_temp.fixture_id('owner2'))
     then raise exception 'Eligible owner deletion did not complete'; end if;

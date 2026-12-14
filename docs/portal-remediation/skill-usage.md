@@ -95,3 +95,9 @@
 - Supabase and Supabase Postgres Best Practices guided authenticated session checks, RLS at the publication table, explicit grants, indexed due-queue claims using `SKIP LOCKED`, and read-only hosted migration/advisor checks. Local SQL tests replay all migrations and query through authenticated and service roles.
 - Frontend Design, Impeccable, UI Design, shadcn Lyra and React Best Practices kept the existing preference sheet, local typography, labeled native controls, stable account-keyed components, cleanup and deduplication. UX Pilot is unavailable. Narrow-screen Chromium covered preference interaction and the existing local design tokens.
 - The installed skill catalog and Find Skills guided the choice of Playwright and Email Best Practices. The repository browser fixtures use Playwright directly for the production app and synthetic socket messages. Email Best Practices informed generic transactional copy, bounded retries and provider idempotency.
+
+## T17–T20 follow-up
+
+- Superpowers checkpoint execution and targeted verification kept work on local main. PostgreSQL role fixtures and the production browser suite exercised the normal entry points. The first narrow dashboard run exposed an overflowing workspace exit control, which was fixed and rerun at 320 pixels.
+- Ponytail reused workspace removal, role safeguards, Cairo reporting intervals, duration parsing, CSV, and dashboard analytics RPCs. Supabase and Postgres guidance informed current-actor checks, fixed search paths, least-privilege RPCs, and an ordered migration gate.
+- Frontend Design, Impeccable, shadcn Lyra, and React Best Practices guided the compact log layout, labeled actions, shared time display, independent section updates, and stale-result guards. Playwright captured both themes and multiple viewport widths using synthetic records.

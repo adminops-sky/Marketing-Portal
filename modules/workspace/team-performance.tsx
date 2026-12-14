@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { DashboardLink } from './dashboard-navigation'
 import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import type { CommandCenterAnalytics } from './command-center-data'
@@ -42,8 +43,8 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
           {(showTasks || showTime) && <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
             {showTasks && <>
               <div><dt className="text-xs text-muted-foreground">Assigned</dt>
-                <dd className="mt-1 font-semibold tabular-nums"><Link className="quiet-link" href={member.tasks}
-                  aria-label={member.name + ' assigned tasks'}>{member.assigned}</Link></dd>
+                <dd className="mt-1 font-semibold tabular-nums"><DashboardLink className="quiet-link" href={member.tasks} applyRange="range-task-analytics"
+                  aria-label={member.name + ' assigned tasks'}>{member.assigned}</DashboardLink></dd>
                 {member.overdue > 0 && <dd className="text-xs text-muted-foreground">{member.overdue} overdue</dd>}
               </div>
               <div><dt className="text-xs text-muted-foreground">Progress</dt>

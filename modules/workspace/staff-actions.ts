@@ -15,8 +15,8 @@ import { roleHasNoDepartment, sourceAdmins, workspaceRoles } from './contracts'
 import { workspaceFeatureKeys, type WorkspaceFeature } from './features'
 import { workspaceViewPath } from './navigation'
 import { hasPlatformAccess, requireWorkspace, workspaceAccessLevels } from './session'
-import { staffMailer } from './staff-email'
-import { invitationDeliveryResult, staffInvitationLink } from './staff-invitation'
+import { staffInvitationAvailability, staffMailer } from './staff-email'
+import { invitationDeliveryResult, inviteCreationError, staffInvitationLink } from './staff-invitation'
 
 const department = z.preprocess(value => value || null, z.string().regex(/^[A-Z][A-Z0-9]{1,7}$/).nullable())
 const inviteInput = z.object({
@@ -50,11 +50,11 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
     invite_name:name, invite_title:title, supervisor, send_email:send,
   })
   const code = inviteCode(data)
-  if (error?.code === 'PT409') return { error: 'This role was archived. Choose another role.' }
-  if (error?.code === '23505') return { error: 'That email already belongs to a workspace member.' }
-  if (error?.code === 'PT429') return { error: 'Too many invitations. Wait a minute and try again.' }
-  if (error?.code === '23503') return { error: 'Choose an eligible manager and department from this workspace.' }
-  if (error || !code) return { error: 'The invitation could not be created. Check your access and pending invitations.' }
+  if (error || !code) {
+    if (!error || !['PT409','23505','PT429','23503','42501','PGRST202','42883','23514'].includes(error.code))
+      console.warn('Staff invitation could not be issued',{code:error?.code ?? 'invalid_response'})
+    return {error:inviteCreationError(error?.code,role==='super_admin' && !send)}
+  }
   revalidatePath('/w/'+wid+'/settings/team')
   revalidatePath('/w/'+wid+'/team')
   revalidatePath('/platform/users')
@@ -76,14 +76,19 @@ async function deliverStaffSetup(ctx: Awaited<ReturnType<typeof requireWorkspace
   }
   const reserved = await ctx.db.rpc('reserve_staff_invitation_delivery',{wid:ctx.workspace.id,invite_code:code})
   const attempt = reserved.data?.[0]
-  if (!attempt) return { error:'Invitation saved. Email delivery could not start. Retry from user management.', link }
+  const legacy = recipient && reserved.error && ['PGRST202','42883'].includes(reserved.error.code)
+    && await staffInvitationAvailability(code)==='active'
+  const to = attempt?.recipient ?? (legacy ? recipient : undefined)
+  if (!to) return { error:'Invitation saved. Email delivery could not start. Use the setup link or retry from user management.', link }
   const mail = staffMailer()
   const redirectTo = staffInvitationLink(canonicalAppOrigin() ?? undefined,code)
-  const provider = mail && redirectTo ? await mail(attempt.recipient,redirectTo).catch(() => ({status:0})) : {status:503}
+  const provider = mail && redirectTo ? await mail(to,redirectTo).catch(() => ({status:0})) : {status:503}
   const status = invitationDeliveryResult(provider)
-  const finish = await ctx.db.rpc('finish_staff_invitation_delivery',{delivery:attempt.delivery_id,result:status})
-  if (finish.error) console.warn('Invitation delivery status could not be recorded',{code:finish.error.code})
-  if (status==='accepted') return { sent:attempt.recipient }
+  if (attempt) {
+    const finish = await ctx.db.rpc('finish_staff_invitation_delivery',{delivery:attempt.delivery_id,result:status})
+    if (finish.error) console.warn('Invitation delivery status could not be recorded',{code:finish.error.code})
+  }
+  if (status==='accepted') return { sent:to }
   return { error:status==='rate_limited'
     ? 'Invitation saved. The email service is limiting sends. Retry from user management in a few minutes.'
     : 'Invitation saved. Email delivery failed. Retry from user management.', link }
@@ -93,6 +98,8 @@ export async function resendStaffInvitation(wid: string, target: string): Promis
   if (!z.uuid().safeParse(wid).success || !z.uuid().safeParse(target).success) return {error:'Refresh the invitation list and try again.'}
   const ctx = await requireWorkspace(wid)
   const rotated = await ctx.db.rpc('rotate_staff_setup_invitation',{wid,target})
+  if (rotated.error && ['PGRST202','42883'].includes(rotated.error.code))
+    return {error:'Resending from this list requires a database update. Create a new invitation if you still manage this membership.'}
   if (rotated.error?.code==='PT409') return {error:'A newer invitation is active. Resend it from the invitation list.'}
   if (rotated.error?.code==='PT429') return {error:'Wait a few minutes before sending another setup link.'}
   const code = inviteCode(rotated.data)

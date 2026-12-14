@@ -64,3 +64,32 @@ Four important independent review findings were addressed. SQL regressions now c
 | T16 | Namespaced the search and notification keys across shared headers. Local Chromium checks covered re-render and account switch. |
 
 Node 24.22.3 passed TypeScript, ESLint, the webpack production build, 64 Node tests, 21 SQL fixtures after replaying 138 migrations, and 13 Chromium/HTTP checks. PostgreSQL replay uses PGlite, and browser transport and provider fixtures use synthetic accounts and addresses. Hosted Realtime, SMTP, notification email and OS-level Web Push require authorized staging verification. The database ledger still ends at `20261213093341`. The eight prior remediation migrations and three continuation migrations remain local. The V5 regression matrix records the other open work, including full role removal, User Logs and staff UI, duration display controls, and independent Command Center date filters.
+
+## T17–T20 follow-up
+
+| Task | Implementation and evidence |
+|---|---|
+| T17 | The platform workspace directory offers scoped membership removal independently of global account deletion. The existing transactional RPC handles ownership transfer, workspace-scoped cleanup and audit. Chromium exercised all role labels and scoped confirmation. PostgreSQL tests covered transfer, self-removal, lower-role denial and custom-role dependencies. |
+| T18 | User Logs now has a bounded, compact record list, authorized result counts, Cairo date filters and stable timestamp/ID pagination. Display removals stay personal and write an audit entry. Staff removal uses the same accessible row menu and confirmation patterns. |
+| T19 | Tasks, Task Time and Time Log offer separate Auto, Minutes, Hours and Days display. Tasks uses the caller’s RLS and applies aggregate duration filters before pagination. Closed time is assigned to its Cairo start date and running time stays out of the totals. CSV retains canonical seconds. |
+| T20 | Date changes fetch their own section, retain other selections in the URL and leave the rest of the dashboard usable during a failure. A user can reset a single section. Current timers, account/source inventories and shortcut lists use current state. |
+
+### Dashboard date bases
+
+| Section | Date basis |
+|---|---|
+| Team totals | Tasks by creation, hours by entry start. Roster, projects and client directory counts are current. |
+| Member progress | Task creation and recorded completion history. |
+| Task analytics | Task creation. The assignment list, status counts and pagination share the same Cairo interval. |
+| Team performance | Tasks by creation, hours by entry start, and current roster with scheduled weekly targets. |
+| Assigned projects | Existing projects with tasks created in the selected range. |
+| Client accounts | Current account assignments, task creation and entry start. |
+| Listening analytics and personal listening | Signal collection time. Assigned sources and last provider sync are current. |
+| Management advisor | Recorded transition and review history with a backlog snapshot at the selected cutoff where available. |
+| Personal totals | The task cohort is date-filtered. Project and listening cards show current totals. |
+| Work queue and task progress | Tasks created during the selected Cairo interval, grouped according to current status. |
+| Mission Control | Task progress has its own date range. Active timers and navigation shortcuts describe current state. |
+
+Local production verification used Node 24.22.3. ESLint, TypeScript, the webpack build, 69 Node tests, 22 PostgreSQL fixtures after replaying 142 migrations, and 22 Chromium/HTTP checks passed. Screenshots were captured at 320 and 1440 pixels. The regression matrix records the hosted, concurrency and accessibility gaps that still need verification.
+
+Task analytics applies tracked-time thresholds and preserves the exact seconds when the display unit changes. The filter and responsive table were checked with the Search keyless-event case and the legacy invitation flow. The invitation form preserves the draft after a rejected submission. The email regression used a mocked provider.

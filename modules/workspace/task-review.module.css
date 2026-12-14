@@ -125,6 +125,7 @@
   .listStatus { inline-size:16%; }
   .listAssignee { inline-size:17%; }
   .listDue { inline-size:11%; }
+  .listLogged { inline-size:11%; }
   .listActionCell { inline-size:16%; }
   .listTable tbody .listActionCell { display:table-cell; }
   .listLabel { display:none; }

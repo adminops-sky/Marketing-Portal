@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { ArrowUpRight, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardList, Clock3, FolderKanban, Megaphone, Pencil, Plus, Users } from 'lucide-react'
 import { z } from 'zod'
 import { Empty, Field } from '@/components/fields'
-import { chartPeriod, chartPeriodParams, type PeriodQuery } from './command-center-period'
-import { ChartPeriodFilter } from './command-center-period-filter'
+import { chartPeriod, type PeriodQuery } from './command-center-period'
+import { DashboardRangeRegion } from './dashboard-range-region'
+import { PersonalSection } from './overview'
 import { LiveTime } from '@/components/live-time'
 import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
@@ -18,7 +19,6 @@ import { accountAction, deleteDirectoryRecord, saveAccountGroup } from './accoun
 import { accountGroupCatalog, accountGroupCode, accountOptions, canManageAccounts, isMissingAccountGroupRpc, legacyAccountGroups, type AccountGroup } from './time-management'
 import { DetailSheet } from './detail-sheet'
 import { DeleteRecordDialog } from './record-controls'
-import { TaskReviewSummary } from './task-review-summary'
 import { loadMissionControl } from './mission-control-data'
 import styles from './operations.module.css'
 
@@ -29,7 +29,7 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
   const period = chartPeriod(query)
   const canSeeTime = ctx.features.includes('time')
   const canSeeTasks = ctx.features.includes('tasks')
-  const mission = (canSeeTasks || canSeeTime) ? loadMissionControl(ctx,canSeeTasks,canSeeTime,period) : null
+  const mission = canSeeTime ? loadMissionControl(ctx,false,true,period) : null
   const destinations = [
     { view: 'tasks', name: 'Task board', description: 'See the current stage of the tasks you can access.', icon: ClipboardList, query: '?layout=board' },
     { view: 'accounts', name: 'Client accounts', description: 'See which accounts are available for time logging.', icon: BriefcaseBusiness, query: '' },
@@ -45,20 +45,15 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
 
   return <>
     <PageHeading title="Mission Control" description="Review task progress, check your timers, and open work that needs attention."/>
-    {canSeeTasks && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <strong className="text-sm">Tasks created in {period.label} · Cairo time</strong>
-      <ChartPeriodFilter key={chartPeriodParams(period).toString()} {...period} preserved={{}}/>
-    </div>}
     <div className={styles.missionGrid} data-with-aside={Boolean(canSeeTasks && (canSeeTime || links.length))}>
-      {canSeeTasks && <Suspense fallback={<MissionPanelLoading title="Task progress"/>}>
-        <MissionTaskProgress mission={mission} period={period.label}/>
-      </Suspense>}
+      {canSeeTasks && <DashboardRangeRegion ctx={ctx} section="mission-review" query={query}
+        render={selected=><PersonalSection ctx={ctx} section="mission-review" period={selected}/>}/>}
       {(canSeeTime || links.length>0) && <div className={styles.panelStack}>
         {canSeeTime && <Suspense fallback={<MissionPanelLoading title="Time tracker"/>}>
           <MissionTimerPanel mission={mission} wid={wid}/>
         </Suspense>}
         {links.length>0 && <section className="panel" aria-labelledby="operations-work">
-          <header className="panel-header"><h2 id="operations-work">Work and approvals</h2></header>
+          <header className="panel-header"><div><h2 id="operations-work">Work and approvals</h2><p>Shortcuts to live workspace views.</p></div></header>
           <ul className={styles.missionLinks}>
             {links.map(({ href, name, description, icon: Icon }) =>
               <li key={name}><Link href={href}>
@@ -84,13 +79,6 @@ function MissionPanelLoading({title}:{title:string}) {
   </section>
 }
 
-async function MissionTaskProgress({mission,period}:MissionData & {period:string}) {
-  const result = await mission
-  return <TaskReviewSummary mine={result?.mine??false}
-    period={period} totals={result?.data?.review ?? null}
-    trend={result?.data?.trend ?? []}/>
-}
-
 async function MissionTimerPanel({mission:pendingMission,wid}:MissionData & {wid:string}) {
   const mission = await pendingMission
   const timers = mission?.data?.timers ?? []
@@ -98,7 +86,7 @@ async function MissionTimerPanel({mission:pendingMission,wid}:MissionData & {wid
   const paused = mission?.data?.paused ?? timers.length-running
   return <section className={'panel '+styles.missionTimer} aria-labelledby="operations-timer-title">
     <header className="panel-header">
-      <div className={styles.missionTimerTitle}><Clock3 size={17} aria-hidden="true"/><h2 id="operations-timer-title">Time tracker</h2></div>
+      <div className={styles.missionTimerTitle}><Clock3 size={17} aria-hidden="true"/><div><h2 id="operations-timer-title">Time tracker</h2><p>Current timers only.</p></div></div>
       <Link className="quiet-link" href={workspaceViewPath(wid,'time')}>
         Open tracker <ArrowUpRight size={14} aria-hidden="true"/>
       </Link>

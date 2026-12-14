@@ -44,3 +44,16 @@ Use forward repair for isolated policy, RPC or grant mistakes. Do not roll back 
 - Use synthetic staging accounts for permission, device switch and retry tests. Verify scheduled worker invocation, receiving-browser notification, unsubscribing, email acceptance and real delivery before enabling channels for production users. Coordinate application deployment separately.
 
 Implementation references: [Supabase Realtime Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes), [Supabase Auth SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [VAPID RFC 8292](https://www.rfc-editor.org/rfc/rfc8292.html), [PushManager subscription](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe), and [Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys).
+
+## T17–T20 local migrations
+
+| Local migration | Purpose |
+|---|---|
+| `20261214113137_platform_log_query_and_audit.sql` | Authorized dated log pages and immutable audit events for changes to log visibility. |
+| `20261214113407_scoped_task_board_duration.sql` | Caller-RLS task totals and pre-pagination duration filtering. |
+
+Read-only hosted verification on December 14 found 127 versions through `20261213093341`. The existing membership-removal and dashboard RPCs are present. The live database lacks `private.time_duration_window(text)`, introduced in the earlier local `20261213205236_scoped_time_duration.sql`. Keep these migrations in ledger order. Verify the complete upgrade and recovery procedure in a hosted-equivalent environment before applying the pending chain.
+
+The two additional dashboard migrations, `20261214115232_personal_dashboard_listening_range.sql` and `20261214154913_task_analytics_duration_filter.sql`, provide personal Listening date buckets and Task analytics duration filters. The personal Listening report preserves the default seven-day view on the previous schema. Unfiltered Task analytics still uses its existing RPC. The tracked-time filter depends on the earlier duration-validation migration.
+
+Read-only inspection also confirmed that the deployed invitation issuer requires email for Super Admin invitations and has no delivery reservation or outbox RPC. The app retains explicit email delivery on this schema after verifying a freshly issued link is active. Code-only invitations and automatic retries continue to depend on the newer invitation schema.

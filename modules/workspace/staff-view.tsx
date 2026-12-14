@@ -189,7 +189,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
     ids.length ? ctx.db.rpc('staff_reporting_lines',{wid,members:ids}) : null,
     staffManagerOptions(ctx,departmentNames),
     ctx.platformAdmin && members.data.some(member=>member.member_role==='owner' && member.member_id!==ctx.user)
-      ? ctx.db.rpc('staff_directory',{wid}).select('member_id,display_name,email').order('display_name').order('member_id') : null,
+      ? ctx.db.rpc('platform_user_accounts',{wid}).eq('approval_pending',false).order('display_name').order('member_id') : null,
   ])
   const roleError = roles?.error ?? assignments?.error
   if (roleError && !['PGRST202','42883'].includes(roleError.code)) throw new Error('Staff role assignments are unavailable')
@@ -310,7 +310,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
                   aria-label={'Edit staff details for '+name}><Pencil aria-hidden="true"/>Edit details</Link>}
                 {(canEdit || canRemove) ? <StaffRowActions name={name} removalActions={canRemove && <MemberLifecycleControls
                   wid={wid} member={member.member_id} name={name} email={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? member.email : null} filters={listFilters}
-                  owner={role==='owner'} platformAdmin={ctx.platformAdmin} successors={role==='owner' && ctx.platformAdmin
+                  workspaceName={ctx.workspace.name} roleLabel={roleName} keepsPlatformAccess={platformMember} owner={role==='owner'} platformAdmin={ctx.platformAdmin} successors={role==='owner' && ctx.platformAdmin
                     ? (ownerCandidates?.data ?? []).filter(person=>person.member_id!==member.member_id)
                       .map(person=>({id:person.member_id,name:person.display_name || person.email || 'Workspace member'})) : undefined}
                   destinations={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? destinations.data ?? [] : []}/>}>

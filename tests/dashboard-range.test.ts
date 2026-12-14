@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { dashboardQuery, dashboardSections, initialSectionPeriod, sectionPeriod } from '../modules/workspace/dashboard-range.ts'
+import { activityRangeDays,reportingDays } from '../modules/workspace/command-center-period.ts'
+
+test('dashboard ranges round-trip by section and leave unrelated sections and query scopes independent',()=>{
+  const query={'range-team-performance':'last7','range-task-analytics':'month','range-external':'ignored',status:'review'}
+  const team=initialSectionPeriod('team-performance',query)
+  const analytics=initialSectionPeriod('task-analytics',query)
+  assert.equal(team.selection,'last7')
+  assert.equal(analytics.selection,'month')
+  assert.equal(activityRangeDays(team.period.date,team.period.end!),7)
+  assert.equal(reportingDays(analytics.period).from_day.slice(-2),'01')
+  assert.equal(dashboardQuery(query).toString(),'range-team-performance=last7&range-task-analytics=month')
+  const other=initialSectionPeriod('work-queue',{...query,period:'day',date:'2026-01-10'})
+  assert.equal(other.period.date,'2026-01-10')
+  assert.ok(Object.keys(dashboardSections).includes('mission-review'))
+})
+
+test('custom ranges are inclusive Cairo dates with a bounded and valid selection',()=>{
+  const custom=sectionPeriod('member-progress','custom:2024-04-25:2024-04-27',{})
+  assert.ok(custom)
+  assert.deepEqual(reportingDays(custom),{from_day:'2024-04-25',to_day:'2024-04-27'})
+  assert.equal(sectionPeriod('member-progress','custom:2024-02-30:2024-03-02',{}),null)
+  assert.equal(sectionPeriod('member-progress','custom:2024-04-27:2024-04-25',{}),null)
+  assert.equal(sectionPeriod('member-progress','custom:2024-04-27:2025-04-25',{}),null)
+  assert.equal(sectionPeriod('member-progress','custom:2099-01-01:2099-01-02',{}),null)
+})

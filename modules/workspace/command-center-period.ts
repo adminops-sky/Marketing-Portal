@@ -1,4 +1,4 @@
-import { portalWallTime } from '@/lib/portal-time'
+import { portalWallTime } from '../../lib/portal-time.ts'
 
 type CalendarPeriod = 'day' | 'month' | 'year'
 export type ChartPeriod = CalendarPeriod | 'range'

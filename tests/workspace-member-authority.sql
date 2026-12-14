@@ -76,6 +76,20 @@ begin
     perform public.remove_workspace_staff(wid,u[3]);
     raise exception 'Sole workspace owner removed';
   exception when sqlstate 'PT412' then null; end;
+  perform set_config('request.jwt.claim.sub',u[5]::text,true);
+  begin
+    perform public.remove_workspace_access(wid,u[3],u[10]);
+    raise exception 'Workspace Admin transferred ownership';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub',u[1]::text,true);
+  perform public.remove_workspace_access(wid,u[3],u[10]);
+  if not exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=u[10] and m.role='owner')
+    or exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=u[3])
+    then raise exception 'Ownership did not move with the scoped removal'; end if;
+  begin
+    perform public.remove_workspace_access(wid,u[1],u[10]);
+    raise exception 'Super Admin removed their own membership';
+  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 do $$ begin
@@ -85,5 +99,9 @@ do $$ begin
    or exists(select 1 from public.workspace_members where workspace_id='93000000-0000-4000-8000-000000000001'
       and right(user_id::text,1) in ('2','4','6','8'))
  then raise exception 'Removal affected protected data or missed a peer'; end if;
+ if not exists(select 1 from private.user_events e where e.event_code='staff_removed'
+   and e.workspace_id='93000000-0000-4000-8000-000000000001'
+   and e.subject_id='91000000-0000-4000-8000-000000000003'
+   and e.actor_id='91000000-0000-4000-8000-000000000001') then raise exception 'Removal audit missing'; end if;
 end $$;
 rollback;

@@ -105,6 +105,20 @@ export async function savePlatformUser(wid:string|null, member:string, _previous
   return destination(wid,'platformAccountUpdated')
 }
 
+export async function removePlatformWorkspaceMember(wid:string,member:string,_previous:string,form:FormData) {
+  const [{db,user},platformAdmin]=await Promise.all([authenticated(),hasPlatformAccess()])
+  const successor=z.preprocess(value=>value || null,z.uuid().nullable()).safeParse(form.get('successor'))
+  if (!platformAdmin || member===user || !z.uuid().safeParse(wid).success || !z.uuid().safeParse(member).success)
+    return 'Only another Super Admin can remove this workspace membership.'
+  if (!successor.success) return 'Choose an eligible successor.'
+  const {error}=await db.rpc('remove_workspace_access',{wid,member,successor:successor.data})
+  if (error?.code==='PT412') return 'Choose an approved workspace member to become the new owner.'
+  if (error?.code==='23503') return 'That person is no longer eligible. Choose another workspace member.'
+  if (error?.code==='42501') return 'This membership is already removed or your access has changed.'
+  if (error) return errors[error.code] ?? 'Workspace access could not be removed. Try again.'
+  return destination(wid,'platformWorkspaceAccessRemoved')
+}
+
 export async function removePlatformUser(wid:string|null, member:string, _previous:string, form:FormData) {
   const {db}=await authenticated()
   const confirmation=signInEmail.safeParse(form.get('confirmation'))

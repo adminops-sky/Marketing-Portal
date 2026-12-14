@@ -1,3 +1,8 @@
+import { LoggedTime } from './logged-time-value'
+import { LoggedTimeControl } from './logged-time-control'
+import { DurationFields } from './duration-fields'
+import { durationQueryParams } from './duration-filter'
+import { periods,reviewStates } from './time-management'
 import { z } from 'zod'
 import { buttonVariants } from '@/components/ui/button'
 import { notFound } from 'next/navigation'
@@ -95,6 +100,29 @@ export async function Tasks({ ctx, create, ...filters }: TaskFilters & { ctx:Con
       'Track your department’s work and review tasks assigned to your team.'}
       action={work.selected ? <Link className={buttonVariants({variant:'outline'})} href={work.path}>All tasks</Link> : <TaskLayout work={work} layout={layout}/>}/>
     {!work.selected && <TaskFiltersBar work={work} layout={layout}/>}
+    {ctx.features.includes('time') && <section className="panel p-3" aria-label="Task logged time">
+      <div className="grid gap-3">
+        <div className="max-w-48"><LoggedTimeControl/></div>
+        {!work.selected && <form method="get" action={work.path+'#task-list'} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Filter task logged time">
+          <input type="hidden" name="layout" value={layout}/>
+          {work.mine && <input type="hidden" name="mine" value="1"/>}
+          {work.person && <input type="hidden" name="person" value={work.person}/>}
+          {work.viewDepartment && <input type="hidden" name="department" value={work.viewDepartment}/>}
+          <input type="hidden" name="display" value={work.display}/>
+          <FormSelect label="Logged time period" name="taskPeriod"
+            defaultValue={typeof work.timeQuery.taskPeriod==='string' ? work.timeQuery.taskPeriod : 'all'}
+            options={Object.entries(periods).map(([value,label])=>({value,label}))}/>
+          <FormSelect label="Time review status" name="taskReview"
+            defaultValue={typeof work.timeQuery.taskReview==='string' ? work.timeQuery.taskReview : 'all'}
+            options={[{value:'all',label:'All statuses'},...Object.entries(reviewStates).map(([value,label])=>({value,label}))]}/>
+          <DurationFields key={JSON.stringify(work.timeQuery)} query={work.timeQuery}/>
+          <button type="submit" className={buttonVariants({variant:'outline'})}>Apply time filters</button>
+          <Link href={work.path+'?'+new URLSearchParams({layout,display:work.display,...(work.mine?{mine:'1'}:{}),
+            ...(work.person?{person:work.person}:{}),...(work.viewDepartment?{department:work.viewDepartment}:{})})+'#task-list'}
+            className={buttonVariants({variant:'ghost'})}>Reset time filters</Link>
+        </form>}
+      </div>
+    </section>}
     {person && <div className={styles.filtered}><span>Assigned to</span>{displayPerson(work,person)}
       <Link className="quiet-link" href={work.view(layout==='board',false)}>Clear assignee</Link>
     </div>}
@@ -128,7 +156,9 @@ function TaskFiltersBar({work,layout}: {work:TaskWorkspace; layout:TaskFilters['
       <Link href={view(layout==='board',false)} aria-current={!mine?'page':undefined}>{companyScope ? 'Workspace tasks' : 'Department tasks'}</Link>
       <Link href={view(layout==='board',true)} aria-current={mine?'page':undefined}>My tasks</Link>
     </nav>
-    {companyScope && !mine && <TaskDepartmentFilter key={viewDepartment} path={path} layout={layout} selected={viewDepartment} departments={departments}/>}
+    {companyScope && !mine && <TaskDepartmentFilter key={viewDepartment} path={path} layout={layout} selected={viewDepartment} departments={departments}
+      preserved={{...durationQueryParams(work.timeQuery),display:work.display,...Object.fromEntries(['taskPeriod','taskReview'].flatMap(key=>
+        typeof work.timeQuery[key]==='string' ? [[key,work.timeQuery[key]]] : []))}}/>}
   </div>
 }
 
@@ -169,6 +199,7 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
     const canMove = ctx.sectionLevels.tasks!=='view' && (canManage || own)
     return {
       ...task,
+      loggedTime:ctx.features.includes('time') ? <LoggedTime seconds={task.logged_seconds} unit={work.display}/> : null,
       destination:task.project_id ? work.projectName.get(task.project_id) ?? 'Project'
         : work.clientName.get(task.client_account_id ?? '') ?? 'Client account',
       assignee:renderAssignment(work,task,canManage),
@@ -181,10 +212,11 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
         description="Saved time entries are kept." action={deleteTask.bind(null,wid,task.id)}/> : null,
     }
   })
-  const filtered = person || viewDepartment
+  const filtered = person || viewDepartment || (typeof work.timeQuery.duration==='string' && work.timeQuery.duration!=='any')
   const showActions = rows.some(task=>task.canMove || task.review || task.removal)
   return <div id="task-list">
-    {!rows.length ? <section className="panel"><Empty title={filtered ? 'No matching tasks' : 'No tasks yet'}>
+    {taskPage.durationError && <p className="notice warning" role="alert">{taskPage.durationError}</p>}
+    {taskPage.durationError ? null : !rows.length ? <section className="panel"><Empty title={filtered ? 'No matching tasks' : 'No tasks yet'}>
       {filtered ? <>No tasks match these filters. <Link className="quiet-link" href={path+(board?'?layout=board':'')}>Clear filters</Link></>
         : mine ? 'New assignments will appear here.' : 'Tasks for this workspace will appear here.'}
     </Empty></section> : board ? <TaskBoard moveAction={move} tasks={rows}/> :
@@ -196,6 +228,7 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
             <th scope="col" role="columnheader" className={styles.listStatus}>Status</th>
             <th scope="col" role="columnheader" className={styles.listAssignee}>Assignee</th>
             <th scope="col" role="columnheader" className={styles.listDue}>Due</th>
+            {ctx.features.includes('time') && <th scope="col" role="columnheader" className={styles.listLogged}>Logged time</th>}
             {showActions && <th scope="col" role="columnheader" className={styles.listActionCell}>Actions</th>}
           </tr></thead>
           <tbody role="rowgroup">{rows.map(task=><tr key={task.id} id={'task-'+task.id} role="row">
@@ -215,6 +248,7 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
             <td role="cell" className={styles.listDue}>
               <span className={styles.listLabel} aria-hidden="true">Due</span>{task.due ? <time dateTime={task.due}>{task.due}</time> : 'No due date'}
             </td>
+            {task.loggedTime && <td role="cell"><span className={styles.listLabel} aria-hidden="true">Logged time</span>{task.loggedTime}</td>}
             {showActions && <td role="cell" className={styles.listActionCell}>
               {(task.canMove || task.review || task.removal) && <div className={styles.listActions}>
                 {task.canMove && <TaskStatusControl task={task.id} title={task.title} status={task.status} moves={task.moves} action={move}/>}

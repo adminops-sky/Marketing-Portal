@@ -2,6 +2,9 @@ import { notFound } from 'next/navigation'
 import 'server-only'
 import { z } from 'zod'
 import { canAssignTaskTo, isPersonalTaskRole, taskOperators, type Role } from './contracts'
+import { durationQueryParams } from './duration-filter'
+import { loggedUnit } from './logged-time'
+import type { TimeQuery } from './time-management'
 import { projects, signalForTask, tasks } from './data'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { workspaceViewPath } from './navigation'
@@ -10,10 +13,10 @@ import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 export type TaskFilters = { selected?:unknown;
-  mine:boolean; layout:'board'|'list'; signal?:unknown; department?:unknown; page?:unknown; person?:unknown
+  mine:boolean; layout:'board'|'list'; signal?:unknown; department?:unknown; page?:unknown; person?:unknown; timeQuery?:TimeQuery
 }
 
-export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layout, signal, department, person:rawPerson,selected:rawSelected, page:rawPage }:TaskFilters) {
+export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layout, signal, department, person:rawPerson,selected:rawSelected, page:rawPage,timeQuery={} }:TaskFilters) {
   const personalOnly = isPersonalTaskRole(ctx.role)
   const mine = requestedMine || personalOnly
   const person = mine ? undefined : z.uuid().safeParse(rawPerson).data
@@ -30,7 +33,7 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
   const requestedPage = typeof rawPage==='string' && /^\d{1,5}$/.test(rawPage) ? Math.max(1, Number(rawPage)) : 1
   const size = layout==='board' ? 60 : 25
   const [taskPage, projectRows, clients, roster, departments, source, progress] = await Promise.all([
-    tasks(ctx,mine,viewDepartment,requestedPage,size,person,selected),
+    tasks(ctx,mine,viewDepartment,requestedPage,size,person,selected,timeQuery),
     hasProjects ? projects(ctx) : [],
     hasAccounts ? ctx.db.from('time_accounts').select('id,name,archived_at').eq('workspace_id',wid).order('name').order('id') : null,
     ctx.db.rpc('workspace_people',{wid}),
@@ -69,6 +72,8 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
     detail:member.department_code || ctx.roleNames[member.member_role as Role],searchText:member.display_name || member.email || undefined,
   }))
   const view = (board:boolean, own:boolean, next=1, member?:string) => path + '?' + new URLSearchParams({
+    ...durationQueryParams(timeQuery),
+    ...Object.fromEntries(['display','taskPeriod','taskReview'].flatMap(key=>typeof timeQuery[key]==='string' ? [[key,timeQuery[key]]] : [])),
     layout:board?'board':'list', ...(own?{mine:'1'}:{}), ...(!own && viewDepartment?{department:viewDepartment}:{}),
     ...(!own && member?{person:member}:{}), ...(next>1 ? {page:String(next)} : {}),
   })
@@ -89,7 +94,7 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
     }
   })
   return {
-    selected,wid,path,signalPath, source, sourceId, hasProjects, hasAccounts:hasAccounts && taskPage.clientTasksReady, projectRows, personalOnly, companyScope, mine, person,
+    display:loggedUnit(timeQuery.display), timeQuery, selected,wid,path,signalPath, source, sourceId, hasProjects, hasAccounts:hasAccounts && taskPage.clientTasksReady, projectRows, personalOnly, companyScope, mine, person,
     clientOptions:taskPage.clientTasksReady ? clientRows.filter(client=>client.archived_at===null) : [], clientName,
     viewDepartment, departments:departments?.data ?? [], canCreate, page, size, items, taskPage, projectName,
     membersById, memberLabel, photos, assignmentOptions, canAssign, view, progressViewRows, progressError:progress.error,

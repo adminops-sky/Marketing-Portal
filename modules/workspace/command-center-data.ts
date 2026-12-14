@@ -1,6 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
-import type { chartPeriod } from './command-center-period'
+import { reportingDays, type chartPeriod } from './command-center-period'
 import type { requireWorkspace } from './session'
 
 const count = z.number().int().nonnegative()
@@ -44,4 +44,20 @@ export async function commandCenterAnalytics(ctx:Awaited<ReturnType<typeof requi
   const analytics = schema.safeParse(result.data)
   if (!analytics.success) console.warn('Unexpected Command center analytics response', analytics.error.issues.map(issue=>issue.path.join('.')))
   return analytics.data ?? null
+}
+
+
+export async function personalListeningActivity(ctx:Awaited<ReturnType<typeof requireWorkspace>>,period:ReturnType<typeof chartPeriod>) {
+  const result=await ctx.db.rpc('dashboard_listening_activity',{wid:ctx.workspace.id,...reportingDays(period)})
+    .abortSignal(AbortSignal.timeout(8000))
+  if (['PGRST202','42883'].includes(result.error?.code ?? '')) {
+    const days=reportingDays(period)
+    if (days.to_day===period.today && Date.parse(days.to_day)-Date.parse(days.from_day)===6*86_400_000) {
+      const previous=await ctx.db.rpc('overview',{wid:ctx.workspace.id}).abortSignal(AbortSignal.timeout(8000))
+      const legacy=z.object({series,last_sync:z.string().nullable()}).safeParse(previous.data).data
+      return legacy ? {series:legacy.series,breakdown:[],lastSync:legacy.last_sync} : null
+    }
+  }
+  if (result.error) return null
+  return z.object({series,breakdown,lastSync:z.string().nullable()}).safeParse(result.data).data ?? null
 }

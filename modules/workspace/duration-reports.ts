@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import type { requireWorkspace } from './session'
+import { loggedUnit } from './logged-time'
 import { durationBounds, durationQueryParams } from './duration-filter'
 import { timeFilters, type TimeQuery } from './time-management'
 
@@ -13,7 +14,7 @@ export const taskTimeDashboard = z.object({
 export function durationReportParams(query:TimeQuery, role:string) {
   const {page,kind,scope,period,status}=timeFilters(query,role)
   return {
-    ...durationQueryParams(query),scope,period,status,page:String(page),
+    ...durationQueryParams(query),display:loggedUnit(query.display),scope,period,status,page:String(page),
     ...(query.report==='tasks' ? {report:'tasks'} : {kind}),
   }
 }

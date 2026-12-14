@@ -4,7 +4,7 @@ begin;
 create temporary table fixture_ids(name text primary key, id uuid not null);
 insert into fixture_ids
 select name, gen_random_uuid()
-from unnest(array['owner','new_owner','member','other_owner','workspace','other_workspace','project','other_project','task']) name;
+from unnest(array['owner','new_owner','member','other_owner','workspace','other_workspace','project','other_project','task','source','other_source']) name;
 create function pg_temp.fixture_id(key text) returns uuid language sql stable as $$
   select id from fixture_ids where name=key
 $$;
@@ -29,6 +29,14 @@ insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) va
 insert into public.projects(id,workspace_id,name) values
   (pg_temp.fixture_id('project'),pg_temp.fixture_id('workspace'),'Delivery plan'),
   (pg_temp.fixture_id('other_project'),pg_temp.fixture_id('other_workspace'),'Other plan');
+insert into private.workspace_feature_overrides(workspace_id,user_id,settings)
+values (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('member'),'{"listening":true}');
+insert into public.sources(id,workspace_id,project_id,name,platform,reference) values
+  (pg_temp.fixture_id('source'),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Home source','facebook_page','dashboardhome'),
+  (pg_temp.fixture_id('other_source'),pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('other_project'),'Other source','facebook_page','dashboardother');
+insert into public.signals(workspace_id,project_id,source_id,external_id,content,search_text,observed_at) values
+  (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),pg_temp.fixture_id('source'),'home-signal','Home signal','home signal',now()),
+  (pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('other_project'),pg_temp.fixture_id('other_source'),'other-signal','Other signal','other signal',now());
 insert into public.tasks(id,workspace_id,project_id,title,created_by,assignee,status,review_rating) values
   (pg_temp.fixture_id('task'),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Member task',pg_temp.fixture_id('owner'),pg_temp.fixture_id('member'),'doing',null),
   (gen_random_uuid(),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('project'),'Owner task',pg_temp.fixture_id('owner'),pg_temp.fixture_id('owner'),'approved',4),
@@ -58,6 +66,10 @@ do $$ begin
   if (select count(*) from private.portal_notification_events where resource_id=pg_temp.fixture_id('task') and detail_code='due')<>1
     then raise exception 'Expected one deadline alert'; end if;
 end $$;
+insert into public.time_entries(workspace_id,user_id,task_id,entry_kind,state,started_at,ended_at,elapsed_seconds)
+values(pg_temp.fixture_id('workspace'),pg_temp.fixture_id('member'),pg_temp.fixture_id('task'),'task','stopped',
+  greatest(date_trunc('day',statement_timestamp() at time zone 'Africa/Cairo') at time zone 'Africa/Cairo',
+    statement_timestamp()-interval '90 minutes'),statement_timestamp(),5400);
 select set_config('request.jwt.claim.sub',pg_temp.fixture_id('owner')::text,true);
 set local role authenticated;
 
@@ -82,6 +94,17 @@ begin
     or public.command_center_period_tasks(wid,null,'all',1,today-1,today-1)->>'total' is distinct from '0'
     or public.management_advisor_period(wid,today,today)->'current' is null
     then raise exception 'Period dashboard failed'; end if;
+  if public.command_center_duration_tasks(wid,null,'all',1,today,today,3600,5400,false)
+      #>>'{rows,0,seconds}' is distinct from '5400'
+    or public.command_center_duration_tasks(wid,null,'all',1,today,today,3600,5400,false)
+      #>>'{statuses,doing}' is distinct from '1'
+    or public.command_center_duration_tasks(wid,null,'all',1,today,today,3600,5400,true)->>'total' is distinct from '0'
+    or public.command_center_duration_tasks(wid,null,'all',2,today,today,3600,5400,false)->'rows' is distinct from '[]'::jsonb
+    then raise exception 'Tracked-time scope, boundaries, counts or pagination changed'; end if;
+  begin
+    perform public.command_center_duration_tasks(outside,null,'all',1,today,today,1,null,false);
+    raise exception 'Foreign tracked-time rows visible';
+  exception when insufficient_privilege then null; end;
   if (select count(*) from public.tasks where workspace_id=wid)<>2 or page->>'total' is distinct from '2'
     or period->'tasks'->>'assigned' is distinct from '2'
     or (select sum(active+in_review+finished) from public.task_progress_details(wid,null,false)) is distinct from 2::numeric
@@ -165,6 +188,14 @@ declare
   wid uuid := pg_temp.fixture_id('workspace');
   mine jsonb := public.mission_control_summary(wid,true,true,false);
 begin
+  if (public.dashboard_listening_activity(wid,(now() at time zone 'Africa/Cairo')::date,
+    (now() at time zone 'Africa/Cairo')::date)->'series'->0->>'total')::integer is distinct from 1
+    then raise exception 'Personal Listening did not count the member-visible signal'; end if;
+  begin
+    perform public.dashboard_listening_activity(pg_temp.fixture_id('other_workspace'),(now() at time zone 'Africa/Cairo')::date,
+      (now() at time zone 'Africa/Cairo')::date);
+    raise exception 'Personal Listening exposed a foreign workspace';
+  exception when insufficient_privilege then null; end;
   if not (mine->'review' @> '{"active":1,"finished":0,"rated":0}')
     or (select sum(active+in_review+finished) from public.task_progress_details(wid,null,true)) is distinct from 1::numeric
     then raise exception 'Member chart includes another assignee'; end if;

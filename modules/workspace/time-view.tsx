@@ -1,3 +1,6 @@
+import { LoggedTime } from './logged-time-value'
+import { LoggedTimeControl } from './logged-time-control'
+import { loggedUnit } from './logged-time'
 import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import Link from "next/link";
 import { Suspense } from "react";
@@ -529,6 +532,7 @@ async function TimeLog({
   isFortnight: boolean;
 }) {
   const wid = ctx.workspace.id;
+  const display=loggedUnit(query.display);
   const path = workspaceViewPath(wid, "time");
   function pageLink(page: number) {
     return (
@@ -541,6 +545,7 @@ async function TimeLog({
         status: filters.status,
         page: String(page),
         ...filters.durationParams,
+        display,
       }) +
       "#time-log-title"
     );
@@ -618,7 +623,7 @@ async function TimeLog({
                 {item.accountName && <small>{item.accountName}</small>}
                 <small className={styles.onMobile}>
                   {portalWallTime(item.startedAt).day} ·{" "}
-                  {compactDuration(item.seconds)}
+                  <LoggedTime seconds={item.seconds} unit={display}/>
                 </small>
               </th>
               <td className={styles.fromTablet}>
@@ -630,7 +635,7 @@ async function TimeLog({
                 </small>
               </td>
               <td className={styles.fromTablet + " " + styles.numeric}>
-                {compactDuration(item.seconds)}
+                <LoggedTime seconds={item.seconds} unit={display}/>
                 <br />
                 <small>
                   {item.source === "legacy"
@@ -692,6 +697,7 @@ async function TimeLog({
             </p>
           )}
         </div>
+        <LoggedTimeControl/>
         {ctx.features.includes('tasks') && <Link className={buttonVariants({variant:'outline'})}
           href={path+'?'+new URLSearchParams({...durationReportParams(query,ctx.role),report:'tasks',page:'1'})+'#time-log-title'}>View task time</Link>}
         <dl className={styles.logStats}>
@@ -701,11 +707,11 @@ async function TimeLog({
           </div>
           <div>
             <dt>Logged</dt>
-            <dd>{compactDuration(dashboard.summary?.seconds ?? 0)}</dd>
+            <dd><LoggedTime seconds={dashboard.summary?.seconds ?? 0} unit={display}/></dd>
           </div>
           <div>
             <dt>Approved</dt>
-            <dd>{compactDuration(dashboard.summary?.approvedSeconds ?? 0)}</dd>
+            <dd><LoggedTime seconds={dashboard.summary?.approvedSeconds ?? 0} unit={display}/></dd>
           </div>
         </dl>
       </header>

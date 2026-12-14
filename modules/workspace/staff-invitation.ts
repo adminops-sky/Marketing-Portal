@@ -70,6 +70,22 @@ export function invitationNextStep(approval: string | null, { hasCode, recipient
   return 'accept'
 }
 
+export function inviteCreationError(code:string|undefined,codeOnlySuperAdmin:boolean) {
+  if (code==='42501' && codeOnlySuperAdmin)
+    return 'This database may require email delivery for Super Admin invitations. Choose Send setup email or check your workspace access.'
+  switch (code) {
+    case '42501': return 'Your current access does not allow this invitation or replacing the pending invitation.'
+    case 'PT409': return 'This role was archived. Choose another role.'
+    case '23505': return 'That email already belongs to a workspace member.'
+    case 'PT429': return 'Too many invitations. Wait a minute and try again.'
+    case '23503': return 'Choose an eligible manager and department from this workspace.'
+    case '23514': return 'Check the invitation fields and the workspace’s pending invitation limit.'
+    case 'PGRST202':
+    case '42883': return 'Staff invitations require the latest workspace database update.'
+    default: return 'The invitation could not be created. Refresh and try again.'
+  }
+}
+
 export function invitationDeliveryResult(error: { status?: number; code?: string } | null) {
   if (!error) return 'accepted'
   if (error.status === 429 || error.code === 'over_email_send_rate_limit') return 'rate_limited'

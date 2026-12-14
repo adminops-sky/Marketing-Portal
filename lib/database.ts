@@ -59,6 +59,9 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Returns:{entity_kind:string;entity_id:string;title:string}[] }
       time_log_duration: { Args:{wid:string;period_code:string;scope_code:string;kind_filter:string;status_filter:string;
         page_number:number;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number}; Returns:Json }
+      tasks_with_logged_time: { Args:{wid:string;department:string|null;person:string|null;task:string|null;period_code:string;
+        status_filter:string;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean};
+        Returns:(Database['public']['Tables']['tasks']['Row'] & {logged_seconds:number|null})[] }
       task_time_duration: { Args:{wid:string;period_code:string;scope_code:string;status_filter:string;page_number:number;
         min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number}; Returns:Json }
       enqueue_staff_invitation_delivery: { Args:{wid:string;invite_code:string;sealed:string}; Returns:boolean }
@@ -70,7 +73,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       finish_staff_invitation_delivery: { Args:{delivery:string;result:string}; Returns:undefined }
       rotate_staff_setup_invitation: { Args:{wid:string;target:string}; Returns:string }
       command_center_period_analytics: { Args: { wid:string; period_unit:string; anchor_day:string }; Returns:Json }
+      dashboard_listening_activity: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
       command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
+      command_center_duration_tasks: { Args:{wid:string;person:string|null;stage:string;page_number:number;from_day:string;to_day:string;
+        min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean}; Returns:Json }
       command_center_period_tasks: { Args: { wid:string; person:string|null; stage:string; page_number:number; from_day:string; to_day:string }; Returns:Json }
       mission_control_period: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean;from_day:string;to_day:string}; Returns:Json }
       management_advisor_period: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
@@ -209,6 +215,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Returns: { event_id: number; happened_at: string; event_code: string; actor_email: string | null;
           user_email: string | null; same_user: boolean; workspace_name: string | null }[]
       }
+      platform_user_log_page: { Args:{category:string;person:string;before_event:number|null;removed:boolean;from_day:string|null;to_day:string|null};
+        Returns:{total:number;items:ApplicationDatabase['public']['Functions']['platform_user_log_view']['Returns']} }
       platform_user_log_view: {
         Args: { category:string; person:string; before_event:number|null; removed:boolean }
         Returns: ApplicationDatabase['public']['Functions']['platform_user_events']['Returns']

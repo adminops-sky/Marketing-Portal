@@ -18,11 +18,13 @@ import { AssigneePicker } from '@/modules/workspace/assignee-picker'
 import { staffManagerOptions } from '@/modules/workspace/staff-manager-options'
 import { RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { hasPlatformAccess, requireWorkspace } from '@/modules/workspace/session'
+import { WorkspaceRemovalControl } from '@/modules/workspace/member-lifecycle-controls'
+import { StaffRowActions } from '@/modules/workspace/staff-row-actions'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { InvitationCancelControl } from '@/modules/workspace/invitation-cancel-control'
 import { AccountRoleFields } from './account-role-fields'
 import { PlatformInviteForm } from './invite-form'
-import { createPlatformUser, removePlatformUser, revokeSuperAdmin, savePlatformUser } from './actions'
+import { createPlatformUser, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser } from './actions'
 import styles from '../platform.module.css'
 
 export const metadata={title:'Manage users'}
@@ -65,6 +67,13 @@ export default async function PlatformUsers({searchParams}:{
     return '/platform/users'+(params.size?'?'+params:'')
   }
 
+  const visibleIds=list.data?.map(row=>row.member_id) ?? []
+  const workspaceRoles=wid && superAdmin && visibleIds.length ? await db.from('workspace_members')
+    .select('user_id,role').eq('workspace_id',wid).in('user_id',visibleIds) : null
+  const actualRoles=new Map(workspaceRoles?.data?.map(row=>[row.user_id,row.role]))
+  const ownerCandidates=wid && [...actualRoles.values()].includes('owner')
+    ? await db.rpc('platform_user_accounts',{wid}).eq('approval_pending',false).order('display_name').order('member_id')
+    : null
   const availableRoles=ctx?.builtinRoles.filter(option=>option.code!=='owner' && (superAdmin || !['admin','md'].includes(option.code))) ?? []
   const departmentRows=departments?.data ?? []
   const departmentNames=new Map(departmentRows.map(item=>[item.code,item.name]))
@@ -145,6 +154,12 @@ export default async function PlatformUsers({searchParams}:{
         list.data.length ? <ul className={styles.list}>
           {list.data.map(row=>{
             const name=row.display_name || row.email || 'User'
+            const scopedRemoval=wid && ctx && superAdmin && row.member_id!==user && actualRoles.has(row.member_id)
+              ? <WorkspaceRemovalControl name={name} workspace={ctx.workspace.name} role={roleName(row)} keepsPlatformAccess={row.member_role==='super_admin'}
+                owner={actualRoles.get(row.member_id)==='owner'} successors={ownerCandidates?.data?.filter(candidate=>candidate.member_id!==row.member_id)
+                  .map(candidate=>({id:candidate.member_id,name:candidate.display_name || candidate.email || 'Workspace member'})) ?? []}
+                action={removePlatformWorkspaceMember.bind(null,wid,row.member_id)}/>
+              : null
             return <li key={row.member_id} className={styles.userRow}>
               <div className={styles.userIdentity}>
                 <strong><bdi>{name}</bdi></strong>
@@ -158,9 +173,10 @@ export default async function PlatformUsers({searchParams}:{
                 {row.approval_pending ? <small className={styles.pending}>Awaiting approval</small>
                   : <small>Created <time dateTime={row.created_at}>{formatPortalTime(row.created_at)}</time></small>}
               </div>
-              {(row.editable || (row.deletable && row.email)) && <div className={styles.userActions}>
+              {(row.editable || scopedRemoval || (row.deletable && row.email)) && <div className={styles.userActions}>
                 {row.editable && <Link href={path({edit:row.member_id})} className={buttonVariants({variant:'outline',size:'sm'})}
                   aria-label={'Edit '+name}><Pencil aria-hidden="true"/>Edit</Link>}
+                {scopedRemoval && <StaffRowActions name={name} removalActions={scopedRemoval}>{null}</StaffRowActions>}
                 {row.deletable && row.email && (ctx ? <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete '+name}
                   size="sm" pendingLabel="Deleting…" confirmationEmail={row.email} action={removePlatformUser.bind(null,wid,row.member_id)}
                   description={<>Permanently delete the sign-in and profile for <strong><bdi>{name}</bdi></strong>? Shared work is kept, but personal time entries and completion history are removed. Transfer sole ownership before deletion.</>}/>

@@ -1,5 +1,8 @@
-import { ChartPeriodFilter } from './command-center-period-filter'
-import { chartPeriod, chartPeriodParams, type PeriodQuery } from './command-center-period'
+import { DashboardRangeRegion } from './dashboard-range-region'
+import { type DashboardPeriod, type DashboardSection } from './dashboard-range'
+import { personalListeningActivity } from './command-center-data'
+import { CommandCenterCharts } from './command-center-charts'
+import { chartPeriodParams, type PeriodQuery } from './command-center-period'
 import { loadMissionControl } from './mission-control-data'
 import { TaskReviewSummary } from './task-review-summary'
 import { ManagerOverview } from './manager-overview'
@@ -18,61 +21,74 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
 const shortDay = (day: string) => formatPortalDate(day,true)
 
-export async function Overview({ ctx, query = {} }: {ctx: Context; query?: PeriodQuery}) {
+export function personalSections(ctx:Context):DashboardSection[] {
+  const tasks=ctx.features.includes('tasks')
+  return ['personal-totals',...(ctx.listening ? ['listening-activity'] as const : []),
+    ...(tasks ? ['work-queue','task-review'] as const : [])]
+}
+
+export function Overview({ctx,query={}}:{ctx:Context;query?:PeriodQuery}) {
   if (taskOperators.includes(ctx.role)) return <><OverviewHeading ctx={ctx} management/><ManagerOverview ctx={ctx} query={query}/></>
-  const period = chartPeriod(query)
-  const hasTasks = ctx.features.includes('tasks')
-  const hasProjects = ctx.features.includes('projects')
-  const [metrics, projectRows, mission] = await Promise.all([
-    overview(ctx), hasProjects ? projects(ctx) : [],
-    hasTasks ? loadMissionControl(ctx,true,false,period) : null,
-  ])
-  const queue = mission?.data?.queue ?? []
-  const review = mission?.data?.review
-  const names = new Map(projectRows.map(project => [project.id, project.name]))
-  const max = Math.max(1, ...metrics.series.map(point=>point.total))
-  const total = metrics.series.reduce((sum, point) => sum + point.total, 0)
-  const cards = [
-    { name:'Collected signals', value:metrics.signals, note:metrics.sources + ' registered sources', icon:AudioLines, route:'signals' as const },
-    { name:'Awaiting review', value:metrics.review_queue, note:metrics.negative + ' negative classifications', icon:Flag, route:'signals' as const },
-    ...(review ? [{ name:'Open tasks', value:review.active+review.in_review, note:review.in_review+' in review', icon:ClipboardList, route:'tasks' as const }] : []),
-    { name:'Projects', value:metrics.projects, note:'Work and listening projects', icon:FolderKanban, route:'projects' as const },
-  ].filter(card => canOpenWorkspaceView(card.route,ctx.role,ctx.features))
+  const mission=new Map<string,ReturnType<typeof loadMissionControl>>()
   return <>
     <OverviewHeading ctx={ctx}/>
-    {hasTasks && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <strong className="text-sm">Tasks created in {period.label} · Cairo time</strong>
-      <ChartPeriodFilter key={chartPeriodParams(period).toString()} {...period} preserved={{}}/>
-    </div>}
-    {cards.length > 0 && <section className="metrics command-center-metrics" aria-label="Your dashboard totals">
-      {cards.map(({ name,value,note,icon:Icon,route }) =>
-        <Link className="metric" href={workspaceViewPath(ctx.workspace.id,route)} key={name}>
-          <div className="metric-top"><span className="metric-icon"><Icon size={18} aria-hidden="true"/></span><ArrowUpRight size={16} aria-hidden="true"/></div>
-          <p>{name}</p><strong>{value.toLocaleString('en')}</strong><small>{note}</small>
-        </Link>)}
-    </section>}
-    {(ctx.listening || hasTasks) && <div className={ctx.listening && hasTasks?'overview-grid':'overview-grid work-only'}>
-      {ctx.listening && <section className="panel chart">
-        <header className="panel-header"><div><h2>Listening activity</h2><p>Signals by collection date</p></div><span className="badge">Last 7 days</span></header>
-        <p className="chart-total"><strong>{total.toLocaleString('en')}</strong> collected</p>
-        <div className="chart-bars" role="img" aria-label={metrics.series.map(point=>shortDay(point.day)+': '+point.total).join(', ')}>
-          {metrics.series.map(({ day,total: count }) =>
-            <div key={day} className="chart-slot"><div className="chart-track"><span title={count+' signals'} style={{height: count > 0 ? Math.max(3, count/max*100)+'%' : '2px'}} /></div><small>{shortDay(day)}</small></div>)}
-        </div>
-        <footer className="panel-footer"><span className="legend-dot" />{metrics.last_sync ? <>Last successful sync · <time dateTime={metrics.last_sync}>{formatPortalTime(metrics.last_sync)}</time></> : total ? 'Last successful provider sync unavailable' : 'Waiting for collected evidence'}</footer>
-      </section>}
-      {hasTasks && <section className="panel task-queue">
-        <header className="panel-header"><div><h2>{mission?.mine ? 'My work queue' : 'Work queue'}</h2><p>Open tasks, earliest due first</p></div><Link href={workspaceViewPath(ctx.workspace.id,'tasks')} className="quiet-link" aria-label="View all tasks"><ArrowUpRight size={18}/></Link></header>
-        {!mission?.data ? <Empty title="Work queue could not load">Refresh the page to try again.</Empty> : queue.length ? <ul className="queue-list">{queue.map(task => <li key={task.id}><span className={'status-dot '+task.priority} />
-          <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'#task-'+task.id}><strong>{task.title}</strong><small>{task.project_id ? names.get(task.project_id) ?? 'Project' : 'Client account'} · {taskStates[task.status]}</small></Link>
-          {task.due_on ? <time dateTime={task.due_on}>{shortDay(task.due_on)}</time> : null}
-        </li>)}</ul> : <Empty title="No open tasks">{mission?.mine ? 'You have no open assignments.' : 'No open tasks are visible.'}</Empty>}
-      </section>}
-    </div>}
-    {mission && <div className="mt-4">
-      <TaskReviewSummary mine={mission.mine} period={period.label} totals={review ?? null} trend={mission.data?.trend ?? []}/>
-    </div>}
+    <div className="grid gap-4">{personalSections(ctx).map(section=><DashboardRangeRegion key={section} ctx={ctx} section={section} query={query} render={period=>{
+      const key=chartPeriodParams(period).toString()
+      let pending=mission.get(key)
+      if (!pending && section!=='listening-activity' && ctx.features.includes('tasks')) {
+        pending=loadMissionControl(ctx,true,false,period)
+        mission.set(key,pending)
+      }
+      return <PersonalSection ctx={ctx} section={section} period={period} pending={pending}/>
+    }}/>)}</div>
   </>
+}
+
+export async function PersonalSection({ctx,section,period,pending}:{
+  ctx:Context;section:DashboardSection;period:DashboardPeriod;pending?:ReturnType<typeof loadMissionControl>
+}) {
+  if (section==='listening-activity') {
+    const listening=await personalListeningActivity(ctx,period)
+    if (!listening) return <Empty title="Listening activity could not load">Apply the range again to retry.</Empty>
+    return <section className="panel" aria-label="Listening activity">
+      <CommandCenterCharts series={listening.series} breakdown={listening.breakdown}
+        period="range" trend="Collection activity" distribution="Signal sentiment" unit="Signals"/>
+      {listening.lastSync && <footer className="panel-footer">Last successful sync · {formatPortalTime(listening.lastSync)}</footer>}
+    </section>
+  }
+  const mission=await (pending ?? (ctx.features.includes('tasks') ? loadMissionControl(ctx,true,false,period) : null))
+  const review=mission?.data?.review
+  if (section==='task-review' || section==='mission-review') {
+    return <TaskReviewSummary mine={mission?.mine ?? false} period={period.label} totals={review ?? null} trend={mission?.data?.trend ?? []}/>
+  }
+  if (section==='work-queue') {
+    const names=new Map((ctx.features.includes('projects') ? await projects(ctx).catch(()=>[]) : []).map(project=>[project.id,project.name]))
+    const queue=mission?.data?.queue ?? []
+    return <section className="panel task-queue">
+      <header className="panel-header"><div><h2>{mission?.mine ? 'My work queue' : 'Work queue'}</h2><p>Open tasks, earliest due first</p></div>
+        <Link href={workspaceViewPath(ctx.workspace.id,'tasks')} className="quiet-link" aria-label="View all tasks"><ArrowUpRight size={18}/></Link></header>
+      {!mission?.data ? <Empty title="Work queue could not load">Apply the range again to retry.</Empty>
+        : queue.length ? <ul className="queue-list">{queue.map(task=><li key={task.id}><span className={'status-dot '+task.priority}/>
+          <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'?task='+task.id}><strong>{task.title}</strong>
+            <small>{task.project_id ? names.get(task.project_id) ?? 'Project' : 'Client account'} · {taskStates[task.status]}</small></Link>
+          {task.due_on && <time dateTime={task.due_on}>{shortDay(task.due_on)}</time>}
+        </li>)}</ul> : <Empty title="No open tasks">No open assignments match this date range.</Empty>}
+    </section>
+  }
+  const metrics=await overview(ctx).catch(()=>null)
+  if (!metrics) return <Empty title="Dashboard totals could not load">Apply the range again to retry.</Empty>
+  const cards=[
+    {name:'Collected signals',value:metrics.signals,note:metrics.sources+' registered sources',icon:AudioLines,route:'signals' as const},
+    {name:'Awaiting review',value:metrics.review_queue,note:metrics.negative+' negative classifications',icon:Flag,route:'signals' as const},
+    ...(review ? [{name:'Open tasks',value:review.active+review.in_review,note:review.in_review+' in review',icon:ClipboardList,route:'tasks' as const}] : []),
+    {name:'Projects',value:metrics.projects,note:'Work and listening projects',icon:FolderKanban,route:'projects' as const},
+  ].filter(card=>canOpenWorkspaceView(card.route,ctx.role,ctx.features))
+  return cards.length ? <section className="metrics command-center-metrics" aria-label="Your dashboard totals">
+    {cards.map(({name,value,note,icon:Icon,route})=><Link className="metric" href={workspaceViewPath(ctx.workspace.id,route)} key={name}>
+      <div className="metric-top"><span className="metric-icon"><Icon size={18} aria-hidden="true"/></span><ArrowUpRight size={16} aria-hidden="true"/></div>
+      <p>{name}</p><strong>{value.toLocaleString('en')}</strong><small>{note}</small>
+    </Link>)}
+  </section> : <p className="p-4">No totals are visible in this workspace.</p>
 }
 
 function OverviewHeading({ ctx, management=false }: {ctx:Context; management?:boolean}) {

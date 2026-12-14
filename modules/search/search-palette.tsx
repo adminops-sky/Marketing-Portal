@@ -62,7 +62,7 @@ export function SearchPalette({ workspace }: { workspace?:string }) {
 
   useEffect(()=>{
     const shortcut = (event:KeyboardEvent) => {
-      if (event.key.toLowerCase()!=='k' || (!event.metaKey && !event.ctrlKey) || event.altKey || event.repeat) return
+      if (typeof event.key!=='string' || event.key.toLowerCase()!=='k' || (!event.metaKey && !event.ctrlKey) || event.altKey || event.repeat) return
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select'))) return
       if (event.defaultPrevented) return
       event.preventDefault()

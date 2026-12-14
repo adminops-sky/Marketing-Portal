@@ -18,6 +18,7 @@ type BoardTask = {
   removal: ReactNode
   source: ReactNode
   due: string | null
+  loggedTime?:ReactNode
   priority: string
   moves: TaskState[]
 }
@@ -141,6 +142,7 @@ export function TaskBoard({ tasks, moveAction }: {
               <p dir="auto">{task.destination}</p>
               <div className={styles.cardMeta}>
                 {task.priority !== 'normal' && <span className={styles.priority} data-priority={task.priority}>{task.priority}</span>}
+                {task.loggedTime && <span>Logged time · {task.loggedTime}</span>}
                 {task.due && <span><CalendarDays size={13} aria-hidden="true"/><time dateTime={task.due}>{task.due}</time></span>}
                 {task.source}
               </div>

@@ -1,4 +1,4 @@
-import Form from 'next/form'
+import { DashboardFilterForm, DashboardLink } from './dashboard-navigation'
 import Link from 'next/link'
 import { z } from 'zod'
 import { Pagination } from '@/components/pagination'
@@ -10,6 +10,9 @@ import type { CommandCenterAnalytics } from './command-center-data'
 import type { requireWorkspace } from './session'
 import { assignmentCounts } from './dashboard-counts'
 import { TaskDistribution } from './task-review-summary'
+import { DurationFields } from './duration-fields'
+import { durationBounds, durationQueryParams } from './duration-filter'
+import { LoggedTime } from './logged-time-value'
 import { TaskStatus } from './task-status'
 import styles from './command-center.module.css'
 
@@ -30,26 +33,30 @@ type Stage = z.infer<typeof stageInput>
 const workflow:Record<AnalyticsTaskPage['rows'][number]['status'],number> = {
   backlog:0,todo:1,doing:2,changes:2,review:3,approved:4,done:4,
 }
-const minutes = new Intl.NumberFormat('en',{maximumFractionDigits:1})
 
 export function analyticsFilters(query:PeriodQuery) {
   const person = z.uuid().safeParse(query.assignee).data
   const stage = stageInput.safeParse(query.status).data ?? 'open'
   const page = typeof query.taskPage==='string' && /^[1-9]\d{0,3}$/.test(query.taskPage) ? Number(query.taskPage) : 1
-  return {person,stage,page}
+  return {person,stage,page,timeQuery:durationQueryParams(query),bounds:durationBounds(query)}
 }
 
 export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWorkspace>>,filters:ReturnType<typeof analyticsFilters>,period:ReturnType<typeof chartPeriod>) {
+  const bounds=ctx.features.includes('time') ? filters.bounds : durationBounds({})
+  if (!bounds.valid) return {page:1,error:'Enter valid tracked-time bounds in whole seconds.'}
   const fetchPage = async (page:number) => {
-    const {data,error} = await ctx.db.rpc('command_center_period_tasks',{
-      ...reportingDays(period),
-      wid:ctx.workspace.id,person:filters.person??null,stage:filters.stage,page_number:page,
-    })
-    return error ? undefined : taskPage.safeParse(data).data
+    const args={...reportingDays(period),wid:ctx.workspace.id,person:filters.person??null,stage:filters.stage,page_number:page}
+    const filtered=bounds.min!==null || bounds.max!==null
+    const {data,error} = filtered ? await ctx.db.rpc('command_center_duration_tasks',{
+      ...args,min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive,
+    }).abortSignal(AbortSignal.timeout(8000)) : await ctx.db.rpc('command_center_period_tasks',args).abortSignal(AbortSignal.timeout(8000))
+    if (error && filtered && ['PGRST202','42883'].includes(error.code))
+      return {error:'Tracked-time filtering requires the latest database update.'}
+    return {result:error ? undefined : taskPage.safeParse(data).data}
   }
-  const result = await fetchPage(filters.page)
+  const {result,error} = await fetchPage(filters.page)
   const page = result ? Math.min(filters.page,Math.max(1,Math.ceil(result.total/workloadSize))) : 1
-  return {page,result:result && page!==filters.page ? await fetchPage(page) : result}
+  return result && page!==filters.page ? {page,...await fetchPage(page)} : {page,result,error}
 }
 
 export async function TaskAnalytics({members, assignments, filters, params, showTime, today}:{
@@ -58,12 +65,13 @@ export async function TaskAnalytics({members, assignments, filters, params, show
 }) {
   const people = new Map(members.map(member=>[member.id,member]))
   const {person,stage} = filters
-  const {page = 1,result} = await assignments ?? {}
+  const {page = 1,result,error} = await assignments ?? {}
   const options = Array.from(people.values()).sort((a,b)=>a.name.localeCompare(b.name))
   const counts = assignmentCounts(result?.statuses ?? {})
   const href = (nextStage:Stage=stage,nextPage=1) => {
     const query = new URLSearchParams(params)
     if (person) query.set('assignee',person)
+    if (showTime) for (const [key,value] of Object.entries(filters.timeQuery)) query.set(key,value)
     query.set('status',nextStage)
     if (nextPage>1) query.set('taskPage',String(nextPage))
     return '?'+query.toString()+'#task-analytics'
@@ -71,26 +79,31 @@ export async function TaskAnalytics({members, assignments, filters, params, show
   const assigneeName = person ? people.get(person)?.name ?? 'Selected assignee' : 'All team members'
   return <section className={'panel '+styles.analytics} id="task-analytics" aria-labelledby="task-analytics-title">
     <header className={'panel-header '+styles.analyticsHeader}><div><h2 id="task-analytics-title">Task analytics</h2>
-      <p>Created in the selected period, excluding cancelled tasks</p></div>
-      <Form action="" scroll={false} prefetch={false} className={styles.assignmentFilter}>
-        {Array.from(params).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}
+      <p>Tasks created in this range. Tracked time includes stopped entries from the same range.</p></div>
+      <DashboardFilterForm className={styles.assignmentFilter}>
         <input type="hidden" name="status" value={stage}/>
         <FormSelect key={person} label="Assignee" name="assignee" defaultValue={person??''} options={[
           {value:'',label:'All team members'},
           ...(person && !people.has(person) ? [{value:person,label:'Selected assignee'}] : []),
           ...options.map(member=>({value:member.id,label:member.name,detail:member.title})),
         ]}/>
-        <Button type="submit" variant="outline" size="lg">Apply filter</Button>
-      </Form>
+        {showTime && <DurationFields key={JSON.stringify(filters.timeQuery)} query={filters.timeQuery}/>}
+        <div className={styles.assignmentFilterActions}>
+          <Button type="submit" variant="outline" size="sm">Apply filters</Button>
+          {showTime && filters.timeQuery.duration && filters.timeQuery.duration!=='any' && <DashboardLink
+            href={'?'+new URLSearchParams({...Object.fromEntries(params),status:stage,...(person?{assignee:person}:{})})+'#task-analytics'}
+            scroll={false} className="quiet-link">Reset duration</DashboardLink>}
+        </div>
+      </DashboardFilterForm>
     </header>
-    {!result ? <p className="px-5 pb-5 text-sm" role="status">Current assignments could not be loaded.</p> : <>
+    {!result ? <p className="px-5 pb-5 text-sm" role="status">{error ?? 'Current assignments could not be loaded.'}</p> : <>
       <TaskDistribution totals={counts}/>
       <nav aria-label="Task status" className={styles.statusFilters}>
-        {(['open','all',...stages] as const).map(value=><Link key={value} href={href(value)} scroll={false} prefetch={false}
+        {(['open','all',...stages] as const).map(value=><DashboardLink key={value} href={href(value)} scroll={false} prefetch={false}
           aria-current={stage===value ? 'page' : undefined}>
           {value==='open'?'Open':value==='all'?'All':<TaskStatus status={value} variant="label"/>}
           <strong>{(value==='open' || value==='all' ? counts[value] : result.statuses[value]??0).toLocaleString('en')}</strong>
-        </Link>)}
+        </DashboardLink>)}
       </nav>
       <div className={styles.assignmentSummary}>
         <strong><bdi>{assigneeName}</bdi></strong>
@@ -130,13 +143,13 @@ export async function TaskAnalytics({members, assignments, filters, params, show
               </td>
               {showTime && <td role="cell" className={styles.taskTime}>
                 <span className={styles.mobileLabel} aria-hidden="true">Tracked time</span>
-                {row.seconds===null ? '—' : minutes.format(row.seconds/60)+' min'}
+                <LoggedTime seconds={row.seconds} unit="auto"/>
               </td>}
             </tr>
           })}</tbody>
         </table>
         {result.total>workloadSize && <Pagination label="Task analytics pages" className={styles.analyticsPagination}
-          page={page} total={result.total} size={workloadSize} href={next=>href(stage,next)}/>}
+          page={page} total={result.total} size={workloadSize} href={next=>href(stage,next)} linkComponent={DashboardLink}/>}
       </div> : <p className="px-5 py-5 text-sm text-muted-foreground">No assignments match these filters.</p>}
     </>}
   </section>

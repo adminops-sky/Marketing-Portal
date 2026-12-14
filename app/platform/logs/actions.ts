@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { authenticated } from '@/lib/supabase'
 import { platformNavigationRole } from '@/modules/workspace/session'
 
-type Filters = { category:string; person:string }
+type Filters = { category:string; person:string; from?:string; to?:string }
 
 async function changeVisibility(event:number|null, removed:boolean) {
   const [{db},role] = await Promise.all([authenticated(),platformNavigationRole()])
@@ -21,10 +21,12 @@ async function changeVisibility(event:number|null, removed:boolean) {
   return removed ? event===null ? 'cleared' : 'removed' : 'restored'
 }
 
-function logPath({category,person}:Filters, removed:boolean, notice:string) {
+function logPath({category,person,from,to}:Filters, removed:boolean, notice:string) {
   const params = new URLSearchParams({ notice })
   if (category!=='all') params.set('category',category)
   if (person) params.set('q',person)
+  if (from) params.set('from',from)
+  if (to) params.set('to',to)
   if (removed) params.set('view','removed')
   return '/platform/logs?'+params.toString()
 }

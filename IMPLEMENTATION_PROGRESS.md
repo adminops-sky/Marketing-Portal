@@ -70,3 +70,22 @@ Local continuation commit subject: `Complete portal notification delivery and in
 ### Resume
 
 Start on local `main` and verify `git status --short --branch` and `git log -1 --oneline`. Keep the prior recovery stash. Read `docs/portal-remediation/regression-matrix.md` and `docs/portal-remediation/release-runbook.md` for the remaining release gates. Continue with the open cases and staging checks there, using the synthetic Supabase fixture and the declared Node 24 runtime. Run the SQL fixture with `PORTAL_PGLITE_DIST=/private/tmp/marketing-portal-remediation-pai56xlz/pglite-runtime/package/dist node tests/sql/run-pglite.mjs` if that local runtime is still available. Use the checked-in browser fixtures on loopback and the canonical localhost Origin for authenticated device mutations. Keep hosted schema changes deferred until recovery, drift and deployed-app compatibility have been verified. Application deployment stays with the portal operator.
+
+## V5 T17–T20 and follow-up on local main
+
+Starting commit `4573888`. Implementation commit subject `Finish portal administration and dashboard regressions`. The remediation and fix branches were already ancestors of main. The historical `backup-main` tree matches main ancestor `9b7e7ae` exactly. The local history merge retains the verified main tree.
+
+- T17. The platform and staff views use scoped removal with a separate global account action. SQL verification covers self and last-owner protection, transfer, scoped audit, role eligibility and protected custom role dependencies.
+- T18. User Logs has date and email filters, bounded records, accurate scoped totals, timestamp/ID pagination and audited visibility changes. Chromium exercised scoped removal, filters, paging and restore with synthetic data at 320 through 1440 pixels.
+- T19. Tasks, Task Time and Time Log support independent display units and exact duration filters. SQL distinguishes saved from running time and uses the Cairo start date for overnight entries. CSV retains canonical seconds.
+- T20. Datable Command Center sections update independently. Chromium exercised range isolation, failure and retry, latest-selection protection, and personal Listening access. Live timers and shortcuts show the current snapshot.
+- Follow-up. Task analytics applies tracked-time thresholds in minutes, hours or days before status counts and pagination. Search ignores keyless keydown events. The invitation form retains its draft and supports explicit legacy email delivery for a freshly issued active link. Hosted Super Admin code-only invitations still require the newer database policy.
+- Final Node 24.22.3 checks passed: TypeScript, ESLint, production webpack build, 69 Node tests, 22 SQL fixtures after replaying 142 migrations, and 22 production Chromium/HTTP checks. Synthetic screenshots are outside the repository in the `portal-v5-t17-t20` visualization folder.
+
+### Database status and remaining verification
+
+The local migrations added by this follow-up are `20261214113137_platform_log_query_and_audit.sql`, `20261214113407_scoped_task_board_duration.sql`, `20261214115232_personal_dashboard_listening_range.sql` and `20261214154913_task_analytics_duration_filter.sql`. The hosted ledger remains 127 migrations through `20261213093341`. Hosted inspection confirmed the missing duration prerequisite and invitation reservation/outbox RPCs. The migrations remain queued locally with the earlier pending chain. Native concurrency, hosted recovery and live mail and push verification are still open. No production invitations or external alerts were sent.
+
+### Resume
+
+Start on local `main` and verify `git status --short --branch`, `git log -2 --oneline` and `git merge-base --is-ancestor codex/portal-remediation main`. Keep the older worktree and recovery stash. The next work is the open matrix in `docs/portal-remediation/regression-matrix.md` and the staging upgrade/recovery checks in `docs/portal-remediation/release-runbook.md`. Run the existing Node 24 local harness and synthetic Supabase browser fixture. For local SQL replay, use `PORTAL_PGLITE_DIST=/private/tmp/marketing-portal-remediation-pai56xlz/pglite-runtime/package/dist node tests/sql/run-pglite.mjs` while that runtime is available. Treat the migration chain as local until hosted recovery, order and compatibility are verified.
