@@ -24,7 +24,7 @@ export async function loadNotificationFeed(db:Awaited<ReturnType<typeof database
   const {data,error,status}=await db.rpc('portal_notification_feed',{
     mode:view,before_event:before,read_filter:filter,area_filter:area,start_at:start,end_at:end,
   }).abortSignal(signal)
-  if (error) return {page:null,status:status===401 || error.code==='42501'?401:503}
+  if (error) return {page:null,status:status===401?401:status===403 || error.code==='42501'?403:503}
   const result=response.safeParse(data)
   if (!result.success) return {page:null,status:503}
   const {items,...counts}=result.data

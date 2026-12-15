@@ -52,17 +52,7 @@ returns table(first_day date,last_day date) language sql stable set search_path=
   where period_code in ('today','week','last','2w','30','all')
 $$;
 
-create function private.valid_duration_bounds(min_seconds bigint,max_seconds bigint,exclusive_max boolean)
-returns boolean language plpgsql immutable set search_path='' as $$
-begin
-  if min_seconds not between 0 and 9007199254740991 or max_seconds not between 0 and 9007199254740991
-    or min_seconds>max_seconds or exclusive_max is null then
-    raise invalid_parameter_value using message='Invalid duration bounds';
-  end if;
-  return true;
-end $$;
-revoke all on function private.time_duration_window(text), private.valid_duration_bounds(bigint,bigint,boolean)
-  from public,anon,authenticated,service_role;
+revoke all on function private.time_duration_window(text) from public,anon,authenticated,service_role;
 grant execute on function private.time_duration_window(text), private.valid_duration_bounds(bigint,bigint,boolean) to authenticated;
 
 create function public.time_log_duration(wid uuid,period_code text,scope_code text,kind_filter text,status_filter text,page_number integer,

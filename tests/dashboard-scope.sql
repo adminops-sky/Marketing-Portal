@@ -101,6 +101,27 @@ begin
     or public.command_center_duration_tasks(wid,null,'all',1,today,today,3600,5400,true)->>'total' is distinct from '0'
     or public.command_center_duration_tasks(wid,null,'all',2,today,today,3600,5400,false)->'rows' is distinct from '[]'::jsonb
     then raise exception 'Tracked-time scope, boundaries, counts or pagination changed'; end if;
+  if public.command_center_duration_tasks(wid,null,'all',1,today,today,0,null,false)
+      is distinct from public.command_center_period_tasks(wid,null,'all',1,today,today)
+    then raise exception 'Tracked-time results with a zero minimum differ from the existing assignment page'; end if;
+  if public.command_center_search_tasks(wid,null,'all',1,today,today,3600,null,false,' MEMBER task ')
+      #>>'{rows,0,seconds}' is distinct from '5400'
+    or public.command_center_search_tasks(wid,null,'all',1,today,today,null,null,false,'Member')
+      ->'statuses' is distinct from '{"doing":1}'::jsonb
+    or public.command_center_search_tasks(wid,null,'all',1,today-1,today-1,null,null,false,'Member')->>'total' is distinct from '0'
+    or public.command_center_search_tasks(wid,null,'all',1,today,today,null,null,false,'%')->>'total' is distinct from '0'
+    then raise exception 'Task title search bypassed date, literal text or duration bounds'; end if;
+  begin
+    perform public.command_center_search_tasks(outside,null,'all',1,today,today,null,null,false,'Outside');
+    raise exception 'Task title search opened another workspace';
+  exception when insufficient_privilege then null; end;
+  if has_function_privilege('anon','public.command_center_duration_tasks(uuid,uuid,text,integer,date,date,bigint,bigint,boolean)','execute')
+    or has_function_privilege('service_role','public.command_center_duration_tasks(uuid,uuid,text,integer,date,date,bigint,bigint,boolean)','execute')
+    then raise exception 'Tracked-time execution granted outside the authenticated role'; end if;
+  begin
+    perform public.command_center_duration_tasks(wid,null,'all',1,today,today,5400,3600,false);
+    raise exception 'Reversed tracked-time bounds accepted';
+  exception when invalid_parameter_value then null; end;
   begin
     perform public.command_center_duration_tasks(outside,null,'all',1,today,today,1,null,false);
     raise exception 'Foreign tracked-time rows visible';

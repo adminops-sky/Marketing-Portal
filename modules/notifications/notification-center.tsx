@@ -15,6 +15,7 @@ const initial:NotificationPage = {unread:0,latestUnread:null,items:[],next:null}
 
 async function getInbox(view:'count'|'inbox',signal:AbortSignal) {
   const response=await fetch(notificationEndpoint+'?view='+(view==='inbox'?'bell':'count'),{signal,cache:'no-store'})
+  if (response.status===204 || response.status===401) return null
   if (!response.ok) throw new Error('Notification request failed')
   return response.json() as Promise<NotificationPage>
 }
@@ -26,21 +27,30 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
   const [announced, setAnnounced] = useState<string|null>(null)
   const [observeAnnouncement] = useState(createNotificationAnnouncement)
   const [failed,setFailed]=useState(false)
+  const [sessionEnded,setSessionEnded]=useState(false)
   const [saving,setSaving]=useState(false)
   const [retry,setRetry]=useState(0)
   const [refresh]=useState(()=>createNotificationRefresh(getInbox))
   const savingRef=useRef(false)
-  useNotificationRealtime(viewerId,()=>window.dispatchEvent(new Event(notificationStateEvent)))
+  useNotificationRealtime(sessionEnded ? null : viewerId,()=>window.dispatchEvent(new Event(notificationStateEvent)))
 
   useEffect(()=>{
+    if (sessionEnded) return
     let disposed=false
+    let stopped=false
     let timer:number
     const load=async (force=false, afterActive=false)=>{
       window.clearTimeout(timer)
       try {
         if (document.hidden || savingRef.current) return
         const result=await refresh.request(open?'inbox':'count',force,afterActive)
-        if (disposed || savingRef.current || !result) return
+        if (disposed || savingRef.current || result===undefined) return
+        if (result===null) {
+          stopped=true
+          setPage(initial)
+          setSessionEnded(true)
+          return
+        }
         setPage(current=>open?result:{...current,unread:result.unread,latestUnread:result.latestUnread})
         if (open) setLoaded(true)
         const latest = result.latestUnread
@@ -61,13 +71,16 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
       } catch {
         if (!disposed) setFailed(true)
       } finally {
-        if (!disposed) {
+        if (!disposed && !stopped && !document.hidden) {
           window.clearTimeout(timer)
           timer=window.setTimeout(()=>void load(),Math.max(inboxRefreshInterval,refresh.msUntilRetry()))
         }
       }
     }
-    const onVisibility=()=>{if (!document.hidden) void load(true)}
+    const onVisibility=()=>{
+      if (document.hidden) window.clearTimeout(timer)
+      else void load()
+    }
     const onChange=()=>{if (!savingRef.current) void load(true,true)}
     const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel(notificationStateEvent):null
     channel?.addEventListener('message',onChange)
@@ -88,7 +101,7 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
       navigator.serviceWorker?.removeEventListener('message',onPush)
       document.removeEventListener('visibilitychange',onVisibility)
     }
-  },[observeAnnouncement,open,refresh,retry,viewerId])
+  },[observeAnnouncement,open,refresh,retry,sessionEnded,viewerId])
 
   useEffect(()=>()=>refresh.cancel(),[refresh])
   useEffect(() => {
@@ -151,8 +164,9 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
           {failed && <div className={styles.feedback} role="status">Notifications could not be updated.
             <Button type="button" size="sm" variant="outline" onClick={()=>setRetry(value=>value+1)}>Retry</Button>
           </div>}
-          {!loaded && !failed && <p className={styles.feedback} role="status">Loading notifications…</p>}
-          {loaded && !page.items.length && !failed && <p className={styles.feedback}>No unread notifications.</p>}
+          {sessionEnded && <p className={styles.feedback}>Your session ended. <Link className="quiet-link" href="/login">Sign in</Link></p>}
+          {!loaded && !failed && !sessionEnded && <p className={styles.feedback} role="status">Loading notifications…</p>}
+          {loaded && !page.items.length && !failed && !sessionEnded && <p className={styles.feedback}>No unread notifications.</p>}
           {loaded && <ul className={styles.items} aria-label="Unread notifications" tabIndex={0}>
             {page.items.map(item=><NotificationItem key={item.id} item={item} saving={saving}
               onState={id=>void markRead(id)} onOpen={()=>setOpen(false)}/>)}

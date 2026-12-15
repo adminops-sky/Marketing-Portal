@@ -51,7 +51,7 @@ insert into public.client_readers values ('40000000-0000-4000-8000-000000000001'
 \ir ../supabase/migrations/20261205221826_google_marketing_reports.sql
 \ir ../supabase/migrations/20261205221847_google_report_schedule.sql
 \ir ../supabase/migrations/20261206191807_google_on_demand_sync.sql
-\ir ../supabase/migrations/20261214102225_pause_google_permission_retries.sql
+\ir ../supabase/migrations/20261214205309_pause_google_permission_retries.sql
 
 set local fixture.actor='30000000-0000-4000-8000-000000000001';
 -- Save a client mapping before Google OAuth or the report pilot is enabled.

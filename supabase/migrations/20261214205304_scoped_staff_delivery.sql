@@ -98,9 +98,11 @@ declare
 begin
   if not private.current_account_is_approved() or invite_role='owner'
     or private.can_manage_member_role(wid,actor,invite_role) is not true then raise insufficient_privilege; end if;
+  -- Preserve compatibility with older clients that still submit a department for Admin.
+  if invite_role='admin' then department:=null; end if;
   if normalized_email is null or length(normalized_email)>254 or normalized_email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
     or (invite_role='head' and department is null)
-    or (invite_role in ('admin','md','super_admin') and department is not null) or send_email is null then raise check_violation; end if;
+    or (invite_role in ('md','super_admin') and department is not null) or send_email is null then raise check_violation; end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
   perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=actor for share;
   perform 1 from private.platform_administrators p where p.user_id=actor for share;

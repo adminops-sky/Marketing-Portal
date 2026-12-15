@@ -40,6 +40,8 @@ const analyticsCalls=[]
 let analyticsFault
 const legacyInvite='c'.repeat(64)
 let syntheticInviteRecipient
+let unfinishedInviteAccount = { invitation_id:'c7700000-0000-4000-8000-000000000001',member_id:'c7700000-0000-4000-8000-000000000002',
+  workspace_id:workspace,workspace_name:'Search fixture workspace',email:'unfinished-setup@fixture.test',created_at:new Date().toISOString() }
 const workload={assigned:1,active:1,review:0,finished:0,overdue:0,rating:null,rated:0}
 const day=new Date().toISOString().slice(0,10)
 const records=Array.from({length:110},(_,index)=>({
@@ -78,7 +80,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (sessionKey && request.headers.authorization==='Bearer '+sessionKey) {
       if (route.endsWith('/staff_invitation_link_status')) {
         const input=await readBody(request)
-        return json(response,input.invite_code===legacyInvite && syntheticInviteRecipient ? 'active' : 'expired')
+        return json(response,input.invite_code==='f'.repeat(64) || (input.invite_code===legacyInvite && syntheticInviteRecipient) ? 'active' : 'expired')
       }
       if (route==='/auth/v1/invite') {
         const input=await readBody(request)
@@ -129,8 +131,19 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       notification_preferences:[],
       notification_channel_preferences:[{email_enabled:false,push_enabled:true}],
       portal_notification_feed:{unread:0,latestUnread:null,items:[],next:null},
+      staff_invitation_recipient:null,
     }
     const name=route.split('/').at(-1)
+    if (name==='platform_unfinished_invitation_accounts')
+      return json(response,authorized.user.email===platformEmail && unfinishedInviteAccount ? [unfinishedInviteAccount] : [])
+    if (name==='remove_unfinished_invitation_account') {
+      const input=await readBody(request)
+      if (authorized.user.email!==platformEmail || !unfinishedInviteAccount || input.wid!==workspace ||
+        input.target!==unfinishedInviteAccount.invitation_id || input.member!==unfinishedInviteAccount.member_id ||
+        input.confirmation!==unfinishedInviteAccount.email) return json(response,{code:'42501'},403)
+      unfinishedInviteAccount=undefined
+      return response.writeHead(204).end()
+    }
     if (['command_center_analytics','command_center_range_analytics','command_center_period_analytics'].includes(name)) {
       const period=await readBody(request)
       analyticsCalls.push({name,period})
@@ -145,18 +158,19 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       const input=await readBody(request)
       return json(response,{series:[{day:input.to_day,total:1}],breakdown:[{label:'neutral',total:1}],lastSync:day+'T10:00:00Z'})
     }
-    if (name==='command_center_period_tasks' || name==='command_center_duration_tasks') {
+    if (['command_center_period_tasks','command_center_duration_tasks','command_center_search_tasks'].includes(name)) {
       const input=await readBody(request)
       const row={id:taskId,title:'Analytics fixture task',created_at:day+'T09:00:00Z',status:'todo',due:null,person:userId,seconds:5400}
-      const matches=(input.min_seconds ?? 0)<=5400 && (input.max_seconds==null ||
+      const matches=(!input.query_text || row.title.toLowerCase().includes(input.query_text.toLowerCase())) &&
+        (input.min_seconds ?? 0)<=5400 && (input.max_seconds==null ||
         (input.exclusive_max ? 5400<input.max_seconds : 5400<=input.max_seconds))
       return json(response,{total:matches ? 1 : 0,statuses:matches ? {todo:1} : {},rows:matches ? [row] : []})
     }
     if (name==='issue_staff_invitation') {
       const input=await readBody(request)
-      if (authorized.user.email!==platformEmail || input.wid!==workspace || !input.send_email)
-        return json(response,{code:'42501',message:'Fixture refuses code-only Super Admin invitations'},403)
-      syntheticInviteRecipient=input.invite_email
+      if (authorized.user.email!==platformEmail || input.wid!==workspace)
+        return json(response,{code:'42501',message:'Invitation requires platform access'},403)
+      syntheticInviteRecipient=input.send_email ? input.invite_email : undefined
       return json(response,legacyInvite)
     }
 

@@ -19,7 +19,8 @@ export const dashboardSections = {
 export type DashboardSection = keyof typeof dashboardSections
 export type DashboardPeriod = ReturnType<typeof chartPeriod>
 export const dashboardPresets = {
-  default:'Default range',today:'Today',week:'This week',month:'This month',last7:'Last 7 days',last30:'Last 30 days',custom:'Custom range',
+  default:'Default range',today:'Today',yesterday:'Yesterday',week:'This week',month:'This month',last7:'Last 7 days',
+  last30:'Last 30 days',previousMonth:'Previous month',custom:'Custom range',
 } as const
 
 export function sectionParam(section:DashboardSection) {
@@ -36,7 +37,9 @@ export function sectionPeriod(section:DashboardSection,selection:string,query:Pe
   const range=(from:string,to:string)=>chartPeriod({period:'range',from,to})
   if (selection==='default') return section==='listening-activity' ? range(offset(today,-6),today) : legacy
   if (selection==='today') return chartPeriod({period:'day',date:today})
+  if (selection==='yesterday') return chartPeriod({period:'day',date:offset(today,-1)})
   if (selection==='month') return chartPeriod({period:'month',date:today})
+  if (selection==='previousMonth') return chartPeriod({period:'month',date:offset(today.slice(0,7)+'-01',-1)})
   if (selection==='week') return range(offset(today,-new Date(today).getUTCDay()),today)
   if (selection==='last7' || selection==='last30') return range(offset(today,selection==='last7' ? -6 : -29),today)
   const custom=/^custom:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(selection)
@@ -45,6 +48,10 @@ export function sectionPeriod(section:DashboardSection,selection:string,query:Pe
   if (from>to || to>today || activityRangeDays(from,to)>activityRangeLimit) return null
   const parsed=range(from,to)
   return parsed.unit==='range' && parsed.date===from && parsed.end===to ? parsed : null
+}
+
+export function taskAnalyticsSearch(value:unknown) {
+  return typeof value==='string' ? value.trim().slice(0,80) : ''
 }
 
 export function initialSectionPeriod(section:DashboardSection,query:PeriodQuery) {

@@ -5,7 +5,8 @@ insert into auth.users(id,email,email_confirmed_at,invited_at) values
  ('81000000-0000-4000-8000-000000000002','platform-two@fixture.test',now(),null),
  ('81000000-0000-4000-8000-000000000003','owner@fixture.test',now(),null),
  ('81000000-0000-4000-8000-000000000004','lead@fixture.test',now(),null),
- ('81000000-0000-4000-8000-000000000005','new-user@fixture.test',now(),now());
+ ('81000000-0000-4000-8000-000000000005','new-user@fixture.test',now(),now()),
+ ('81000000-0000-4000-8000-000000000006','unconfirmed-admin@fixture.test',null,null);
 update private.account_approvals set approved_at=now() where user_id in
  ('81000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000002',
   '81000000-0000-4000-8000-000000000003','81000000-0000-4000-8000-000000000004');
@@ -68,6 +69,8 @@ declare
   former_owner uuid:='81000000-0000-4000-8000-000000000003';
   successor uuid:='81000000-0000-4000-8000-000000000004';
   invite text;
+  unconfirmed_invite text;
+  private_invite_email text:='platform-two@fixture.test';
 begin
   perform public.revoke_platform_administrator(other_admin,'platform-two@fixture.test');
   perform set_config('request.jwt.claim.sub',other_admin::text,true);
@@ -75,11 +78,37 @@ begin
   if not exists(select 1 from public.workspace_members where workspace_id=wid and user_id=other_admin)
     then raise exception 'Revocation removed an existing workspace membership'; end if;
 
+  perform set_config('request.jwt.claim.sub',former_owner::text,true);
+  begin
+    perform public.issue_staff_invitation(wid,private_invite_email,'super_admin',null,'Returning admin','',null,false);
+    raise exception 'Workspace owner issued a Super Admin invitation';
+  exception when insufficient_privilege then null; end;
+
   perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
-  invite:=public.issue_staff_invitation(wid,'platform-two@fixture.test','super_admin',null,'Returning admin','',null,true);
+  invite:=public.issue_staff_invitation(wid,private_invite_email,'super_admin',null,'Returning admin','',null,false);
+  unconfirmed_invite:=public.issue_staff_invitation(wid,'unconfirmed-admin@fixture.test','super_admin',null,'Unconfirmed admin','',null,false);
+  if length(invite) is distinct from 64 or not exists(
+    select 1 from public.staff_invitation_lifecycle(wid)
+    where email=private_invite_email and status='pending' and expires_at=statement_timestamp()+interval '48 hours'
+  ) then raise exception 'Super Admin private link did not use the standard code lifetime'; end if;
+  perform set_config('request.jwt.claim.sub',former_owner::text,true);
+  begin
+    perform public.redeem_workspace_invite(invite);
+    raise exception 'A different verified account redeemed the Super Admin invitation';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000006',true);
+  begin
+    perform public.redeem_workspace_invite(unconfirmed_invite);
+    raise exception 'An unconfirmed email redeemed the Super Admin invitation';
+  exception when insufficient_privilege then null; end;
+
   perform set_config('request.jwt.claim.sub',other_admin::text,true);
   if public.redeem_workspace_invite(invite) is distinct from wid then raise exception 'Existing account could not accept restored platform access'; end if;
   if not public.is_platform_admin() then raise exception 'Invitation did not restore platform authority'; end if;
+  begin
+    perform public.redeem_workspace_invite(invite);
+    raise exception 'Super Admin invitation could be reused';
+  exception when insufficient_privilege then null; end;
 
   begin
     perform public.remove_workspace_staff(wid,former_owner);

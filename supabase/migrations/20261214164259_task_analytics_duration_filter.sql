@@ -1,5 +1,16 @@
 set local lock_timeout='5s';
 
+create function private.valid_duration_bounds(min_seconds bigint,max_seconds bigint,exclusive_max boolean)
+returns boolean language plpgsql immutable set search_path='' as $$
+begin
+  if min_seconds not between 0 and 9007199254740991 or max_seconds not between 0 and 9007199254740991
+    or min_seconds>max_seconds or exclusive_max is null then
+    raise invalid_parameter_value using message='Invalid duration bounds';
+  end if;
+  return true;
+end $$;
+revoke all on function private.valid_duration_bounds(bigint,bigint,boolean) from public,anon,authenticated,service_role;
+
 -- Preserve the existing task cohort and tracked-time rules, with bounds before counts and paging.
 create function private.command_center_duration_tasks(wid uuid,person uuid,stage text,page_number integer,from_day date,to_day date,
   min_seconds bigint,max_seconds bigint,exclusive_max boolean)

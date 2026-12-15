@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dashboardQuery, dashboardSections, initialSectionPeriod, sectionPeriod } from '../modules/workspace/dashboard-range.ts'
+import { dashboardQuery, dashboardSections, initialSectionPeriod, sectionPeriod, taskAnalyticsSearch } from '../modules/workspace/dashboard-range.ts'
 import { activityRangeDays,reportingDays } from '../modules/workspace/command-center-period.ts'
 
 test('dashboard ranges round-trip by section and leave unrelated sections and query scopes independent',()=>{
@@ -25,4 +25,16 @@ test('custom ranges are inclusive Cairo dates with a bounded and valid selection
   assert.equal(sectionPeriod('member-progress','custom:2024-04-27:2024-04-25',{}),null)
   assert.equal(sectionPeriod('member-progress','custom:2024-04-27:2025-04-25',{}),null)
   assert.equal(sectionPeriod('member-progress','custom:2099-01-01:2099-01-02',{}),null)
+})
+
+test('Task Analytics labels use whole prior periods and title search stays bounded',()=>{
+  const yesterday=sectionPeriod('task-analytics','yesterday',{})!
+  const previous=sectionPeriod('task-analytics','previousMonth',{})!
+  const days=reportingDays(previous)
+  assert.equal(activityRangeDays(reportingDays(yesterday).from_day,yesterday.today),2)
+  assert.equal(days.from_day.slice(-2),'01')
+  assert.ok(days.to_day<yesterday.today.slice(0,7)+'-01')
+  assert.equal(taskAnalyticsSearch('  Review banner  '),'Review banner')
+  assert.equal(taskAnalyticsSearch('x'.repeat(90)).length,80)
+  assert.equal(taskAnalyticsSearch(['one','two']),'')
 })

@@ -32,6 +32,7 @@ export function Empty({
 
 const notices: Record<string, string> = {
   invitationCancelled: "Invitation cancelled.",
+  invitationAccountRemoved: "Setup account removed and invitation closed.",
   platformAccessRevoked: "Super Admin access revoked. The account was kept.",
   saved: "Saved.",
   keywordsChanged: "The keyword rules changed since you opened them. Review the latest phrases and try again.",
@@ -162,6 +163,7 @@ export function Notice({ code }: { code?: string }) {
           "departmentUpdated",
           "departmentDeleted",
           "staffAccountDeleted",
+          "invitationAccountRemoved",
           "platformAccountCreated",
           "platformAccountUpdated",
           "platformWorkspaceAccessRemoved",

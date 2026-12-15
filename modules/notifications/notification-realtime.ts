@@ -5,11 +5,11 @@ import { useEffect, useEffectEvent } from 'react'
 import { supabaseConfig } from '@/lib/config'
 import type { ApplicationDatabase } from '@/lib/database'
 
-export function useNotificationRealtime(viewer: string, refresh: () => void) {
+export function useNotificationRealtime(viewer: string | null, refresh: () => void) {
   const onRefresh = useEffectEvent(refresh)
   useEffect(() => {
     const config = supabaseConfig()
-    if (!config) return
+    if (!config || !viewer) return
     const db = createBrowserClient<ApplicationDatabase>(config.url,config.key)
     let disposed = false
     let timer: ReturnType<typeof setTimeout> | undefined

@@ -11,8 +11,7 @@ test('provider acceptance, rate limits and transport failures remain separate fr
 })
 
 
-test('legacy Super Admin link denial offers an explicit email choice without implying acceptance',()=>{
-  assert.match(inviteCreationError('42501',true),/may require email delivery/)
-  assert.match(inviteCreationError('42501',false),/current access/)
-  assert.match(inviteCreationError('PGRST202',false),/database update/)
+test('invitation permission and database errors use the same wording for every role',()=>{
+  assert.match(inviteCreationError('42501'),/current access/)
+  assert.match(inviteCreationError('PGRST202'),/database update/)
 })

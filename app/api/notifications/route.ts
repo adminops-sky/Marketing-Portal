@@ -20,9 +20,12 @@ export async function GET(request:Request) {
   if (!supabaseConfig()) return failure(503)
   const db=await database()
   const {data:auth,error:authError}=await db.auth.getClaims()
-  if (authError || !auth?.claims.sub) return failure(401)
+  if (authError && (authError.status===0 || (authError.status ?? 0)>=500)) return failure(503)
+  if (authError || !auth?.claims.sub)
+    return view.data==='count' ? new Response(null,{status:204,headers}) : failure(401)
   const result=await loadNotificationFeed(db,{view:view.data==='inbox'?'history':view.data,before:before.data},
     AbortSignal.any([request.signal,AbortSignal.timeout(8000)]))
+  if (view.data==='count' && result.status===401) return new Response(null,{status:204,headers})
   return result.page ? Response.json(result.page,{headers}) : failure(result.status)
 }
 

@@ -53,7 +53,7 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   if (error || !code) {
     if (!error || !['PT409','23505','PT429','23503','42501','PGRST202','42883','23514'].includes(error.code))
       console.warn('Staff invitation could not be issued',{code:error?.code ?? 'invalid_response'})
-    return {error:inviteCreationError(error?.code,role==='super_admin' && !send)}
+    return {error:inviteCreationError(error?.code)}
   }
   revalidatePath('/w/'+wid+'/settings/team')
   revalidatePath('/w/'+wid+'/team')

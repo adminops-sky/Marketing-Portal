@@ -71,8 +71,10 @@ export async function confirmEmail(form:FormData) {
 
 export async function switchInviteAccount(form: FormData) {
   const db = await database()
-  await db.auth.signOut({scope:'local'})
-  redirect(invitePath('/login',form.get('invite')))
+  const invite=form.get('invite')
+  const {error}=await db.auth.signOut({scope:'local'})
+  if (error && error.name!=='AuthSessionMissingError') redirect(invitePath('/join',invite,'sign-out-failed'))
+  redirect(invitePath('/login',invite))
 }
 
 export async function createWorkspace(

@@ -234,13 +234,47 @@ test('Task analytics filters tracked time in equivalent units and resets without
     await page.waitForURL(url=>url.searchParams.get('minimumSeconds')==='7200')
     await analytics.getByRole('link',{name:'Reset duration'}).click()
     await table.getByText('Analytics fixture task',{exact:true}).waitFor()
+    await analytics.getByLabel('Task title').fill('not present')
+    await analytics.getByRole('button',{name:'Apply filters'}).click()
+    await analytics.getByText('No assignments match these filters.').waitFor()
+    await analytics.getByLabel('Task title').fill('fixture')
+    await analytics.getByRole('button',{name:'Apply filters'}).click()
+    await table.getByText('Analytics fixture task',{exact:true}).waitFor()
     assert.equal(new URL(page.url()).searchParams.get('range-task-analytics'),'last7')
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await screenshot(page,'task-analytics-dark-320')
   } finally {await browser.close()}
 })
 
-test('legacy Super Admin invitations explain code-only denial and allow explicitly chosen email',async()=>{
+test('an active invite opened by a different account preserves the link while switching sign-in',async()=>{
+  const {browser,page}=await signedIn()
+  const invite='f'.repeat(64)
+  try {
+    await page.goto(new URL('/join?invite='+invite,origin).href)
+    await page.getByRole('alert').getByText(/This link is active/).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Join workspace',exact:true}).count(),0)
+    await page.getByRole('button',{name:'Sign in with a different account'}).click()
+    await page.waitForURL(url=>url.pathname==='/login' && url.searchParams.get('invite')===invite)
+  } finally {await browser.close()}
+})
+
+test('the platform can remove an unused email setup account only with typed confirmation',async()=>{
+  const {browser,page}=await signedIn(320)
+  const email='unfinished-setup@fixture.test'
+  try {
+    await page.goto(new URL('/platform/users',origin).href)
+    await page.getByRole('button',{name:'Remove setup account for '+email}).click()
+    const dialog=page.getByRole('alertdialog',{name:'Remove setup account'})
+    const remove=dialog.getByRole('button',{name:'Remove setup account',exact:true})
+    assert.ok(await remove.isDisabled())
+    await dialog.getByLabel('Type '+email+' to confirm').fill(email)
+    await remove.click()
+    await page.getByText('Setup account removed and invitation closed.').waitFor()
+    assert.equal(await page.getByRole('button',{name:'Remove setup account for '+email}).count(),0)
+  } finally {await browser.close()}
+})
+
+test('Super Admin invitations support both private links and setup email',async()=>{
   const {browser,page}=await signedIn()
   try {
     await page.goto(new URL('/platform/users',origin).href)
@@ -251,7 +285,10 @@ test('legacy Super Admin invitations explain code-only denial and allow explicit
     await invite.getByRole('combobox',{name:'Delivery'}).click()
     await page.getByRole('option',{name:'Copy a private setup link'}).click()
     await invite.getByRole('button',{name:'Create invitation'}).click()
-    await invite.getByRole('alert').getByText(/may require email delivery/).waitFor()
+    const privateLink=invite.getByLabel('Private setup link')
+    await privateLink.waitFor({timeout:7000})
+    assert.match(await privateLink.inputValue(),/\/join\?invite=[a-f0-9]{64}$/)
+    assert.equal(await invite.getByRole('alert').count(),0)
     assert.equal(await invite.getByLabel('Full name').inputValue(),'Synthetic invited administrator')
     await invite.getByRole('combobox',{name:'Delivery'}).click()
     await page.getByRole('option',{name:'Send setup email'}).click()

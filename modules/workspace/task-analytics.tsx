@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { Pagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
+import { Field } from '@/components/fields'
 import { formatPortalDate } from '@/lib/portal-time'
 import { reportingDays, type chartPeriod, type PeriodQuery } from './command-center-period'
 import type { CommandCenterAnalytics } from './command-center-data'
@@ -15,6 +17,7 @@ import { durationBounds, durationQueryParams } from './duration-filter'
 import { LoggedTime } from './logged-time-value'
 import { TaskStatus } from './task-status'
 import styles from './command-center.module.css'
+import { taskAnalyticsSearch } from './dashboard-range'
 
 const stages = ['backlog','todo','doing','changes','review','approved','done'] as const
 const stageInput = z.enum(['open','all',...stages])
@@ -38,7 +41,7 @@ export function analyticsFilters(query:PeriodQuery) {
   const person = z.uuid().safeParse(query.assignee).data
   const stage = stageInput.safeParse(query.status).data ?? 'open'
   const page = typeof query.taskPage==='string' && /^[1-9]\d{0,3}$/.test(query.taskPage) ? Number(query.taskPage) : 1
-  return {person,stage,page,timeQuery:durationQueryParams(query),bounds:durationBounds(query)}
+  return {person,stage,page,search:taskAnalyticsSearch(query.taskSearch),timeQuery:durationQueryParams(query),bounds:durationBounds(query)}
 }
 
 export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWorkspace>>,filters:ReturnType<typeof analyticsFilters>,period:ReturnType<typeof chartPeriod>) {
@@ -47,11 +50,13 @@ export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWo
   const fetchPage = async (page:number) => {
     const args={...reportingDays(period),wid:ctx.workspace.id,person:filters.person??null,stage:filters.stage,page_number:page}
     const filtered=bounds.min!==null || bounds.max!==null
-    const {data,error} = filtered ? await ctx.db.rpc('command_center_duration_tasks',{
-      ...args,min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive,
-    }).abortSignal(AbortSignal.timeout(8000)) : await ctx.db.rpc('command_center_period_tasks',args).abortSignal(AbortSignal.timeout(8000))
-    if (error && filtered && ['PGRST202','42883'].includes(error.code))
-      return {error:'Tracked-time filtering requires the latest database update.'}
+    const durationArgs={min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive}
+    const request = filters.search ? ctx.db.rpc('command_center_search_tasks',{...args,...durationArgs,query_text:filters.search})
+      : filtered ? ctx.db.rpc('command_center_duration_tasks',{...args,...durationArgs})
+      : ctx.db.rpc('command_center_period_tasks',args)
+    const {data,error}=await request.abortSignal(AbortSignal.timeout(8000))
+    if (error && (filtered || filters.search) && ['PGRST202','42883'].includes(error.code))
+      return {error:filters.search ? 'Task search is unavailable until the database update is applied.' : 'Tracked-time filtering requires the latest database update.'}
     return {result:error ? undefined : taskPage.safeParse(data).data}
   }
   const {result,error} = await fetchPage(filters.page)
@@ -70,6 +75,7 @@ export async function TaskAnalytics({members, assignments, filters, params, show
   const counts = assignmentCounts(result?.statuses ?? {})
   const href = (nextStage:Stage=stage,nextPage=1) => {
     const query = new URLSearchParams(params)
+    if (filters.search) query.set('taskSearch',filters.search)
     if (person) query.set('assignee',person)
     if (showTime) for (const [key,value] of Object.entries(filters.timeQuery)) query.set(key,value)
     query.set('status',nextStage)
@@ -82,6 +88,8 @@ export async function TaskAnalytics({members, assignments, filters, params, show
       <p>Tasks created in this range. Tracked time includes stopped entries from the same range.</p></div>
       <DashboardFilterForm className={styles.assignmentFilter}>
         <input type="hidden" name="status" value={stage}/>
+        <Field label="Task title"><Input key={filters.search} type="search" name="taskSearch" defaultValue={filters.search}
+          maxLength={80} placeholder="Search tasks"/></Field>
         <FormSelect key={person} label="Assignee" name="assignee" defaultValue={person??''} options={[
           {value:'',label:'All team members'},
           ...(person && !people.has(person) ? [{value:person,label:'Selected assignee'}] : []),
@@ -91,7 +99,8 @@ export async function TaskAnalytics({members, assignments, filters, params, show
         <div className={styles.assignmentFilterActions}>
           <Button type="submit" variant="outline" size="sm">Apply filters</Button>
           {showTime && filters.timeQuery.duration && filters.timeQuery.duration!=='any' && <DashboardLink
-            href={'?'+new URLSearchParams({...Object.fromEntries(params),status:stage,...(person?{assignee:person}:{})})+'#task-analytics'}
+            href={'?'+new URLSearchParams({...Object.fromEntries(params),status:stage,...(person?{assignee:person}:{}),
+              ...(filters.search?{taskSearch:filters.search}:{})})+'#task-analytics'}
             scroll={false} className="quiet-link">Reset duration</DashboardLink>}
         </div>
       </DashboardFilterForm>

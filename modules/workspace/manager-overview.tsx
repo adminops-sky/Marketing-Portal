@@ -61,6 +61,8 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
       ? ctx.db.rpc('management_advisor_pilot',{wid,next_enabled:null}).then(result=>result.data) : null
     return <DashboardAdvisor key={periodParams.toString()} workspace={wid} pilot={pilot} query={Object.fromEntries(periodParams)}/>
   }
+  const taskFilters=section==='task-analytics' ? analyticsFilters(query) : null
+  const assignments=taskFilters ? currentAssignments(ctx,taskFilters,period) : null
   const analytics=await (pending ?? commandCenterAnalytics(ctx,period))
   if (!analytics) return <p className="p-4" role="alert">This section could not load. Apply the range again to retry.</p>
   const {members,tasks,projects,accounts,listening}=analytics
@@ -75,6 +77,8 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     id:member.id,name:member.name,title:member.jobTitle || roleLabel(member),progress:member.progress,
     href:workspaceViewPath(wid,'tasks')+'?'+new URLSearchParams({person:member.id}),
   }))
+  if (taskFilters) return <TaskAnalytics members={chartMembers} assignments={assignments} filters={taskFilters}
+    params={dashboardQuery(query)} showTime={hasTime} today={period.today}/>
   switch (section) {
     case 'team-totals': {
       const showTeam=tasks || ctx.features.includes('team') || ctx.features.includes('staff')
@@ -94,11 +98,6 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     }
     case 'member-progress':
       return <MemberProgressChart key={periodParams.toString()} period={period.unit} label={period.label} members={chartMembers}/>
-    case 'task-analytics': {
-      const filters=analyticsFilters(query)
-      return <TaskAnalytics members={chartMembers} assignments={currentAssignments(ctx,filters,period)} filters={filters}
-        params={dashboardQuery(query)} showTime={hasTime} today={period.today}/>
-    }
     case 'listening-analytics':
       return listening ? <ListeningAnalytics listening={listening} period={period}
         sentiments={ctx.db.rpc('signal_sentiment_catalog',{wid}).then(result=>result.data)}/> : <p className="p-4">No listening analytics are visible.</p>

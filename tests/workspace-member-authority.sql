@@ -9,6 +9,8 @@ insert into public.organizations(id,name) values('92000000-0000-4000-8000-000000
 insert into public.workspaces(id,organization_id,name) values
  ('93000000-0000-4000-8000-000000000001','92000000-0000-4000-8000-000000000001','Authority'),
  ('93000000-0000-4000-8000-000000000002','92000000-0000-4000-8000-000000000001','Other');
+insert into public.workspace_departments(workspace_id,code,name)
+ values('93000000-0000-4000-8000-000000000001','QA','Quality');
 insert into public.workspace_members(workspace_id,user_id,role)
  select '93000000-0000-4000-8000-000000000001',('91000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,r
  from unnest(array['member','member','owner','owner','admin','admin','md','md','lead','member']) with ordinality as persons(r,n);
@@ -39,9 +41,10 @@ begin
     raise exception 'Lead created invitation';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claim.sub',u[5]::text,true);
-  code:=public.issue_staff_invitation(wid,'admin@fixture.test','admin',null,'Admin','',u[5],false);
-  if length(code) is distinct from 64 then raise exception 'Invalid admin peer code'; end if;
-  select expires_at into strict expiry from public.staff_invitation_lifecycle(wid) where email='admin@fixture.test' and can_cancel;
+  code:=public.issue_staff_invitation(wid,'admin@fixture.test','admin','QA','Admin','',u[5],true);
+  if length(code) is distinct from 64 then raise exception 'Invalid legacy Admin email invitation'; end if;
+  select expires_at into strict expiry from public.staff_invitation_lifecycle(wid)
+    where email='admin@fixture.test' and can_cancel and department_code is null;
   perform set_config('request.jwt.claim.sub',u[7]::text,true);
   begin
     perform public.cancel_staff_invitation(wid,'admin@fixture.test',expiry);
@@ -58,11 +61,11 @@ begin
   perform public.cancel_staff_invitation(wid,'md@fixture.test',expiry);
   if exists(select 1 from public.staff_invitation_lifecycle(wid) where email='md@fixture.test' and status='pending') then raise exception 'Revoked invite still usable'; end if;
   perform set_config('request.jwt.claim.sub',u[5]::text,true);
-  code:=public.issue_staff_invitation(wid,'admin@fixture.test','admin',null,'Admin','',u[5],false);
+  code:=public.issue_staff_invitation(wid,'admin@fixture.test','admin','QA','Admin','',u[5],false);
   perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000011',true);
   if public.redeem_workspace_invite(code) is distinct from wid then raise exception 'Admin could not join'; end if;
-  if not exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=auth.uid() and m.role='admin')
-    then raise exception 'Peer role changed on acceptance'; end if;
+  if not exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=auth.uid()
+    and m.role='admin' and m.department_code is null) then raise exception 'Legacy Admin code did not redeem without a department'; end if;
   begin
     perform public.redeem_workspace_invite(code);
     raise exception 'Invitation reused';

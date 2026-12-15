@@ -24,7 +24,8 @@ import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { InvitationCancelControl } from '@/modules/workspace/invitation-cancel-control'
 import { AccountRoleFields } from './account-role-fields'
 import { PlatformInviteForm } from './invite-form'
-import { createPlatformUser, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser } from './actions'
+import { createPlatformUser, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser,
+  removeUnfinishedInvitationAccount } from './actions'
 import styles from '../platform.module.css'
 
 export const metadata={title:'Manage users'}
@@ -49,7 +50,7 @@ export default async function PlatformUsers({searchParams}:{
   const creating=query.create==='1'
   if (creating && (!ctx || !canManage)) notFound()
   const recoveryPage=/^[1-9][0-9]{0,4}$/.test(query.recover ?? '')?Number(query.recover):1
-  const [list,target,departments,invitationWorkspaces,pending,recoverable]=await Promise.all([
+  const [list,target,departments,invitationWorkspaces,pending,recoverable,unfinished]=await Promise.all([
     db.rpc('platform_user_accounts',{wid},{count:'exact'}).order('created_at',{ascending:false}).order('member_id')
       .range((page-1)*pageSize,page*pageSize-1),
     editing ? db.rpc('platform_user_accounts',{wid}).eq('member_id',editing).maybeSingle() : null,
@@ -57,6 +58,7 @@ export default async function PlatformUsers({searchParams}:{
     !ctx ? db.rpc('platform_invitation_workspaces') : null,
     !ctx ? staffInvitationHistory(db,null) : null,
     !ctx ? db.rpc('platform_recoverable_accounts',undefined,{count:'exact'}).range((recoveryPage-1)*pageSize,recoveryPage*pageSize-1) : null,
+    !ctx ? db.rpc('platform_unfinished_invitation_accounts') : null,
   ])
   if (list.error?.code==='42501' || list.error?.code==='PGRST103') notFound()
   if (target && !target.data?.editable) notFound()
@@ -210,6 +212,20 @@ export default async function PlatformUsers({searchParams}:{
               <div className={styles.userActions}><InvitationCancelControl invite={invite} from="platform"/></div>
             </li>)}</ul> : <p className={styles.empty}>No Super Admin invitations yet.</p>}
       </section>
+      {unfinished?.data?.length ? <section className={styles.directory} aria-labelledby="unfinished-invitation-accounts">
+        <header className={styles.directoryHeader}><h2 id="unfinished-invitation-accounts">Pending setup accounts</h2></header>
+        <ul className={styles.list}>{unfinished.data.map(account=><li className={styles.userRow} key={account.invitation_id}>
+          <div className={styles.userIdentity}><strong><bdi>{account.email}</bdi></strong>
+            <small><bdi>{account.workspace_name}</bdi></small></div>
+          <div className={styles.userAccess}><strong>Email verification pending</strong></div>
+          <div className={styles.userActions}>
+            <RecordRemovalDialog label="Remove setup account" accessibleLabel={'Remove setup account for '+account.email}
+              size="sm" triggerVariant="ghost" confirmationEmail={account.email} pendingLabel="Removing…"
+              action={removeUnfinishedInvitationAccount.bind(null,account.workspace_id,account.invitation_id,account.member_id)}
+              description={<>Permanently remove the unfinished sign-in for <bdi>{account.email}</bdi> and revoke its setup link?</>}/>
+          </div>
+        </li>)}</ul>
+      </section> : null}
       <section className={styles.directory} aria-labelledby="recoverable-accounts" id="recoverable">
         <header className={styles.directoryHeader}><h2 id="recoverable-accounts">Removed and unassigned accounts</h2></header>
         {recoverable?.error ? <p className={styles.empty} role="status">Recoverable accounts are unavailable.</p> :

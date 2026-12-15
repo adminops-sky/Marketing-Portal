@@ -135,6 +135,20 @@ export async function removePlatformUser(wid:string|null, member:string, _previo
   return destination(wid,cleanup.some(result=>result.status==='rejected')?'staffAccountDeletedCleanup':'staffAccountDeleted')
 }
 
+export async function removeUnfinishedInvitationAccount(wid:string,target:string,member:string,_previous:string,form:FormData) {
+  const {db,user}=await authenticated()
+  const confirmation=signInEmail.safeParse(form.get('confirmation'))
+  if (!confirmation.success) return 'Enter the invited email address.'
+  if (user===member || ![wid,target,member].every(id=>z.uuid().safeParse(id).success) || !await hasPlatformAccess())
+    return 'Only a Super Admin can remove an unfinished setup account.'
+  const {error}=await db.rpc('remove_unfinished_invitation_account',{wid,target,member,confirmation:confirmation.data})
+  if (error?.code==='23514') return 'Enter the invited email address.'
+  if (error?.code==='42501') return 'This account is no longer eligible for removal. Refresh the invitation list.'
+  if (error) return errors[error.code] ?? 'The setup account could not be removed. Try again.'
+  revalidatePath('/w/'+wid+'/settings/team')
+  return destination(null,'invitationAccountRemoved')
+}
+
 export async function revokeSuperAdmin(member:string,_previous:string,form:FormData) {
   const {db,user}=await authenticated()
   if (user===member || !await hasPlatformAccess() || !z.uuid().safeParse(member).success)

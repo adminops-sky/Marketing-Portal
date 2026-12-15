@@ -70,9 +70,7 @@ export function invitationNextStep(approval: string | null, { hasCode, recipient
   return 'accept'
 }
 
-export function inviteCreationError(code:string|undefined,codeOnlySuperAdmin:boolean) {
-  if (code==='42501' && codeOnlySuperAdmin)
-    return 'This database may require email delivery for Super Admin invitations. Choose Send setup email or check your workspace access.'
+export function inviteCreationError(code:string|undefined) {
   switch (code) {
     case '42501': return 'Your current access does not allow this invitation or replacing the pending invitation.'
     case 'PT409': return 'This role was archived. Choose another role.'

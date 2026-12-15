@@ -53,6 +53,26 @@ function postgresRealtime(page) {
   }
 }
 
+test('an expired badge session clears the bell and stops refreshing',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const page=await browser.newPage({viewport:{width:375,height:760}})
+    let requests=0
+    await page.route('**/api/notifications?view=*',route=>{
+      requests++
+      return route.fulfill({status:204})
+    })
+    const expired=page.waitForResponse(response=>response.url().includes('/api/notifications?view=count') && response.status()===204)
+    await login(page,platformEmail)
+    await expired
+    await page.getByRole('button',{name:'Notifications',exact:true}).click()
+    await page.getByText('Your session ended.').waitFor()
+    const before=requests
+    await page.evaluate(()=>window.dispatchEvent(new Event('portal-notifications-changed')))
+    assert.equal(requests,before)
+  } finally {await browser.close()}
+})
+
 test('platform header renders once, refreshes on personal Realtime, deduplicates, and switches accounts',async()=>{
   const browser = await chromium.launch({channel:'chromium'})
   try {

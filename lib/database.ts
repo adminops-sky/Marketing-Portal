@@ -77,6 +77,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
       command_center_duration_tasks: { Args:{wid:string;person:string|null;stage:string;page_number:number;from_day:string;to_day:string;
         min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean}; Returns:Json }
+      command_center_search_tasks: { Args:{wid:string;person:string|null;stage:string;page_number:number;from_day:string;to_day:string;
+        min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;query_text:string}; Returns:Json }
       command_center_period_tasks: { Args: { wid:string; person:string|null; stage:string; page_number:number; from_day:string; to_day:string }; Returns:Json }
       mission_control_period: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean;from_day:string;to_day:string}; Returns:Json }
       management_advisor_period: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
@@ -89,6 +91,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       })[]}
       staff_invitation_lifecycle: {Args:{wid:string|null};Returns:StaffInvitationLifecycle[]}
       platform_invitation_workspaces: {Args:Record<PropertyKey,never>;Returns:{id:string;name:string}[]}
+      platform_unfinished_invitation_accounts: {Args:Record<PropertyKey,never>;Returns:{
+        invitation_id:string;workspace_id:string;workspace_name:string;member_id:string;email:string;created_at:string
+      }[]}
+      remove_unfinished_invitation_account: {Args:{wid:string;target:string;member:string;confirmation:string};Returns:undefined}
       platform_recoverable_accounts: {Args:Record<PropertyKey,never>;Returns:{
         member_id:string;email:string;display_name:string;workspace_id:string|null;workspace_name:string|null;
         previous_role:string|null;removed_at:string|null;has_workspace:boolean

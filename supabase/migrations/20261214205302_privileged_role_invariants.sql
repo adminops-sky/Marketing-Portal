@@ -3,6 +3,29 @@ set local lock_timeout = '5s';
 alter table public.workspace_members add constraint privileged_workspace_role_department
   check (role not in ('admin','md') or department_code is null);
 
+-- Older invitation forms can still submit a department for a workspace Admin.
+do $migration$
+declare
+  issuer text := pg_get_functiondef('private.issue_staff_invitation(uuid,text,text,text,text,text,uuid,boolean)'::regprocedure);
+  issuer_check constant text := '  if normalized_email is null';
+  redemption text := pg_get_functiondef('public.redeem_workspace_invite(text)'::regprocedure);
+  membership_values constant text :=
+    'values(invitation.workspace_id,actor,invitation.member_role,invitation.department_code,invitation.display_name,invitation.job_title)';
+begin
+  if strpos(issuer,issuer_check)=0 or strpos(redemption,membership_values)=0 then
+    raise exception 'Expected legacy staff invitation definitions';
+  end if;
+
+  execute replace(issuer,issuer_check,
+    '  if invite_role=''admin'' then department:=null; end if;' || chr(10) || issuer_check);
+
+  -- Keep the historical invitation row and discard its department when granting privileged membership.
+  execute replace(redemption,membership_values,
+    $body$values(invitation.workspace_id,actor,invitation.member_role,
+        case when invitation.member_role in ('admin','md') or invitation.grants_platform_admin
+          then null else invitation.department_code end,invitation.display_name,invitation.job_title)$body$);
+end $migration$;
+
 -- Historical and already-issued invitations retain their recorded role and department.
 create function private.check_privileged_invite_department()
 returns trigger language plpgsql set search_path='' as $$
