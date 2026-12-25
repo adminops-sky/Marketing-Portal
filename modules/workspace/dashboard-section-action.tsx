@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import { dashboardSections, sectionParam, sectionPeriod, type DashboardSection } from './dashboard-range'
+import { dashboardSections, sectionLimit, setSectionRange, sectionPeriod, type DashboardSection } from './dashboard-range'
 import { requireWorkspace } from './session'
 import { canOpenWorkspaceView } from './navigation'
 import { taskOperators } from './contracts'
@@ -18,12 +18,11 @@ export async function changeDashboardRange(workspace:string,viewer:string,sectio
   const allowed=section==='mission-review' ? canOpenWorkspaceView('operations',ctx.role,ctx.features) && ctx.features.includes('tasks')
     : canOpenWorkspaceView('overview',ctx.role,ctx.features) && (management ? managerSections(ctx) : personalSections(ctx)).includes(section)
   if (!allowed) return {error:'This section is unavailable in your workspace.'}
-  const query=Object.fromEntries(new URLSearchParams(search))
-  if (selection==='default') delete query[sectionParam(section)]
-  else query[sectionParam(section)]=selection
-  if (section==='task-analytics') delete query.taskPage
+  const params=new URLSearchParams(search)
+  setSectionRange(params,section,selection)
+  const query=Object.fromEntries(params)
   const period=sectionPeriod(section,selection,query)
-  if (!period) return {error:'Choose a valid range of up to 93 days ending by today.'}
+  if (!period) return {error:'Choose a valid range of up to '+sectionLimit(section)+' days ending by today.'}
   return {period,content:section==='mission-review' || !management
     ? await PersonalSection({ctx,section,period}) : await ManagerSection({ctx,section,period,query})}
 }

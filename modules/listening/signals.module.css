@@ -299,9 +299,6 @@
   align-items:end; gap:.5rem; margin-block-start:1rem;
 }
 .activityDates > div { min-inline-size:0; }
-.activityCalendar { inline-size:100%; justify-content:flex-start; }
-.activityCalendar span { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; }
-.activityCalendar,.activityReset { min-block-size:var(--control-height); }
 .activityTotals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),max-content)); gap:.75rem 1rem; margin-block:1rem; }
 .activityTotals dt { display:flex; gap:.375rem; align-items:center; color:var(--muted-text); font-size:.8rem; }
 .activityTotals dt svg { flex:none; }
@@ -309,9 +306,9 @@
 .activityTotals dd small { font-size: .85rem; }
 .activityPlot { aspect-ratio: auto; width: 100%; height: var(--dashboard-plot-height); margin-block-start:1rem; }
 .activityNote { margin-top: .55rem; }
-@media (max-width:34rem) {
-  .activityDates { grid-template-columns:repeat(2,minmax(0,11rem)); }
-  .activityReset { justify-self:start; }
+@container (max-width:36rem) {
+  .activityDates { grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+  .activityDates > div:last-child { grid-column:1/-1; }
 }
 .metricsTime { display: block; color: var(--muted-text); margin-block-start: .35rem; }
 

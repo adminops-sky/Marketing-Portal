@@ -36,14 +36,27 @@ export function sectionParam(section:DashboardSection) {
   return 'range-'+section
 }
 
+// The daily mission and personal listening RPCs accept 366 days. The
+// management RPCs have a separate, shorter limit.
+export function sectionLimit(section:DashboardSection) {
+  return ['mission-review','task-review','work-queue','personal-totals','listening-activity'].includes(section) ? 366 : activityRangeLimit
+}
+
+export function setSectionRange(params:URLSearchParams,section:DashboardSection,next:string) {
+  if (next==='default') params.delete(sectionParam(section))
+  else params.set(sectionParam(section),next)
+  if (section==='task-analytics') params.delete('taskPage')
+}
+
 function offset(day:string,days:number) {
   return new Date(Date.parse(day)+days*86_400_000).toISOString().slice(0,10)
 }
 
 export function sectionPeriod(section:DashboardSection,selection:string,query:PeriodQuery):DashboardPeriod|null {
-  const legacy=chartPeriod(query)
+  const limit=sectionLimit(section)
+  const legacy=chartPeriod(query,limit)
   const {today}=legacy
-  const range=(from:string,to:string)=>chartPeriod({period:'range',from,to})
+  const range=(from:string,to:string)=>chartPeriod({period:'range',from,to},limit)
   if (selection==='default') return section==='listening-activity' ? range(offset(today,-6),today) : legacy
   if (selection==='today') return chartPeriod({period:'day',date:today})
   if (selection==='yesterday') return chartPeriod({period:'day',date:offset(today,-1)})
@@ -54,7 +67,7 @@ export function sectionPeriod(section:DashboardSection,selection:string,query:Pe
   const custom=/^custom:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(selection)
   if (!custom) return null
   const [,from,to]=custom
-  if (from>to || to>today || activityRangeDays(from,to)>activityRangeLimit) return null
+  if (from>to || to>today || activityRangeDays(from,to)>limit) return null
   const parsed=range(from,to)
   return parsed.unit==='range' && parsed.date===from && parsed.end===to ? parsed : null
 }

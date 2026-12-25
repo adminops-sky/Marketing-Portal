@@ -6,7 +6,7 @@ import { AudioLines, BriefcaseBusiness, ClipboardList, FolderKanban, Users } fro
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
 import { commandCenterAnalytics, type CommandCenterAnalytics } from './command-center-data'
 import { chartPeriodParams, type PeriodQuery } from './command-center-period'
-import { sectionParam, type DashboardPeriod, type DashboardSection } from './dashboard-range'
+import { dashboardQuery, sectionParam, type DashboardPeriod, type DashboardSection } from './dashboard-range'
 import { MemberProgressChart } from './member-progress-chart'
 import { CommandCenterCharts, TaskProgressBars } from './command-center-charts'
 import type { Role } from './contracts'
@@ -102,6 +102,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
         rating:member.rating,rated:member.rated,seconds:member.seconds,taskSeconds:member.taskSeconds,
         profile:memberProfilePath(wid,member.id,'overview'),role:roleLabel(member),
         tasks:'?'+new URLSearchParams({
+          ...Object.fromEntries(dashboardQuery(query)),
           [sectionParam('task-analytics')]:typeof query[sectionParam('team-performance')]==='string'
             ? String(query[sectionParam('team-performance')]) : 'default',
           assignee:member.id,status:'all'})+'#task-analytics',

@@ -43,7 +43,7 @@ function ContactInputs({lead}:{lead?:Lead}) {
   return <>
     <div className={s.pair}>
       <label>Contact name<input required name="name" autoComplete="off" defaultValue={lead?.contact?.name} maxLength={120} /></label>
-      <label>Phone number<input required name="phone" type="tel" defaultValue={lead?.contact?.phone} maxLength={24} placeholder="+20…" /></label>
+      <label>Phone number<input required name="phone" type="tel" defaultValue={lead?.contact?.phone} maxLength={24} placeholder="+20…" inputMode="tel" aria-describedby="lead-phone-hint" /><small id="lead-phone-hint">Include the country code.</small></label>
     </div>
     {lead && <label className={s.check}><input type="checkbox" name="optOut" defaultChecked={lead.contact?.optOut}/>Do not call or message</label>}
   </>
@@ -61,19 +61,27 @@ export function NewLead({ desk,viewer,user,save,done,initialPerson,configured }:
         <option value="">New contact</option>
         {contacts.map(l=><option key={l.person} value={l.person}>{l.contact?.name} · {l.contact?.phone}</option>)}
       </select></label>}
-      {!person && <ContactInputs/>}
-      <label>Interest<input name="interest" required maxLength={200} placeholder="What is the customer asking about?" /></label>
-      <div className={s.pair}>
-        <label>Source<input name="source" defaultValue="Manual" required maxLength={80}/></label>
-        {viewer.permissions.includes('assign') && <label>Pipeline<select name="pipeline" required={desk.config.selection==='manual'}>
-          <option value="">{desk.config.selection==='manual' ? 'Choose a pipeline' : desk.config.selection==='default' ? 'Workspace default' : 'Automatic'}</option>
-          {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-        </select></label>}
-      </div>
-      <details><CrmSummary>Campaign and form</CrmSummary><div className={s.pair}>
-        <label>Campaign<input name="campaign" /></label><label>Form<input name="form"/></label>
-      </div></details>
-      {viewer.permissions.includes('assign') && <Ownership desk={desk} user={user} configured={configured}/>}
+      <fieldset className="grid gap-3">
+        <legend>Contact details</legend>
+        {!person ? <ContactInputs/> : <p className="text-sm text-muted-foreground">This inquiry will use the selected contact’s existing details.</p>}
+      </fieldset>
+      <fieldset className="grid gap-3"><legend>Inquiry details</legend>
+        <label>Interest<input name="interest" required maxLength={200} placeholder="What is the customer asking about?" /></label>
+        <div className={s.pair}>
+          <label>Source<input name="source" defaultValue="Manual" required maxLength={80}/></label>
+          {viewer.permissions.includes('assign') && <label>Pipeline<select name="pipeline" required={desk.config.selection==='manual'}>
+            <option value="">{desk.config.selection==='manual' ? 'Choose a pipeline' : desk.config.selection==='default' ? 'Workspace default' : 'Automatic'}</option>
+            {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+          </select></label>}
+        </div>
+        <details><CrmSummary>Campaign and form</CrmSummary><div className={s.pair}>
+          <label>Campaign<input name="campaign" /></label><label>Form<input name="form"/></label>
+        </div></details>
+      </fieldset>
+      {viewer.permissions.includes('assign') && <fieldset className="grid gap-3">
+        <legend>Assignment</legend>
+        <Ownership desk={desk} user={user} configured={configured}/>
+      </fieldset>}
       <Button type="submit">Create lead</Button>
     </form>
   </>
@@ -261,7 +269,7 @@ function TimelineDetail({name,value,kind,desk}:{name:string;value:unknown;kind:s
     typeof value==='object' ? JSON.stringify(value) : String(value)}</div>
 }
 
-export function RecordPanel(props:Existing & {add:()=>void;wid:string;routing?:RoutingData}) {
+export function RecordPanel(props:Existing & {initialTab?:string;add:()=>void;wid:string;routing?:RoutingData}) {
   const {lead,viewer,user,wid,routing}=props
   const canEdit=editable(lead,user,viewer.permissions)
   const awaitingOwner=lead.pending && !lead.owner_id
@@ -269,7 +277,7 @@ export function RecordPanel(props:Existing & {add:()=>void;wid:string;routing?:R
   const owner=lead.owner_id===user ? 'You' : props.desk.staff.find(m=>m.id===lead.owner_id)?.name ?? (lead.owner_id ? 'Assigned' : 'Unassigned')
   const validPhone=/^\+[1-9]\d{5,14}$/.test(lead.contact?.phone ?? '')
   const whatsapp=contact && validPhone && lead.owner_id===user && viewer.permissions.includes('whatsapp')
-  const [tab,setTab]=useState(lead.closed ? 'Progress' : whatsapp && lead.whatsapp_pending_at ? 'WhatsApp' : 'Activity')
+  const [tab,setTab]=useState(props.initialTab ?? (lead.closed ? 'Progress' : whatsapp && lead.whatsapp_pending_at ? 'WhatsApp' : 'Activity'))
   return <>
     <SheetHeader>
       <SheetTitle>{lead.contact?.name ?? lead.interest}</SheetTitle>

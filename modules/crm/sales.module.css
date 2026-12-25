@@ -31,11 +31,31 @@
 .time[data-late=true] {border-color:var(--destructive)}
 .time[data-late=true]::after {display:block;content:'Overdue';font-size:.75rem}
 .empty {padding:1.5rem}
-.board {display:flex;gap:.75rem;overflow-x:auto;padding-bottom:1rem}
-.board section {background:var(--muted);flex:1 0 min(15rem,90%);padding:.75rem;min-height:16rem;border-top:4px solid}
-.board article {background:var(--surface);border:1px solid var(--line);padding:1rem;margin-top:.8rem}
-.board article > button {display:block;text-align:start;width:100%;margin-bottom:.8rem}
+.boardSummary {display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;margin-block-end:.75rem}
+.boardSummary h2 {font-size:1rem;font-weight:650}
+.boardSummary span {font-size:.875rem}
+.boardSummary small {margin-inline-start:auto}
+.board {display:flex;gap:.875rem;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;padding-bottom:.75rem;scroll-snap-type:x proximity}
+.board:focus-visible {outline-offset:-2px}
+.board section {background:var(--muted);flex:1 0 min(17rem,91%);min-width:0;scroll-snap-align:start;padding:0 .5rem .5rem}
+.board h3 {display:flex;gap:.5rem;align-items:center;padding:.75rem .375rem;font-size:.875rem;font-weight:600}
+.board h3 span {width:.625rem;height:.625rem;flex:none}
+.board article {background:var(--surface);border:1px solid var(--line);padding:.75rem;display:grid;gap:.625rem}
+.board article+article {margin-top:.5rem}
+.board article:hover,.board article:focus-within {border-color:var(--ring)}
+.board article > button {display:grid;min-width:0;gap:.125rem;text-align:start;font-size:.875rem}
+.board article > button:hover strong {text-decoration:underline;text-underline-offset:3px}
+.board article small {display:flex;gap:.35rem;align-items:center;margin-block-start:.3rem;font-size:.75rem}
+.board article small svg {flex:none}
+.board article small[data-overdue] {color:var(--destructive)}
+.board article .complete,.attention {font-size:.8rem;color:var(--primary);font-weight:550}
+.board article .complete {text-decoration:underline;text-underline-offset:3px;min-height:1.75rem;align-items:center}
 .board article[draggable=true] {cursor:grab}
+@container (max-width:38rem) {
+  .boardSummary small {flex-basis:100%}
+  .toolbar input,.toolbar select {max-width:100%;flex:1 1 100%}
+  .stage :is(button,select) {min-height:2.75rem}
+}
 .status:empty{display:none}
 .status:not(:empty){padding:.75rem 2.6rem .75rem 1rem;border-left:3px solid var(--primary);background:var(--muted)}
 .sheet[data-side=right] {width:min(100%,39rem);max-width:min(100%,39rem);background:var(--surface);overflow-y:auto;display:block}
@@ -67,6 +87,7 @@
 .stage {display:flex;gap:.5rem;align-items:end}
 .stage label {flex:1}
 .stage button {min-height:var(--control-height)}
+@container (max-width:38rem) { .board .stage button {min-height:2.75rem} }
 .customer {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1rem;border-bottom:1px solid var(--line)}
 .customer small {display:block}
 .customer .actions button {white-space:normal;height:auto;padding:.55rem;max-width:100%}

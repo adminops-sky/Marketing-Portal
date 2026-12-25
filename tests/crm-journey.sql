@@ -35,9 +35,16 @@ begin
   payload:=jsonb_build_object('kind','create','name','Test','phone','+201000000000','interest','One','owner',rep,'team','East','source','Manual');
   first_id:=(public.crm_command(a,request_id,payload)->>'id')::uuid;
   if first_id is null or (public.crm_command(a,request_id,payload)->>'id')::uuid<>first_id then raise exception 'create replay'; end if;
+  perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','followup','id',first_id,'due',now()+interval '30 days'));
   person:=(public.crm_record(a,first_id,'read')->>'person')::uuid;
   second_id:=(public.crm_command(a,gen_random_uuid(),payload||jsonb_build_object('person',person,'owner',peer,'interest','Two'))->>'id')::uuid;
   perform set_config('request.jwt.claim.sub',rep::text,true);
+  result:=public.portal_notification_feed('history',null,'all','crm',null,null);
+  if jsonb_array_length(result->'items')<>2 or result#>>'{items,0,leadId}' is distinct from first_id::text
+    or result#>>'{items,0,action}' is distinct from 'followup' or result#>>'{items,1,action}' is distinct from 'assigned' then raise exception 'Wrong assignment or duplicate %',result; end if;
+  perform public.notification_preferences('{crm}');
+  if public.portal_notification_feed('history',null,'all','crm',null,null)->'items'<>'[]'::jsonb then raise exception 'Muted CRM'; end if;
+  perform public.notification_preferences('{}');
   if public.crm_record(a,second_id,'read') is not null or jsonb_array_length(public.crm_desk(a)->'leads')<>1 then raise exception 'assigned leads'; end if;
   begin
     perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','note','id',second_id,'note','private'));
@@ -57,7 +64,7 @@ begin
   perform public.crm_command(a,request_id,payload);
   perform public.crm_command(a,request_id,payload);
   result:=public.crm_record(a,first_id,'read');
-  if result->>'attempt' is null or result->>'connected' is not null or jsonb_array_length(result->'tasks')<>1 then
+  if result->>'attempt' is null or result->>'connected' is not null or jsonb_array_length(result->'tasks')<>2 then
     raise exception 'first attempt or duplicate callback %',result; end if;
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','call','id',first_id,'outcome','Connected'));
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','qualify','id',first_id));
@@ -72,8 +79,12 @@ begin
     or not exists(select from jsonb_array_elements(result->'timeline') e where e->>'kind'='call')
     then raise exception 'customer timeline %',result; end if;
   perform set_config('request.jwt.claim.sub',boss::text,true);
+  if public.portal_notification_feed('history',null,'all','crm',null,null)#>>'{items,0,action}' is distinct from 'qualification'
+    then raise exception 'No qualification request'; end if;
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','return','id',first_id,'reason','Confirm details'));
   perform set_config('request.jwt.claim.sub',rep::text,true);
+  if public.portal_notification_feed('history',null,'all','crm',null,null)#>>'{items,0,action}' is distinct from 'returned'
+    then raise exception 'No returned review'; end if;
   result:=public.crm_record(a,first_id,'read');
   if result->>'review' is distinct from 'returned' or result->>'owner_id' is distinct from rep::text
     then raise exception 'Returning a qualification must keep its owner'; end if;

@@ -1,5 +1,6 @@
 "use client";
 
+import { trendCurve } from "@/lib/trend-curve";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import {
@@ -261,6 +262,7 @@ export function MemberProgressChart({
       }),
     [timeline, series, view, measure, cumulative],
   );
+  const curves = useMemo(() => series.map((_,i) => trendCurve(data.map(row => row.values[i]))), [data,series]);
   const config = useMemo(
     () =>
       Object.fromEntries(
@@ -371,7 +373,7 @@ export function MemberProgressChart({
           )}
         </div>
         {point && drawingSeries.length > 0 ? (
-          <ChartContainer
+          <ChartContainer pointCount={data.length}
             className={styles.chart}
             config={config}
             aria-label={views[view].description}
@@ -452,7 +454,7 @@ export function MemberProgressChart({
                   key={id}
                   name={label}
                   dataKey={"values." + i}
-                  type={cumulative ? "stepAfter" : "linear"}
+                  type={curves[i]}
                   connectNulls={false}
                   stroke={"var(--color-series" + i + ")"}
                   strokeWidth={focusedMember === id ? 3 : 2}
@@ -482,7 +484,11 @@ export function MemberProgressChart({
           </p>
         )}
         <div className={styles.timelineHead}>
-          <p className={view === "team" || view === "activity" ? "sr-only" : undefined}>
+          <p
+            className={
+              view === "team" || view === "activity" ? "sr-only" : undefined
+            }
+          >
             {views[view].description}
           </p>
           {(view === "team" || view === "activity") && point && (
@@ -564,7 +570,6 @@ export function MemberProgressChart({
             </p>
           </div>
         )}
-
       </div>
       {view === "members" && members.length > 0 && (
         <div className={styles.legend}>

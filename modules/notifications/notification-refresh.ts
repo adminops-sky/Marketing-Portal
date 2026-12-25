@@ -22,7 +22,7 @@ export function createNotificationRefresh<T>(
     if (!force && msUntilRetry()) return undefined
 
     const controller = new AbortController()
-    const result = Promise.resolve().then(() => load(mode, controller.signal)).then(value => {
+    const result = Promise.resolve().then(() => controller.signal.aborted ? undefined : load(mode, controller.signal)).then(value => {
       if (controller.signal.aborted) return undefined
       failures = 0
       retryAt = 0

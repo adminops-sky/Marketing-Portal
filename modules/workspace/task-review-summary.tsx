@@ -29,7 +29,7 @@ export function TaskDistribution({totals}:{totals:Pick<NonNullable<MissionContro
         {statuses.filter(status=>totals[status.total]>0).map(({key,total:field,color})=>
           <span key={key} style={{width:(totals[field]/total*100)+'%',background:color}}/>)}
       </div>
-      : <p className={styles.missionNote}>No assignments in this scope.</p>}
+      : null}
     <ul className={styles.missionStatusCounts} aria-label="Task status counts and shares">
       {statuses.map(({key,total:field,label,color})=><li key={key}>
         <span className="chart-key" style={{background:color}} aria-hidden="true"/>
@@ -60,9 +60,7 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
         <div className={dashboard.activity}>
           <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
             <h3 id="mission-trend-title">Daily task volume</h3>
-            <p className={styles.missionNote}>Grouped by creation date and current status</p>
-            {hasActivity
-              ? <TaskStatusTrend trend={trend} series={statuses}/>
+            {hasActivity ? <TaskStatusTrend trend={trend} series={statuses}/>
               : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
             {trend.length>0 && <details className={styles.missionTrendDetails}>
               <summary><span>Daily task counts</span><ChevronDown size={14} aria-hidden="true"/></summary>

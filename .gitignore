@@ -26,3 +26,4 @@ supabase/.supabase.lock.lease
 .DS_Store
 *.log
 *.local
+.scratch/

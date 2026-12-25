@@ -313,7 +313,6 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       workspace_builtin_roles:[], workspace_member_custom_roles:actor==='custom' ? [{name:'Project reviewer',member_id:authorized.user.id}] : [], my_demo_workspace:actor==='admin'?largeWorkspace:null, can_administer_accounts:actor==='admin',
       workspace_people:[], workspace_member_profiles:[], member_profiles:[],
       task_progress_details:[{assignee:null,active:1,in_review:0,finished:0,statuses:{todo:1},titles:{todo:['Fixture task']}}],
-      mission_control_period:{queue:[],timers:[],running:0,paused:0,trend:[],review:{active:1,in_review:0,finished:0,rated:0,rating_points:0,ratings:[]}},
       time_account_registry:[],time_account_group_catalog:[{code:'ext',name:'External client'}],
       workspace_directory:[],workspace_team_directory:[],member_move_destinations:[],staff_roster:[],
       staff_reporting_lines:[],staff_reporting_options:[],staff_invitation_delivery_lifecycle:[],staff_manager_choices:[],workspace_custom_roles:[],
@@ -351,6 +350,20 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       const {wid,next_instructions:instructions,next_criteria:criteria,next_priority:priority}=await readBody(request)
       if (priority) advisorPreferences.set(wid,{instructions,criteria,priority,pilot:false})
       return json(response,advisorPreferences.get(wid) ?? {instructions:'',criteria:'',priority:'balanced',pilot:false})
+    }
+    if (name==='listening_activity_range' || name==='mission_control_period') {
+      const {from_day,to_day}=await readBody(request)
+      const length=(Date.parse(to_day)-Date.parse(from_day))/86400000+1
+      const stride=Math.ceil(length/366)
+      const days=Array.from({length:Math.ceil(length/stride)},(_,i)=>
+        new Date(Date.parse(from_day)+i*stride*86400000).toISOString().slice(0,10))
+      if (name==='listening_activity_range') return json(response,days.map((day,i)=>({
+        day,through_day:day,posts:i===0?15:0,comments:i===0?1:0,reactions:null,shares:null,
+      })))
+      const active=from_day==='2024-11-01' && to_day==='2024-11-30' ? 0 : 1
+      return json(response,{queue:[],timers:[],running:0,paused:0,
+        trend:days.map((day,i)=>({day,active:i===0?active:0,review:0,finished:0})),
+        review:{active,in_review:0,finished:0,rated:0,rating_points:0,ratings:[]}})
     }
     if (name==='listening_activity' && platform && (await readBody(request)).wid===largeWorkspace)
       return json(response,[1,2,3].map(i=>({day:'2026-01-0'+i,posts:i,comments:i+1,reactions:i*2,shares:null})))

@@ -38,3 +38,12 @@ test('Task Analytics labels use whole prior periods and title search stays bound
   assert.equal(taskAnalyticsSearch('x'.repeat(90)).length,80)
   assert.equal(taskAnalyticsSearch(['one','two']),'')
 })
+
+test('daily task and personal listening ranges include leap day and the final day',()=>{
+  for (const section of ['mission-review','task-review','listening-activity'] as const) {
+    const year=sectionPeriod(section,'custom:2024-01-01:2024-12-31',{})
+    assert.ok(year)
+    assert.deepEqual(reportingDays(year),{from_day:'2024-01-01',to_day:'2024-12-31'})
+    assert.equal(sectionPeriod(section,'custom:2024-01-01:2025-01-01',{}),null)
+  }
+})

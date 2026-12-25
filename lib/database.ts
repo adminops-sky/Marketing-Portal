@@ -304,6 +304,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       save_source_review: { Args: { wid:string; sid:string; decision:string; rights:string }; Returns: { run_id:string|null; outcome:string }[] }
       source_collection_status: { Args: { wid:string }; Returns: { source_id:string; state:string; created_at:string; rows_saved:number }[] }
       remove_collection_history: { Args:{wid:string;rid:string|null}; Returns:undefined }
+      listening_activity_range: { Args: { wid:string; from_day:string; to_day:string }; Returns: { day:string; through_day:string; posts:number; comments:number; reactions:number|null; shares:number|null }[] }
       listening_activity: { Args: { wid:string }; Returns: { day:string; posts:number; comments:number; reactions:number|null; shares:number|null }[] }
       save_source_collection_schedule: {
         Args: { wid:string; sid:string; cadence:string; every_minutes:number|null; local_time:string|null; local_date:string|null }

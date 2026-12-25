@@ -30,6 +30,7 @@ import { MarketingAdviceCard } from './marketing-advice-card'
 import { SourceSchedule } from './source-schedule'
 import { SourceEligibility } from './source-eligibility'
 import { saveSourceEligibility } from './source-eligibility-action'
+import { startOfActivityRange } from '@/modules/workspace/command-center-period'
 import { ActivityChart } from './activity-chart'
 import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import styles from './signals.module.css'
@@ -366,12 +367,17 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   </>
 }
 
-export async function MarketIntelligence({ ctx }: { ctx: Context }) {
+export async function MarketIntelligence({ ctx,query }: { ctx: Context; query:Query }) {
+  const today=portalWallTime(new Date()).day
+  const from=z.iso.date().safeParse(query.from).data
+  const to=z.iso.date().safeParse(query.to).data
+  const custom=!!from && !!to && from>='0001-01-01' && from<=to
+  const invalid=!custom && (query.from!==undefined || query.to!==undefined)
   const wid = ctx.workspace.id
   const [breakdown, flags, activity, sentiments] = await Promise.all([
     ctx.db.rpc('listening_breakdown',{wid}),
     ctx.db.rpc('listening_flags',{wid}),
-    ctx.db.rpc('listening_activity',{wid}),
+    custom ? ctx.db.rpc('listening_activity_range',{wid,from_day:from,to_day:to}) : ctx.db.rpc('listening_activity',{wid}),
     ctx.db.rpc('signal_sentiment_catalog',{wid}),
   ])
   if (breakdown.error || flags.error) throw new Error('Listening activity is unavailable.')
@@ -392,7 +398,8 @@ export async function MarketIntelligence({ ctx }: { ctx: Context }) {
     {emergencyCount>0 && <Link className="notice warning" href={workspaceViewPath(wid,'watch')}>
       {emergencyCount} possible {emergencyCount===1?'emergency':'emergencies'} awaiting review
     </Link>}
-    {activity.data ? <ActivityChart days={activity.data}/> : <section className="panel"><Empty title="Activity chart unavailable">Try again after the database is updated.</Empty></section>}
+    <ActivityChart days={activity.data} invalid={invalid} resetHref={workspaceViewPath(wid,'listening')}
+      from={custom ? from : activity.data?.[0]?.day ?? startOfActivityRange(today)} to={custom ? to : activity.data?.at(-1)?.day ?? today}/>
     <div className="hub-links">
       <Link className="panel hub-link" href={destination}>
         <span className="metric-icon"><AudioLines size={18} aria-hidden="true"/></span>

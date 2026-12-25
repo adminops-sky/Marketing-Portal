@@ -1019,6 +1019,11 @@ test('CRM Phase 07 reviews all tools without live providers or automatic actions
       const donut=chart.locator('figure tspan').first()
       assert.equal(await donut.textContent(),await received.textContent())
       if (output) {
+        await page.mouse.move(1,1)
+        const later=chart.getByRole('button',{name:'Later'})
+        await later.click()
+        await later.click()
+        await page.waitForFunction(()=>document.querySelector('[aria-label="Inquiry trends"] button:last-child:disabled')!==null)
         await chart.screenshot({path:resolve(output,'phase8-trend-mobile.png')})
         await page.setViewportSize({width:1440,height:1024})
         await page.emulateMedia({colorScheme:'dark'})
@@ -1114,6 +1119,16 @@ test('CRM workspace publishes fields, keeps operational assignments and moves a 
   await page.keyboard.press('Escape')
   await panel.waitFor({state:'hidden'})
   await page.getByRole('link',{name:'Pipeline',exact:true}).click()
+  if (output) {
+    await page.getByRole('region',{name:'Pipeline stages'}).waitFor()
+    await page.mouse.move(1,1)
+    await page.locator('[data-sonner-toast]').first().waitFor({state:'detached'})
+    for (const [width,colorScheme] of [[390,'light'],[1440,'dark']]) {
+      await page.setViewportSize({width,height:900})
+      await page.emulateMedia({colorScheme})
+      await page.locator('#workspace-main').screenshot({path:resolve(output,'pipeline-'+width+'.png')})
+    }
+  }
   const move=page.getByLabel('Move to').first()
   await move.focus()
   await move.selectOption('working')
@@ -1444,4 +1459,70 @@ test('CRM admin can cancel deletion, review deleted leads and restore their hist
   if(output) await restored.screenshot({path:resolve(output,'restore-toast.png')})
   await page.getByRole('link',{name:'Back to leads'}).click()
   await trigger.waitFor()
+})
+
+test('historical dates load a full scrollable series and a spike never crosses zero',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto('/w/'+largeWorkspace+'/listening')
+  const dates=page.getByRole('form',{name:'Activity date range'})
+  await dates.getByLabel('From',{exact:true}).fill('2024-01-01')
+  await dates.getByLabel('To',{exact:true}).fill('2024-03-31')
+  await dates.getByRole('button',{name:'Apply'}).click()
+  await page.waitForURL(url=>url.searchParams.get('from')==='2024-01-01')
+  const activity=page.getByRole('region',{name:'Listening activity',exact:true})
+  await activity.locator('.recharts-line-curve').first().waitFor()
+  for (const [width,colorScheme] of [[390,'light'],[1440,'dark']]) {
+    await page.setViewportSize({width,height:900})
+    await page.emulateMedia({colorScheme})
+    const plot=activity.getByRole('region',{name:/timeline/})
+    assert.ok(await plot.evaluate(node=>node.scrollWidth>node.clientWidth))
+    const path=activity.locator('.recharts-line-curve').first()
+    assert.ok(await path.evaluate(p=>p.getBBox().y+p.getBBox().height<=p.getPointAtLength(p.getTotalLength()).y+0.1))
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await plot.evaluate(node=>{node.scrollLeft=0;node.blur()})
+    const bounds=await plot.boundingBox()
+    await page.mouse.move(bounds.x+bounds.width-25,bounds.y+bounds.height/2)
+    const tip=plot.locator('.recharts-tooltip-wrapper')
+    await tip.waitFor()
+    const rect=await tip.boundingBox()
+    assert.ok(rect.x>=bounds.x && rect.x+rect.width<=bounds.x+bounds.width+1)
+    await page.mouse.move(1,1)
+    await tip.waitFor({state:'hidden'})
+    if(output) await activity.screenshot({path:resolve(output,'activity-'+width+'.png')})
+    await plot.focus()
+    await page.keyboard.press('ArrowRight')
+    await page.waitForFunction(()=>document.activeElement.scrollLeft>0)
+    await plot.evaluate(node=>node.scrollLeft=0)
+  }
+  await activity.getByRole('link',{name:'Last 30 days'}).click()
+  await page.waitForURL(url=>!url.searchParams.has('from'))
+})
+
+test('future assignments link to a specific task and CRM reviews open their request',async t=>{
+  const page=await signIn(t,platformEmail)
+  const id='c7500000-0000-4000-8000-000000000001'
+  const common={workspace,workspaceName:'Campaigns',when:new Date().toISOString(),task:null,personal:true,read:false,invited:false,staffView:false,report:null}
+  const items=[
+    {...common,id:'3',task:'Prepare launch brief',taskId:id,eventDay:'2030-02-04',area:'task',action:'assigned'},
+    {...common,id:'2',area:'crm',action:'approval',reviewId:id,interest:'Fleet quote'},
+    {...common,id:'1',area:'crm',action:'assigned',leadId:id,interest:'Test drive'},
+  ]
+  await page.route('**/api/notifications?view=*',route=>route.fulfill({json:{unread:3,latestUnread:'3',items,next:null}}))
+  await page.goto(base+'/operations?range-mission-review=custom:2024-11-01:2024-11-30')
+  const section=page.locator('#dashboard-mission-review')
+  await section.getByText('No tasks were created in this period.').waitFor()
+  for(const [width,colorScheme] of [[390,'light'],[1440,'dark']]){
+    await page.setViewportSize({width,height:900})
+    await page.emulateMedia({colorScheme})
+    if(output) await section.screenshot({path:resolve(output,'tasks-'+width+'.png')})
+    await page.getByRole('button',{name:/^Notifications, 3/}).click()
+    const inbox=page.getByRole('list',{name:'Unread notifications'})
+    await inbox.getByText(/Due Feb 4, 2030/).waitFor()
+    assert.ok((await inbox.getByRole('link',{name:/task was assigned/}).getAttribute('href')).includes('?task='+id))
+    assert.equal(await inbox.getByRole('link',{name:/needs approval/}).getAttribute('href'),base+'/crm/approvals#'+id)
+    assert.equal(await inbox.getByRole('link',{name:/lead was assigned/}).getAttribute('href'),base+'/crm/leads?lead='+id)
+    if(output) await inbox.locator('..').screenshot({path:resolve(output,'inbox-'+width+'.png')})
+    await page.keyboard.press('Escape')
+    await inbox.waitFor({state:'hidden'})
+  }
 })

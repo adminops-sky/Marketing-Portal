@@ -8,8 +8,8 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/fields'
 import { changeDashboardRange } from './dashboard-section-action'
-import { dashboardPresets, dashboardSections, sectionParam, type DashboardPeriod, type DashboardSection } from './dashboard-range'
-import { activityRangeDays, activityRangeLimit, reportingDays } from './command-center-period'
+import { dashboardPresets, dashboardSections, sectionLimit, setSectionRange, type DashboardPeriod, type DashboardSection } from './dashboard-range'
+import { activityRangeDays, reportingDays } from './command-center-period'
 
 const presetOptions=Object.entries(dashboardPresets).map(([value,label])=>({value,label}))
 
@@ -28,7 +28,7 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
   const generation=useRef(0)
   const [pending,start]=useTransition()
   const invalid=preset==='custom' && (!from || !to || from>to || to>applied.period.today ||
-    activityRangeDays(from,to)>activityRangeLimit)
+    activityRangeDays(from,to)>sectionLimit(section))
 
   function selectPreset(next:string) {
     if (next==='custom' && preset!=='custom') {
@@ -53,9 +53,7 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
           return
         }
         const url=new URL(window.location.href)
-        if (next==='default') url.searchParams.delete(sectionParam(section))
-        else url.searchParams.set(sectionParam(section),next)
-        if (section==='task-analytics') url.searchParams.delete('taskPage')
+        setSectionRange(url.searchParams,section,next)
         window.history.replaceState(null,'',url)
         setApplied({initial:children,selection:next,period:result.period,content:result.content})
       } catch {
@@ -100,7 +98,7 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
         </div>
       </form>
       {invalid && <p role="status" className={styles.rangeMessage}>{!from || !to?'Choose both dates.':from>to?
-        'The end date must be on or after the start date.':to>applied.period.today?'Choose today or an earlier date.':'Choose up to 93 days.'}</p>}
+        'The end date must be on or after the start date.':to>applied.period.today?'Choose today or an earlier date.':'Choose up to '+sectionLimit(section)+' days.'}</p>}
       {error && <p role="alert" className={styles.rangeMessage}>{error}</p>}
       {pending && <p role="status" className={styles.rangeMessage}>Updating {title.toLowerCase()}…</p>}
     </header>

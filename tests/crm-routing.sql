@@ -61,6 +61,8 @@ begin
   if public.crm_record(w,lead,'read') is not null then raise exception 'Premature access'; end if;
   perform set_config('request.jwt.claim.sub',boss::text,true);
   response:=private.crm_routing_data(w);
+  if public.portal_notification_feed('history',null,'all','crm',null,null)#>>'{items,0,action}' is distinct from 'approval'
+    then raise exception 'Missing approval alert'; end if;
   if jsonb_array_length(response->'reviews')<>1 or response#>>'{reviews,0,changed,location}' is distinct from 'West'
     or (response#>>'{reviews,0,commitments,0,due}')::timestamptz is distinct from due
     then raise exception 'Transfer preview %',response; end if;
@@ -70,6 +72,12 @@ begin
     raise exception 'Transfer bypassed review';
   exception when insufficient_privilege then null; end;
   perform private.crm_routing_action(w,decision);
+  perform set_config('request.jwt.claim.sub',peer::text,true);
+  if public.portal_notification_feed('history',null,'all','crm',null,null)#>>'{items,0,leadId}' is distinct from lead::text
+    then raise exception 'Future follow-up blocked assignment'; end if;
+  perform set_config('request.jwt.claim.sub',rep::text,true);
+  if exists(select from jsonb_array_elements(public.portal_notification_feed('history',null,'all','crm',null,null)->'items') item
+    where item->>'leadId'=lead::text) then raise exception 'Old owner retained transfer'; end if;
   perform set_config('request.jwt.claim.sub',peer::text,true);
   response:=public.crm_record(w,lead,'read');
   if (response->>'assigned_at')::timestamptz is distinct from assigned or (response#>>'{tasks,0,due}')::timestamptz is distinct from due

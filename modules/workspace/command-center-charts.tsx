@@ -1,5 +1,6 @@
 "use client";
 
+import { trendCurve } from "@/lib/trend-curve";
 import {
   Bar,
   BarChart,
@@ -83,7 +84,7 @@ export function CommandCenterCharts({
     <div className={styles.charts}>
       <figure>
         <figcaption>{trend}</figcaption>
-        <ChartContainer
+        <ChartContainer pointCount={points.length}
           className={styles.trend}
           config={{ total: { label: unit } }}
           aria-label={trend}
@@ -116,7 +117,7 @@ export function CommandCenterCharts({
             <ChartTooltip content={<ChartTooltipContent />} />
             <Line
               dataKey="total"
-              type="linear"
+              type={trendCurve(points.map(row => row.total))}
               connectNulls={false}
               stroke={trendColor}
               strokeWidth={2.5}

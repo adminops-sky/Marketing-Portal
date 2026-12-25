@@ -15,7 +15,7 @@ import styles from './notifications.module.css'
 const initial:NotificationPage = {unread:0,latestUnread:null,items:[],next:null}
 
 async function getInbox(view:'count'|'inbox',signal:AbortSignal) {
-  const response=await fetch(notificationEndpoint+'?view='+(view==='inbox'?'bell':'count'),{signal,cache:'no-store'})
+  const response=await fetch(notificationEndpoint+'?view='+(view==='inbox'?'bell':'count'),{signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store'})
   if (response.status===204 || response.status===401) return null
   if (!response.ok) throw new Error('Notification request failed')
   return response.json() as Promise<NotificationPage>
@@ -105,7 +105,8 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewer
     }
   },[observeAnnouncement,open,refresh,retry,sessionEnded,viewerId])
 
-  useEffect(()=>()=>refresh.cancel(),[refresh])
+  // The effect's disposed flag ignores late responses. Strict Mode can reuse
+  // the in-flight read on remount without aborting fetch during cleanup.
   useEffect(() => {
     if (!announced) return
     const timer = window.setTimeout(() => setAnnounced(null),5000)
@@ -135,7 +136,7 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewer
   const count=page.unread>99?'99+':String(page.unread)
   return <>
     <div role="status" aria-live="polite" className={announced && !open ? styles.toast : 'sr-only'}>
-      {announced && !open ? 'New notification' : ''}
+      {announced && !open && <><span>New notification</span> <Link className="quiet-link" href="/notifications">Open inbox</Link></>}
     </div>
     <Popover.Root open={open} onOpenChange={value=>{
     setOpen(value)
@@ -171,7 +172,7 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewer
           {sessionEnded && <p className={styles.feedback}>Your session ended. <Link className="quiet-link" href="/login">Sign in</Link></p>}
           {!loaded && !failed && !sessionEnded && <p className={styles.feedback} role="status">Loading notifications…</p>}
           {loaded && !page.items.length && !failed && !sessionEnded && <p className={styles.feedback}>No unread notifications.</p>}
-          {loaded && <ul className={styles.items} aria-label="Unread notifications" tabIndex={0}>
+          {loaded && page.items.length>0 && <ul className={styles.items} aria-label="Unread notifications" tabIndex={0}>
             {page.items.map(item=><NotificationItem key={item.id} item={item} saving={saving}
               onState={id=>void markRead(id)} onOpen={()=>setOpen(false)}/>)}
           </ul>}

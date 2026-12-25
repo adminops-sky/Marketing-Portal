@@ -1,5 +1,6 @@
 'use client'
 
+import { PipelineBoard } from './pipeline'
 import { DeleteLead, RecoveryLink } from './recycle'
 import { saved } from './feedback'
 import { CrmSummary } from './disclosure'
@@ -16,7 +17,7 @@ import { useJourney } from './use-journey'
 import { schedule, type AgendaItem } from './agenda'
 import { Calendar, Agenda } from './calendar'
 import { SalesResults } from './sales-results'
-import { deadlines, displayTime, editable, missingByStage, type Desk, type Lead, type QueueEntry, type Save } from './journey'
+import { deadlines, displayTime, missingByStage, type Desk, type Lead, type QueueEntry } from './journey'
 import { NewLead, RecordPanel } from './record'
 import { PageHeading } from '@/components/page-heading'
 import { crmViews, type SalesPage } from './pages'
@@ -29,50 +30,6 @@ const InquiryTrend=dynamic(()=>import('./trend').then(m=>m.InquiryTrend))
 type Props = {
   routing?:import('./routing-types').RoutingData; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number
   queue:QueueEntry[]; detail?:Lead|null
-}
-
-function Board({desk,leads,user,viewer,save,open}:Pick<Props,'desk'|'user'|'viewer'> & {
-  leads:Lead[];save:Save;open:(id:string)=>void
-}) {
-  const [pipeline,setPipeline]=useState(desk.config.pipelines[0].id)
-  const current=desk.config.pipelines.find(p=>p.id===pipeline) ?? desk.config.pipelines[0]
-  function move(id:string,stage:string) {
-    const lead=leads.find(l=>l.id===id && l.pipeline===current.id)
-    if (!lead || (lead.pending && !lead.owner_id) || !editable(lead,user,viewer.permissions) || lead.stage===stage || lead.qualified_at || lead.closed) return
-    if (stage==='qualified' && (current.method ?? desk.config.method)==='ai') return open(id)
-    save({id,kind:stage==='qualified' ? 'qualify' : 'move',stage})
-  }
-  return <>
-    <label className={s.select}>Pipeline<select value={current.id} onChange={e=>setPipeline(e.target.value)}>
-      {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-    </select></label>
-    <div className={s.board}>
-      {current.stages.map(stage=>{
-        const items=leads.filter(l=>l.pipeline===current.id && l.stage===stage.id && !l.closed)
-        return <section key={stage.id} style={{borderTopColor:stage.color}} onDragOver={e=>e.preventDefault()}
-          onDrop={e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain'),stage.id)}}>
-          <h3>{stage.name} · {items.length}</h3>
-          {items.map(l=>{
-            const allowed=(!l.pending || !!l.owner_id) && editable(l,user,viewer.permissions) && !l.qualified_at && l.review!=='pending'
-            return <article key={l.id} draggable={allowed} onDragStart={e=>e.dataTransfer.setData('text/plain',l.id)}>
-              <button onClick={()=>open(l.id)}><strong>{l.contact?.name ?? l.source}</strong><br/>{l.interest}</button>
-              {allowed && <form className={s.stage} onSubmit={e=>{
-                e.preventDefault()
-                move(l.id,String(new FormData(e.currentTarget).get('stage')))
-              }}><label>Move to<select name="stage" defaultValue={stage.id}>
-                {current.stages.map(st=><option key={st.id} value={st.id}>
-                  {st.id==='qualified' && (current.method ?? desk.config.method)==='review' ? 'Request review' : st.name}
-                </option>)}
-              </select></label>
-                <Button type="submit" variant="outline">Move</Button>
-              </form>}
-              {l.review==='pending' && <small>Review pending</small>}
-            </article>
-          })}
-        </section>
-      })}
-    </div>
-  </>
 }
 
 export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:Props) {
@@ -93,7 +50,8 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
     return path+(params.size?'?'+params:'')
   }
   const go=(id?:string)=>router.replace(locationFor(listing?.page??0,id),{scroll:false})
-  const open=(id:string)=>{setNotice('');go(id)}
+  const [recordTab,setRecordTab]=useState<{id:string;tab?:string}>()
+  const open=(id:string,tab?:string)=>{setNotice('');setRecordTab({id,tab});go(id)}
   const [filter,setFilter]=useState('All')
   const [term,setTerm]=useState('')
   const [localTeam,setTeam]=useState('')
@@ -110,6 +68,8 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
     })
   }
   const {config}=desk
+  const [pipelineId,setPipeline]=useState('')
+  const pipeline=config.pipelines.find(p=>p.id===pipelineId) ?? config.pipelines[0]
   const zone=desk.zone ?? 'Africa/Cairo'
   const time=(value:string|number)=>displayTime(value,zone)
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:zone})
@@ -123,7 +83,8 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
   const rows=leads.map(lead=>{
     const due=lead.closed || lead.contact?.optOut ? {attempt:null,contact:null} : deadlines(lead,config)
     const scheduled=lead.tasks?.filter(t=>t.state==='scheduled' && (t.kind==='meeting' || (!lead.closed && !lead.contact?.optOut))) ?? []
-    const next=scheduled[0]
+    const next=scheduled.reduce<typeof scheduled[number]|undefined>((first,item)=>
+      !first || Date.parse(item.due)<Date.parse(first.due) ? item : first,undefined)
     const decision=lead.review==='pending'
     const feedback=lead.tasks?.some(t=>t.state==='held')
     const incomplete=lead.interest==='Interest pending' || missingByStage(lead,config).length>0
@@ -224,7 +185,12 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
             Export {visible.length} {visible.length===1?'inquiry':'inquiries'}
           </Button>}
         {page==='crmLeads' && (viewer.administrator || can('delete')) && <RecoveryLink wid={wid}/>}
-        <small>Times in {zone}</small>
+        {page==='crmPipeline' ? <>
+          {config.pipelines.length>1 && <select aria-label="Pipeline" value={pipeline.id} onChange={e=>setPipeline(e.target.value)}>
+            {config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>}
+          {(term || team) && <Button variant="ghost" onClick={()=>{setTerm('');setTeam('')}}>Clear filters</Button>}
+        </> : <small>Times in {zone}</small>}
       </div>
       {isToday && (listing || desk.leads.length>0) && <InquiryTrend leads={leads} zone={zone}
         now={listing?Date.parse(listing.asOf):now} activity={listing?.activity}/>}
@@ -245,7 +211,8 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
       </div>}
       {page==='crmCalendar' ? <Calendar items={events} {...{today,zone}} open={openEvent}/> :
         agenda || selected ? <div className={s.list}><Agenda items={appointments} zone={zone} open={openEvent}/></div> :
-        page==='crmPipeline' ? <Board {...{desk,leads,user,viewer,save,open}}/> : <div className={s.list}>
+        page==='crmPipeline' ? <PipelineBoard key={pipeline.id} {...{rows,config,pipeline,user,names,save,open,pending,now,zone}}
+          permissions={viewer.permissions} filtered={!!(term || team)}/> : <div className={s.list}>
         {page==='crmCustomers' ? [...customers].map(([person,inquiries])=>
           <article className={s.customer} key={person}><div>
             <button onClick={()=>open(inquiries[0].id)}><strong>{inquiries[0].contact?.name}</strong></button>
@@ -278,7 +245,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
           {status}
           <fieldset disabled={pending} className={s.content} key={detail?.id}>
             {creating ? <NewLead configured={routing?.configured} {...{desk,user,viewer,save}} initialPerson={detail?.person} done={id=>{setCreating(false);go(id)}}/> :
-              detail && <RecordPanel wid={wid} routing={routing} {...{desk,user,viewer,save}} lead={detail} add={()=>setCreating(true)}/>}
+              detail && <RecordPanel initialTab={recordTab?.id===detail.id ? recordTab.tab : undefined} wid={wid} routing={routing} {...{desk,user,viewer,save}} lead={detail} add={()=>setCreating(true)}/>}
           </fieldset>
         </SheetContent>
       </Sheet>

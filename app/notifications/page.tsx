@@ -101,7 +101,8 @@ export default async function Notifications({searchParams}:{searchParams:Promise
       <h1>Notifications</h1>
       {query.preferences==='failed' && <p role="alert">Could not save preferences. Try again.</p>}
       {query.preferences==='saved' && <p role="status">Preferences saved.</p>}
-      <p>Kept for 30 days</p>
+      <p>Last 30 days · Cairo time</p>
+      {(area || range!=='30' || filter!=='all' || before) && <Link className="quiet-link ms-auto" href="/notifications">Clear filters</Link>}
     </div>
     <section className="panel" aria-label="Notification history">
       <div className={styles.historyTools}>
@@ -124,7 +125,7 @@ export default async function Notifications({searchParams}:{searchParams:Promise
           <Button variant="outline" type="submit">Apply filters</Button>
         </form>
       </div>
-      {page ? <NotificationHistory key={path(filter,before)} page={page} filter={filter} filtered={!!area || range!=='30' || !!before}/> :
+      {page ? <NotificationHistory viewer={user} key={path(filter,before)} page={page} filter={filter} filtered={!!area || range!=='30' || !!before}/> :
         <p className={styles.feedback} role="alert">Notifications could not be loaded. <Link className="quiet-link" href={path(filter,before)}>Try again</Link></p>}
       {(before || page?.next) && <nav className={styles.historyPagination} aria-label="Notification pages">
         {before && <Link className={buttonVariants({variant:'outline'})} href={path()}>Newest notifications</Link>}

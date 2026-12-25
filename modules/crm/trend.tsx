@@ -1,5 +1,6 @@
 "use client";
 
+import { trendCurve } from "@/lib/trend-curve";
 import { CrmSummary } from './disclosure'
 import { useState } from "react";
 import { CartesianGrid, Label, Line, LineChart, Pie, PieChart, XAxis, YAxis } from "recharts";
@@ -10,7 +11,7 @@ import {
 } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
 import type { DailyCount, Lead } from "./journey";
-import { inquiryTrend, sourceBreakdown, trendCurve } from "./trend-data";
+import { inquiryTrend, sourceBreakdown } from "./trend-data";
 
 const series = {
   inquiries: { label: "Inquiries", color: "var(--primary)" },
@@ -53,9 +54,7 @@ export function InquiryTrend({
       <header className="panel-header flex-wrap">
         <div>
           <h2>Inquiry trends</h2>
-          <p>
-            {tick(daily[0].day)} – {tick(daily[days - 1].day)} · {zone}
-          </p>
+          <p>{shortDate.formatRange(new Date(daily[0].day),new Date(daily[days-1].day))} · {zone}</p>
         </div>
         <div className="segmented" role="group" aria-label="Trend period">
           {([7, 30] as const).map((n) => (
@@ -158,33 +157,38 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
   function toggle(key: Measure) {
     setVisible((keys) => {
       if (!keys.includes(key)) return [...keys, key];
-      return keys.length === 1 ? measures : keys.filter((k) => k !== key);
+      return keys.filter((k) => k !== key);
     });
   }
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="grid grid-cols-3" role="group" aria-label="Trend measure">
+    <div className="flex min-w-0 flex-col @container">
+      <div className="grid grid-cols-3 divide-x border-b" role="group" aria-label="Trend measure">
         {measures.map((key) => (
           <button
             key={key}
             type="button"
-            className="grid min-w-0 gap-1 border-b-2 px-1 py-2 text-start text-xs hover:bg-muted aria-pressed:bg-muted @sm:px-4"
+            className="grid min-w-0 gap-1 border-b-2 px-2 py-3 text-start text-xs hover:bg-muted aria-pressed:bg-muted/50 @sm:px-4 @sm:text-sm"
             style={{ borderBottomColor: visible.includes(key) ? series[key].color : "transparent" }}
             onClick={() => toggle(key)}
             aria-pressed={visible.includes(key)}
+            disabled={visible.length===1 && visible.includes(key)}
           >
-            <span className="flex items-center gap-1">
+            <span className="flex flex-wrap items-center gap-1.5">
               <span aria-hidden className="chart-key" style={{ background: series[key].color, opacity: visible.includes(key) ? 1 : 0.2 }} />
               {series[key].label}
             </span>
-            <strong className="font-heading text-xl font-semibold tabular-nums">
+            <strong className="text-xl font-semibold tabular-nums @sm:text-2xl">
               {count.format(daily.reduce((n, row) => n + row[key], 0))}
             </strong>
           </button>
         ))}
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-1 px-4 pt-3 text-xs text-muted-foreground">
+        <span>Daily volume</span>
+        <span aria-live="polite">{visible.length} of 3 series shown</span>
+      </div>
       {max > 0 ? (
-        <ChartContainer
+        <ChartContainer pointCount={daily.length}
           config={series}
           aria-label={visible.map((key) => series[key].label).join(", ") + " by day"}
           className="h-(--dashboard-plot-height) w-full aspect-auto py-5"
@@ -196,6 +200,7 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
           >
             <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="2 4" />
             <XAxis
+              tickMargin={9}
               dataKey="day"
               tickLine={false}
               axisLine={false}
@@ -221,7 +226,8 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
                 type={trendCurve(daily.map((row) => row[key]))}
                 dataKey={key}
                 stroke={series[key].color}
-                strokeDasharray={key === "handoffs" ? "4 3" : undefined}
+                strokeDasharray={key === "handoffs" ? "2 4" : key === "qualifications" ? "8 4" : undefined}
+                strokeLinecap="round"
                 connectNulls={false}
                 strokeWidth={2}
                 dot={daily.length === 7 ? { r: 3 } : false}
@@ -237,18 +243,18 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
       )}
       <details className="workflow-fold mt-auto border-t">
         <CrmSummary>Daily counts</CrmSummary>
-        <dl className="grid gap-2 px-4 py-3 text-sm tabular-nums">
-          {daily.map((row) => (
-            <div key={row.day} className="flex justify-between gap-4">
-              <dt className="shrink-0">
-                <time dateTime={row.day}>{tick(row.day)}</time>
-              </dt>
-              <dd className="text-end">
-                {visible.map((key) => series[key].label + " " + count.format(row[key])).join(" · ")}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="max-h-72 overflow-auto" role="region" aria-label="Daily inquiry counts" tabIndex={0}>
+          <table className="w-full text-xs tabular-nums">
+            <thead className="sticky top-0 bg-card">
+              <tr><th scope="col">Date</th>{visible.map(key=>
+                <th className="text-end" scope="col" key={key}>{series[key].label}</th>)}</tr>
+            </thead>
+            <tbody>{daily.map(row=><tr key={row.day}>
+              <th scope="row"><time dateTime={row.day}>{tick(row.day)}</time></th>
+              {visible.map(key=><td className="text-end" key={key}>{count.format(row[key])}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
       </details>
     </div>
   );

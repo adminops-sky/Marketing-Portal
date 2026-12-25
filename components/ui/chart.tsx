@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
+import { Button } from "./button"
 import { cn } from "cn"
 import * as RechartsPrimitive from "recharts"
 import type { TooltipValueType } from "recharts"
@@ -43,6 +45,7 @@ function ChartContainer({
   className,
   children,
   config,
+  pointCount,
   initialDimension = INITIAL_DIMENSION,
   ...props
 }: React.ComponentProps<"div"> & {
@@ -50,6 +53,7 @@ function ChartContainer({
   children: React.ComponentProps<
     typeof RechartsPrimitive.ResponsiveContainer
   >["children"]
+  pointCount?: number
   initialDimension?: {
     width: number
     height: number
@@ -58,7 +62,7 @@ function ChartContainer({
   const uniqueId = React.useId()
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`
 
-  return (
+  const plot = (
     <ChartContext.Provider value={{ config }}>
       <div
         role={props["aria-label"] ? "group" : undefined}
@@ -79,6 +83,51 @@ function ChartContainer({
       </div>
     </ChartContext.Provider>
   )
+
+  if (!pointCount || pointCount <= 14) return plot
+  return <Timeline key={pointCount} label={props["aria-label"] ?? "Chart"} count={pointCount}>{plot}</Timeline>
+}
+
+function Timeline({label,count,children}:{label:string;count:number;children:React.ReactNode}) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = React.useState({start:true,end:true})
+  function measure() {
+    const element = ref.current
+    if (!element) return
+    // Recharts places its tooltip relative to the entire plot. Keep it
+    // inside the visible part of a wide timeline as it scrolls.
+    element.style.setProperty("--timeline-right", (element.scrollLeft + element.clientWidth - 8) + "px")
+    const start = element.scrollLeft <= 1
+    const end = element.scrollLeft + element.clientWidth >= element.scrollWidth - 1
+    setEdges(last => last.start === start && last.end === end ? last : {start,end})
+  }
+  React.useEffect(() => {
+    const observer = new ResizeObserver(measure)
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
+  const scrollable = !edges.start || !edges.end
+  function shift(direction:number) {
+    const element = ref.current
+    if (element) element.scrollBy({left:direction * element.clientWidth * 0.8})
+  }
+  return <div className="min-w-0 max-w-full">
+    <div ref={ref} role="region" aria-label={label + " timeline"} tabIndex={scrollable ? 0 : undefined}
+      onScroll={measure} className={cn(
+        "overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2",
+        scrollable && "[&_.recharts-tooltip-wrapper]:transform-[translate(calc(var(--timeline-right)_-_100%),8px)]! [&_.recharts-tooltip-wrapper]:transition-none!"
+      )}>
+      <div style={{ minWidth: count * 20 + 64 }}>{children}</div>
+    </div>
+    {scrollable && <div className="flex items-center justify-between gap-2 px-1 pt-1">
+      <Button type="button" size="sm" variant="ghost" disabled={edges.start} onClick={()=>shift(-1)}>
+        <ChevronLeft aria-hidden/>Earlier
+      </Button>
+      <Button type="button" size="sm" variant="ghost" disabled={edges.end} onClick={()=>shift(1)}>
+        Later<ChevronRight aria-hidden/>
+      </Button>
+    </div>}
+  </div>
 }
 
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {

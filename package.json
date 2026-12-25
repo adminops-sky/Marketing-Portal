@@ -39,7 +39,6 @@
     "read-excel-file": "9.3.31",
     "recharts": "^3.8.0",
     "server-only": "^0.0.1",
-    "shadcn": "^4.23.1",
     "sharp": "0.35.5",
     "sonner": "^2.0.7",
     "tw-animate-css": "^1.4.0",
@@ -47,9 +46,15 @@
   },
   "overrides": {
     "eslint-config-next": {
-      "eslint-plugin-import": { "eslint": "$eslint" },
-      "eslint-plugin-jsx-a11y": { "eslint": "$eslint" },
-      "eslint-plugin-react": { "eslint": "$eslint" }
+      "eslint-plugin-import": {
+        "eslint": "$eslint"
+      },
+      "eslint-plugin-jsx-a11y": {
+        "eslint": "$eslint"
+      },
+      "eslint-plugin-react": {
+        "eslint": "$eslint"
+      }
     }
   },
   "devDependencies": {
@@ -63,6 +68,7 @@
     "eslint": "^10.16.0",
     "eslint-config-next": "16.4.6",
     "playwright": "1.62.1",
+    "shadcn": "^4.24.1",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.9.3"
   }

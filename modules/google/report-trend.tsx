@@ -1,5 +1,6 @@
 "use client";
 
+import { trendCurve } from "@/lib/trend-curve";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
@@ -160,7 +161,7 @@ export function GoogleReportTrend({
               {googleMetricUnit(metric, currency)}
             </span>
           </div>
-          <ChartContainer
+          <ChartContainer pointCount={data.length}
             className={`aspect-auto ${styles.trend}`}
             aria-label="Daily trend chart"
             config={{
@@ -222,7 +223,7 @@ export function GoogleReportTrend({
               />
               <Line
                 dataKey="previous"
-                type="monotone"
+                type={trendCurve(data.map(row => row.previous))}
                 stroke={previousColor}
                 strokeDasharray="5 4"
                 strokeWidth={2}
@@ -233,7 +234,7 @@ export function GoogleReportTrend({
               />
               <Line
                 dataKey="current"
-                type="monotone"
+                type={trendCurve(data.map(row => row.current))}
                 stroke={currentColor}
                 strokeWidth={2.25}
                 connectNulls={false}

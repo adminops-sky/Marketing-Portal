@@ -59,6 +59,35 @@ end $$;
 insert into private.agent_workspace_grants(workspace_id,user_id,oauth_client_id,resource_uri,expires_at) values
   (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('owner'),'fixture-client','https://dashboard.test/api/mcp',now()+interval '1 hour');
 
+-- Assignment-only topics must also catch creation with a future due date.
+savepoint inbox_future;
+do $$
+declare
+  wid uuid:=pg_temp.fixture_id('workspace');
+  assigned uuid:=pg_temp.fixture_id('member');
+  task uuid:=gen_random_uuid();
+  deadline date:=current_date+90;
+  items jsonb;
+begin
+  insert into private.portal_notification_topic_settings values(wid,true);
+  insert into private.portal_notification_topics(workspace_id,name,mappings)
+    values(wid,'Assigned only',array['task:assigned']);
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('new_owner')::text,true);
+  insert into public.tasks(id,workspace_id,project_id,created_by,assignee,title,status,due_on)
+    values(task,wid,pg_temp.fixture_id('project'),pg_temp.fixture_id('new_owner'),assigned,'Future work','doing',deadline);
+  perform set_config('request.jwt.claim.sub',assigned::text,true);
+  items:=public.portal_notification_feed('bell',null,'all','task',null,null)->'items';
+  if not items @> jsonb_build_array(jsonb_build_object('taskId',task,'action','assigned','eventDay',deadline,'topics',array['Assigned only']))
+    then raise exception 'Future assignment missing %',items; end if;
+  update private.portal_notification_topic_settings set enabled=false where workspace_id=wid;
+  update public.tasks set status='review' where id=task;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('owner')::text,true);
+  if not public.portal_notification_feed('bell',null,'all','task',null,null)->'items' @>
+    jsonb_build_array(jsonb_build_object('taskId',task,'action','review'))
+    then raise exception 'Supervisor missed future task review'; end if;
+end $$;
+rollback to inbox_future;
+
 update public.tasks set due_on=(statement_timestamp() at time zone 'Africa/Cairo')::date where id=pg_temp.fixture_id('task');
 select private.inbox_reminders();
 select private.inbox_reminders();
@@ -239,6 +268,9 @@ begin
     perform public.management_advisor_settings(wid,'','','review');
     raise exception 'Member changed guidance';
   exception when insufficient_privilege then null; end;
+  if (select sum(posts+comments) from public.listening_activity_range(wid,current_date-120,current_date+1))<>1
+    or (select sum(posts+comments) from public.listening_activity_range(pg_temp.fixture_id('other_workspace'),current_date-120,current_date+1))<>0
+    then raise exception 'Wrong listening range totals or workspace scope'; end if;
   if (public.dashboard_listening_activity(wid,(now() at time zone 'Africa/Cairo')::date,
     (now() at time zone 'Africa/Cairo')::date)->'series'->0->>'total')::integer is distinct from 1
     then raise exception 'Personal Listening did not count the member-visible signal'; end if;

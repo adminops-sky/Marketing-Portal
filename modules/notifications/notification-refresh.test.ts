@@ -85,3 +85,13 @@ test('a new event during a badge fetch queues one follow-up read', async () => {
   assert.deepEqual(await Promise.all([badge,wakeup,duplicate]),[1,2,2])
   assert.equal(requests,2)
 })
+
+test('an immediate Strict Mode cleanup skips the cancelled fetch and allows a fresh mount', async () => {
+  let loads = 0
+  const refresh = createNotificationRefresh(async () => ++loads)
+  const stale = refresh.request('count')
+  refresh.cancel()
+  assert.equal(await stale, undefined)
+  assert.equal(await refresh.request('count'), 1)
+  assert.equal(refresh.msUntilRetry(), 0)
+})

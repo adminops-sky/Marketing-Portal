@@ -34,7 +34,7 @@ export function TaskStatusTrend({
     series.map(({ key, label, color }) => [key, { label, color }]),
   );
   return (
-    <ChartContainer
+    <ChartContainer pointCount={trend.length}
       className={styles.missionChart}
       config={config}
       aria-label="Daily task counts by current status"
@@ -58,7 +58,7 @@ export function TaskStatusTrend({
           tickLine={false}
           axisLine={false}
           allowDecimals={false}
-          domain={[0, "auto"]}
+          domain={[0, (max: number) => Math.max(1, max)]}
         />
         <ChartTooltip
           cursor={{ fill: "var(--tint)" }}

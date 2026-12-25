@@ -7,10 +7,11 @@ import { formatPortalDate, portalWallTime } from '@/lib/portal-time'
 import { Button } from '@/components/ui/button'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationStateEvent, saveNotificationState } from './notification-item'
+import { useNotificationRealtime } from './notification-realtime'
 import { inboxRefreshInterval } from './notification-refresh'
 import styles from './notifications.module.css'
 
-export function NotificationHistory({page,filter,filtered}:{page:NotificationPage;filtered:boolean;filter:'all'|'read'|'unread'}) {
+export function NotificationHistory({viewer,page,filter,filtered}:{viewer:string;page:NotificationPage;filtered:boolean;filter:'all'|'read'|'unread'}) {
   const [optimistic,setOptimistic]=useState<{source:NotificationPage;page:NotificationPage}>()
   const [saving,setSaving]=useState(false)
   const [failed,setFailed]=useState(false)
@@ -18,6 +19,10 @@ export function NotificationHistory({page,filter,filtered}:{page:NotificationPag
   const [refreshing,startTransition]=useTransition()
   const router=useRouter()
   const current=optimistic?.source===page?optimistic.page:page
+
+  useNotificationRealtime(viewer,()=>{
+    if (!document.hidden && !savingRef.current) startTransition(()=>router.refresh())
+  })
 
   useEffect(()=>{
     const refresh=()=>{if (!document.hidden && !savingRef.current) startTransition(()=>router.refresh())}

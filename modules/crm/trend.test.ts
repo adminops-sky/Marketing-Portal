@@ -1,6 +1,7 @@
+import { trendCurve } from '../../lib/trend-curve.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inquiryTrend, sourceBreakdown, trendCurve } from './trend-data.ts'
+import { inquiryTrend, sourceBreakdown } from './trend-data.ts'
 
 test('daily totals follow workspace midnight, independent milestones and visible inquiries',()=>{
   const now = Date.parse('2027-01-31T23:36:00Z')
@@ -54,8 +55,9 @@ test('the donut keeps exact totals and details when there are more sources than 
 test('smooth only when natural interpolation stays within recorded counts',()=>{
   assert.equal(trendCurve([1,3,4,6]),'natural')
   for (const data of [[2,0,0,4],[0,9,1,8],[3,3,4]]) assert.equal(trendCurve(data),'monotone')
-  for (const data of [[0,0,0],[0,0,1]]) assert.equal(trendCurve(data),'linear')
-  assert.equal(trendCurve([1,NaN,3]),'linear')
+  for (const data of [[0,0,0],[0,0,1],[15,0,0,0]]) assert.equal(trendCurve(data),'monotone')
+  assert.equal(trendCurve([1,null,3]),'monotone')
+  assert.equal(trendCurve([1,NaN,3]),'monotone')
 })
 
 test('server rollups keep the same period and source totals across lead pages',()=>{

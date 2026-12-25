@@ -26,12 +26,12 @@ type PeriodSelection =
   | {unit:CalendarPeriod; date:string; end?:never}
   | {unit:'range'; date:string; end:string}
 
-export function chartPeriod(query: PeriodQuery): PeriodSelection & { today:string; label:string } {
+export function chartPeriod(query: PeriodQuery, limit=activityRangeLimit): PeriodSelection & { today:string; label:string } {
   const today = portalWallTime(new Date()).day
   if (query.period === 'range') {
     const from = query.from
     const to = query.to
-    const valid = isDay(from) && isDay(to) && from <= to && to <= today && activityRangeDays(from,to) <= activityRangeLimit
+    const valid = isDay(from) && isDay(to) && from <= to && to <= today && activityRangeDays(from,to) <= limit
     const date = valid ? from : startOfActivityRange(today)
     const end = valid ? to : today
     const label = new Intl.DateTimeFormat('en',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'})

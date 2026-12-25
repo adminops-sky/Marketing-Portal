@@ -83,7 +83,7 @@ export default async function Workspace({ params,searchParams }: {
     reports: <Reports ctx={ctx} page={query.page}/>,
     googleReports: <GoogleReports ctx={ctx} query={query}/>,
     portfolio: <Portfolio ctx={ctx} query={query}/>,
-    listening: <MarketIntelligence ctx={ctx}/>,
+    listening: <MarketIntelligence ctx={ctx} query={query}/>,
     competitors: <CompetitorWatch ctx={ctx} query={query}/>,
     watch: <CrisisWatch ctx={ctx}/>,
     operations: <Operations ctx={ctx} query={query}/>,

@@ -1,9 +1,10 @@
 "use client";
 
+import { trendCurve } from "@/lib/trend-curve";
 import { formatPortalDate } from "@/lib/portal-time";
-import { CalendarDays } from "lucide-react";
+import Link from "next/link";
 import { Line, LineChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { useId, useState } from "react";
+import { useState } from "react";
 import {
   ChartContainer,
   ChartTooltip,
@@ -11,7 +12,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
-import { DatePicker, formatPickerDate } from "@/components/ui/date-picker";
+import { DatePickerField } from "@/components/ui/date-picker";
 import { Empty } from "@/components/fields";
 import type { ApplicationDatabase } from "@/lib/database";
 import styles from "./signals.module.css";
@@ -57,62 +58,20 @@ const format = (day: string) => formatPortalDate(day, true);
 const count = new Intl.NumberFormat("en");
 const compact = new Intl.NumberFormat("en", { notation: "compact" });
 
-function ActivityDate({
-  label,
-  value,
-  min,
-  max,
-  today,
-  onSelect,
-}: {
-  label: string;
-  value: string;
-  min: string;
-  max: string;
-  today: string;
-  onSelect: (value: string) => void;
+export function ActivityChart({ days, from, to, invalid, resetHref }: {
+  days: (ActivityDay & { through_day?: string })[] | null;
+  from: string;
+  to: string;
+  invalid: boolean;
+  resetHref: string;
 }) {
-  const id = useId();
-  const display = formatPickerDate(value, "day");
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <DatePicker
-        id={id}
-        value={value}
-        today={today}
-        min={min}
-        max={max}
-        onSelect={onSelect}
-        trigger={
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            aria-label={label + ", " + display}
-            className={styles.activityCalendar}
-          >
-            <CalendarDays data-icon="inline-start" aria-hidden="true" />
-            <span>{formatPortalDate(value)}</span>
-          </Button>
-        }
-      />
-    </div>
-  );
-}
-
-export function ActivityChart({ days }: { days: ActivityDay[] }) {
-  const [view, setView] = useState<(typeof activityViews)[number]>(
-    activityViews[0],
-  );
-  const [selectedFrom, setFrom] = useState("");
-  const [selectedTo, setTo] = useState("");
-  const first = days[0]?.day ?? "";
-  const last = days.at(-1)?.day ?? "";
-  const from =
-    selectedFrom >= first && selectedFrom <= last ? selectedFrom : first;
-  const to = selectedTo >= from && selectedTo <= last ? selectedTo : last;
-  const visibleDays = days.filter((row) => row.day >= from && row.day <= to);
+  const [view, setView] = useState<(typeof activityViews)[number]>(activityViews[0]);
+  const visibleDays = days ?? [];
+  const grouped = visibleDays.some(row => row.through_day && row.through_day !== row.day);
+  const describe = (day: string) => {
+    const end = visibleDays.find(row => row.day === day)?.through_day;
+    return formatPortalDate(day) + (end && end !== day ? " – " + formatPortalDate(end) : "");
+  };
   const totals = view.series.map((key) => {
     const values = visibleDays.flatMap((row) => row[key] ?? []);
     return {
@@ -123,15 +82,8 @@ export function ActivityChart({ days }: { days: ActivityDay[] }) {
         : null,
     };
   });
-  const hasEvidence = days.some((row) => row.posts || row.comments);
-  const hasWindowEvidence = visibleDays.some(
-    (row) => row.posts || row.comments,
-  );
-  const hasMetrics = totals.some((item) => item.total !== null);
-  const reset = () => {
-    setFrom("");
-    setTo("");
-  };
+  const hasEvidence = visibleDays.some(row => row.posts || row.comments);
+  const hasMetrics = totals.some(item => item.total !== null);
   return (
     <section
       className={`panel ${styles.activity}`}
@@ -140,12 +92,7 @@ export function ActivityChart({ days }: { days: ActivityDay[] }) {
       <div className={styles.activityHeader}>
         <div>
           <h2 id="listening-activity-title">Listening activity</h2>
-          {first && last && (
-            <p>
-              Available dates {formatPortalDate(first)} to{" "}
-              {formatPortalDate(last)} · Cairo time
-            </p>
-          )}
+          <p>{formatPortalDate(from)} – {formatPortalDate(to)} · Cairo time</p>
         </div>
         {hasEvidence && (
           <div className="segmented" role="group" aria-label="Chart view">
@@ -162,141 +109,127 @@ export function ActivityChart({ days }: { days: ActivityDay[] }) {
           </div>
         )}
       </div>
-      {hasEvidence ? (
-        <>
-          <div
-            className={styles.activityDates}
-            role="group"
-            aria-label="Activity date range"
-          >
-            <ActivityDate
-              label="From"
-              value={from}
-              min={first}
-              max={to}
-              today={last}
-              onSelect={setFrom}
-            />
-            <ActivityDate
-              label="To"
-              value={to}
-              min={from}
-              max={last}
-              today={last}
-              onSelect={setTo}
-            />
-            {(from !== first || to !== last) && (
-              <Button
-                type="button"
-                variant="ghost"
-                className={styles.activityReset}
-                onClick={reset}
+      <form key={from + to} className={styles.activityDates} aria-label="Activity date range"
+        method="get" action={resetHref} onSubmit={event => {
+          const form = event.currentTarget;
+          const start = form.elements.namedItem("from") as HTMLInputElement;
+          const end = form.elements.namedItem("to") as HTMLInputElement;
+          if (end.value < start.value) {
+            event.preventDefault();
+            end.setCustomValidity("Choose an end date on or after the start date.");
+            end.reportValidity();
+            end.setCustomValidity("");
+          }
+        }}>
+        <DatePickerField label="From" name="from" max="9999-12-31" defaultValue={from} required />
+        <DatePickerField label="To" name="to" max="9999-12-31" defaultValue={to} required />
+        <div className="flex items-center gap-2">
+          <Button type="submit" variant="outline">Apply</Button>
+          <Link href={resetHref} className="quiet-link">Last 30 days</Link>
+        </div>
+      </form>
+      {invalid && <p role="alert">Invalid dates. Showing the last 30 days.</p>}
+      {grouped && <p className={styles.activityNote}>Each point totals several days. Select a point to see its dates.</p>}
+      {!days ? <Empty title="Activity chart unavailable">Try again or reset to the last 30 days.</Empty>
+        : hasEvidence ? (
+          <>
+            {hasMetrics && (
+              <ChartContainer pointCount={visibleDays.length}
+                config={config}
+                className={styles.activityPlot}
+                aria-label={view.chartLabel}
               >
-                Reset dates
-              </Button>
-            )}
-          </div>
-          {hasWindowEvidence ? (
-            <>
-              {hasMetrics && (
-                <ChartContainer
-                  config={config}
-                  className={styles.activityPlot}
-                  aria-label={view.chartLabel}
+                <LineChart
+                  accessibilityLayer
+                  data={visibleDays}
+                  margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
                 >
-                  <LineChart
-                    accessibilityLayer
-                    data={visibleDays}
-                    margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
-                  >
-                    <CartesianGrid vertical={false} stroke="var(--line)" />
-                    <XAxis
-                      dataKey="day"
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      minTickGap={24}
-                      tick={{ fill: "var(--muted-text)" }}
-                      tickFormatter={format}
-                    />
-                    <YAxis
-                      width={38}
-                      tickLine={false}
-                      axisLine={false}
-                      allowDecimals={false}
-                      tick={{ fill: "var(--muted-text)" }}
-                      tickFormatter={(n) => compact.format(n)}
-                    />
-                    <ChartTooltip
-                      content={
-                        <ChartTooltipContent
-                          labelFormatter={(value) => format(String(value))}
-                        />
+                  <CartesianGrid vertical={false} stroke="var(--line)" />
+                  <XAxis
+                    dataKey="day"
+                    tickLine={false}
+                    axisLine={false}
+                    interval="preserveStartEnd"
+                    tickMargin={8}
+                    minTickGap={24}
+                    tick={{ fill: "var(--muted-text)" }}
+                    tickFormatter={grouped ? day => formatPortalDate(day) : format}
+                  />
+                  <YAxis
+                    width={38}
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                    tick={{ fill: "var(--muted-text)" }}
+                    tickFormatter={(n) => compact.format(n)}
+                  />
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        labelFormatter={(value) => describe(String(value))}
+                      />
+                    }
+                  />
+                  {totals.map(({ key, samples }) => (
+                    <Line
+                      key={key}
+                      dataKey={key}
+                      type={trendCurve(visibleDays.map(row => row[key]))}
+                      stroke={`var(--color-${key})`}
+                      strokeWidth={2}
+                      strokeDasharray={config[key].dash}
+                      strokeLinecap="round"
+                      connectNulls={false}
+                      dot={
+                        visibleDays.length <= 7 ||
+                        samples < visibleDays.length
                       }
+                      isAnimationActive={false}
                     />
-                    {totals.map(({ key, samples }) => (
-                      <Line
-                        key={key}
-                        dataKey={key}
-                        type="linear"
-                        stroke={`var(--color-${key})`}
+                  ))}
+                </LineChart>
+              </ChartContainer>
+            )}
+            <dl className={styles.activityTotals}>
+              {totals.map(({ key, total }) => (
+                <div key={key}>
+                  <dt>
+                    <svg
+                      width="20"
+                      height="6"
+                      viewBox="0 0 20 6"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M1 3H19"
+                        stroke={config[key].color}
                         strokeWidth={2}
                         strokeDasharray={config[key].dash}
                         strokeLinecap="round"
-                        connectNulls={false}
-                        dot={visibleDays.length <= 7 || samples < visibleDays.length}
-                        isAnimationActive={false}
                       />
-                    ))}
-                  </LineChart>
-                </ChartContainer>
-              )}
-              <dl className={styles.activityTotals}>
-                {totals.map(({ key, total }) => (
-                  <div key={key}>
-                    <dt>
-                      <svg
-                        width="20"
-                        height="6"
-                        viewBox="0 0 20 6"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M1 3H19"
-                          stroke={config[key].color}
-                          strokeWidth={2}
-                          strokeDasharray={config[key].dash}
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      {config[key].label}
-                    </dt>
-                    <dd>
-                      {total === null ? (
-                        <small>Unavailable</small>
-                      ) : (
-                        count.format(total)
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {view.id !== "evidence" && (
-                <p className={styles.activityNote}>
-                  Engagement uses the latest reported totals for posts by
-                  collection date. Gaps indicate unavailable provider data.
-                </p>
-              )}
-            </>
-          ) : (
-            <Empty title="No activity on these dates">
-              Choose a broader date range to review other days.
-            </Empty>
-          )}
-        </>
+                    </svg>
+                    {config[key].label}
+                  </dt>
+                  <dd>
+                    {total === null ? (
+                      <small>Unavailable</small>
+                    ) : (
+                      count.format(total)
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {view.id !== "evidence" && (
+              <p className={styles.activityNote}>
+                Engagement uses the latest reported totals for posts by
+                collection date. Gaps indicate unavailable provider data.
+              </p>
+            )}
+          </>
       ) : (
         <Empty title="No activity in this period">
-          Collect an approved source to see its posts and comments here.
+          Try a different date range or collect an approved source.
         </Empty>
       )}
     </section>
