@@ -44,6 +44,14 @@ begin
           order by 1,2 limit 200) shown) rows),'[]'));
   end if;
   result:=private.crm_intake_current(wid,cmd);
+  if cmd->>'kind'='data' and cmd->>'page'='crmDuplicates' then
+    return result||jsonb_build_object('staff',private.crm_routing_data(wid)->'staff');
+  end if;
+  -- A returning contact can go to another agent in the same step. Transfer rules still apply.
+  if cmd->>'kind'='match' and cmd->>'decision'='link' and coalesce(cmd->>'owner','')<>'' then
+    perform private.crm_command(wid,gen_random_uuid(),jsonb_build_object('kind','transfer','id',result->>'id',
+      'owner',cmd->>'owner','team',cmd->>'team','reason','Returning contact'));
+  end if;
   if cmd->>'kind'='import' and run_arg is not null then
     update private.crm_batches set run=run_arg where workspace_id=wid and id=(cmd->>'batch')::uuid and run is null;
     -- Tables can grow a hundredfold during one run. Keep query plans current without waiting for autovacuum.

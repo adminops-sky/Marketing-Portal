@@ -3,9 +3,9 @@ export const dateRanges = {
   received:'Received', assigned:'Assigned', activity:'Had activity', meeting:'Meeting date', qualified:'Qualified',
 } as const
 export const dealRanges = { expected:'Expected close', closed:'Closed' } as const
-const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet',
+const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet','period','by',
   ...Object.keys(dateRanges),...Object.keys(dealRanges)] as FilterKey[]
-export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'
+export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'
   | keyof typeof dateRanges | keyof typeof dealRanges
 export type Filter = Partial<Record<FilterKey,string>>
 
@@ -43,7 +43,8 @@ export function formFilter(data:FormData):Filter {
 }
 
 export const periods:Record<string,string> = {
-  today:'Today', yesterday:'Yesterday', last7:'Last 7 days', last30:'Last 30 days', month:'This month', next7:'Next 7 days',
+  today:'Today', yesterday:'Yesterday', last7:'Last 7 days', last30:'Last 30 days', month:'This month',
+  lastmonth:'Last month', year:'This year', next7:'Next 7 days',
 }
 
 const day=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})

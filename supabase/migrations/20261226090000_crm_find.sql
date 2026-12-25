@@ -66,8 +66,9 @@ language sql immutable set search_path='' as $$
     and not exists(select from jsonb_each(filter) e where jsonb_typeof(e.value)<>'string' or length(e.value#>>'{}')>200)
 $$;
 
+-- Filters change which plan is best. A cached generic plan made pooled connections about 70 times slower.
 create function private.crm_find(wid uuid,section text,filter jsonb,page_index int)
-returns jsonb language plpgsql stable security definer set search_path='' as $$
+returns jsonb language plpgsql stable security definer set search_path='' set plan_cache_mode='force_custom_plan' as $$
 declare
   v jsonb:=private.crm_context(wid); p jsonb:=v->'permissions'; actor uuid:=auth.uid();
   every boolean:=v->>'scope'='workspace'; contacts boolean:=coalesce(p ? 'contacts',false);

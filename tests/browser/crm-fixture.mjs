@@ -25,7 +25,7 @@ export async function crmFixture(name,body,actor) {
   const db = await databases.get(body.wid)
   const args = new Map([
     ['crm_recycle',['cmd']],['crm_meta_status',[]],['crm_ai',['cmd']],
-    ['crm_export_leads',['ids']],['crm_reports',['month','download']],['crm_automation',['cmd']],
+    ['crm_export_leads',['ids']],['crm_report',['filter','download']],['crm_targets',['cmd']],['crm_automation',['cmd']],
     ['crm_social',['cmd']],['crm_wa',['cmd']],['crm_staff_alerts',['cmd']],
     ['crm_intake',['cmd']],['crm_context',[]],['crm_settings',[]],['crm_find',['section','filter','page_index']],['crm_saved',['cmd']],['crm_workflow_options',[]],['crm_queue',[]],
     ['crm_record',['lead','purpose']],['crm_command',['token','cmd']],['crm_update',['expected','change']],

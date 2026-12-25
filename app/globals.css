@@ -21,6 +21,7 @@
   --menu-keyboard:color-mix(in oklab,var(--primary) 15%,var(--popover));
   --task-chart-active:#507fab;
   --task-chart-finished:#43836d;
+  --series-qualified:#0f8a5f; --series-won:#5a48c8;
   --canvas:color-mix(in oklab,var(--background) 96%,var(--muted));
   --surface:var(--card); --text:var(--foreground); --line:var(--border);
   --muted-text:var(--muted-foreground); --primary-text:var(--primary-foreground);
@@ -410,6 +411,7 @@ td { color:var(--muted-text); }
 
 :where(*) {
   @variant portal-dark {
+    --series-qualified:#2b9476; --series-won:#8b86f0;
     color-scheme:dark; --warning:oklch(0.84 0.1 60);
     --background: oklch(0.152 0.003 48);
     --foreground: oklch(0.986 0.002 67.8);

@@ -14,15 +14,20 @@ import s from './config-editor.module.css'
 type Send = (command:Record<string,unknown>,message:string)=>void
 const mappingKeys=['ref','name','phone','interest','campaign','form','ad','landingPage','received','optOut','fields']
 
-function Match({wid,entry,send,policy}:{wid:string;entry:Dispute;send:Send;policy:IntakeData['policy']}) {
+function Match({wid,entry,send,data}:{wid:string;entry:Dispute;send:Send;data:IntakeData}) {
+  const {policy}=data
   const [selected,select]=useState(entry.candidates[0]?.id)
+  const [owner,setOwner]=useState('')
+  const [team,setTeam]=useState('')
+  const agent=data.staff.find(m=>m.id===owner)
+  const teams=agent?.teams.length ? agent.teams : ['General']
   const existing=entry.candidates.find(c=>c.id===selected)
   const incoming=entry.input
   const canLink=existing && !existing.closed && policy.mode!=='separate' &&
     (policy.mode==='active' || incoming.interest?.toLowerCase()===existing.interest?.toLowerCase()) &&
     Math.abs(Date.parse(incoming.received ?? entry.created_at)-Date.parse(existing.at))<=policy.days*86400000
   function resolve(decision:string) {
-    send({kind:'match',id:entry.id,decision,lead:selected},'Match decision saved.')
+    send({kind:'match',id:entry.id,decision,lead:selected,...(decision==='link' && agent && {owner,team:team || teams[0]})},'Match decision saved.')
   }
   return <article className={s.editor}>
     <div className={s.stack}>
@@ -42,13 +47,20 @@ function Match({wid,entry,send,policy}:{wid:string;entry:Dispute;send:Send;polic
           </select></label>
           <div>{existing.phone}<p>{existing.source} · {existing.owner || 'Unassigned'} · {existing.closed || 'Open'}</p></div>
           <Link className="underline underline-offset-4" href={'/w/'+wid+'/crm/leads?lead='+selected}>View record and timeline</Link>
+          {canLink && <label>Owner after linking<select value={owner} onChange={e=>{setOwner(e.target.value);setTeam('')}}>
+            <option value="">Keep {existing.owner || 'unassigned'}</option>
+            {data.staff.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+          </select></label>}
+          {canLink && agent && <label>Group<select value={team || teams[0]} onChange={e=>setTeam(e.target.value)}>
+            {teams.map(name=><option key={name}>{name}</option>)}
+          </select></label>}
         </div>}
       </div>
       <div className={s.footer}>
-        <p>{canLink?'If this is the same request, link it to keep the current owner and campaign.':
+        <p>{canLink?'If this is the same request, link it. The campaign stays the same'+(agent ? ' and '+agent.name+' becomes the owner.' : ', and so does the owner.'):
           existing?'Confirm identity before creating another inquiry for this contact.':'Verify the submission before creating a separate contact.'}</p>
         <div className="flex flex-wrap gap-2">
-          {canLink && <Button onClick={()=>resolve('link')} variant="outline">Link to active inquiry</Button>}
+          {canLink && <Button onClick={()=>resolve('link')} variant="outline">{agent ? 'Link and assign to '+agent.name : 'Link to active inquiry'}</Button>}
           {existing && <Button onClick={()=>resolve('new')} variant="outline">New inquiry for contact</Button>}
           <Button onClick={()=>resolve('separate')}>Create separate contact</Button>
         </div>
@@ -189,7 +201,7 @@ export function Capture({wid,page,data,origin}:{wid:string;origin?:string|null;p
         <Button variant="outline" onClick={()=>setSecret('')}>Hide token</Button></div></aside>}
     {page==='crmSources' && <Sources {...{data,send,wid,origin}}/>}
     {page==='crmDuplicates' && (!data.disputes.length?<p className="panel p-5">No matches waiting for review.</p>:
-      data.disputes.map(entry=><Match key={entry.id} {...{entry,wid,send}} policy={data.policy}/>))}
+      data.disputes.map(entry=><Match key={entry.id} {...{entry,wid,send,data}}/>))}
     {page==='crmMatching' && <form className={s.editor} onSubmit={event=>{
       event.preventDefault()
       const form=new FormData(event.currentTarget)

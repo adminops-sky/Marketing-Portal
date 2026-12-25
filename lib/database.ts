@@ -66,7 +66,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_meta_bindings: {Args:{accounts:string[]};Returns:import('../modules/crm/meta-types').StoredPage[]}
       claim_crm_conversion: {Args:Record<never,never>;Returns:import('../modules/crm/meta-types').ConversionJob|null}
       complete_crm_conversion: {Args:{job:string;lease:string;result:string};Returns:boolean}
-      crm_reports: {Args:{wid:string;month?:string;download?:boolean};Returns:import('../modules/crm/report-data').ReportData}
+      crm_report: {Args:{wid:string;filter:import('../modules/crm/filters').Filter;download:boolean};Returns:import('../modules/crm/report-data').ReportData}
+      crm_targets: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/targets').TargetData}
       process_crm_deadlines: {Args:Record<never,never>;Returns:number}
       crm_social: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/social-types').SocialData }
       crm_social_receive: { Args:{wid:string;kind:string;acct:string;payload:Record<string,unknown>};Returns:{status:string} }

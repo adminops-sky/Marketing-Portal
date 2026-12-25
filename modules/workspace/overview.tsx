@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { Plus, Plug } from 'lucide-react'
+import { SalesOverview } from '@/modules/crm/overview'
 import { SectionLinks } from './dashboard-section-links'
 import { buttonVariants } from '@/components/ui/button'
 import { commandCenterAnalytics } from './command-center-data'
@@ -23,7 +25,7 @@ export function Overview({ctx,query={}}:{ctx:Context;query?:PeriodQuery}) {
   const mission=new Map<string,ReturnType<typeof loadMissionControl>>()
   return <>
     <OverviewHeading ctx={ctx} sections={sections}/>
-    <div className={styles.dashboard}>{sections.map(section=><DashboardRangeRegion key={section} ctx={ctx} section={section} query={query} render={period=>{
+    <div className={styles.dashboard}><Suspense><SalesOverview ctx={ctx}/></Suspense>{sections.map(section=><DashboardRangeRegion key={section} ctx={ctx} section={section} query={query} render={period=>{
       const key=chartPeriodParams(period).toString()
       let pending=mission.get(key)
       if (!pending && section!=='listening-activity' && ctx.features.includes('tasks')) {
@@ -42,6 +44,7 @@ function ManagerOverview({ctx,query}:{ctx:Context;query:PeriodQuery}) {
   return <>
     <OverviewHeading ctx={ctx} sections={sections} management/>
     <div className={styles.dashboard}>
+      <Suspense><SalesOverview ctx={ctx}/></Suspense>
       {Object.entries(reports).map(([group,items])=><section key={group} className={styles.dashboard} aria-label={group}>
         {group!=='Team' && items && items.length>1 && <h2>{group}</h2>}
         {items?.map(section=><DashboardRangeRegion key={section} ctx={ctx} section={section} query={query} render={period=>{

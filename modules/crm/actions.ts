@@ -72,6 +72,14 @@ export async function changeLeadState(wid:string,id:string,deletedAt:string|null
   return ''
 }
 
+export async function saveTarget(wid:string,cmd:{kind:'save';month:string;measure:string;amount:string;owner?:string;team?:string;currency?:string}|{kind:'delete';id:string}) {
+  const {db}=await requireWorkspace(wid)
+  const {error}=await db.rpc('crm_targets',{wid,cmd})
+  if (error) return error.code==='42501' ? 'You can no longer change this target. Refresh to check your access.' : 'Could not save this target. Check the amount and currency.'
+  revalidatePath('/w/'+wid,'layout')
+  return ''
+}
+
 export async function saveFilter(wid:string,cmd:{kind:'save';page:string;name:string;filter:Filter}|{kind:'delete';id:string}) {
   const {db}=await requireWorkspace(wid)
   const {error}=await db.rpc('crm_saved',{wid,cmd})

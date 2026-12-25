@@ -11,9 +11,10 @@ import { useRouter } from 'next/navigation'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Pagination } from '@/components/pagination'
 import { FilterBar } from './filter-bar'
-import { filterQuery, type Filter, type View } from './filters'
+import { filterQuery, stateLabels, type Filter, type View } from './filters'
 import { StageShortcuts, ViewTabs, ViewTiles } from './lead-views'
 import { DealsList } from './deals'
+import { TargetProgress, type TargetData } from './targets'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { downloadCsv, leadCsv } from './report-data'
@@ -33,11 +34,11 @@ import s from './sales.module.css'
 const InquiryTrend=dynamic(()=>import('./trend').then(m=>m.InquiryTrend))
 
 type Props = {
-  routing?:import('./routing-types').RoutingData; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number
+  routing?:import('./routing-types').RoutingData; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number; targets?:TargetData
   queue:QueueEntry[]; detail?:Lead|null
 }
 
-export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:Props) {
+export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,targets}:Props) {
   const router=useRouter()
   const {label,description,path:route}=crmViews[page]
   const path='/w/'+wid+'/'+route
@@ -84,7 +85,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
     const nextFirst=next && (!deadline || Date.parse(next.due)<=deadline)
     const dueAt=nextFirst ? Date.parse(next.due) : deadline
     const label=decision ? 'Qualification review' : feedback ? 'Feedback due' : attendance ? 'Confirm attendance' : nextFirst ? (next.kind==='meeting' ? 'Meeting' : 'Follow-up')
-      : lead.closed ?? (lead.pending ? 'Needs approval' : lead.historical ? 'Historical' : lead.review==='returned' ? 'Review returned' : !lead.attempt ? 'First attempt' : !lead.connected ? 'Successful contact' :
+      : lead.closed ? stateLabels[lead.closed] : (lead.pending ? 'Needs approval' : lead.historical ? 'Historical' : lead.review==='returned' ? 'Review returned' : !lead.attempt ? 'First attempt' : !lead.connected ? 'Successful contact' :
         config.pipelines.find(p=>p.id===lead.pipeline)?.stages.find(st=>st.id===lead.stage)?.name)
     return {lead,due,incomplete,dueAt,label}
   })
@@ -175,7 +176,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
             <button onClick={()=>open(inquiries[0].id)}><strong>{inquiries[0].contact?.name}</strong></button>
             <small>{inquiries[0].contact?.phone}</small>
           </div><div className={s.actions}>{inquiries.map(l=>
-            <Button key={l.id} variant="outline" onClick={()=>open(l.id)}>{l.interest} · {l.closed ?? 'Open'}</Button>)}</div></article>)
+            <Button key={l.id} variant="outline" onClick={()=>open(l.id)}>{l.interest} · {stateLabels[l.closed ?? 'open']}</Button>)}</div></article>)
           : rows.map(({lead,due,dueAt,label,incomplete})=><div key={lead.id} className={s.leadRow}>
           <button className={s.row} onClick={()=>open(lead.id)}>
             <strong className={s.time} data-late={!!dueAt && dueAt<now}>{dueAt ? time(dueAt) : '—'}</strong>
@@ -197,8 +198,11 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
       {paged && <Pagination label="Lead pages" page={listing.page+1} total={listing.total} size={listing.size}
         noun={noun} href={n=>path+filterQuery(filter,n-1)}/>}
       </div>
-      {isToday && (filtered || listing.views.all>0) && <InquiryTrend leads={leads} zone={zone}
-        now={Date.parse(listing.asOf)} activity={listing.activity}/>}
+      {isToday && <div className="grid min-w-0 content-start gap-4 empty:hidden">
+        {targets && <TargetProgress wid={wid} data={targets} team={team}/>}
+        {(filtered || listing.views.all>0) && <InquiryTrend leads={leads} zone={zone}
+          now={Date.parse(listing.asOf)} activity={listing.activity}/>}
+      </div>}
       </div>
       {page==='crmTeamToday' && !!desk.leads.length && can('reports') && <SalesResults totals={desk.totals} pipelines={config.pipelines}/>}
       {isToday && !filtered && !listing.views.all && !viewer.administrator && viewer.builtin && <details>

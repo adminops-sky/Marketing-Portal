@@ -13,7 +13,8 @@ export const crmViews = {
   crmCalendar: { path: 'crm/calendar', label: 'Calendar', description: 'Review contact deadlines, follow-ups and meetings in workspace time.' },
   crmFollowUps: { path: 'crm/follow-ups', label: 'Follow-ups', description: 'Open a lead to complete or reschedule the next contact.' },
   crmMeetings: { path: 'crm/meetings', label: 'Meetings', description: 'Track scheduled meetings and record feedback after attendance.' },
-  crmReports: { path: 'crm/reports', label: 'Sales reports', description: 'Review qualification, handoffs and sales outcomes.' },
+  crmTargets: { path: 'crm/targets', label: 'Targets', description: 'Set monthly numbers for people and groups, and follow their progress.' },
+  crmReports: { path: 'crm/reports', label: 'Sales reports', description: 'Compare inquiries, qualification and wins by period, source, agent or stage.' },
   crmSocial: { path:'crm/social', label:'Social sources', description:'Choose which connected accounts send inquiries to this workspace.' },
   crmReview: { path:'crm/review', label:'Capture review', description:'Check incoming inquiries before creating leads or sending them for duplicate review.' },
   crmWhatsapp: { path:'crm/whatsapp', label:'WhatsApp tracking', description:'Choose how agents record outcomes while conversations stay on their devices.' },
@@ -37,12 +38,12 @@ export const crmViews = {
 } as const
 
 export type CrmPage = keyof typeof crmViews
-export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmPipeline','crmDeals','crmCalendar','crmFollowUps','crmMeetings','crmReports','crmAssistant'] as const
+export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmPipeline','crmDeals','crmCalendar','crmFollowUps','crmMeetings','crmTargets','crmReports','crmAssistant'] as const
 export const crmIntakePages = ['crmReview','crmApprovals','crmDuplicates','crmImports','crmBatches'] as const
 export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp','crmAlerts'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
 export const crmSettingsPages = ['crmAccess','crmRoles','crmVisibility','crmHistory','crmDeleted'] as const
-export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'>
+export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'|'crmTargets'>
 
 export function isCrmPage(view: string): view is CrmPage {
   return Object.hasOwn(crmViews, view)

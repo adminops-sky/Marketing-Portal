@@ -26,4 +26,6 @@ select pg_temp.measure('Paged list',format('select jsonb_array_length(public.crm
 select pg_temp.measure('Search',format('select (public.crm_list_desk(%L,''crmLeads'',''camera'','''',0)#>>''{listing,total}'')::int',:'wid'),:size/100-1);
 select pg_temp.measure('Team Today',format('select (public.crm_list_desk(%L,''crmTeamToday'','''','''',0)#>>''{listing,total}'')::int',:'wid'),:size*9/10);
 select pg_temp.measure('All-time dashboard',format('select (public.crm_reports(%L)#>>''{totals,inquiries}'')::int',:'wid'),:size*9/10);
+select pg_temp.measure('Filtered list',format('select (public.crm_find(%L,''crmLeads'',''{"q":"camera"}'',0)#>>''{listing,total}'')::int',:'wid'),:size/100-1);
+select pg_temp.measure('Report',format('select (public.crm_report(%L,''{}'',false)#>>''{totals,inquiries}'')::int',:'wid'),:size*9/10);
 explain (analyze,buffers,costs off) select public.crm_reports(:'wid');

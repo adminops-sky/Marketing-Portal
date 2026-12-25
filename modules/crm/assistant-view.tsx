@@ -179,7 +179,7 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
         {!!review.evidence.length && <div className="grid gap-2">
           <h4>Supporting records</h4>
           {review.evidence.map((value,i)=><p dir="auto" key={i}>{value}</p>)}
-          <Link className={link} href={review.lead?record(review.lead):base+'reports'}>{review.lead?'Open inquiry':'View this month’s sales report'}</Link>
+          <Link className={link} href={review.lead?record(review.lead):base+'reports?period=month&by='+(review.feature==='campaign' ? 'campaign' : 'owner')}>{review.lead?'Open inquiry':'View this month’s sales report'}</Link>
         </div>}
         {review.matches?.map(m=><Link key={m.id} href={record(m.id)} className={link}>{m.interest}</Link>)}
         <div className={s.footer+' pt-3'}>

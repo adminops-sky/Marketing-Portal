@@ -16,6 +16,7 @@ import { Routing } from './routing'
 import { Capture } from './capture'
 import type { IntakeData } from './intake-types'
 import { SalesReports } from './reports'
+import { Targets } from './targets'
 import { Automation } from './automation'
 import type { Filter } from './filters'
 import { SalesDesk } from './sales-desk'
@@ -43,7 +44,13 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (page==='crmReports' || page==='crmAutomation') {
     if (lead !== undefined) notFound()
-    return <>{heading}{page==='crmReports' ? <SalesReports wid={wid}/> : <Automation wid={wid}/>}</>
+    return <>{heading}{page==='crmReports' ? <SalesReports wid={wid} filter={filter}/> : <Automation wid={wid}/>}</>
+  }
+  if (page==='crmTargets') {
+    if (lead !== undefined) notFound()
+    const {data,error}=await db.rpc('crm_targets',{wid,cmd:{kind:'data',month:filter.month}})
+    if (error || !data) return failure
+    return <>{heading}<Targets key={data.month} wid={wid} data={data}/></>
   }
   if (page==='crmSocial' || page==='crmReview' || page==='crmWhatsapp' || page==='crmAlerts') {
     if (lead !== undefined) notFound()
@@ -84,13 +91,14 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (lead && (capture || routing || imports)) notFound()
   const intakePage = capture || routing || imports
   const optionsOnly=workflow || imports || routing
-  const [desk, detail, queue, intake, options] = await Promise.all([
+  const [desk, detail, queue, intake, options, targets] = await Promise.all([
     capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page,filter,page_index:index}),
     lead ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
     today && viewer.mode==='queue' && viewer.permissions.includes('claim') ? db.rpc('crm_queue', {wid}) : null,
     intakePage || today || (!workflow && viewer.permissions.includes('assign'))
       ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary'}}) : null,
     optionsOnly ? db.rpc('crm_workflow_options',{wid}) : null,
+    today ? db.rpc('crm_targets',{wid,cmd:{kind:'data'}}) : null,
   ])
   let data = intake?.data as IntakeData | undefined
   if (team && data?.reviews.length && (today || page==='crmApprovals')) {
@@ -117,6 +125,6 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (!desk?.data) return failure
   if (lead && !detail?.data) notFound()
-  return <SalesDesk routing={data} wid={wid} page={page} user={user} viewer={viewer}
+  return <SalesDesk routing={data} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
     desk={desk.data} detail={detail?.data} queue={queue?.data ?? []} now={new Date().getTime()} />
 }

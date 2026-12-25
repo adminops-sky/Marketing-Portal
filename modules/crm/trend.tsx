@@ -13,18 +13,20 @@ import { Button } from "@/components/ui/button";
 import type { DailyCount, Lead } from "./journey";
 import { inquiryTrend, sourceBreakdown } from "./trend-data";
 
-const series = {
-  inquiries: { label: "Inquiries", color: "var(--primary)" },
-  qualifications: { label: "Qualified", color: "var(--task-chart-finished)" },
-  handoffs: { label: "Handoffs", color: "var(--foreground)" },
+type Series = Record<string, { label: string; color: string; dash?: string }>;
+const inquiries = { label: "Inquiries", color: "var(--primary)" };
+const qualified = { label: "Qualified", color: "var(--series-qualified)", dash: "8 4" };
+const handoffs = { label: "Handoffs", color: "var(--foreground)", dash: "2 4" };
+const activitySeries: Series = { inquiries, qualifications: qualified, handoffs };
+export const reportSeries: Series = {
+  inquiries, qualified, handoffs,
+  won: { label: "Won", color: "var(--series-won)", dash: "12 3 2 3" },
 };
-type Measure = keyof typeof series;
 type Trend = ReturnType<typeof inquiryTrend>;
-const measures = Object.keys(series) as Measure[];
 const sourceColors = [
   "var(--primary)",
-  "var(--task-chart-active)",
-  "var(--task-chart-finished)",
+  "var(--series-won)",
+  "var(--series-qualified)",
   "var(--foreground)",
   "var(--muted-text)",
 ];
@@ -34,6 +36,7 @@ const shortDate = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   timeZone: "UTC",
 });
+const month = new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
 const tick = (day: string) => shortDate.format(new Date(day));
 
 export function InquiryTrend({
@@ -65,7 +68,7 @@ export function InquiryTrend({
         </div>
       </header>
       <div className="grid border-t @3xl:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
-        <DailyActivity daily={daily} />
+        <DailyActivity daily={daily} series={activitySeries} />
         <figure className="min-w-0 border-t p-4 @3xl:border-s @3xl:border-t-0">
           <figcaption className="mb-2 text-sm font-semibold">Inquiries by source</figcaption>
           {sources.length ? (
@@ -151,10 +154,20 @@ function SourceBreakdown({ sources }: Pick<Trend, "sources">) {
   );
 }
 
-function DailyActivity({ daily }: Pick<Trend, "daily">) {
-  const [visible, setVisible] = useState<Measure[]>(measures);
+export function DailyActivity({ daily: rows, series, unit = "day", totals = true, empty = "No selected activity in this period for the visible leads." }: {
+  daily: { day: string }[];
+  series: Series;
+  unit?: "day" | "week" | "month";
+  totals?: boolean;
+  empty?: string;
+}) {
+  const daily = rows as ({ day: string } & Record<string, number>)[];
+  const measures = Object.keys(series);
+  const [visible, setVisible] = useState(measures);
   const max = Math.max(...daily.flatMap((row) => visible.map((key) => row[key])));
-  function toggle(key: Measure) {
+  const tick = (day: string) => (unit === "month" ? month : shortDate).format(new Date(day));
+  const adjective = { day: "Daily", week: "Weekly", month: "Monthly" }[unit];
+  function toggle(key: string) {
     setVisible((keys) => {
       if (!keys.includes(key)) return [...keys, key];
       return keys.filter((k) => k !== key);
@@ -162,7 +175,7 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
   }
   return (
     <div className="flex min-w-0 flex-col @container">
-      <div className="grid grid-cols-3 divide-x border-b" role="group" aria-label="Trend measure">
+      <div className="grid auto-cols-fr grid-flow-col divide-x border-b" role="group" aria-label="Trend measure">
         {measures.map((key) => (
           <button
             key={key}
@@ -177,20 +190,20 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
               <span aria-hidden className="chart-key" style={{ background: series[key].color, opacity: visible.includes(key) ? 1 : 0.2 }} />
               {series[key].label}
             </span>
-            <strong className="text-xl font-semibold tabular-nums @sm:text-2xl">
+            {totals && <strong className="text-xl font-semibold tabular-nums @sm:text-2xl">
               {count.format(daily.reduce((n, row) => n + row[key], 0))}
-            </strong>
+            </strong>}
           </button>
         ))}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-1 px-4 pt-3 text-xs text-muted-foreground">
-        <span>Daily volume</span>
-        <span aria-live="polite">{visible.length} of 3 series shown</span>
+        <span>{adjective} volume</span>
+        <span aria-live="polite">{visible.length} of {measures.length} series shown</span>
       </div>
       {max > 0 ? (
         <ChartContainer pointCount={daily.length}
           config={series}
-          aria-label={visible.map((key) => series[key].label).join(", ") + " by day"}
+          aria-label={visible.map((key) => series[key].label).join(", ") + " by " + unit}
           className="h-(--dashboard-plot-height) w-full aspect-auto py-5"
         >
           <LineChart
@@ -198,7 +211,7 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
             accessibilityLayer
             margin={{ top: 8, right: 28, bottom: 4, left: 14 }}
           >
-            <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="2 4" />
+            <CartesianGrid vertical={false} stroke="var(--line)" />
             <XAxis
               tickMargin={9}
               dataKey="day"
@@ -226,11 +239,11 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
                 type={trendCurve(daily.map((row) => row[key]))}
                 dataKey={key}
                 stroke={series[key].color}
-                strokeDasharray={key === "handoffs" ? "2 4" : key === "qualifications" ? "8 4" : undefined}
+                strokeDasharray={series[key].dash}
                 strokeLinecap="round"
                 connectNulls={false}
                 strokeWidth={2}
-                dot={daily.length === 7 ? { r: 3 } : false}
+                dot={daily.length <= 12 ? { r: 3 } : false}
                 isAnimationActive={false}
               />
             ))}
@@ -238,12 +251,12 @@ function DailyActivity({ daily }: Pick<Trend, "daily">) {
         </ChartContainer>
       ) : (
         <p className="p-4 text-sm text-muted-foreground" role="status">
-          No selected activity in this period for the visible leads.
+          {empty}
         </p>
       )}
       <details className="workflow-fold mt-auto border-t">
-        <CrmSummary>Daily counts</CrmSummary>
-        <div className="max-h-72 overflow-auto" role="region" aria-label="Daily inquiry counts" tabIndex={0}>
+        <CrmSummary>{adjective} counts</CrmSummary>
+        <div className="max-h-72 overflow-auto" role="region" aria-label={adjective + " inquiry counts"} tabIndex={0}>
           <table className="w-full text-xs tabular-nums">
             <thead className="sticky top-0 bg-card">
               <tr><th scope="col">Date</th>{visible.map(key=>
