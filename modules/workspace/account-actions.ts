@@ -38,7 +38,11 @@ export async function accountAction(wid: string, command: 'save' | 'assign', acc
     notFound()
   }
   const query = new URLSearchParams({ notice: result.error ? errors[result.error.code] ?? 'server' : 'saved' })
-  if (command === 'assign' && account) query.set('account', account)
+  if (command === 'assign' && account) {
+    query.set('account',account)
+    if (typeof input.q==='string' && input.q) query.set('q',input.q.slice(0,100))
+    if (input.status==='active' || input.status==='archived') query.set('status',input.status)
+  }
   if (!result.error) revalidatePath('/w/'+wid,'layout')
   redirect(destination + '?' + query)
 }

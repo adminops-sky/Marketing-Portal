@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { Field } from '@/components/fields'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { ConfirmAction } from './record-controls'
+import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { deleteOwnAccount } from './delete-account-action'
 
@@ -21,9 +22,8 @@ export function DeleteAccountForm({ email, back }: { email: string; back: string
     {error && <p role="alert" className="notice warning">{error}</p>}
     <div className="form-actions" aria-busy={pending}>
       <Link className={buttonVariants({ variant:'outline', size:'lg' })} href={back}>Cancel</Link>
-      <Button type="submit" variant="destructive" size="lg" disabled={!matches || pending}>
-        {pending ? 'Deleting…' : 'Delete my account'}
-      </Button>
+      <ConfirmAction label="Delete my account" disabled={!matches || pending}
+        description={<>Permanently delete <strong><bdi>{email}</bdi></strong> and your personal time entries? You will lose access to every workspace.</>}/>
     </div>
   </form>
 }

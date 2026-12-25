@@ -2,50 +2,22 @@ import { readdir, readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { performance } from 'node:perf_hooks'
+import { checkContracts } from './check-contracts.mjs'
 
-const dist = process.env.PORTAL_PGLITE_DIST
-if (!dist) throw new Error('Set PORTAL_PGLITE_DIST to a locally available PGlite dist directory.')
+const dist = process.env.PORTAL_PGLITE_DIST ?? 'node_modules/@electric-sql/pglite/dist'
 const load = file => import(pathToFileURL(resolve(dist,file)).href)
 const [{PGlite},{pgcrypto},{pg_trgm}] = await Promise.all([
   load('index.js'),load('contrib/pgcrypto.js'),load('contrib/pg_trgm.js'),
 ])
 const db=new PGlite({extensions:{pgcrypto,pg_trgm}})
 const query = sql=>db.exec(sql)
-await query(`
-create role authenticator nologin;
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin bypassrls;
-create schema auth;
-grant usage on schema auth to anon,authenticated,service_role;
-create schema extensions;
-create extension pgcrypto with schema extensions;
-create schema vault;
-create table vault.secrets(id uuid primary key default gen_random_uuid(),name text,secret text);
-create view vault.decrypted_secrets as select id,name,secret as decrypted_secret from vault.secrets;
-create function vault.create_secret(secret text, name text, description text, key_id uuid) returns uuid
-language sql as 'insert into vault.secrets(secret,name) values ($1,$2) returning id';
-create function vault.update_secret(id uuid, secret text, name text, description text, key_id uuid) returns void
-language sql as 'update vault.secrets set secret=$2 where id=$1';
-create table auth.users(
-  id uuid primary key default gen_random_uuid(), email text unique, raw_user_meta_data jsonb default '{}',
-  raw_app_meta_data jsonb default '{}', email_confirmed_at timestamptz, encrypted_password text, invited_at timestamptz,
-  created_at timestamptz default now(), updated_at timestamptz default now(), last_sign_in_at timestamptz,
-  banned_until timestamptz, deleted_at timestamptz
-);
-create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id), created_at timestamptz default now(), oauth_client_id uuid, not_after timestamptz);
-create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),'')::jsonb,'{}'::jsonb) $$;
-create function auth.uid() returns uuid language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),auth.jwt()->>'sub')::uuid $$;
-create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role',true),''),auth.jwt()->>'role') $$;
-create function auth.email() returns text language sql stable as $$ select auth.jwt()->>'email' $$;
-alter default privileges in schema public grant select,insert,update,delete,truncate,references,trigger on tables to anon,authenticated,service_role;
-alter default privileges in schema public grant usage,select,update on sequences to anon,authenticated,service_role;
-`)
+await query(await readFile('tests/sql/bootstrap.sql','utf8'))
 for(const name of (await readdir('supabase/migrations')).filter(s=>s.endsWith('.sql')).sort()){
   try {await query('begin;\n'+(await readFile('supabase/migrations/'+name,'utf8'))+'\ncommit;')}
   catch(error){ console.error(name,error.code,error.message,error.detail); await db.close();process.exit(1) }
 }
 console.log('Migration replay passed')
+await checkContracts(db)
 async function fixtureSql(path) {
   const source = await readFile(path,'utf8')
   const lines = source.split('\n')

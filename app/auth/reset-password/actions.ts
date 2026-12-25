@@ -1,12 +1,13 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { completePasswordRecovery, passwordRecoveryCredentials, resetPasswordPath } from '@/lib/password-recovery'
+import { completePasswordRecovery, passwordRecoveryCredentials, recoverySession, resetPasswordPath } from '@/lib/password-recovery'
 import { recoveryAuth } from '@/lib/password-recovery-auth'
 import { loginInput } from '@/modules/workspace/contracts'
 
 export async function resetPassword(_state: { error?: string }, form: FormData): Promise<{ error?: string }> {
-  const credentials = passwordRecoveryCredentials(Object.fromEntries(form))
+  const input=Object.fromEntries(form)
+  const credentials = passwordRecoveryCredentials(input) ?? recoverySession.safeParse(input).data
   if (!credentials) redirect(resetPasswordPath)
   const password = loginInput.shape.password.safeParse(form.get('password'))
   if (!password.success) return { error: 'Enter a password with eight to 128 characters.' }

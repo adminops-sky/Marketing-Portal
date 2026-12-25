@@ -1,10 +1,11 @@
+import { isCrmPage, type CrmPage } from '@/modules/crm/pages'
 import { Skeleton } from '@/components/ui/skeleton'
 import { workspaceViewName, type WorkspaceView } from '@/modules/workspace/navigation'
 import type { Role } from '@/modules/workspace/contracts'
 
 type Shape = 'summary' | 'form' | 'cards' | 'table' | 'filters'
-const layouts: Record<WorkspaceView, Shape[]> = {
-  overview:['summary','table'], portfolio:['summary','table'], listening:['summary','cards'],
+const layouts: Record<Exclude<WorkspaceView, CrmPage>, Shape[]> = {
+  crm:['filters','table'], overview:['summary','table'], portfolio:['summary','table'], listening:['summary','cards'],
   signals:['filters','table'], sources:['filters','table'], competitors:['filters','table'],
   watch:['table'], reports:['cards'], googleReports:['filters','summary','table'], operations:['cards'], projects:['table'], tasks:['filters','table'],
   campaigns:['cards'], time:['form','summary','table'], accounts:['filters','table'], assets:['table'],
@@ -15,7 +16,7 @@ export function WorkspaceSkeleton({ view, role }: { view: WorkspaceView; role: R
   const name = workspaceViewName(view,role)
   return <div className="tab-skeleton" role="status" aria-label={'Loading '+name} aria-busy="true">
     <p className="loading-title" aria-hidden="true">{name}</p>
-    {layouts[view].map((shape,index)=>{
+    {layouts[isCrmPage(view) ? 'crm' : view].map((shape,index)=>{
       if (shape==='summary' || shape==='cards') return <div key={index} aria-hidden="true" className={shape==='summary'?'metrics':'card-grid'}>
         {Array.from({length:shape==='summary'?4:3},(_,i)=><Skeleton key={i} className={shape==='summary'?'h-24':'h-36'}/>)}
       </div>

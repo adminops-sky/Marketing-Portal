@@ -26,7 +26,7 @@ erDiagram
   WORKSPACES ||--o{ REPORTS : freezes
 ```
 
-Each business object has a workspace key. Composite references enforce project/source/task pairing. Publication time and observation time are distinct. Timer constraints distinguish quick timers from timers attached to tasks. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
+Each business object has a workspace key. Composite references enforce project/source/task pairing. Publication time and observation time are distinct. The live timer requires a task. A user can run timers on different tasks, with one active timer per workspace and task. Manual entries have a separate validation path. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
 
 ## Permission matrix
 
@@ -56,7 +56,7 @@ Provider adapters handle outbound requests. Listening charts and the Google repo
 | CreatorCrawl and ScrapeCreators | Selected public references with documented rights and a workspace-approved credit budget. The server and scheduler use HTTP adapters. | Verify platform endpoint, supported identifiers, credit and coverage. Block disallowed or unreviewed sources. |
 | Official Facebook Graph | Granted Pages and separately approved Page public access where eligible. | Groups API has retired. Reading an arbitrary Page URL does not establish rights. |
 | Official Instagram API | Scoped professional account with approved login configuration. | Linked-Page requirements vary by login type. Private insights and arbitrary comment history require specific eligibility. |
-| Google Ads, GA4, Search Console and Tag Manager | Workspace OAuth grants with per-client resource mappings and saved report data. | Read access and enabled mappings are required for the sync worker. Tag Manager reports published configuration history. |
+| Google Ads, GA4 and Search Console | Workspace OAuth grants with per-client resource mappings and saved report data. | Read access and enabled mappings are required for the sync worker. Historical Tag Manager records are retained with synchronization disabled. |
 | Gemini, OpenAI and Anthropic | Workspace-selected analysis adapter using bounded inputs and structured output. | Human corrections are separate observations. Advice uses scoped aggregates. |
 
 See the [audit provider matrix](../jupiter-social-listening.md#5-meta-integration-analysis) for specific Meta permissions, endpoints and limits. [ScrapeCreators MCP](https://docs.scrapecreators.com/integrations/mcp/) · [Supabase SSR](https://supabase.com/docs/guides/auth/server-side/creating-a-client)

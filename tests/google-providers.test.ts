@@ -6,7 +6,7 @@ import {
   decryptGoogleCredential, encryptGoogleCredential, getGoogleConfig, googleConsentUrl,
   googleOAuthSetup, openGoogleState, refreshGoogleAccess, sealGoogleState,
 } from '../modules/google/oauth.ts'
-import { fetchGoogleDay, fetchGoogleTagSnapshot, googleGaPeriod, googleResourceId, verifyGoogleResource } from '../modules/google/providers.ts'
+import { fetchGoogleDay, googleGaPeriod, googleGaPeriodDetails, googleResourceId, verifyGoogleResource } from '../modules/google/providers.ts'
 
 const config = getGoogleConfig({
   NODE_ENV:'test',
@@ -46,8 +46,7 @@ test('OAuth validates expiry and tampering, and encrypts refresh tokens for the 
   const consent = googleConsentUrl(config,'ga4',state)
   assert.equal(consent.searchParams.get('code_challenge_method'),'S256')
   assert.equal(consent.searchParams.get('state'),state.nonce)
-  assert.equal(googleConsentUrl(config,'tag_manager',state).searchParams.get('scope'),
-    'https://www.googleapis.com/auth/tagmanager.readonly')
+  assert.equal(consent.searchParams.get('scope'),'https://www.googleapis.com/auth/analytics.readonly')
   const ciphertext = encryptGoogleCredential(config,identity.workspace,'ga4','private-refresh')
   assert(!ciphertext.includes('private-refresh'))
   assert.equal(decryptGoogleCredential(config,identity.workspace,'ga4',ciphertext),'private-refresh')
@@ -66,6 +65,9 @@ test('Ads keeps total and two breakdowns separate and follows the campaign page 
     assert.equal(new Headers(init.headers).get('login-customer-id'),'2222222222')
     calls.push(body.query + (body.pageToken ?? ''))
     const metrics={costMicros:'8000000',impressions:'30',clicks:'11',conversions:2}
+    if (body.query.includes('FROM search_term_view ')) return Response.json({results:[{
+      searchTermView:{searchTerm:'launch'},campaign:{id:'1',name:'Acquisition'},adGroup:{id:'3',name:'Launch'},metrics}]})
+    if (body.query.includes('segments.device')) return Response.json({results:[{segments:{device:'MOBILE'},metrics}]})
     if (body.query.includes('FROM customer ')) return Response.json({results:[{metrics}]})
     if (body.query.includes('FROM campaign ')) return body.pageToken
       ? Response.json({results:[{campaign:{id:'2',name:'Retention'},metrics}]})
@@ -74,7 +76,7 @@ test('Ads keeps total and two breakdowns separate and follows the campaign page 
   })
   const result=await fetchGoogleDay(connection,'ads',{id:'1111111111',name:'Ads',managerId:'2222222222',timezone:'UTC',currency:'USD'},date)
   assert.equal(result.rows[0].metrics.spend,8)
-  assert.deepEqual(result.rows.map(row=>row.grain),['total','campaign','campaign','ad_group'])
+  assert.deepEqual(result.rows.map(row=>row.grain),['total','campaign','campaign','ad_group','detail','detail'])
   assert(calls.some(call=>call.endsWith('page-2')))
   assert.equal(result.detailLimited,false)
 })
@@ -84,50 +86,66 @@ test('GA4 requests a distinct-user total for the entire period', async (context)
     const body=JSON.parse(String(init.body))
     assert.deepEqual(body.dateRanges,[{startDate:'2026-11-01',endDate:date}])
     assert.deepEqual(body.dimensions,[])
-    return Response.json({rows:[{metricValues:['17','24','18','3'].map(value=>({value}))}],rowCount:1})
+    return Response.json({rows:[{metricValues:['17','24','18','3','14','8','450','0.25','0'].map(value=>({value}))}],rowCount:1})
   })
-  assert.equal((await googleGaPeriod(connection,'123',{from:'2026-11-01',to:date})).metrics.users,17)
+  const report = await googleGaPeriod(connection,'123',{from:'2026-11-01',to:date})
+  assert.equal(report.metrics.users,17)
+  assert.equal(report.metrics.activeUsers,14)
+  assert.equal(report.metrics.keySessions,6)
+  assert.equal(report.metrics.engagementSeconds,450)
+})
+
+test('optional incompatible GA4 breakdowns do not block resource setup or compatible data',async context=>{
+  context.mock.method(globalThis,'fetch',async(url:string,init:RequestInit)=>{
+    if (url.includes('analyticsadmin.')) return Response.json({
+      name:'properties/123',displayName:'Property',timeZone:'UTC',currencyCode:'EGP',
+    })
+    const {dimensions}=JSON.parse(String(init.body))
+    if (dimensions.some(({name}:{name:string})=>name==='landingPage')) return Response.json({}, {status:400})
+    if (url.endsWith(':checkCompatibility')) return Response.json({})
+    return Response.json({rows:[{
+      dimensionValues:dimensions.map(({name}:{name:string})=>({value:name})),
+      metricValues:['17','24','18','3','14','8','450','0.25','0'].map(value=>({value})),
+    }],rowCount:1})
+  })
+  const resource=await verifyGoogleResource(connection,'ga4','123',null)
+  const day=await fetchGoogleDay(connection,'ga4',resource,date)
+  const details=await googleGaPeriodDetails(connection,resource.id,{from:date,to:date})
+  assert.equal(day.rows[0].metrics.users,17)
+  assert.deepEqual(day.rows.slice(1).map(row=>row.dimensions[0].key),['channel','device'])
+  assert.deepEqual(details.rows.map(row=>row.dimensions[0].key),['channel','device'])
+  assert.equal(day.detailLimited,true)
+  assert.equal(details.limited,true)
+})
+
+test('GA4 optional breakdowns still report permission loss instead of treating it as missing detail',async context=>{
+  context.mock.method(globalThis,'fetch',async(_url:string,init:RequestInit)=>{
+    const {dimensions}=JSON.parse(String(init.body))
+    return dimensions.some(({name}:{name:string})=>name==='landingPage')
+      ? Response.json({}, {status:403})
+      : Response.json({rows:[],rowCount:0})
+  })
+  await assert.rejects(googleGaPeriodDetails(connection,'123',{from:date,to:date}),{code:'permission'})
 })
 
 test('Search Console requests site totals separately from query rows', async (context) => {
   context.mock.method(globalThis,'fetch',async(url:string,init:RequestInit)=>{
     if (url.endsWith('/sites')) return Response.json({siteEntry:[{siteUrl:'sc-domain:example.com',permissionLevel:'siteOwner'}]})
     const body=JSON.parse(String(init.body))
-    if (body.aggregationType==='byProperty') return Response.json({rows:[{clicks:32,impressions:140,position:4}]})
-    assert.deepEqual(body.dimensions,['query','page','device','country'])
-    return Response.json({rows:[{keys:['launch','https://example.com/','MOBILE','egy'],clicks:22,impressions:120,position:3}]})
+    assert.equal(body.type,'web')
+    assert.equal(body.dataState,'final')
+    if (!body.dimensions.length) return Response.json({rows:[{clicks:32,impressions:140,position:4}]})
+    const values = {query:'launch',page:'https://example.com/',device:'MOBILE',country:'egy'}
+    const field:keyof typeof values = body.dimensions[0]
+    assert.equal(body.aggregationType,field==='page'?'byPage':'byProperty')
+    return Response.json({rows:[{keys:[values[field]],clicks:22,impressions:120,position:3}]})
   })
   const resource=await verifyGoogleResource(connection,'search_console','sc-domain:example.com',null)
   const report=await fetchGoogleDay(connection,'search_console',resource,date)
   assert.equal(resource.timezone,'America/Los_Angeles')
   assert.equal(report.rows[0].metrics.clicks,32)
   assert.equal(report.rows[1].metrics.clicks,22)
-})
-
-test('Tag Manager stores live configuration separately from the latest saved version', async (context) => {
-  context.mock.method(globalThis,'fetch',async(url:string)=>{
-    if (url.endsWith('/version_headers:latest')) return Response.json({containerVersionId:'9'})
-    return Response.json({
-      containerVersionId:url.endsWith('/versions:live')?'8':'9',
-      tag:[{tagId:'2',name:'Checkout event',type:'gaawe',fingerprint:'12345'}],
-    })
-  })
-  const report=await fetchGoogleTagSnapshot(connection,'accounts/4/containers/9')
-  assert.equal(report.live?.id,'8')
-  assert.equal(report.latestSaved?.id,'9')
-  assert.equal(report.live?.items[0].kind,'tag')
-})
-
-test('manual resource input accepts Google’s public GTM IDs and copies of the console URL', () => {
-  assert.equal(googleResourceId('tag_manager', ' gtm-abcdefg '), 'GTM-ABCDEFG')
-  assert.equal(googleResourceId('tag_manager', 'https://tagmanager.google.com/#/container/accounts/123/containers/456/workspaces/7/tags'),
-    'accounts/123/containers/456')
-  assert.equal(googleResourceId('tag_manager', 'https://tagmanager.google.com/#/container/accounts/123/containers/456'),
-    'accounts/123/containers/456')
-  assert.throws(() => googleResourceId('tag_manager', 'https://tagmanager.google.com.example/#/container/accounts/123/containers/456'), { code: 'invalid' })
-  assert.throws(() => googleResourceId('tag_manager', 'blob:https://tagmanager.google.com/#/container/accounts/123/containers/456'), { code: 'invalid' })
-  assert.throws(() => googleResourceId('tag_manager', 'https://tagmanager.google.com/#/container/accounts/123/containers/456extra'), { code: 'invalid' })
-  assert.throws(() => googleResourceId('tag_manager', 'G-ABCDEFG'), { code: 'invalid' })
+  assert.deepEqual(report.rows.slice(1).map(row=>row.dimensions[0].key),['query','page','device','country'])
 })
 
 test('manual resource input keeps Google formats distinct', () => {
@@ -140,60 +158,30 @@ test('manual resource input keeps Google formats distinct', () => {
   assert.throws(() => googleResourceId('search_console', 'https:example.com'), { code: 'invalid' })
 })
 
-test('a public GTM ID resolves to the API container path using the read-only grant', async (context) => {
-  context.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    assert.equal(url, 'https://tagmanager.googleapis.com/tagmanager/v2/accounts/containers:lookup?tagId=GTM-ABCDEFG')
-    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer access-token')
-    assert.equal(init.method, 'GET')
-    return Response.json({ path: 'accounts/123/containers/456', name: 'Client website', publicId: 'GTM-ABCDEFG' })
-  })
-
-  const resource = await verifyGoogleResource(connection, 'tag_manager', 'GTM-ABCDEFG', null)
-  assert.equal(resource.id, 'accounts/123/containers/456')
-  assert.equal(resource.name, 'Client website')
-})
-
-test('GTM reports a provider permission failure for an inaccessible public ID', async (context) => {
+test('GA4 reports a provider permission failure for an inaccessible public ID', async (context) => {
   context.mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 403 }))
-  await assert.rejects(verifyGoogleResource(connection, 'tag_manager', 'GTM-ABCDEFG', null), { code: 'permission' })
+  await assert.rejects(verifyGoogleResource(connection, 'ga4', '123', null), { code: 'permission' })
 })
 
-test('GTM leaves longer rate limits to the sync scheduler', async (context) => {
+test('GA4 leaves longer rate limits to the sync scheduler', async (context) => {
   const fetchMock = context.mock.method(globalThis, 'fetch', async () => new Response(null, {
     status: 429, headers: { 'Retry-After': '60' },
   }))
-  await assert.rejects(verifyGoogleResource(connection, 'tag_manager', 'GTM-ABCDEFG', null), {
+  await assert.rejects(verifyGoogleResource(connection, 'ga4', '123', null), {
     code: 'rate', retryAfter: 60,
   })
   assert.equal(fetchMock.mock.callCount(), 1)
 })
 
-test('GTM retries one transient timeout and stops when the worker deadline has expired', async (context) => {
+test('GA4 retries one transient timeout and stops when the worker deadline has expired', async (context) => {
   const deadline = new AbortController()
   const fetchMock = context.mock.method(globalThis, 'fetch', async () => {
     if (fetchMock.mock.callCount() === 1) deadline.abort()
     throw new DOMException('Fixture deadline', 'TimeoutError')
   })
   await assert.rejects(verifyGoogleResource({ ...connection, signal: deadline.signal },
-    'tag_manager', 'GTM-ABCDEFG', null), { code: 'unavailable' })
+    'ga4', '123', null), { code: 'unavailable' })
   assert.equal(fetchMock.mock.callCount(), 2)
-})
-
-test('a staged GTM public ID uses the verified API path for all snapshot requests', async (context) => {
-  const base = 'https://tagmanager.googleapis.com/tagmanager/v2/'
-  const path = 'accounts/123/containers/456'
-  const requests: string[] = []
-  context.mock.method(globalThis, 'fetch', async (url: string) => {
-    requests.push(url)
-    if (url === base + 'accounts/containers:lookup?tagId=GTM-ABCDEFG') {
-      return Response.json({ path, name: 'Client website' })
-    }
-    if (url === base + path + '/versions:live') return Response.json({ containerVersionId: '9' })
-    if (url === base + path + '/version_headers:latest') return Response.json({ containerVersionId: '9' })
-    throw new Error('Unexpected endpoint ' + url)
-  })
-  assert.equal((await fetchGoogleTagSnapshot(connection, 'GTM-ABCDEFG')).live?.id, '9')
-  assert.equal(requests.length, 3)
 })
 
 test('Ads authorization distinguishes cloud entitlement, customer access, expired auth and scope with no retries', async context => {
@@ -222,4 +210,52 @@ test('Ads authorization distinguishes cloud entitlement, customer access, expire
   await check('v26','scope')
   await check('v26','permission')
   assert.equal(requests,6)
+})
+
+test('Ads production denial does not block independent GA4 and Search Console sync', async context => {
+  let compatibilityChecks = 0
+  context.mock.method(globalThis,'fetch',async(url:string,init:RequestInit)=>{
+    if (url.startsWith('https://googleads.')) {
+      return Response.json({error:{details:[{reason:'CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION'}]}},
+        {status:403,headers:{'request-id':'request_75'}})
+    }
+    if (url.endsWith('/sites')) return Response.json({siteEntry:[{siteUrl:'sc-domain:example.org',permissionLevel:'siteFullUser'}]})
+    if (url.endsWith('searchAnalytics/query')) return Response.json({})
+    if (url.endsWith('properties/123')) return Response.json({name:'properties/123',displayName:'Fixture',timeZone:'Africa/Cairo',currencyCode:'EGP'})
+    const {metrics,dimensions} = JSON.parse(String(init.body))
+    if (url.endsWith(':checkCompatibility')) {
+      compatibilityChecks++
+      return Response.json({})
+    }
+    assert.equal(metrics.length,9)
+    assert(metrics.some((metric:{name:string})=>metric.name==='sessionKeyEventRate'))
+    if (dimensions.length) return Response.json({rows:[],rowCount:0})
+    return Response.json({rowCount:1,rows:[{metricValues:['8','24','8','3','7','2','133','0.125','0'].map(value=>({value}))}]})
+  })
+  const [ads,analytics,search] = await Promise.allSettled([
+    verifyGoogleResource(connection,'ads','2222222222',null),
+    verifyGoogleResource(connection,'ga4','123',null).then(resource=>fetchGoogleDay(connection,'ga4',resource,date)),
+    verifyGoogleResource(connection,'search_console','sc-domain:example.org',null)
+      .then(resource=>fetchGoogleDay(connection,'search_console',resource,date)),
+  ])
+  assert.equal(ads.status,'rejected')
+  assert.equal(ads.reason.code,'adsProduction')
+  assert.equal(ads.reason.requestId,'request_75')
+  assert.equal(compatibilityChecks,1)
+  assert.equal(analytics.status,'fulfilled')
+  assert.equal(search.status,'fulfilled')
+  assert.equal(analytics.value.rows[0].metrics.sessions,24)
+  assert.equal(search.value.rows[0].metrics.impressions,0)
+})
+
+test('wrong IDs, insufficient scopes and incompatible metrics fail closed', async context=>{
+  const request = context.mock.method(globalThis,'fetch',async()=>Response.json({}))
+  request.mock.mockImplementation(async()=>Response.json({name:'properties/456',displayName:'Other',timeZone:'UTC',currencyCode:'USD'}))
+  await assert.rejects(verifyGoogleResource(connection,'ga4','123',null),{code:'resourceMissing'})
+  request.mock.mockImplementation(async()=>Response.json({siteEntry:[{siteUrl:'sc-domain:example.org',permissionLevel:'siteUnverifiedUser'}]}))
+  await assert.rejects(verifyGoogleResource(connection,'search_console','sc-domain:example.org',null),{code:'resourceMissing'})
+  request.mock.mockImplementation(async()=>Response.json({access_token:'fixture',scope:'https://www.googleapis.com/auth/adwords'}))
+  await assert.rejects(refreshGoogleAccess(config,'ga4','fixture'),{code:'scope'})
+  request.mock.mockImplementation(async()=>Response.json({error:{status:'INVALID_ARGUMENT'}},{status:400}))
+  await assert.rejects(googleGaPeriod(connection,'123',{from:date,to:date}),{code:'incompatible'})
 })

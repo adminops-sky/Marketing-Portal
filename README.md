@@ -4,7 +4,7 @@ Marketing Portal brings marketing projects, tasks, time tracking, and source-lin
 
 ## Run locally
 
-Requirements are Node 22.18+ or newer, npm, and a dedicated Supabase development project or a current CLI local stack.
+Requirements are Node 24.x, npm, and a dedicated Supabase development project or a current CLI local stack.
 
 1. Run `npm ci`.
 2. Start Supabase with `supabase start` and a compatible container runtime. Use a dedicated local stack or development project.
@@ -12,9 +12,17 @@ Requirements are Node 22.18+ or newer, npm, and a dedicated Supabase development
 4. For an isolated database or different project, edit `.env`. Fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (legacy local anon key also works), and `APP_URL`. The local Supabase status output contains connection values. Use the same localhost origin and port as `APP_URL`.
 5. Run `npm run dev`. Open the shown local URL and confirm the email for your first account. In your local Supabase SQL editor, insert that confirmed user's ID into `private.platform_administrators(user_id)` to provision the first Super Admin. Open **Platform administration** to create a workspace and approve subsequent accounts.
 
+## Verify a change locally
+
+Use a clean, disposable copy with no environment files or provider credentials. Use Node 24.x, npm and Bash. Install dependencies with `npm ci`, then run `npx playwright install --no-shell chromium` (add `--with-deps` on Linux CI). Run `npm run test:ci` from the repository root. It runs lint, typecheck, unit tests, SQL replay, the production build and both HTTP and browser tests. The GitHub workflow uses this sequence for pull requests and manual checks.
+
+- `npm test` runs Node tests. `npm run test:sql` uses an in-memory PGlite database with synthetic Auth and Vault objects. It checks the migration chain, application contracts and SQL fixtures. See [database limitations](docs/refactor/database-evidence.md).
+- `bash tests/run-browser.sh` builds the fixture application and runs `test:contracts` and `test:browser`. Leave ports 3216 and 54328 free. The script starts two loopback servers and stops them on exit. It refuses local production environment files. Set `PORTAL_TEST_SCREENSHOTS` to an absolute directory outside the checkout to save captures.
+- [Release checks](docs/refactor/release-verification.md) distinguish fixture results from the outstanding integration checks.
+
 ## Workspace hubs
 
-**Brand Hub** displays Cairo daily snapshots, follower growth, and comments for your managed Facebook Page and linked Instagram account. Owners and admins can enter a Page ID and Page access token in **Integrations → Meta Graph API**, or connect with Facebook if the deployment has OAuth configured.
+**Brand Hub** displays [owned Facebook, Instagram, TikTok and paid Meta accounts](docs/social-setup.md). Select a company account and window for snapshots, follower growth and top content. The original Page view retains its comments. Owners and admins can enter a Page ID and Page access token in **Integrations → Meta Graph API**, or connect with Facebook if the deployment has OAuth configured.
 
 **Market Intelligence** monitors eligible public Facebook groups and competitor Facebook, Instagram and TikTok sources. Review posts, comments, sentiment, topic clusters and crisis alerts. **Create task from signal** opens the Operations task form with a link back to the source evidence.
 
@@ -38,7 +46,7 @@ Open **More actions → Permissions** on a staff row to follow the workspace rol
 
 Owners and admins can edit projects and, with Full access, delete projects that have no linked work or delete saved reports. Task managers with Full access can delete tasks in their scope from the list or board. Saved time entries are retained. The timer immediately responds to Start, Pause and Resume, and **Stop and save** writes the entry before the time log refreshes.
 
-Workspace owners and admins configure provider keys and scraping budgets under **Integrations**. **Collect now** and **Collect comments** run from the portal server. Automatic schedules run on Supabase. [CreatorCrawl, Meta and AI setup](docs/integrations-setup.md)
+Workspace owners and admins configure provider keys and scraping budgets under **Integrations**. **Collect now** and **Collect comments** run from the portal server. Automatic schedules run on Supabase. [CreatorCrawl, Meta, TikTok, Google and AI setup](docs/integrations-setup.md)
 
 Use **Collect now** on an approved source to queue a page, or enable its schedule to collect automatically. Collection checks provider availability, request limits and signal quotas. In **Signals → Segmentation settings**, edit keyword phrases by topic and manage custom competitor categories. Under **Integrations → AI signal classification**, save a key for Gemini, OpenAI GPT, or Claude, then select the provider for unmatched text. Collection also classifies new competitor posts. Use **Classify with AI** on an existing competitor post or campaign. Choose **Keyword rules only** to classify signals locally.
 
@@ -48,8 +56,6 @@ Add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` t
 
 Use **Integrations → Ask your agent** to copy the MCP endpoint and prompts for workspace summaries, projects, and recent signal topics. The [MCP setup guide](docs/connectors.md) covers ChatGPT, Claude, Codex, and hosted OAuth.
 
-## Verification
-
-- `npm run lint`, `npm run typecheck` and `npm run build` check the application.
+## Reference
 
 [Architecture and ERD](docs/architecture.md) · [API contracts](docs/api.md) · [Deployment and security](docs/deployment.md)

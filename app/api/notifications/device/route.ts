@@ -9,6 +9,7 @@ const input = z.object({
   endpoint:z.string().max(2048),
   operation:z.enum(['lookup','bind','remove']),
   viewer:z.uuid().optional(),
+  wakeup:z.boolean().optional(),
 }).strict()
 
 async function payload(request: Request) {
@@ -53,5 +54,10 @@ export async function POST(request: Request) {
   const result = await service.rpc('portal_push_device',{
     actor:claims.sub,session_key:claims.session_id,address:body.endpoint,operation:body.operation,
   })
-  return result.error ? failure(503) : Response.json({active:result.data},{headers})
+  if (result.error) return failure(503)
+  if (result.data && body.wakeup && body.operation==='lookup' && process.env.CRM_STAFF_ALERT_ACCOUNTS) {
+    const target = await service.rpc('crm_staff_push_target',{actor:claims.sub,address:body.endpoint})
+    if (target.data) return Response.json({active:true,crm:target.data},{headers})
+  }
+  return Response.json({active:result.data},{headers})
 }

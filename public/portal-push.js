@@ -23,9 +23,17 @@ self.addEventListener('push', event => {
       const response = await fetch('/api/notifications/device',{
         method:'POST', credentials:'same-origin', cache:'no-store',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({operation:'lookup',endpoint:subscription.endpoint}),
+        body:JSON.stringify({operation:'lookup',endpoint:subscription.endpoint,wakeup:true}),
       })
-      if (!response.ok || !(await response.json()).active) return
+      if (!response.ok) return
+      const {active,crm} = await response.json()
+      if (!active) return
+      if (crm) {
+        await self.registration.showNotification('Marketing Portal',{
+          body:'You have a CRM reminder.',icon:'/logo-email.png',tag:'crm-'+crm,data:{crm},
+        })
+        return
+      }
       const tabs = await self.clients.matchAll({type:'window',includeUncontrolled:true})
       const visible = tabs.filter(tab => tab.visibilityState === 'visible')
       const refreshed = await Promise.all(visible.map(refreshVisibleInbox))
@@ -44,9 +52,12 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   event.waitUntil((async () => {
+    const crm = event.notification.data?.crm
+    const target = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(crm)
+      ? new URL('/w/'+crm+'/crm/alerts',self.location.origin).href : inbox
     const tabs = await self.clients.matchAll({type:'window',includeUncontrolled:true})
-    const existing = tabs.find(tab => new URL(tab.url).href===inbox)
+    const existing = tabs.find(tab => new URL(tab.url).href===target)
     if (existing) await existing.focus()
-    else await self.clients.openWindow(inbox)
+    else await self.clients.openWindow(target)
   })())
 })

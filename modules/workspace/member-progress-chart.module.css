@@ -1,7 +1,6 @@
-.heading,.plot,.legend { padding-inline:clamp(.875rem,2.5vw,1.25rem); min-inline-size:0; }
-.heading { padding-block-end:.875rem; }
-.plot { padding-block-end:1rem; }
-.controls { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1rem; }
+.plot,.legend { padding-inline:clamp(.875rem,2.5vw,1.25rem); min-inline-size:0; }
+.plot { padding-block:1rem; }
+.controls { margin-block-end:1rem; display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1rem; }
 .control { display:grid; justify-items:start; gap:.375rem; min-inline-size:0; }
 .control > span,.statusPerson label { color:var(--muted-text); font-size:.75rem; font-weight:600; }
 .control :global(.segmented) { max-inline-size:100%; }
@@ -9,18 +8,19 @@
 .statusPerson { inline-size:min(100%,16rem); }
 .timelineHead {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.25rem 1rem;
-  margin-block-start:1rem; padding-block:.25rem; border-block-start:1px solid var(--line);
+  margin-block-start:.5rem; border-block-start:1px solid var(--line); padding-block-start:.5rem;
 }
 .timelineHead p { color:var(--muted-text); font-size:.8125rem; }
 .dateControl { display:flex; align-items:center; flex:none; }
 .dateControl button { inline-size:2.75rem; block-size:2.75rem; }
 .dateControl:dir(rtl) svg { transform:scaleX(-1); }
 .dateControl time { min-inline-size:3.5rem; text-align:center; font-size:.875rem; font-weight:650; font-variant-numeric:tabular-nums; }
-.chart { aspect-ratio:auto; inline-size:100%; min-inline-size:0; block-size:clamp(15rem,34vw,23rem); }
+.chart { aspect-ratio:auto; inline-size:100%; min-inline-size:0; block-size:var(--dashboard-plot-height); }
 .chart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }
-.seriesLegend { display:flex; flex-wrap:wrap; gap:.625rem 1.5rem; list-style:none; margin-block:.25rem .75rem; padding:.5rem .75rem; background:var(--canvas); border-inline-start:2px solid var(--line); font-size:.8125rem; }
+.seriesLegend { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; list-style:none; margin:0; padding:0; font-size:.8125rem; }
 .seriesLegend li { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .5rem; color:var(--muted-text); }
 .seriesLegend strong,.member strong { color:var(--text); font-variant-numeric:tabular-nums; }
+.seriesLegend strong { font-size:1rem; }
 .seriesLegend small { font-size:.75rem; }
 .lineKey { flex:none; inline-size:1.125rem; border-block-start-width:2px; }
 .empty { display:flex; align-items:center; min-block-size:5rem; color:var(--muted-text); font-size:.875rem; }
@@ -51,7 +51,15 @@
 .memberName small { display:block; font-size:.75rem; }
 .chartNote { color:var(--muted-text); font-size:.75rem; margin-block-start:.5rem; }
 @media (max-width:38rem) {
+  .timelineHead p { flex:1 1 8rem; font-size:.75rem; }
   .dateControl { margin-inline-start:auto; }
+  .seriesLegend { flex:1 1 100%; justify-content:space-between; }
   .control :global(.segmented) button { min-block-size:2.75rem; }
   .legendHead button,.legendActions button { min-block-size:2.75rem; }
+}
+
+@container (max-width:33rem) {
+  .control, .control :global(.segmented) { inline-size:100%; }
+  .control :global(.segmented) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .control :global(.segmented) button { padding-inline:.25rem; white-space:normal; }
 }

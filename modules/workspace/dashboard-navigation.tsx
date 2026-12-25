@@ -11,7 +11,7 @@ export function DashboardLink({href,applyRange,...props}:Omit<ComponentProps<typ
   const [query,anchor]=href.slice(1).split('#',2)
   const target=dashboardQuery(Object.fromEntries(current))
   for (const [key,value] of new URLSearchParams(query)) {
-    if (key.startsWith('range-') && target.has(key) && key!==applyRange) continue
+    if (key.startsWith('range-') && key!==applyRange) continue
     target.set(key,value)
   }
   return <Link {...props} href={'?'+target+(anchor ? '#'+anchor : '')}/>

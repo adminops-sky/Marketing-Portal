@@ -1,7 +1,12 @@
+import {
+  crmChannelPages, crmIntakePages, crmSalesPages, crmSettingsPages, crmWorkflowPages, crmViews, isCrmPage, type CrmPage,
+} from '../crm/pages.ts'
 import { sourceAdmins, type Role } from './contracts.ts'
 import { operationsFeatures, type WorkspaceFeature } from './features.ts'
 
 const views = {
+  ...crmViews,
+  crm: { path: 'crm', label: 'CRM' },
   overview: { path: '', label: 'Overview' },
   portfolio: { path: 'portfolio', label: 'Company Portfolio' },
   listening: { path: 'listening', label: 'Listening overview' },
@@ -27,7 +32,7 @@ const views = {
 } as const
 
 export type WorkspaceView = keyof typeof views
-type NavigationView = Exclude<WorkspaceView, 'profile'>
+type NavigationView = Exclude<WorkspaceView, 'profile' | 'departments' | 'crm'>
 
 const viewFeatures: Partial<Record<WorkspaceView, WorkspaceFeature>> = {
   portfolio: 'portfolio',
@@ -37,17 +42,22 @@ const viewFeatures: Partial<Record<WorkspaceView, WorkspaceFeature>> = {
 }
 
 export const workspaceSections = [
-  { label: 'Workspace', items: ['overview'] },
-  { label: 'Brand Hub', items: ['portfolio'] },
-  { label: 'Market Intelligence', items: ['listening', 'signals', 'sources', 'competitors', 'watch', 'reports', 'googleReports'] },
-  { label: 'Mission Control', items: ['operations', 'time', 'tasks', 'accounts', 'projects', 'campaigns'] },
-  { label: 'Workspace settings', items: ['integrations', 'team', 'staff', 'roles', 'assets'] },
-] as const satisfies readonly { label: string; items: readonly NavigationView[] }[]
+  { area: 'Workspace', label: 'Overview', items: ['overview'] },
+  { area: 'Workspace', label: 'Brand Hub', items: ['portfolio'] },
+  { area: 'Workspace', label: 'Market Intelligence', items: ['listening', 'signals', 'sources', 'competitors', 'watch', 'reports', 'googleReports'] },
+  { area: 'Workspace', label: 'Mission Control', items: ['operations', 'time', 'tasks', 'accounts', 'projects', 'campaigns'] },
+  { area: 'Workspace', label: 'Workspace settings', items: ['integrations', 'team', 'staff', 'roles', 'assets'] },
+  { area: 'CRM', label: 'Sales', items: crmSalesPages },
+  { area: 'CRM', label: 'Lead intake', items: crmIntakePages },
+  { area: 'CRM', label: 'Channels', items: crmChannelPages },
+  { area: 'CRM', label: 'Workflow', items: crmWorkflowPages },
+  { area: 'CRM', label: 'CRM settings', items: crmSettingsPages },
+] as const satisfies readonly { area: 'Workspace' | 'CRM'; label: string; items: readonly NavigationView[] }[]
 
 export function workspaceView(segments: string[] | undefined): WorkspaceView | undefined {
   const path = segments?.join('/') ?? ''
   const entry = (Object.entries(views) as [WorkspaceView, typeof views[WorkspaceView]][])
-    .find(([id, view]) => view.path === path || (!['staff','departments','roles'].includes(id) && id === path))
+    .find(([id, view]) => view.path === path || (!isCrmPage(id) && !['staff','departments','roles'].includes(id) && id === path))
   return entry?.[0]
 }
 
@@ -61,11 +71,12 @@ export function workspaceViewName(view: WorkspaceView, role?: Role, features?: r
   return views[view].label
 }
 
-export function canOpenWorkspaceView(view: WorkspaceView, role: Role, features: readonly WorkspaceFeature[], googleReports = false) {
+export function canOpenWorkspaceView(view: WorkspaceView, role: Role, features: readonly WorkspaceFeature[], googleReports = false, crm: readonly CrmPage[] = []) {
+  if (view === 'crm') return crm.length > 0
+  if (isCrmPage(view)) return crm.includes(view)
   if (view === 'googleReports') return googleReports
   if (view === 'staff' && !sourceAdmins.includes(role)) return false
-  if (view === 'departments') return role === 'owner' && features.includes('staff')
-  if (view === 'roles') return role === 'owner'
+  if (view === 'departments' || view === 'roles') return sourceAdmins.includes(role) && features.includes('staff')
   if (view === 'operations') return operationsFeatures.some(feature => features.includes(feature))
   const feature = viewFeatures[view]
   return !feature || features.includes(feature)

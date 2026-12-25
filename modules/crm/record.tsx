@@ -1,0 +1,314 @@
+'use client'
+
+import { CrmSummary } from './disclosure'
+import Link from 'next/link'
+import { useState, type FormEvent } from 'react'
+import { Phone } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
+import { applicable, displayTime, editable, missing, missingByStage, type Answers, type Desk, type Lead, type Save } from './journey'
+import type { Viewer } from './roles'
+import { OpenWhatsApp, WhatsAppLog } from './whatsapp'
+import { Meeting, MeetingFields } from './meeting'
+import { DesignatedOwner } from './routing'
+import type { RoutingData } from './routing-types'
+import s from './sales.module.css'
+
+type Props = { desk:Desk; viewer:Viewer; user:string; save:Save }
+type Existing = Props & { lead:Lead }
+
+function formValues(e:FormEvent<HTMLFormElement>) {
+  e.preventDefault()
+  const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string,string>
+  if (data.phone) data.phone = data.phone.replace(/[\s()-]/g,'')
+  return data
+}
+
+function Ownership({ desk, user, lead, configured }: Pick<Props,'desk'|'user'> & {lead?:Lead;configured?:boolean}) {
+  const [owner,setOwner] = useState(configured ? '' : lead?.owner_id || user)
+  const teams = desk.staff.find(m=>m.id===owner)?.teams ?? []
+  return <div className={s.pair}>
+    <label>Owner<select name="owner" value={owner} required={!configured} onChange={e=>setOwner(e.target.value)}>
+      {configured && <option value="">Use workspace routing</option>}
+      {owner && !desk.staff.some(m=>m.id===owner) && <option value={owner}>Current owner</option>}
+      {desk.staff.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
+    </select></label>
+    {owner && <label>Group<select key={owner} name="team" defaultValue={lead && teams.includes(lead.team) ? lead.team : teams[0]}>
+      {(teams.length ? teams : ['General']).map(team=><option key={team}>{team}</option>)}
+    </select></label>}
+  </div>
+}
+
+function ContactInputs({lead}:{lead?:Lead}) {
+  return <>
+    <div className={s.pair}>
+      <label>Contact name<input required name="name" autoComplete="off" defaultValue={lead?.contact?.name} maxLength={120} /></label>
+      <label>Phone number<input required name="phone" type="tel" defaultValue={lead?.contact?.phone} maxLength={24} placeholder="+20…" /></label>
+    </div>
+    {lead && <label className={s.check}><input type="checkbox" name="optOut" defaultChecked={lead.contact?.optOut}/>Do not call or message</label>}
+  </>
+}
+
+export function NewLead({ desk,viewer,user,save,done,initialPerson,configured }:Props & {
+  done:(id?:string)=>void;initialPerson?:string;configured?:boolean
+}) {
+  const contacts = Array.from(new Map(desk.leads.filter(l=>l.person && l.contact).map(l=>[l.person,l])).values())
+  const [person,setPerson] = useState(initialPerson ?? '')
+  return <>
+    <SheetHeader><SheetTitle>New lead</SheetTitle><SheetDescription>Create an inquiry or link it to a confirmed contact.</SheetDescription></SheetHeader>
+    <form className={s.form} onSubmit={e=>save({...formValues(e),kind:'create'},done)}>
+      {contacts.length>0 && <label>Contact<select name="person" value={person} onChange={e=>setPerson(e.target.value)}>
+        <option value="">New contact</option>
+        {contacts.map(l=><option key={l.person} value={l.person}>{l.contact?.name} · {l.contact?.phone}</option>)}
+      </select></label>}
+      {!person && <ContactInputs/>}
+      <label>Interest<input name="interest" required maxLength={200} placeholder="What is the customer asking about?" /></label>
+      <div className={s.pair}>
+        <label>Source<input name="source" defaultValue="Manual" required maxLength={80}/></label>
+        {viewer.permissions.includes('assign') && <label>Pipeline<select name="pipeline" required={desk.config.selection==='manual'}>
+          <option value="">{desk.config.selection==='manual' ? 'Choose a pipeline' : desk.config.selection==='default' ? 'Workspace default' : 'Automatic'}</option>
+          {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select></label>}
+      </div>
+      <details><CrmSummary>Campaign and form</CrmSummary><div className={s.pair}>
+        <label>Campaign<input name="campaign" /></label><label>Form<input name="form"/></label>
+      </div></details>
+      {viewer.permissions.includes('assign') && <Ownership desk={desk} user={user} configured={configured}/>}
+      <Button type="submit">Create lead</Button>
+    </form>
+  </>
+}
+
+function Profile({lead,desk,viewer,save}:Existing) {
+  const [answers,setAnswers]=useState<Answers>(lead.fields ?? {})
+  const canContact=!!lead.contact && viewer.permissions.includes('edit')
+  const fields=desk.config.fields.filter(f=>applicable(f,answers) &&
+    (viewer.administrator || !f.read?.length || f.read.includes(viewer.code)))
+  const canChange = viewer.permissions.includes('fields_edit')
+  return <form className={s.form} onSubmit={e=>{
+    const data=formValues(e)
+    const values=Object.fromEntries(fields.filter(f=>JSON.stringify(answers[f.id])!==JSON.stringify(lead.fields?.[f.id]))
+      .map(f=>[f.id,answers[f.id]]))
+    if (!data.interest || data.interest===lead.interest) delete data.interest
+    save({kind:'profile',id:lead.id,values,...(canContact ? {...data,optOut:!!data.optOut} : {})})
+  }}>
+    {canContact && <ContactInputs lead={lead}/>}
+    {canContact && <label>Sales interest<input name="interest" defaultValue={lead.interest==='Interest pending'?'':lead.interest}
+      maxLength={200} placeholder="Confirm with the customer"/></label>}
+    {missingByStage({...lead,fields:answers},desk.config).map(({stage,fields:required})=>
+      <p key={stage.id} className="border-l-2 border-primary bg-muted p-3 text-sm">
+        <strong>Needed for {stage.name}</strong> {required.map(f=>fields.includes(f)? f.label : 'Ask a manager').join(', ')}
+      </p>)}
+    {[...new Set(fields.map(f=>f.section))].map(section=><fieldset key={section}>
+      <legend>{section}</legend>
+      {fields.filter(f=>f.section===section).map(f=>{
+        const raw=answers[f.id]
+        const update=(value:Answers[string])=>setAnswers({...answers,[f.id]:value})
+        const disabled=!canChange || !!f.readonly || (!viewer.administrator && !!f.write?.length && !f.write.includes(viewer.code))
+        const label=f.label+(f.required ? ' · Required to qualify' : '')+(f.target==='contact' ? ' · Shared' : '')
+        if (f.type==='checkbox') return <label key={f.id} className={s.check}>
+          <input type="checkbox" checked={raw===true} disabled={disabled} onChange={e=>update(e.target.checked)} />{label}
+        </label>
+        if (f.type==='multi') return <fieldset key={f.id}><legend>{label}</legend>{f.choices?.map(option=>{
+          const selected=Array.isArray(raw) ? raw : []
+          return <label className={s.check} key={option}><input type="checkbox" disabled={disabled} checked={selected.includes(option)}
+            onChange={e=>update(e.target.checked ? [...selected,option] : selected.filter(item=>item!==option))}/>{option}</label>
+        })}</fieldset>
+        return <label key={f.id}>{label}
+          {f.type==='select' ? <select disabled={disabled} value={String(raw ?? '')} onChange={e=>update(e.target.value)}>
+            <option value="">Select</option>{f.choices?.map(c=><option key={c}>{c}</option>)}
+          </select> : <input type={f.type} step={f.type==='number' ? 'any' : undefined} disabled={disabled}
+            value={String(raw ?? '')} onChange={e=>update(f.type==='number' && e.target.value ? Number(e.target.value) : e.target.value)} />}
+        </label>
+      })}
+    </fieldset>)}
+    {(canChange || canContact) && <Button type="submit">Save profile</Button>}
+  </form>
+}
+
+function Activity({lead,desk,save,viewer,user}:Existing) {
+  const contact=!!lead.contact?.phone && !lead.contact.optOut && (lead.owner_id===user || viewer.administrator)
+  const [kind,setKind]=useState(contact ? 'call' : 'note')
+  const [outcome,setOutcome]=useState('No answer')
+  const [version,setVersion]=useState(0)
+  const requirements=kind==='call' ? desk.config.outcomes[outcome] ?? [] : []
+  const meeting=kind==='meeting'||(kind==='call' && outcome==='Meeting scheduled')
+  const needsTime=kind==='followup'||requirements.includes('due')
+  return <form className={s.form} key={version} onSubmit={e=>save({...formValues(e),kind,id:lead.id},()=>setVersion(n=>n+1))}>
+    <div className={s.pair}>
+      <label>Log activity<select value={kind} onChange={e=>setKind(e.target.value)}>
+        {contact && <option value="call">Call</option>}
+        <option value="note">Note</option><option value="followup">Follow-up</option>{lead.contact && <option value="meeting">Meeting</option>}
+      </select></label>
+      {kind==='call' && <label>Call outcome<select name="outcome" value={outcome} onChange={e=>setOutcome(e.target.value)}>
+        {Object.keys(desk.config.outcomes).map(x=><option key={x}>{x}</option>)}
+      </select></label>}
+    </div>
+    {kind==='call' && <div className={s.pair}>{(['reason','next'] as const).map(key=><label key={key}>{key==='reason' ? 'Reason' : 'Next action'}{requirements.includes(key) && ' *'}
+      <input name={key} required={requirements.includes(key)} /></label>)}</div>}
+    {meeting ? <MeetingFields desk={desk} lead={lead} user={user}/> : (needsTime || kind==='call') && <label>Follow-up time{needsTime && ' *'}
+      <input type="datetime-local" name="due" required={needsTime}/><small>Workspace time · {desk.zone ?? 'Africa/Cairo'}</small></label>}
+    <label>Note{(kind==='note'||requirements.includes('note')) && ' *'}<textarea name="note" required={kind==='note'||requirements.includes('note')} maxLength={3000}/></label>
+    <Button type="submit">Save activity</Button>
+  </form>
+}
+
+function Tasks({lead,desk,save,viewer,user}:Existing) {
+  const canEdit=editable(lead,user,viewer.permissions)
+  return lead.tasks?.filter(t=>t.kind==='meeting'||t.state==='scheduled').map(t=>{
+    if (t.kind==='meeting') return <Meeting key={t.id} task={t} desk={desk} lead={lead} save={save} canEdit={canEdit && !!lead.contact && !!lead.owner_id}/>
+    const change=(state:string,extra:object={})=>save({kind:'task',id:lead.id,task:t.id,state,...extra})
+    return <article key={t.id} className={s.task}>
+      <strong>Follow-up · {displayTime(t.due,desk.zone)}</strong><p>{t.note}</p>
+      {canEdit && <>
+        <div className={s.actions}>
+          <Button onClick={()=>change('done')}>Complete</Button>
+          <Button variant="outline" onClick={()=>change('cancelled')}>Cancel</Button>
+        </div>
+        <details><CrmSummary>Reschedule</CrmSummary><form className={s.form} onSubmit={e=>change('scheduled',formValues(e))}>
+          <label>New time · {desk.zone ?? 'Africa/Cairo'}<input type="datetime-local" name="due" required/></label>
+          <Button type="submit">Reschedule</Button>
+        </form></details>
+      </>}
+    </article>
+  })
+}
+
+function Progress(props:Existing & {wid:string}) {
+  const {desk,lead,viewer,user,save}=props
+  const pl=desk.config.pipelines.find(p=>p.id===lead.pipeline)
+  if (!pl) return null
+  const method=pl.method ?? desk.config.method
+  const incomplete=missing(lead,desk.config)
+  const assign=viewer.permissions.includes('assign')
+  const edit=editable(lead,user,viewer.permissions)
+  const action=(kind:string)=>save({kind,id:lead.id})
+  return <div className={s.form}>
+    <h3>{pl.name} · {pl.stages.find(st=>st.id===lead.stage)?.name}</h3>
+    {!lead.closed && !lead.qualified_at && <>
+      <p>Qualification · {method==='ai' ? 'AI-assisted' : method==='review' ? 'Manager approval' : method==='criteria' ? 'Criteria' : 'Manual'}</p>
+      {incomplete.length>0 && <p>Missing information · {incomplete.map(f=>f.label+(f.readonly ? ' (ask a manager)' : '')).join(', ')}</p>}
+      {(method==='criteria'||method==='ai') && pl.criteria?.map((rule,i)=>{
+        const field=desk.config.fields.find(f=>f.id===rule.field)
+        if (!field) return <p key={i}>Ask a manager to review a restricted field.</p>
+        const value=lead.fields?.[rule.field]
+        const ok=value!=null && value!=='' && (rule.op==='eq' ? (Array.isArray(value) ? value.includes(rule.value) : String(value)===rule.value)
+          : rule.op==='gte' ? Number(value)>=Number(rule.value) : Number(value)<=Number(rule.value))
+        return <p key={i}>{ok ? 'Met' : 'Needed'} · {field.label} {rule.op==='eq' ? '=' : rule.op==='gte' ? '≥' : '≤'} {rule.value}</p>
+      })}
+      {lead.review==='pending' ? <><p>Awaiting manager review</p>
+        {viewer.permissions.includes('approve') && lead.submitted_by!==user && <>
+          <Button onClick={()=>action('approve')}>Approve qualification</Button>
+          <form className={s.form} onSubmit={e=>save({...formValues(e),id:lead.id,kind:'return'})}>
+            <label>Reason for return<input required name="reason"/></label><Button type="submit" variant="outline">Return to agent</Button>
+          </form>
+        </>}
+      </> : edit && <>
+        {method==='ai' ? <>
+          {viewer.permissions.includes('ai') && <Link className="underline" href={'/w/'+props.wid+'/crm/assistant?lead='+lead.id}>Review qualification with AI</Link>}
+          {viewer.permissions.includes('approve') ? <Button variant="outline" disabled={!!incomplete.length}
+            onClick={()=>save({kind:'qualify',id:lead.id,manualReview:true})}>Confirm after manual review</Button>
+            : <p>If the assistant is unavailable, ask a manager to review the criteria.</p>}
+        </> : <Button onClick={()=>action('qualify')} disabled={!!incomplete.length}>{method==='review' ? 'Request review' : 'Qualify lead'}</Button>}
+        <label>Move stage<select value={lead.stage} onChange={e=>save({kind:'move',id:lead.id,stage:e.target.value})}>
+          {pl.stages.filter(st=>st.id!=='qualified').map(st=><option key={st.id} value={st.id}>{st.name}</option>)}
+        </select></label>
+        {assign && <label>Pipeline<select value={pl.id} onChange={e=>save({kind:'pipeline',id:lead.id,pipeline:e.target.value})}>
+          {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select></label>}
+      </>}
+    </>}
+    {!lead.closed && lead.qualified_at && assign && pl.goal!=='sale' && !lead.handoff_at &&
+      <Button onClick={()=>action('accept')}>Accept handoff</Button>}
+    {edit && !lead.closed && pl.goal!=='handoff' && <form className={s.form} onSubmit={e=>{
+      const data=formValues(e)
+      save({...data,id:lead.id,kind:(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ?? 'deal'})
+    }}>
+      <div className={s.pair}>
+        <label>Deal value<input type="number" min="0" step="0.01" required name="value" defaultValue={lead.deal?.value}/></label>
+        <label>Currency<input required name="currency" pattern="[A-Z]{3}" defaultValue={lead.deal?.currency ?? 'EGP'}/></label>
+      </div>
+      <label>Expected close<input type="date" name="expected" defaultValue={lead.deal?.expected}/></label>
+      <div className={s.actions}><Button type="submit" variant="outline" value="deal">Save deal</Button>
+        {lead.qualified_at && <Button type="submit" value="won">Mark won</Button>}</div>
+    </form>}
+    {edit && !lead.closed && pl.goal!=='handoff' && lead.review!=='pending' && <details><CrmSummary>Close as lost</CrmSummary>
+      <form className={s.form} onSubmit={e=>save({...formValues(e),kind:'lost',id:lead.id})}>
+        <label>Loss reason<input name="reason" required/></label><Button type="submit">Mark lost</Button>
+      </form></details>}
+    {lead.closed && <p>Closed · {lead.closed} {lead.deal?.value} {lead.deal?.currency}</p>}
+    {edit && desk.config.conversion==='manual' && !lead.customerSince && lead.contact && <Button onClick={()=>action('convert')}>Mark as customer</Button>}
+    {assign && !lead.pending && <details><CrmSummary>Transfer ownership</CrmSummary>
+      <form className={s.form} onSubmit={e=>save({...formValues(e),kind:'transfer',id:lead.id})}>
+        <Ownership desk={desk} lead={lead} user={user}/>
+        <label>Transfer reason<input required name="reason" maxLength={500}/></label>
+        <Button type="submit">Transfer lead</Button>
+      </form></details>}
+  </div>
+}
+
+function TimelineDetail({name,value,kind,desk}:{name:string;value:unknown;kind:string;desk:Desk}) {
+  if (name==='feedback' && value && typeof value==='object') return <>
+    {Object.entries(value).map(([question,answer])=><p key={question}>{question} · {String(answer || 'No answer')}</p>)}
+  </>
+  if (name==='organizer') return <div>Organizer · {desk.staff.find(m=>m.id===value)?.name ?? 'Staff member'}</div>
+  if (name==='followup' && kind==='meeting followup' && value!=='No further action') return null
+  const time=['verifiedAt','due','ends','previousEnd','callback'].includes(name) ||
+    (name==='previous' && kind==='meeting rescheduled')
+  const labels:Record<string,string>={ends:'End',previousEnd:'Previous end',callback:'Callback',place:'Venue',
+    attendees:'Invited',attended:'Attended',mode:'Format',followup:'Follow-up'}
+  return <div>{labels[name] ?? name} · {time ? displayTime(String(value),desk.zone) :
+    typeof value==='object' ? JSON.stringify(value) : String(value)}</div>
+}
+
+export function RecordPanel(props:Existing & {add:()=>void;wid:string;routing?:RoutingData}) {
+  const {lead,viewer,user,wid,routing}=props
+  const canEdit=editable(lead,user,viewer.permissions)
+  const awaitingOwner=lead.pending && !lead.owner_id
+  const contact=lead.contact && !awaitingOwner && canEdit && !lead.closed && !lead.contact.optOut && (viewer.administrator || lead.owner_id===user)
+  const owner=lead.owner_id===user ? 'You' : props.desk.staff.find(m=>m.id===lead.owner_id)?.name ?? (lead.owner_id ? 'Assigned' : 'Unassigned')
+  const validPhone=/^\+[1-9]\d{5,14}$/.test(lead.contact?.phone ?? '')
+  const whatsapp=contact && validPhone && lead.owner_id===user && viewer.permissions.includes('whatsapp')
+  const [tab,setTab]=useState(lead.closed ? 'Progress' : whatsapp && lead.whatsapp_pending_at ? 'WhatsApp' : 'Activity')
+  return <>
+    <SheetHeader>
+      <SheetTitle>{lead.contact?.name ?? lead.interest}</SheetTitle>
+      <SheetDescription>{lead.interest} · {lead.source}{lead.customerSince && ' · Customer since '+displayTime(lead.customerSince,props.desk.zone)}</SheetDescription>
+    </SheetHeader>
+    <div className={s.actions}>
+      <span>Owner · {owner}</span>
+      {lead.contact?.phone && <bdi>{lead.contact.phone}</bdi>}
+      {lead.source.startsWith('Demo · ') && <p>Training record · Outreach disabled</p>}
+      {!lead.source.startsWith('Demo · ') && contact && lead.contact?.phone && <a className={buttonVariants({variant:'outline'})} href={'tel:'+lead.contact?.phone}><Phone/>Call</a>}
+      {whatsapp && !lead.source.startsWith('Demo · ') && <OpenWhatsApp wid={wid} lead={lead} show={()=>setTab('WhatsApp')}/>}
+      {lead.contact && !validPhone && !lead.contact.optOut && <p>{canEdit ?
+        'Add an international number starting with + in Profile.' : 'Ask the owner to add an international number.'}</p>}
+      {lead.contact?.optOut && <strong>Contact opted out</strong>}
+      {lead.person && viewer.permissions.includes('create') && <Button variant="outline" onClick={props.add}>New inquiry</Button>}
+    </div>
+    {lead.pending && <aside className="border-l-2 border-primary bg-muted p-3 text-sm">
+      {awaitingOwner?'Waiting for a manager to assign this inquiry.':'Transfer requested. The current owner keeps the next appointment.'}
+      {routing?.reviews.some(r=>r.lead===lead.id) && <Link href={'/w/'+wid+'/crm/approvals'} className="ms-2 underline underline-offset-4">Review assignment</Link>}
+    </aside>}
+    <div className={s.nav}>{['Activity',...(whatsapp?['WhatsApp']:[]),'Profile','Progress','Timeline'].map(t=>
+      <button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
+    {lead.whatsapp_pending_at && tab!=='WhatsApp' && <strong>WhatsApp outcome missing · {displayTime(lead.whatsapp_pending_at,props.desk.zone)}</strong>}
+    {tab==='WhatsApp' && whatsapp && <WhatsAppLog {...props}/>}
+    {tab==='Activity' && <><Tasks {...props}/>{canEdit && !lead.closed && !awaitingOwner && <Activity {...props}/>}
+      {!canEdit && <p>Read-only inquiry</p>}</>}
+    {tab==='Profile' && <>
+      <fieldset disabled={!canEdit}><Profile {...props}/></fieldset>
+      {routing && lead.person && lead.contact && viewer.permissions.includes('assign') && viewer.permissions.includes('contacts') &&
+        <DesignatedOwner wid={wid} lead={lead.id} current={routing.designated[lead.person]} staff={routing.staff.filter(m=>m.agent)}/>}
+    </>}
+    {tab==='Progress' && !awaitingOwner && (lead.legacy ? <p>Only the original lead summary is available.</p> : <Progress {...props}/>)}
+    {tab==='Timeline' && <ol>{lead.timeline?.length ? lead.timeline.map((event,i)=>
+      <li className={s.task} key={i}><strong>{event.kind} {event.related && ' · Related inquiry'}</strong>
+        <p>{displayTime(event.at,props.desk.zone)} · {event.author===wid?'CRM':event.author} · {event.event?.verified ? 'Verified by WhatsApp' : event.event?.automated ? 'Automatic' : 'Agent reported'}</p>
+        {Object.entries(event.event ?? {}).filter(([key])=>!['automated','verified','task'].includes(key)).map(([key,value])=>
+          <TimelineDetail key={key} name={key} value={value} kind={event.kind} desk={props.desk}/>)}
+        {Object.entries(event.fields ?? {}).map(([key,value])=><div key={key}>
+          {props.desk.config.fields.find(f=>f.id===key)?.label ?? 'Field'} · {String(value ?? '')}</div>)}
+      </li>) : <li>No visible activity.</li>}</ol>}
+  </>
+}

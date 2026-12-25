@@ -7,7 +7,8 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
 import { cn } from '@/lib/utils'
-import { collectionProviders, projects } from '@/modules/workspace/data'
+import { DirectorySelect } from '@/modules/workspace/directory-select'
+import { collectionProviders, projectNames, projects } from '@/modules/workspace/data'
 import { workspaceAction } from '@/modules/workspace/actions'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
@@ -74,8 +75,13 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
     ctx.db.rpc('read_competitor_classifications',{wid:ctx.workspace.id}),
   ])
   const categories = competitorClassificationCatalog.safeParse(catalog.data).data ?? builtInCompetitorClassifications
-  const project = projectRows.find(p=>p.id===query.project) ?? projectRows.find(p=>p.id===defaultSource.data?.project_id)
-    ?? projectRows[0] ?? (defaultSource.data && {id:defaultSource.data.project_id,name:'Source project'})
+  const selected=z.uuid().safeParse(query.project).data
+  const fallback=defaultSource.data?.project_id
+  const names=await projectNames(ctx,[selected??null,fallback??null],projectRows)
+  const id=selected && names.has(selected) ? selected : fallback && names.has(fallback) ? fallback : projectRows[0]?.id ?? fallback
+  const project=id ? {id,name:names.get(id)??'Source project'} : null
+  const choices=projectRows.slice(0,100)
+  if (project && !choices.some(row=>row.id===project.id)) choices.unshift(project)
   const source = z.uuid().safeParse(query.source).data
   const category = query.category==='Other post' ? 'Other' : categories.find(definition=>definition.name===query.category)?.name ?? ''
   const days = query.days==='all' ? null : query.days==='7' ? 7 : query.days==='90' ? 90 : 30
@@ -104,8 +110,8 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
   const canRemove = removalsReady && ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && sourceAdmins.includes(ctx.role)
   return <>{heading}
     <form className={'panel '+styles.filters} method="get" aria-label="Filter competitor posts">
-      <FormSelect label="Project" name="project" defaultValue={project.id}
-        options={(projectRows.length ? projectRows : [project]).map(item=>({value:item.id,label:item.name}))}/>
+      <DirectorySelect key={project.id} scope="projects" wid={ctx.workspace.id} name="project" selected={project.id}
+        items={choices} more={projectRows.length>100}/>
       <FormSelect label="Observation window" name="days" defaultValue={windowFilter}
         options={[...[7,30,90].map(days=>({value:String(days),label:'Last '+days+' days'})),{value:'all',label:'All dates'}]}/>
       <FormSelect label="Post category" name="category" defaultValue={category}
@@ -114,12 +120,19 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
     </form>
     <section className={'panel '+styles.voice} aria-labelledby="facebook-voice">
       <header className="panel-header"><h2 id="facebook-voice">Facebook share of voice</h2>{days===null && <span className="badge">Last 90 days</span>}</header>
+      {shares.denominator>0 && <ul className={styles.brandShares} aria-label="Share of brand mentions" data-work-chart>
+        {shares.brands.map(brand=><li key={brand.brand}>
+          <bdi>{brand.brand}</bdi>
+          <span>{number.format(brand.mentions)} · <strong>{percent.format(brand.mentions/shares.denominator)}</strong></span>
+          <meter min={0} max={shares.denominator} value={brand.mentions} aria-hidden="true"/>
+        </li>)}
+      </ul>}
       <dl className={styles.coverage}>
         <div><dt>Distinct posts and comments</dt><dd>{number.format(shares.evidence)}</dd></div>
         <div><dt>Brand mentions</dt><dd>{number.format(shares.denominator)}</dd></div>
         <div><dt>Registered Facebook sources</dt><dd>{number.format(shares.sources.length)}</dd></div>
       </dl>
-      {shares.denominator ? <table><thead><tr><th scope="col">Brand</th><th scope="col">Mentions</th>
+      {shares.denominator ? <table aria-label="Comment evidence by brand"><thead><tr><th scope="col">Brand</th><th scope="col">Mentions</th>
         <th scope="col">Share</th><th scope="col" className={styles.desktopEvidence}>Comment sentiment</th>
         <th scope="col" className={styles.desktopEvidence}>Audience discussion</th></tr></thead><tbody>
         {shares.brands.map(brand=>{
@@ -133,7 +146,6 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
             </th>
             <td className={styles.mentions}>{number.format(brand.mentions)}</td>
             <td className={styles.share}><strong>{percent.format(share)}</strong>
-              <meter min={0} max={1} value={share} aria-hidden="true"/>
             </td>
             <td className={styles.desktopEvidence}><EvidenceLinks rows={brand.sentiment} path={signalsPath} names={sentimentNames}/></td>
             <td className={styles.desktopEvidence}><EvidenceLinks rows={brand.audience} path={signalsPath}/></td>

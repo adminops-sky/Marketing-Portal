@@ -190,3 +190,44 @@
   .logRecords .logRow { grid-template-columns:minmax(0,1fr) auto; }
   .logRow .logEvent { grid-column:1/-1; }
 }
+
+.invitationFilters, .invitationRow, .selection {
+  padding: 1rem;
+  font-size: .875rem;
+}
+.invitationFilters, .selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+  border-block-start: 1px solid var(--line);
+}
+.selection {
+  align-items: center;
+  padding-block: .5rem;
+  color: var(--muted-text);
+}
+.selection label { display: flex; align-items: center; gap: .75rem; min-block-size: 2rem; }
+.selection button { margin-inline-start: auto; }
+.selection input, .invitationRow input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+  accent-color: var(--primary);
+}
+.invitationRow {
+  display: grid;
+  gap: .75rem;
+  align-items: center;
+}
+.invitationRow input { margin-block-start: .125rem; }
+.invitationRow small { display: block; margin-block-start: .25rem; font-size: .8125rem; color: var(--muted-text); }
+.invitationRow time { font-variant-numeric: tabular-nums; }
+@media (min-width: 42rem) {
+  .invitationRow { grid-template-columns: minmax(0, 1fr) 12rem; }
+  .invitationRow > :last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 60rem) {
+  .invitationRow { grid-template-columns: minmax(0, 1fr) 12rem 21rem; }
+  .invitationRow > :last-child { grid-column: auto; justify-content: end; text-align: end; }
+}

@@ -119,6 +119,9 @@
   font-weight:700;
 }
 
+/* A decorative initial must not become part of a button's visible label. */
+.avatar[data-initial]::before { content:attr(data-initial); }
+
 .avatar img {
   inline-size:100%;
   block-size:100%;

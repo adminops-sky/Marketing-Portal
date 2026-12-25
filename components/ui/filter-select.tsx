@@ -18,6 +18,7 @@ type FormSelectProps = {
   required?: boolean
   disabled?: boolean
   hideLabel?: boolean
+  finalFocus?: () => HTMLElement | true
   className?: string
   id?: string
   'aria-label'?: string
@@ -30,7 +31,7 @@ export function FormSelect(props: FormSelectProps) {
 }
 
 function ThemedSelect({
-  label, name, options, value, onValueChange, placeholder, required, disabled, hideLabel, className, id, initial,
+  label, name, options, value, onValueChange, placeholder, required, disabled, hideLabel, className, id, initial, finalFocus,
   'aria-label': accessibleLabel, 'aria-describedby': descriptionId,
 }: FormSelectProps & { initial: string }) {
   const generatedId = useId()
@@ -80,19 +81,19 @@ function ThemedSelect({
         aria-describedby={[descriptionId, showError && errorId].filter(Boolean).join(' ') || undefined}
         className={'filter-trigger ' + styles.trigger} data-field-name={name}>
         <Select.Value className="filter-value" data-placeholder={selectedOption ? undefined : ''}>
-          {selectedOption?.label ?? placeholder ?? 'Select an option'}
+          <bdi>{selectedOption?.label ?? placeholder ?? 'Select an option'}</bdi>
         </Select.Value>
         <Select.Icon className={styles.chevron}><ChevronDown size={16} aria-hidden="true"/></Select.Icon>
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner className="menu-positioner" alignItemWithTrigger={false} sideOffset={6} collisionPadding={12}>
-          <Select.Popup className={'menu-popup filter-popup ' + styles.popup}>
+          <Select.Popup finalFocus={finalFocus} className={'menu-popup filter-popup ' + styles.popup}>
             <Select.List className="filter-options">
               {options.map(option => <Select.Item key={option.value} value={option.value} label={option.label}
                 disabled={option.disabled} className={'menu-item ' + styles.item}>
                 <div className={styles.option}>
                   <Select.ItemText dir="auto">{option.label}</Select.ItemText>
-                  {option.detail && <small className={styles.detail}>{option.detail}</small>}
+                  {option.detail && <small className={styles.detail}><bdi>{option.detail}</bdi></small>}
                 </div>
                 <Select.ItemIndicator className={styles.indicator}><Check size={15} aria-hidden="true"/></Select.ItemIndicator>
               </Select.Item>)}

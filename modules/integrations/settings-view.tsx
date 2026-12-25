@@ -1,8 +1,9 @@
+import { ConfirmAction } from '@/modules/workspace/record-controls'
 import { formatPortalTime } from "@/lib/portal-time";
 import { FormSelect } from "@/components/ui/filter-select";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Database, Facebook, Gauge, Plug } from "lucide-react";
+import { Database, Gauge, Plug } from "lucide-react";
 import { Field, Empty, Notice } from "@/components/fields";
 import { PageHeading } from "@/components/page-heading";
 import { Submit } from "@/components/submit";
@@ -24,7 +25,8 @@ import {
 import { connectorResource } from "./urls";
 import { AgentPrompts } from "./agent-prompts";
 import { connectMetaPageToken, connectMetaToken } from "@/modules/meta/actions";
-import { getMetaConfig } from "@/modules/meta/oauth";
+import { socialApps } from "@/modules/meta/app-config";
+import { SocialSettings } from "./social-settings";
 import styles from "./settings.module.css";
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>;
@@ -136,7 +138,7 @@ function ProviderCredential({
             required
             options={[{ value: "yes", label: "Remove credential" }]}
           />
-          <Submit secondary>Remove credential</Submit>
+          <ConfirmAction label="Remove credential" description={'Remove the saved '+title+' credential? Requests using it will stop working.'}/>
         </form>
       </details>
     </>
@@ -160,7 +162,7 @@ export function IntegrationSettings({ctx,query,classificationNotice}:Integration
         <Empty title="Google reporting">Loading client settings…</Empty>
       </section>}><GoogleIntegrationSettings ctx={ctx} query={query}/></Suspense>}
       <Suspense fallback={<section className="panel" aria-busy="true"><Empty title="Other integrations">Loading provider settings…</Empty></section>}>
-        <IntegrationDetails ctx={ctx} classificationNotice={classificationNotice}/>
+        <IntegrationDetails ctx={ctx} query={query} classificationNotice={classificationNotice}/>
       </Suspense>
     </div>
   </>;
@@ -168,12 +170,12 @@ export function IntegrationSettings({ctx,query,classificationNotice}:Integration
 
 async function IntegrationDetails({
   ctx,
-  classificationNotice,
-}: Omit<IntegrationSettingsProps,"query">) {
+  classificationNotice, query,
+}: IntegrationSettingsProps) {
   const admin = ctx.sectionLevels.integrations === "full" && sourceAdmins.includes(ctx.role);
   const wid = ctx.workspace.id;
-  const hasMeta = admin && ctx.features.includes("portfolio");
-  const [settings, grants, limits, monthly, meta, classifier] =
+  const hasMeta = admin && ctx.features.includes("portfolio") && ctx.sectionLevels.portfolio==="full";
+  const [settings, grants, limits, monthly, meta, classifier, apps, social] =
     await Promise.all([
       admin ? ctx.db.rpc("integration_settings", { wid }) : null,
       ctx.db.rpc("agent_workspace_access", { wid }),
@@ -182,11 +184,13 @@ async function IntegrationDetails({
       hasMeta
         ? ctx.db
             .from("meta_portfolios")
-            .select("page_name,origin")
+            .select("page_name,origin,status,instagram_id")
             .eq("workspace_id", wid)
             .maybeSingle()
         : null,
       admin ? ctx.db.rpc("signal_ai_provider", { wid }) : null,
+      hasMeta ? socialApps() : null,
+      hasMeta ? ctx.db.rpc("social_accounts",{wid}).abortSignal(AbortSignal.timeout(5000)) : null,
     ]);
   const monthlyPeriod = monthly?.data?.find((row) => row.account_id === null)?.period_start;
   const nextMonthlyReset = monthlyPeriod ? new Date(monthlyPeriod) : null;
@@ -195,8 +199,7 @@ async function IntegrationDetails({
     settings?.error ||
     grants.error ||
     limits?.error ||
-    monthly?.error ||
-    meta?.error
+    monthly?.error
   )
     throw new Error("Integration settings could not load");
   const configuredProviders = new Set(
@@ -208,7 +211,7 @@ async function IntegrationDetails({
   const manageConnector = setConnectorManagement.bind(null, wid);
   const updateLimit = updateCreditLimit.bind(null, wid);
   const metaTokenReady = hasMeta && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const metaConfigured = metaTokenReady && !!getMetaConfig(process.env);
+  const metaConfigured = metaTokenReady && !!apps?.meta;
   const activeAI = classifier?.data;
   const connectedPage =
     meta?.data?.origin === "graph" ? meta.data.page_name : null;
@@ -305,7 +308,7 @@ async function IntegrationDetails({
                       name="resource"
                       value={row.resource_uri}
                     />
-                    <Submit secondary>Revoke</Submit>
+                    <ConfirmAction label="Revoke" description="Revoke this connector’s access to the workspace?" />
                   </form>
                 </div>}
               </li>
@@ -325,22 +328,24 @@ async function IntegrationDetails({
       )}
       {admin && (
         <div className={styles.settingsGroup}>
-          {hasMeta && (
+          {hasMeta && apps && (
             <section
               id="meta"
               className="panel integration-card"
               aria-labelledby="integration-meta"
             >
-              <header className="panel-header flex-wrap">
+              <SocialSettings wid={wid} platform={ctx.platformAdmin} metaAppId={apps.meta?.appId}
+                writable={apps.writable} revision={apps.revision} tiktokReady={!!apps.tiktok}
+                pageStatus={meta?.error ? "unknown" : connectedPage ? meta?.data?.status : undefined}
+                instagramLinked={!!connectedPage && !!meta?.data?.instagram_id}
+                accounts={social?.data??null} result={query.social}/>
+              <div className={styles.socialSetup}>
                 <div>
-                  <h2 id="integration-meta">
-                    <Facebook size={17} aria-hidden="true" /> Meta Graph API
-                  </h2>
-                  <p>
-                    {connectedPage
-                      ? "Connected Page · " + connectedPage
-                      : "Connect a managed Facebook Page and its linked Instagram professional account."}
-                  </p>
+                  <h3>Meta authorization</h3>
+                  <p>{meta?.error ? "Saved Page status unavailable." : connectedPage
+                    ? <><bdi>{connectedPage}</bdi>{meta?.data?.status==="access" ? " · Reconnect to restore access" : " · Saved Page"}
+                      {meta?.data?.instagram_id ? " · Instagram linked" : " · No linked Instagram profile"}</>
+                    : "Choose a Facebook Page and its linked Instagram professional profile."}</p>
                   {!metaTokenReady && (
                     <p>
                       The deployment needs a server service-role key to store
@@ -349,29 +354,19 @@ async function IntegrationDetails({
                   )}
                 </div>
                 <div className={styles.connectActions}>
-                  {metaConfigured && !connectedPage && (
+                  {metaConfigured && social?.data && (
                     <a
-                      href={`/api/auth/meta/login?workspace=${wid}`}
+                      href={`/api/auth/meta/login?workspace=${wid}${connectedPage?"&retry=1":""}`}
                       className={buttonVariants({ size: "lg" })}
                     >
-                      Connect with Facebook
+                      {connectedPage?"Reconnect with Facebook":"Connect with Facebook"}
                     </a>
                   )}
-                  <Link
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "lg",
-                    })}
-                    href={workspaceViewPath(wid, "portfolio")}
-                  >
-                    Open Brand Portfolio
-                  </Link>
                 </div>
-              </header>
+              </div>
               {metaTokenReady && (
                 <details
                   className={styles.disclosure}
-                  open={!connectedPage && !metaConfigured}
                 >
                   <summary>
                     {connectedPage

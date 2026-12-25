@@ -21,7 +21,7 @@ insert into public.organizations(id,name) values
   (pg_temp.fixture_id('org'),'Role scope'),(pg_temp.fixture_id('foreign_org'),'Foreign scope');
 insert into public.workspaces(id,organization_id,name) values
   (pg_temp.fixture_id('workspace'),pg_temp.fixture_id('org'),'Role scope'),
-  (pg_temp.fixture_id('foreign_workspace'),pg_temp.fixture_id('foreign_org'),'Foreign scope');
+  (pg_temp.fixture_id('foreign_workspace'),pg_temp.fixture_id('foreign_org'),'Role scope');
 insert into public.workspace_departments(workspace_id,code,name,is_core) values
   (pg_temp.fixture_id('workspace'),'DG','Digital',true),
   (pg_temp.fixture_id('workspace'),'CR','Creative',true) on conflict do nothing;
@@ -50,6 +50,7 @@ declare
   custom uuid;
   original_page jsonb;
   original_dashboard jsonb;
+  original_access jsonb;
   current_page jsonb;
   current_dashboard jsonb;
   today date:=(statement_timestamp() at time zone 'Africa/Cairo')::date;
@@ -62,13 +63,42 @@ begin
     perform set_config('request.jwt.claim.sub',pg_temp.fixture_id(pair[1])::text,true);
     original_page:=public.command_center_task_page(wid,null,'all',1);
     original_dashboard:=public.command_center_period_analytics(wid,'month',today);
+    select jsonb_object_agg(feature, jsonb_build_array(allowed, access_level))
+      into original_access from public.workspace_feature_access(wid);
+    if (select count(distinct feature) from public.workspace_feature_access(wid)
+        where allowed is not null and access_level in ('view','editor','full')) <> 12 then
+      raise exception 'Incomplete section permissions for %',pair[1]; end if;
     perform set_config('request.jwt.claim.sub',pg_temp.fixture_id(pair[2])::text,true);
+    if original_access is distinct from (select jsonb_object_agg(feature, jsonb_build_array(allowed, access_level))
+        from public.workspace_feature_access(wid)) then
+      raise exception 'Equivalent role and scope produced different permissions for %',pair; end if;
     current_page:=public.command_center_task_page(wid,null,'all',1);
     current_dashboard:=public.command_center_period_analytics(wid,'month',today);
+    -- Compare the same shared work while checking that the private self row follows the actor.
+    if pair[1] in ('head1','manager1','lead1') then
+      if not original_dashboard->'members' @> jsonb_build_array(jsonb_build_object('id',pg_temp.fixture_id(pair[1])))
+        or not current_dashboard->'members' @> jsonb_build_array(jsonb_build_object('id',pg_temp.fixture_id(pair[2])))
+        or original_dashboard->'members' @> jsonb_build_array(jsonb_build_object('id',pg_temp.fixture_id(pair[2])))
+        or current_dashboard->'members' @> jsonb_build_array(jsonb_build_object('id',pg_temp.fixture_id(pair[1])))
+        then raise exception 'Peer or self mismatch for %', pair; end if;
+      original_dashboard:=jsonb_set(original_dashboard,'{members}',(
+        select jsonb_agg(row order by row->>'id') from jsonb_array_elements(original_dashboard->'members') row
+        where row->>'id'<>pg_temp.fixture_id(pair[1])::text));
+      current_dashboard:=jsonb_set(current_dashboard,'{members}',(
+        select jsonb_agg(row order by row->>'id') from jsonb_array_elements(current_dashboard->'members') row
+        where row->>'id'<>pg_temp.fixture_id(pair[2])::text));
+    end if;
     if original_page is distinct from current_page or original_dashboard is distinct from current_dashboard
       or (current_page->>'total')::int <> (case when pair[1] in ('head1','manager1','lead1') then 1 else 2 end)
       then raise exception 'Unequal shared dashboard for %',pair; end if;
-    if pair[1] not like 'super%' then
+    if pair[1] like 'super%' then
+      if public.is_platform_admin() is not true
+        or exists(select 1 from public.workspace_members where workspace_id=wid and user_id=auth.uid())
+        or exists(select 1 from public.workspace_feature_access(wid) where not allowed or access_level<>'full')
+        then raise exception 'Platform access must work without owner membership'; end if;
+    else
+      if public.is_platform_admin() is not false or exists(select 1 from public.workspace_feature_access(foreign_wid))
+        then raise exception 'Platform or foreign access granted to %',pair[2]; end if;
       begin
         perform public.command_center_task_page(foreign_wid,null,'all',1);
         raise exception 'Foreign workspace access granted to %',pair[2];
@@ -96,6 +126,13 @@ begin
     then raise exception 'Self or last workspace owner deletion was enabled'; end if;
   custom:=public.save_workspace_custom_role(wid,null,'Fixture custom role','view',array['tasks']);
   perform public.assign_workspace_custom_role(wid,pg_temp.fixture_id('member2'),custom,null);
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('member2')::text,true);
+  if (select array_agg(feature) from public.workspace_feature_access(wid) where allowed)
+      is distinct from array['tasks']::text[]
+    or not exists(select 1 from public.workspace_feature_access(wid) where feature='tasks' and access_level='view')
+    or exists(select 1 from public.projects where workspace_id=wid) then
+    raise exception 'Task-only custom role retained unrelated access'; end if;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('super1')::text,true);
   begin
     perform public.delete_workspace_custom_role(wid,custom);
     raise exception 'Custom role deleted while membership depended on it';
@@ -105,6 +142,12 @@ begin
     raise exception 'A non-custom identifier deleted a built-in role';
   exception when no_data_found then null; end;
   perform public.remove_workspace_access(wid,pg_temp.fixture_id('member2'),null);
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('member2')::text,true);
+  if exists(select 1 from public.workspace_feature_access(wid))
+    or exists(select 1 from public.tasks where workspace_id=wid)
+    or exists(select 1 from public.workspaces where id=wid) then
+    raise exception 'Removed member retained access'; end if;
+  perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('super1')::text,true);
   perform public.delete_workspace_custom_role(wid,custom);
   perform public.remove_workspace_access(wid,pg_temp.fixture_id('manager2'),null);
   perform public.remove_workspace_access(wid,pg_temp.fixture_id('viewer'),null);

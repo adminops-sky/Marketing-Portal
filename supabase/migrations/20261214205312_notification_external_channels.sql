@@ -107,21 +107,69 @@ end $$;
 create trigger queue_notification_deliveries after insert on private.portal_notification_recipients
   referencing new table as new_recipients for each statement execute function private.queue_notification_deliveries();
 
--- Several inbox checks use auth.uid(). Scope those calls to the exact viewer and
--- restore the original request settings when this private function returns.
-create function private.notification_delivery_allowed(event_key bigint,actor uuid,verified_email text)
-returns boolean language plpgsql security definer set search_path=''
-  set "request.jwt.claim.sub" = '' set "request.jwt.claims" = '{}' as $$
-declare event private.portal_notification_events;
+-- Service workers have no end-user JWT. Evaluate the recorded recipient against
+-- current scope directly. Never change the request identity to send a notification.
+create function private.notification_delivery_allowed(event_key bigint,actor uuid)
+returns boolean language plpgsql stable security definer set search_path='' as $$
+declare event private.portal_notification_events; platform boolean; role_name text; feature text;
 begin
-  select * into event from private.portal_notification_events where id=event_key;
-  if not found or event.happened_at<=statement_timestamp()-interval '6 hours'
-    or not private.account_is_approved(actor)
-    or exists(select 1 from private.portal_notification_reads r where r.user_id=actor and r.event_id=event_key)
-    then return false; end if;
-  perform set_config('request.jwt.claim.sub',actor::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','email',verified_email)::text,true);
-  return private.portal_notification_visible(event,actor,verified_email,true,private.is_platform_admin_actor(actor)) is true;
+  select e.* into event from private.portal_notification_events e
+    join private.portal_notification_recipients r on r.event_id=e.id and r.user_id=actor
+    where e.id=event_key and e.recipient_scoped and e.actor_id is distinct from actor
+      and e.happened_at>statement_timestamp()-interval '6 hours'
+      and e.area not in ('account','permissions','invitation')
+      and not exists(select from private.inbox_preferences p where p.viewer=actor and e.area=any(p.muted))
+      and not exists(select from private.portal_notification_reads m where m.user_id=actor and m.event_id=e.id);
+  if not found or private.account_is_approved(actor) is not true then return false; end if;
+  platform:=private.is_platform_admin_actor(actor);
+  if platform then role_name:='owner';
+  else
+    select m.role into role_name from public.workspace_members m
+      where m.workspace_id=event.workspace_id and m.user_id=actor and m.joined_at<=event.happened_at;
+  end if;
+  if role_name is null then return false; end if;
+  if event.area='workspace' then return role_name in ('owner','admin'); end if;
+  if event.area='staff' and event.subject_id=actor then return true; end if;
+  feature:=case event.area when 'staff' then 'staff' when 'task' then 'tasks' when 'project' then 'projects'
+    when 'campaign' then 'campaigns' when 'source' then 'listening' when 'signal' then 'listening'
+    when 'collection' then 'listening' when 'report' then 'reports' when 'report_draft' then 'reports'
+    when 'file' then 'assets' when 'time' then 'time' when 'client' then 'accounts'
+    when 'segmentation' then 'listening' when 'integration' then 'integrations' end;
+  if feature is null or private.workspace_feature_for(event.workspace_id,actor,feature) is not true then return false; end if;
+  if event.area='staff' or (event.area='integration' and event.detail_code in ('google_failed','google_recovered'))
+    then return role_name in ('owner','admin'); end if;
+  if event.area='task' then
+    return (event.action='removed' and event.subject_id=actor) is true or exists(
+      select from public.tasks t where t.workspace_id=event.workspace_id and t.id=event.resource_id
+        and (actor in (t.assignee,t.created_by) or platform or (role_name in ('owner','admin','md') and exists(
+          select from public.workspace_members m where m.workspace_id=t.workspace_id and m.user_id=t.assignee
+            and private.account_is_approved(m.user_id)))));
+  end if;
+  if event.area='time' then
+    if event.action='submitted' and coalesce(event.detail_code,'') not in ('target','shortfall') then
+      return actor<>event.subject_id and exists(
+        select from public.workspace_members m left join public.workspace_members r
+          on r.workspace_id=m.workspace_id and r.user_id=actor
+        where m.workspace_id=event.workspace_id and m.user_id=event.subject_id and (platform
+          or (r.role in ('owner','md') and m.role='head')
+          or (r.role='head' and r.department_code=m.department_code and m.role in ('member','analyst','lead','manager'))));
+    end if;
+    return event.subject_id=actor;
+  end if;
+  if event.area='report' and event.action='assigned' then
+    return event.subject_id=actor and private.workspace_feature_write_for(event.workspace_id,actor,'reports')
+      and private.report_draft_update_allowed(event.workspace_id,actor)
+      and exists(select from private.report_review_assignments a where a.workspace_id=event.workspace_id
+        and a.report_id=event.resource_id and a.reviewer=actor and a.notification_event_id=event.id);
+  end if;
+  if event.area='client' then
+    return role_name in ('owner','admin','md') or exists(select from public.time_account_assignments a
+      where a.workspace_id=event.workspace_id and a.account_id=event.resource_id and a.user_id=actor);
+  end if;
+  if event.area='collection' then return event.subject_id=actor or role_name in ('owner','admin','md','head','manager','analyst'); end if;
+  if event.area='report_draft' then return event.subject_id=actor or role_name in ('owner','admin','md','manager','analyst'); end if;
+  if event.area in ('integration','segmentation') then return role_name in ('owner','admin','manager','analyst'); end if;
+  return true;
 end $$;
 
 create function public.claim_notification_deliveries(enable_email boolean,enable_push boolean)
@@ -143,7 +191,7 @@ begin
     where d.due_at<=statement_timestamp() and ((d.channel='email' and enable_email) or (d.channel='push' and enable_push))
     order by d.due_at,d.id limit 8 for update of d skip locked
   loop
-    if job.enabled is not true or not private.notification_delivery_allowed(job.event_id,job.viewer,job.email) then
+    if job.enabled is not true or private.notification_delivery_allowed(job.event_id,job.viewer) is not true then
       update private.portal_notification_deliveries d set status='cancelled',failure='cancelled',lease=null,due_at=null where d.id=job.id;
     elsif job.attempts>=5 then
       update private.portal_notification_deliveries d set status='failed',failure='transient',lease=null,due_at=null where d.id=job.id;
@@ -199,7 +247,7 @@ end $$;
 
 revoke all on function private.notification_channel_preferences(text[],boolean,boolean),
   public.notification_channel_preferences(text[],boolean,boolean), public.portal_push_device(uuid,uuid,text,text),
-  private.queue_notification_deliveries(), private.notification_delivery_allowed(bigint,uuid,text),
+  private.queue_notification_deliveries(), private.notification_delivery_allowed(bigint,uuid),
   public.claim_notification_deliveries(boolean,boolean), public.complete_notification_delivery(uuid,uuid,text,integer),
   private.dispatch_portal_deliveries() from public,anon,authenticated,service_role;
 grant execute on function private.notification_channel_preferences(text[],boolean,boolean),
@@ -207,11 +255,5 @@ grant execute on function private.notification_channel_preferences(text[],boolea
 grant execute on function public.portal_push_device(uuid,uuid,text,text),
   public.claim_notification_deliveries(boolean,boolean),public.complete_notification_delivery(uuid,uuid,text,integer) to service_role;
 
-do $$ begin
-  if exists(select 1 from pg_extension where extname='pg_cron')
-    and exists(select 1 from pg_extension where extname='pg_net')
-    and to_regclass('vault.decrypted_secrets') is not null then
-    perform cron.schedule('jupiter-portal-delivery','* * * * *','select private.dispatch_portal_deliveries()');
-  end if;
-end $$;
+-- Schedule delivery separately after configuring and testing the application worker.
 notify pgrst,'reload schema';

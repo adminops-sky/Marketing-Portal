@@ -79,3 +79,41 @@ test('the advisor excludes client, project and listening suggestions',()=>{
   assert.ok(evidence.some(item=>item.subject==='Employee A'))
   assert.doesNotMatch(JSON.stringify(evidence),/signal|client|project|account/i)
 })
+
+test('configured criteria reach the model without task names and only valid decisions survive', async () => {
+  const settings = {priority:'delivery',instructions:'Prefer small interventions.',criteria:'Start with late deliveries.'} as const
+  let requestBody = ''
+  const result = await resolveManagementAdvice(buildManagementKpis(report), [], {
+    provider:'openai',key:'fixture',request:async (_url,init)=>{
+      requestBody=String(init?.body)
+      const items=[{index:90,option:'primary'},{index:0,option:'primary',text:'unapproved'},
+        {index:0,option:'alternative'},{index:0,option:'primary'}]
+      return Response.json({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({items})}]}]})
+    },
+  }, 'Test', undefined, settings)
+  assert.match(requestBody,/Prefer small interventions/)
+  assert.match(requestBody,/Start with late deliveries/)
+  assert.doesNotMatch(requestBody,/Digital|Internal|department-DG|review-queue/)
+  assert.equal(result.suggestions.length,1)
+  assert.equal(result.suggestions[0].evidenceId,'department-DG-delivery')
+  assert.match(result.suggestions[0].action,/handoff/)
+})
+
+test('metric fallback prioritizes missed deadlines over high volumes of successful work', async () => {
+  const kpis=buildManagementKpis(report)
+  const mostlyOnTime={...kpis[0],id:'mostly-on-time',numerator:99,denominator:100,value:99}
+  const late={...kpis[0],id:'late',numerator:0,denominator:4,value:0}
+  const result=await resolveManagementAdvice([mostlyOnTime,late,kpis[1]],[],undefined,undefined,undefined,
+    {priority:'delivery',instructions:'',criteria:''})
+  assert.deepEqual(result.suggestions.map(s=>s.evidenceId),['late','mostly-on-time',kpis[1].id])
+})
+
+test('paused KPI evidence respects review priority and avoids suggesting completed work',async()=>{
+  const evidence=managementEvidence({
+    tasks:{assigned:3,finished:3,review:1},members:[{name:'Alex',seconds:3600,active:0,overdue:0}],
+  } as Parameters<typeof managementEvidence>[0])
+  const result=await resolveManagementAdvice([],evidence,undefined,undefined,undefined,
+    {priority:'review',instructions:'',criteria:''})
+  assert.equal(result.suggestions[0].measure,'1 task is awaiting review.')
+  assert.ok(!result.suggestions.some(item=>item.subject==='Task delivery'))
+})

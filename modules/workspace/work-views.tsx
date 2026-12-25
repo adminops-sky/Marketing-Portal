@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { buttonVariants } from '@/components/ui/button'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { Columns3, List, Pencil, Plus } from 'lucide-react'
+import { ChevronDown, Columns3, List, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
 import { PageHeading } from '@/components/page-heading'
 import { Empty, Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
@@ -15,7 +15,8 @@ import { Pagination } from '@/components/pagination'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { canReviewTaskAssignee, managers, priorities, sourceAdmins, taskMoves, type Role } from './contracts'
-import { projects, type Project, type Task } from './data'
+import { DirectorySelect } from './directory-select'
+import { projectDirectory, projectById, type Project, type Task } from './data'
 import { TaskBoard } from './task-board'
 import { TaskAssignee } from './task-assignee'
 import { AssigneePicker } from './assignee-picker'
@@ -32,13 +33,15 @@ import { ProfileAvatar } from './profile-avatar-image'
 import { DetailSheet } from './detail-sheet'
 import { deleteWorkspaceRecord, editWorkspaceProject } from './record-actions'
 import { DeleteRecordDialog, RecordEditForm } from './record-controls'
+import { DirectoryFilters, directoryFilters, type DirectoryQuery } from './directory-filters'
+import directoryStyles from './directory.module.css'
 import styles from './task-review.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
-export function ProjectField({ items }: {items: Project[]}) {
-  return <FormSelect label="Project" name="project_id" placeholder="Select project" required
-    options={items.map(item=>({value:item.id,label:item.name}))}/>
+export function ProjectField({ items,wid }: {items: Pick<Project,'id'|'name'>[];wid:string}) {
+  return <DirectorySelect wid={wid} scope="projects" name="project_id" placeholder="Select project"
+    items={items.slice(0,100)} more={items.length>100}/>
 }
 
 function ProjectFields({ item }: { item?: Project }) {
@@ -49,40 +52,62 @@ function ProjectFields({ item }: { item?: Project }) {
   </>
 }
 
-export async function Projects({ ctx,selected }: {ctx:Context;selected?:unknown}) {
-  const id = z.uuid().safeParse(selected)
-  if (selected!==undefined && !id.success) notFound()
-  const items = await projects(ctx,id.data)
+export async function Projects({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
+  const id = z.uuid().safeParse(query.project)
+  if (query.project!==undefined && !id.success) notFound()
+  const filters=directoryFilters(query)
+  const directory = id.success ? null : await projectDirectory(ctx,query.page,filters.q)
+  const items = directory?.rows ?? await projectById(ctx,id.data!)
   if (id.success && !items.length) notFound()
   const wid = ctx.workspace.id
-  const action = workspaceAction.bind(null, wid, 'project')
+  const path=workspaceViewPath(wid,'projects')
+  const page=directory?.page ?? (typeof query.page==='string' && /^[1-9]\d{0,4}$/.test(query.page)?Number(query.page):1)
+  const listing=(n:number,project?:string)=>{
+    const params=new URLSearchParams(filters.params)
+    if(n>1)params.set('page',String(n))
+    if(project)params.set('project',project)
+    return path+(params.size?'?'+params:'')
+  }
   const canCreate = managers.includes(ctx.role) && ctx.sectionLevels.projects !== 'view'
   const canEdit = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.projects !== 'view'
   return <>
-    <PageHeading title={id.success ? items[0].name : 'Projects'} description={id.success ? 'View project information and manage workspace access.' : 'Group campaign work and listening sources under the same project.'}
-      action={id.success && <Link className={buttonVariants({variant:'outline'})} href={workspaceViewPath(wid,'projects')}>All projects</Link>}/>
-    {canCreate && !id.success ? <details className="panel create-panel" open={!items.length}>
-      <summary><Plus size={17} /> Create project</summary>
-      <form className="form-grid" action={action}>
-        <ProjectFields/>
-        <div className="form-actions"><Submit>Create project</Submit></div>
-      </form>
-    </details> : null}
-    <section className="panel table-panel">{items.length ? <table><thead><tr>
-      <th scope="col">Project</th><th scope="col">Primary brand</th><th scope="col">Description</th>
-      {canEdit && <th scope="col">Manage</th>}
-    </tr></thead>
-      <tbody>{items.map(item=><tr key={item.id}>
-        <th scope="row">{item.name}</th><td>{item.brand||'—'}</td><td>{item.description||'—'}</td>
-        {canEdit && <td><div className="flex flex-wrap items-center gap-2">
-          <DetailSheet title="Edit project" description={item.name} label={<><Pencil aria-hidden="true"/>Edit project</>} triggerVariant="outline" triggerSize="lg" accessibleLabel={'Edit project '+item.name}>
-            <RecordEditForm action={editWorkspaceProject.bind(null,wid,item.id)}><ProjectFields item={item}/></RecordEditForm>
-          </DetailSheet>
-          {ctx.sectionLevels.projects === 'full' && <DeleteRecordDialog kind="project" name={item.name}
-            action={deleteWorkspaceRecord.bind(null,wid,'project',item.id)}/>}
-        </div></td>}
-      </tr>)}</tbody>
-    </table> : <Empty title="No projects yet">A project is required before creating a task, source or campaign.</Empty>}</section>
+    <PageHeading title={id.success ? items[0].name : 'Projects'}
+      description={id.success ? 'Project details' : 'Find a project, its primary brand and the work it covers.'}
+      action={id.success ? <Link className={buttonVariants({variant:'outline',size:'lg'})} href={listing(page)}>Back to projects</Link>
+        : canCreate && <DetailSheet title="Create project" primary description="Set up a project for tasks, campaigns and listening sources."
+          label={<><Plus aria-hidden="true"/>Create project</>}>
+          <form className="form-grid single" action={workspaceAction.bind(null,wid,'project')}>
+            <ProjectFields/>
+            <div className="form-actions"><Submit>Create project</Submit></div>
+          </form>
+        </DetailSheet>}/>
+    <section className={'panel '+directoryStyles.panel} aria-label="Project directory">
+      {directory && <DirectoryFilters path={path} kind="Project" {...filters}/>}
+      {items.length ? <table className={directoryStyles.records} aria-label="Projects" role="table">
+        <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader">Project</th><th scope="col" role="columnheader">Primary brand</th>
+          <th scope="col" role="columnheader">Description</th>
+          {canEdit && <th scope="col" role="columnheader" className={directoryStyles.end}>Manage</th>}
+        </tr></thead>
+        <tbody role="rowgroup">{items.map(item=><tr key={item.id} role="row">
+          <th scope="row" role="rowheader">{id.success ? <bdi>{item.name}</bdi> :
+            <Link prefetch={false} href={listing(page,item.id)}><bdi>{item.name}</bdi></Link>}</th>
+          <td role="cell"><span aria-hidden="true" className={directoryStyles.label}>Primary brand</span><bdi>{item.brand||'Not set'}</bdi></td>
+          <td role="cell" className={directoryStyles.description}><bdi>{item.description||'No description'}</bdi></td>
+          {canEdit && <td role="cell" className={directoryStyles.manage}><div className={directoryStyles.actions}>
+            <DetailSheet title="Edit project" description={item.name} label={<><Pencil aria-hidden="true"/>Edit</>}
+              triggerVariant="ghost" accessibleLabel={'Edit project '+item.name}>
+              <RecordEditForm action={editWorkspaceProject.bind(null,wid,item.id)}><ProjectFields item={item}/></RecordEditForm>
+            </DetailSheet>
+            {ctx.sectionLevels.projects === 'full' && <DeleteRecordDialog kind="project" name={item.name}
+              action={deleteWorkspaceRecord.bind(null,wid,'project',item.id)}/>}
+          </div></td>}
+        </tr>)}</tbody>
+      </table> : filters.q ? <Empty title="No matching projects">Try another name or clear the search.</Empty>
+        : <Empty title="No projects yet">{canCreate?'Create a project to organize tasks and campaigns.':'Projects will appear here when your team adds them.'}</Empty>}
+      {directory && (page>1 || directory.hasNext) && <Pagination label="Project pages" page={page}
+        hasNext={directory.hasNext} href={n=>listing(n)}/>}
+    </section>
   </>
 }
 
@@ -92,6 +117,10 @@ export async function Tasks({ ctx, create, ...filters }: TaskFilters & { ctx:Con
   const work = await loadTaskWorkspace(ctx,filters)
   const { mine, companyScope, person, canCreate, progressError, progressViewRows, sourceId, source } = work
   const { layout } = filters
+  const timeFiltered = Boolean((work.timeQuery.duration && work.timeQuery.duration!=='any') ||
+    (work.timeQuery.taskPeriod && work.timeQuery.taskPeriod!=='all') ||
+    (work.timeQuery.taskReview && work.timeQuery.taskReview!=='all'))
+  const filtered=Boolean(person || work.viewDepartment || (work.timeQuery.duration && work.timeQuery.duration!=='any'))
   if (work.selected && !work.items.length) notFound()
   return <>
     <PageHeading title={work.selected ? work.items[0].title : mine?'My tasks':'Tasks'} description={mine ? 'See your assignments, progress and review feedback.' :
@@ -100,10 +129,13 @@ export async function Tasks({ ctx, create, ...filters }: TaskFilters & { ctx:Con
       'Track your department’s work and review tasks assigned to your team.'}
       action={work.selected ? <Link className={buttonVariants({variant:'outline'})} href={work.path}>All tasks</Link> : <TaskLayout work={work} layout={layout}/>}/>
     {!work.selected && <TaskFiltersBar work={work} layout={layout}/>}
-    {ctx.features.includes('time') && <section className="panel p-3" aria-label="Task logged time">
-      <div className="grid gap-3">
-        <div className="max-w-48"><LoggedTimeControl/></div>
-        {!work.selected && <form method="get" action={work.path+'#task-list'} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Filter task logged time">
+    {ctx.features.includes('time') && <section className={styles.timeTools} aria-label="Task logged time">
+      <LoggedTimeControl/>
+      {!work.selected && <details open={timeFiltered} key={String(timeFiltered)}>
+        <summary><SlidersHorizontal size={15} aria-hidden="true"/>
+          {timeFiltered ? 'Time filters applied' : 'Time filters'}<ChevronDown size={15} aria-hidden="true"/>
+        </summary>
+        <form method="get" action={work.path+'#task-list'} aria-label="Filter task logged time">
           <input type="hidden" name="layout" value={layout}/>
           {work.mine && <input type="hidden" name="mine" value="1"/>}
           {work.person && <input type="hidden" name="person" value={work.person}/>}
@@ -115,22 +147,24 @@ export async function Tasks({ ctx, create, ...filters }: TaskFilters & { ctx:Con
           <FormSelect label="Time review status" name="taskReview"
             defaultValue={typeof work.timeQuery.taskReview==='string' ? work.timeQuery.taskReview : 'all'}
             options={[{value:'all',label:'All statuses'},...Object.entries(reviewStates).map(([value,label])=>({value,label}))]}/>
-          <DurationFields key={JSON.stringify(work.timeQuery)} query={work.timeQuery}/>
-          <button type="submit" className={buttonVariants({variant:'outline'})}>Apply time filters</button>
-          <Link href={work.path+'?'+new URLSearchParams({layout,display:work.display,...(work.mine?{mine:'1'}:{}),
+          <DurationFields key={JSON.stringify(durationQueryParams(work.timeQuery))} query={work.timeQuery}/>
+          <div className={styles.filterActions}>
+            <button type="submit" className={buttonVariants({variant:'outline',size:'lg'})}>Apply time filters</button>
+            <Link href={work.path+'?'+new URLSearchParams({layout,display:work.display,...(work.mine?{mine:'1'}:{}),
             ...(work.person?{person:work.person}:{}),...(work.viewDepartment?{department:work.viewDepartment}:{})})+'#task-list'}
-            className={buttonVariants({variant:'ghost'})}>Reset time filters</Link>
-        </form>}
-      </div>
+            className={buttonVariants({variant:'ghost',size:'lg'})}>Reset time filters</Link>
+          </div>
+        </form>
+      </details>}
     </section>}
     {person && <div className={styles.filtered}><span>Assigned to</span>{displayPerson(work,person)}
       <Link className="quiet-link" href={work.view(layout==='board',false)}>Clear assignee</Link>
     </div>}
+    {sourceId && !source && <p className="notice warning" role="status">The source signal is unavailable.</p>}
+    {canCreate && !work.selected && <NewTask work={work} open={create} suggest={!filtered && !work.items.length && !work.taskPage.durationError}/>}
     {!work.selected && (progressError ? <p className="notice warning" role="status">Task progress is temporarily unavailable.</p>
       : <TaskProgress rows={progressViewRows} mine={mine} person={person}/>)}
-    {sourceId && !source && <p className="notice warning" role="status">The source signal is unavailable.</p>}
-    {canCreate && !work.selected && <NewTask work={work} open={create}/>}
-    <TaskResults work={work} ctx={ctx} layout={layout}/>
+    <TaskResults filtered={filtered} work={work} ctx={ctx} layout={layout}/>
   </>
 }
 
@@ -162,12 +196,12 @@ function TaskFiltersBar({work,layout}: {work:TaskWorkspace; layout:TaskFilters['
   </div>
 }
 
-function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
-  const {hasProjects,hasAccounts,source,sourceId,projectRows,clientOptions,wid,viewDepartment,person,items,signalPath,assignmentOptions} = work
+function NewTask({work,open,suggest}: {work:TaskWorkspace; open:boolean; suggest:boolean}) {
+  const {hasProjects,hasAccounts,source,sourceId,projectRows,clientOptions,wid,person,signalPath,assignmentOptions} = work
   if (!hasProjects && !hasAccounts && !source) return null
   const hasDestination = projectRows.length>0 || clientOptions.length>0
-  return <details className="panel create-panel" id="new-task" suppressHydrationWarning open={open || (!viewDepartment && !person && hasDestination && items.length===0)}>
-    <summary><Plus size={17} aria-hidden="true"/> Add task</summary>
+  return <details className={'panel create-panel '+styles.creation} id="new-task" suppressHydrationWarning open={open || (suggest && hasDestination)}>
+    <summary><Plus size={17} aria-hidden="true"/> Add task<ChevronDown className="ms-auto" size={15} aria-hidden="true"/></summary>
     {source || hasDestination ? <TaskCreationForm action={createTask.bind(null,wid)}>
       {source && <div className="form-actions">
         <input type="hidden" name="signal_id" value={sourceId}/><input type="hidden" name="project_id" value={source.project_id}/>
@@ -175,7 +209,7 @@ function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
         {source.content && <p dir="auto">{source.content.slice(0,220)}</p>}
       </div>}
       <div className={styles.creationWide}><Field label="Task title"><input name="title" maxLength={160} required/></Field></div>
-      {!source && <TaskDestination projects={projectRows} clients={clientOptions}/>}
+      {!source && <TaskDestination wid={wid} projects={projectRows} clients={clientOptions}/>}
       <FormSelect label="Priority" name="priority" defaultValue="normal"
         options={priorities.map(value=>({value,label:value[0].toUpperCase()+value.slice(1)}))}/>
       <DatePickerField label="Due date" name="due_on"/>
@@ -189,8 +223,8 @@ function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
   </details>
 }
 
-function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout:TaskFilters['layout']}) {
-  const {wid,items,path,person,mine,viewDepartment,page,size,view,taskPage} = work
+function TaskResults({work,ctx,layout,filtered}: {work:TaskWorkspace; filtered:boolean; ctx:Context; layout:TaskFilters['layout']}) {
+  const {wid,items,path,person,mine,page,size,view,taskPage} = work
   const move = moveWorkspaceTask.bind(null,wid)
   const board = layout==='board'
   const rows = items.map(task=>{
@@ -212,7 +246,6 @@ function TaskResults({work,ctx,layout}: {work:TaskWorkspace; ctx:Context; layout
         description="Saved time entries are kept." action={deleteTask.bind(null,wid,task.id)}/> : null,
     }
   })
-  const filtered = person || viewDepartment || (typeof work.timeQuery.duration==='string' && work.timeQuery.duration!=='any')
   const showActions = rows.some(task=>task.canMove || task.review || task.removal)
   return <div id="task-list">
     {taskPage.durationError && <p className="notice warning" role="alert">{taskPage.durationError}</p>}

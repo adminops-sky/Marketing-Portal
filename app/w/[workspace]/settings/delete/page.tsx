@@ -1,14 +1,12 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
 import { Brand } from '@/components/brand'
 import { DeleteWorkspaceForm } from '@/modules/workspace/delete-form'
-import { requireWorkspace } from '@/modules/workspace/session'
+import { requireWorkspaceDeletion } from '@/modules/workspace/session'
 
 export const metadata: Metadata = { title: 'Delete workspace' }
 
 export default async function DeleteWorkspacePage({ params }: { params: Promise<{ workspace: string }> }) {
-  const { workspace, role } = await requireWorkspace((await params).workspace)
-  if (role !== 'owner') notFound()
+  const { workspace } = await requireWorkspaceDeletion((await params).workspace)
   return <main className="entry"><div className="entry-inner"><Brand/><section className="entry-card">
     <h1>Delete workspace</h1>
     <p>Deleting <strong>{workspace.name}</strong> permanently removes its records and saved credentials.

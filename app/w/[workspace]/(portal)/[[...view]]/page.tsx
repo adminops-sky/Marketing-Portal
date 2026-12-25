@@ -1,17 +1,21 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { Notice } from '@/components/fields'
 import { WorkspaceSkeleton } from '@/components/workspace-skeleton'
 import { CustomRoles } from '@/modules/administration/custom-roles-view'
 import { GoogleReports } from '@/modules/google/report-view'
+import { isCrmPage } from '@/modules/crm/pages'
+import { crmAccess } from '@/modules/crm/access'
+import { CrmHome } from '@/modules/crm/home'
 import { getGoogleReportAccess } from '@/modules/google/server'
 import { Assets } from '@/modules/integrations/assets-view'
 import { IntegrationSettings } from '@/modules/integrations/settings-view'
 import { CompetitorWatch } from '@/modules/listening/competitor-watch'
-import { CrisisWatch, MarketIntelligence, Reports, Signals, Sources } from '@/modules/listening/views'
+import { Reports } from '@/modules/listening/reports-view'
+import { CrisisWatch, MarketIntelligence, Signals, Sources } from '@/modules/listening/views'
 import { Portfolio } from '@/modules/meta/portfolio-view'
-import { canOpenWorkspaceView, workspaceView, workspaceViewName } from '@/modules/workspace/navigation'
+import { canOpenWorkspaceView, workspaceView, workspaceViewName, workspaceViewPath } from '@/modules/workspace/navigation'
 import { Overview } from '@/modules/workspace/overview'
 import { DepartmentManager } from '@/modules/workspace/owner-staff-view'
 import { ClientAccounts, Operations } from '@/modules/workspace/operations-view'
@@ -47,28 +51,43 @@ export default async function Workspace({ params,searchParams }: {
   if (!view) notFound()
   const ctx = await requireWorkspace(route.workspace)
   const googleReports = view === 'googleReports' && await getGoogleReportAccess(ctx)
+  if (view === 'crm' || isCrmPage(view)) {
+    const { viewer, pages, unavailable } = await crmAccess(ctx)
+    if (unavailable) return <div role="alert" className="panel">CRM access could not be checked. Refresh the page to try again.</div>
+    if (!viewer || !canOpenWorkspaceView(view,ctx.role,ctx.features,false,pages)) notFound()
+    if (view === 'crm') {
+      if (Array.isArray(query.lead)) notFound()
+      redirect(workspaceViewPath(ctx.workspace.id,pages[0]) + (query.lead ? '?lead='+encodeURIComponent(query.lead) : ''))
+    }
+    return <Suspense key={ctx.workspace.id + viewer.code + view} fallback={<WorkspaceSkeleton view={view} role={ctx.role}/>}>
+      <CrmHome page={view} viewer={viewer} ctx={ctx} lead={query.lead}
+        term={typeof query.q==='string'?query.q.slice(0,120):''}
+        index={typeof query.p==='string' && /^[0-9]{1,6}$/.test(query.p)?Number(query.p):0}
+        team={typeof query.team==='string' ? query.team : undefined}/>
+    </Suspense>
+  }
   if (!canOpenWorkspaceView(view,ctx.role,ctx.features,googleReports)) notFound()
   const content = {
     overview: <Overview ctx={ctx} query={query}/>,
     team: <Team ctx={ctx} query={query}/>,
     profile: <Profile ctx={ctx} member={query.member} from={query.from}/>,
-    assets: <Assets ctx={ctx}/>,
+    assets: <Assets ctx={ctx} page={query.page}/>,
     integrations: <IntegrationSettings ctx={ctx} query={query} classificationNotice={typeof query.classificationNotice==='string' ? query.classificationNotice : undefined}/>,
-    projects: <Projects ctx={ctx} selected={query.project}/>,
+    projects: <Projects ctx={ctx} query={query}/>,
     tasks: <Tasks ctx={ctx} mine={query.mine==='1'} create={query.create==='1'} layout={query.layout==='board'?'board':'list'}
       signal={query.signal} department={query.department} page={query.page} person={query.person} selected={query.task} timeQuery={query}/>,
-    campaigns: <Campaigns ctx={ctx} page={query.page}/>,
-    sources: <Sources ctx={ctx}/>,
+    campaigns: <Campaigns ctx={ctx} query={query}/>,
+    sources: <Sources ctx={ctx} page={query.page}/>,
     signals: <Signals ctx={ctx} query={query}/>,
     time: <TimeTracker ctx={ctx} query={query}/>,
-    reports: <Reports ctx={ctx}/>,
+    reports: <Reports ctx={ctx} page={query.page}/>,
     googleReports: <GoogleReports ctx={ctx} query={query}/>,
     portfolio: <Portfolio ctx={ctx} query={query}/>,
     listening: <MarketIntelligence ctx={ctx}/>,
     competitors: <CompetitorWatch ctx={ctx} query={query}/>,
     watch: <CrisisWatch ctx={ctx}/>,
     operations: <Operations ctx={ctx} query={query}/>,
-    accounts: <ClientAccounts ctx={ctx} selected={query.account} manageGroups={query.manageGroups === '1'}/>,
+    accounts: <ClientAccounts ctx={ctx} query={query}/>,
     staff: <StaffManagement ctx={ctx} query={query}/>,
     departments: <DepartmentManager ctx={ctx} query={query}/>,
     roles: <CustomRoles ctx={ctx} editing={query.role}/>,

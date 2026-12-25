@@ -1,6 +1,8 @@
 'use client'
 
 import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react'
+import { CalendarDays } from 'lucide-react'
+import styles from './command-center.module.css'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
@@ -9,10 +11,13 @@ import { changeDashboardRange } from './dashboard-section-action'
 import { dashboardPresets, dashboardSections, sectionParam, type DashboardPeriod, type DashboardSection } from './dashboard-range'
 import { activityRangeDays, activityRangeLimit, reportingDays } from './command-center-period'
 
+const presetOptions=Object.entries(dashboardPresets).map(([value,label])=>({value,label}))
+
 export function DashboardRangeSlot({workspace,viewer,section,selection,period,children}: {
   workspace:string;viewer:string;section:DashboardSection;selection:string;period:DashboardPeriod;children:ReactNode
 }) {
   const heading=useId()
+  const hint=useId()
   const [title,basis]=dashboardSections[section]
   const [override,setApplied]=useState<{initial:ReactNode;selection:string;period:DashboardPeriod;content:ReactNode}>()
   const applied=override && override.initial===children ? override : {selection,period,content:children}
@@ -31,11 +36,12 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
       setFrom(days.from_day)
       setTo(days.to_day)
     }
+    setError('')
     setPreset(next)
   }
 
   function change(next:string) {
-    if (next===applied.selection && override?.initial===children && !pending && !error) return
+    // Sections can render their own failure, so Apply must retry even for the same range.
     const request=++generation.current
     setError('')
     start(async()=>{
@@ -60,29 +66,43 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
 
   function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!invalid) change(preset==='custom' ? 'custom:'+from+':'+to : preset)
+    if (!invalid && !pending) change(preset==='custom' ? 'custom:'+from+':'+to : preset)
   }
 
-  return <section aria-labelledby={heading} className="min-w-0 rounded-lg border border-border" data-dashboard-section={section}>
-    <header className="grid gap-2.5 border-b border-border px-3 py-3 sm:px-4">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <h2 id={heading} className="text-sm font-medium">{title} date range</h2>
-        <span className="text-sm text-muted-foreground" aria-live="polite">{applied.period.label} · Cairo</span>
+  const active=applied.selection!=='default'
+  const titleRow=<h2 aria-labelledby={heading} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <span id={heading} className="text-base font-semibold">{title}</span>
+    <span className={styles.rangeDates} aria-live="polite">
+      <CalendarDays size={15} aria-hidden="true"/>
+      {applied.period.label} · Cairo
+    </span>
+  </h2>
+  return <section id={'dashboard-'+section} tabIndex={-1} aria-labelledby={heading}
+    className={styles.rangeSection} data-dashboard-section={section}>
+    <header className={styles.rangeBar}>
+      <div className={styles.rangeSummary}>
+        {titleRow}
+        <p id={hint} className="text-xs text-muted-foreground">{basis}</p>
       </div>
-      <p className="text-xs text-muted-foreground">{basis}</p>
-      <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2.5 sm:flex sm:flex-wrap">
-        <FormSelect label={title+' preset'} value={preset}
-          options={Object.entries(dashboardPresets).map(([value,label])=>({value,label}))} onValueChange={selectPreset}/>
-        {preset==='custom' && <>
-          <Field label="From"><Input type="date" required value={from} max={applied.period.today} onChange={event=>setFrom(event.target.value)}/></Field>
-          <Field label="Through"><Input type="date" required value={to} min={from} max={applied.period.today} onChange={event=>setTo(event.target.value)}/></Field>
-        </>}
-        <Button type="submit" variant="outline" className="min-h-9" disabled={invalid}>Apply</Button>
-        {applied.selection!=='default' && <Button type="button" variant="ghost" size="sm" onClick={()=>{setPreset('default');change('default')}}>Reset</Button>}
+      <form onSubmit={submit} aria-label={title+' dates'} className={styles.rangeForm}>
+        <FormSelect label={title+' preset'} hideLabel aria-describedby={hint} value={preset} disabled={pending}
+          options={presetOptions} onValueChange={selectPreset}/>
+        {preset==='custom' && <div className={styles.rangeFields}>
+          <Field label="From"><Input type="date" required disabled={pending} value={from} max={applied.period.today}
+            aria-invalid={invalid} onChange={event=>setFrom(event.target.value)}/></Field>
+          <Field label="Through"><Input type="date" required disabled={pending} value={to} min={from} max={applied.period.today}
+            aria-invalid={invalid} onChange={event=>setTo(event.target.value)}/></Field>
+        </div>}
+        <div className="flex items-center gap-1">
+          <Button type="submit" variant="outline" className="min-h-9" disabled={invalid || pending}>Apply</Button>
+          {active && <Button type="button" variant="ghost" className="min-h-9" disabled={pending}
+            onClick={()=>{setPreset('default');change('default')}}>Reset</Button>}
+        </div>
       </form>
-      {invalid && <p role="status" className="text-sm">Choose up to 93 days, ending today or earlier.</p>}
-      {error && <p role="alert" className="text-sm">{error}</p>}
-      {pending && <p role="status" className="text-sm text-muted-foreground">Updating {title.toLowerCase()}…</p>}
+      {invalid && <p role="status" className={styles.rangeMessage}>{!from || !to?'Choose both dates.':from>to?
+        'The end date must be on or after the start date.':to>applied.period.today?'Choose today or an earlier date.':'Choose up to 93 days.'}</p>}
+      {error && <p role="alert" className={styles.rangeMessage}>{error}</p>}
+      {pending && <p role="status" className={styles.rangeMessage}>Updating {title.toLowerCase()}…</p>}
     </header>
     <div aria-busy={pending}>{applied.content}</div>
   </section>

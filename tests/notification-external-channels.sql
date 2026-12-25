@@ -56,10 +56,14 @@ reset role;
 insert into private.portal_notification_events(workspace_id,area,action)
 values('b6300000-0000-4000-8000-000000000001','project','updated');
 do $$ begin
+ if exists(select 1 from pg_proc where oid='private.notification_delivery_allowed(bigint,uuid)'::regprocedure
+    and (prosrc like '%request.jwt%' or array_to_string(proconfig,',') like '%request.jwt%')) then
+   raise exception 'Worker must not change the request identity'; end if;
  if (select count(*) from private.portal_notification_deliveries)<>2 then
    raise exception 'Expected exactly one opt-in email and one opted-in device';
  end if;
 end $$;
+set local request.jwt.claim.sub='b6100000-0000-4000-8000-000000000003';
 set local role service_role;
 do $$
 declare job record; email_jobs integer:=0; push_jobs integer:=0;
@@ -77,6 +81,7 @@ begin
      push_jobs:=push_jobs+1;
    end if;
  end loop;
+ if auth.uid()<>'b6100000-0000-4000-8000-000000000003' then raise exception 'Worker changed caller'; end if;
  if email_jobs<>1 or push_jobs<>1 then raise exception 'Could not claim the eligible channels'; end if;
  if public.portal_push_device('b6100000-0000-4000-8000-000000000002','b6400000-0000-4000-8000-000000000002',
      'https://web.push.apple.com/fixture-subscription','lookup') then raise exception 'Expired device was retained'; end if;

@@ -1,5 +1,6 @@
 'use client'
 
+import { ConfirmAction } from '@/modules/workspace/record-controls'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 
@@ -100,9 +101,10 @@ export function PushDeviceSettings({viewer,publicKey,enabled}: {
       <p role="status">Could not check this browser.</p>
       <Button type="button" variant="outline" size="sm" onClick={()=>{setState('checking');setRetry(value=>value+1)}}>Try again</Button>
     </>}
-    {state==='ready' && <Button type="button" variant="outline" size="sm" onClick={()=>void toggle()} disabled={busy}>
-      {device?.active ? 'Remove this browser' : device?.subscription ? 'Reset this browser' : 'Enable this browser'}
-    </Button>}
+    {state==='ready' && (device?.subscription || device?.active
+      ? <ConfirmAction label={device.active?'Remove this browser':'Reset this browser'} size="sm" variant="outline"
+          disabled={busy} description="Remove this browser’s current push subscription?" onConfirm={()=>void toggle()}/>
+      : <Button type="button" variant="outline" size="sm" onClick={()=>void toggle()} disabled={busy}>Enable this browser</Button>)}
     {!!message && <p role="status">{message}</p>}
   </div>
 }

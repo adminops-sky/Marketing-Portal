@@ -1,5 +1,5 @@
 export const workspaceFeatures = {
-  portfolio: { label: 'Brand Portfolio', description: 'Connected company pages, follower snapshots, and owned comments.' },
+  portfolio: { label: 'Company Portfolio', description: 'Connected company pages, follower snapshots, and owned comments.' },
   listening: { label: 'Market Intelligence', description: 'Sources, signals, and crisis watch.' },
   reports: { label: 'Listening reports', description: 'Saved listening snapshots and permitted exports.' },
   projects: { label: 'Projects', description: 'Workspace projects and brand records.' },

@@ -4,6 +4,7 @@ import { Popover } from '@base-ui/react/popover'
 import { Bell, CheckCheck, Settings2 } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { reminderCount } from '@/modules/crm/actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationEndpoint, notificationStateEvent, saveNotificationState } from './notification-item'
@@ -20,8 +21,9 @@ async function getInbox(view:'count'|'inbox',signal:AbortSignal) {
   return response.json() as Promise<NotificationPage>
 }
 
-export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;settingsHref?:string}) {
+export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewerId:string;crmWorkspace?:string;settingsHref?:string}) {
   const [open,setOpen]=useState(false)
+  const [reminders,setReminders]=useState<number|null>(null)
   const [loaded,setLoaded]=useState(false)
   const [page,setPage]=useState(initial)
   const [announced, setAnnounced] = useState<string|null>(null)
@@ -140,9 +142,11 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
     if (value) {
       setLoaded(false)
       setFailed(false)
+      setReminders(null)
+      if (crmWorkspace) void reminderCount(crmWorkspace).then(setReminders).catch(()=>setReminders(null))
     }
   }}>
-    <Popover.Trigger aria-label={page.unread?`Notifications, ${page.unread} unread`:'Notifications'}
+    <Popover.Trigger aria-label={page.unread>99?`Notifications, 99+ shown, ${page.unread} unread`:page.unread?`Notifications, ${page.unread} unread`:'Notifications'}
       render={<Button type="button" size="icon" variant="ghost" className={styles.trigger}/>}>
       <Bell aria-hidden="true"/>{page.unread>0 && <span className={styles.badge} aria-hidden="true">{count}</span>}
     </Popover.Trigger>
@@ -171,7 +175,11 @@ export function NotificationCenter({viewerId,settingsHref}: {viewerId:string;set
             {page.items.map(item=><NotificationItem key={item.id} item={item} saving={saving}
               onState={id=>void markRead(id)} onOpen={()=>setOpen(false)}/>)}
           </ul>}
-          <footer className={styles.footer}><Link href="/notifications" onClick={()=>setOpen(false)} className="quiet-link">
+          <footer className={styles.footer+' flex flex-wrap justify-between gap-2'}>
+            {crmWorkspace && !sessionEnded && <Link href={'/w/'+crmWorkspace+'/crm/alerts'} onClick={()=>setOpen(false)} className="quiet-link">
+              CRM reminders{reminders!==null && ' · '+reminders}
+            </Link>}
+            <Link href="/notifications" onClick={()=>setOpen(false)} className="quiet-link">
             View all notifications
           </Link></footer>
         </Popover.Popup>

@@ -21,6 +21,14 @@ export function comparisonRange(range: GoogleDateRange): GoogleDateRange {
 }
 
 export type StoredMetrics = {
+  dailyBudget?: number
+  conversionValue?: number
+  interactions?: number
+  activeUsers?: number
+  newUsers?: number
+  engagementSeconds?: number
+  keySessions?: number
+  revenue?: number
   spend?: number
   impressions?: number
   clicks?: number
@@ -32,7 +40,7 @@ export type StoredMetrics = {
   positionWeight?: number
 }
 
-export const emptyMetrics: Record<Exclude<GoogleSource, 'tag_manager'>, StoredMetrics> = {
+export const emptyMetrics: Record<GoogleSource, StoredMetrics> = {
   ads: { spend: 0, impressions: 0, clicks: 0, conversions: 0 },
   ga4: { users: 0, sessions: 0, engagedSessions: 0, keyEvents: 0 },
   search_console: { clicks: 0, impressions: 0, positionWeight: 0 },
@@ -43,9 +51,22 @@ function ratio(numerator: number | undefined, denominator: number | undefined, s
 }
 
 export function presentMetrics(source: GoogleSource, metrics: StoredMetrics): GoogleMetrics {
-  const { positionWeight, ...values } = metrics
-  if (source === 'ads') return { ...values, costPerConversion: ratio(values.spend, values.conversions) }
-  if (source === 'ga4') return { ...values, engagementRate: ratio(values.engagedSessions, values.sessions, 100) }
+  const { positionWeight, interactions, keySessions, dailyBudget, ...values } = metrics
+  // A zero value alone cannot establish that monetary tracking is configured.
+  if (source === 'ads') return {
+    ...values, dailyBudget, conversionValue: values.conversionValue || null,
+    costPerConversion: ratio(values.spend, values.conversions),
+    ctr: ratio(values.clicks, values.impressions, 100),
+    cpc: ratio(values.spend, values.clicks),
+    cpm: ratio(values.spend, values.impressions, 1000),
+    conversionRate: ratio(values.conversions, interactions, 100),
+    roas: ratio(values.conversionValue || undefined, values.spend),
+  }
+  if (source === 'ga4') return {
+    ...values, revenue: values.revenue || null,
+    engagementRate: ratio(values.engagedSessions, values.sessions, 100),
+    sessionKeyEventRate: ratio(keySessions, values.sessions, 100),
+  }
   if (source === 'search_console') {
     return { ...values, ctr: ratio(values.clicks, values.impressions, 100), position: ratio(positionWeight, values.impressions) }
   }
@@ -53,14 +74,15 @@ export function presentMetrics(source: GoogleSource, metrics: StoredMetrics): Go
 }
 
 const metricNames: (keyof StoredMetrics)[] = [
+  'conversionValue', 'interactions', 'activeUsers', 'newUsers', 'engagementSeconds', 'keySessions', 'revenue',
   'spend', 'impressions', 'clicks', 'conversions', 'users', 'sessions', 'engagedSessions', 'keyEvents', 'positionWeight',
 ]
 
 export function sumMetrics(values: StoredMetrics[], includeUsers: boolean) {
   const sum: StoredMetrics = {}
   for (const name of metricNames) {
-    if (!includeUsers && name === 'users') continue
-    if (values.some(value => value[name] !== undefined)) {
+    if (!includeUsers && ['users','activeUsers','newUsers'].includes(name)) continue
+    if (values.length && values.every(value => value[name] !== undefined)) {
       sum[name] = values.reduce((total, value) => total + (value[name] ?? 0), 0)
     }
   }

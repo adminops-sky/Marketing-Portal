@@ -1,12 +1,16 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
-import { canonicalAppOrigin } from '@/lib/config'
+import { canonicalAppOrigin } from '../../lib/config.ts'
 
 export const metaCallbackPath = '/api/auth/meta/callback'
 export const metaStateSeconds = 600
 
+export function metaCallbackUrl(origin:string) {
+  return new URL(metaCallbackPath,origin).href
+}
+
 const permissions = [
-  'pages_show_list', 'pages_read_engagement', 'pages_read_user_content',
+  'read_insights', 'pages_show_list', 'pages_read_engagement', 'pages_read_user_content',
   'instagram_basic', 'instagram_manage_insights', 'instagram_manage_comments',
 ]
 const graphVersion = z.string().regex(/^v\d{2}\.0$/)
@@ -22,7 +26,7 @@ export function getMetaConfig(env: Record<string,string | undefined>) {
   const input = z.object({
     META_APP_ID: z.string().regex(/^\d{5,32}$/),
     META_APP_SECRET: z.string().min(8),
-    META_GRAPH_VERSION: graphVersion.default('v26.0'),
+    META_GRAPH_VERSION: z.preprocess(value=>value===''?undefined:value,graphVersion.default('v26.0')),
   }).safeParse(env)
   const origin = canonicalAppOrigin(env)
   if (!input.success || !origin) return null
@@ -34,7 +38,7 @@ export function getMetaConfig(env: Record<string,string | undefined>) {
     appSecret: values.META_APP_SECRET,
     version: values.META_GRAPH_VERSION,
     origin: app.origin,
-    callback: new URL(metaCallbackPath, app).href,
+    callback: metaCallbackUrl(app.origin),
     cookieName: secure ? '__Secure-jupiter-meta-oauth' : 'jupiter-meta-oauth',
     secure,
   }

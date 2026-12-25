@@ -45,36 +45,13 @@
 .directory .rowActions button,.directory .rowActions a {
   min-height:2.25rem;
 }
-.selectedRow {
-  background:var(--tint);
-}
-.assignmentPanel {
-  scroll-margin-top:1rem;
-}
-.assignmentPanel + .directory {
-  margin-top:1rem;
-}
 .panelStack {
   display:grid;
+  grid-template-columns:minmax(0,1fr);
   gap:1rem;
   min-width:0;
 }
-.missionGrid {
-  display:grid;
-  grid-template-columns:minmax(0,1fr);
-  align-items:start;
-  gap:1rem;
-}
-@media (min-width:1050px) {
-  .missionGrid[data-with-aside="true"] { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); }
-}
-.missionTimerTitle { display:flex; align-items:center; gap:.5rem; }
-.missionTimerTitle svg { color:var(--primary); flex:none; }
-.missionTimer header { align-items:center; flex-wrap:wrap; }
-.missionTimer header a { display:inline-flex; align-items:center; gap:.25rem; font-size:.8125rem; }
-.missionHint { margin:0; padding:0 1rem 1rem; color:var(--muted-text); font-size:.8125rem; }
-.missionHint strong { color:var(--text); font-variant-numeric:tabular-nums; }
-.missionHint span { padding-inline:.2rem; }
+.missionHint { margin-block-start:-.5rem; color:var(--muted-text); font-size:.8125rem; }
 .missionTimers,.missionLinks,.ratingBars { list-style:none; padding:0; margin:0; }
 .missionTimers li {
   display:flex; align-items:center; justify-content:space-between; gap:.75rem;
@@ -85,22 +62,22 @@
 .missionTimerTask small { display:block; color:var(--muted-text); }
 .missionTimerTask small[data-running="true"] { color:var(--primary); }
 .missionElapsed { font-size:1.0625rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.missionLinks {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));
+  gap:1px; background:var(--line);
+}
 .missionLinks a {
-  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
-  gap:.625rem; min-height:3.25rem; padding:.625rem 1rem; border-block-start:1px solid var(--line);
+  display:grid; block-size:100%; background:var(--surface); grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+  gap:.625rem; min-height:4rem; padding:.75rem 1rem;
 }
 .missionLinks a:hover,.missionLinks a:focus-visible { background:var(--tint); }
 .missionLinks a > svg,.missionLinks small { color:var(--muted-text); }
 .missionLinks strong,.missionLinks small { display:block; }
 .missionLinks strong { font-size:.875rem; }
 .missionLinks small { margin-block-start:.125rem; font-size:.75rem; }
-.missionLinkIcon {
-  display:grid; place-items:center; inline-size:2rem; block-size:2rem; color:var(--muted-text);
-  border:1px solid var(--line); border-radius:var(--control-radius);
-}
 .ratings {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); align-items:start;
-  gap:1rem; border-block-start:1px solid var(--line); padding:1rem;
+  gap:1rem; padding:1rem;
 }
 .ratingSummary { display:grid; gap:.375rem; font-size:.875rem; }
 .ratingSummary h3 { font-weight:600; }
@@ -236,11 +213,24 @@
 .logHeader {
   display:flex;
   flex-wrap:wrap;
-  align-items:baseline;
+  align-items:end;
   justify-content:space-between;
   gap:.75rem 1.5rem;
   padding:1rem;
 }
+.logHeader > div { min-inline-size:0; }
+.logHeader h1 { font-size:1.5rem; }
+.logHeader h2 { font-size:1rem; font-weight:650; }
+.approval { display:grid; gap:.75rem; padding:.875rem 1rem; border-block-end:1px solid var(--line); }
+.approvalTrack { background:var(--border); block-size:.625rem; overflow:hidden; }
+.approvalTrack span { display:block; block-size:100%; background:var(--primary); }
+.approval .logStats div:last-child { margin-inline-start:auto; }
+.logTools {
+  display:grid; grid-template-columns:minmax(0,1fr) auto;
+  align-items:end; gap:.5rem; inline-size:min(100%,18rem);
+}
+.filterActions { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; }
+.logTools :is(a,button),.filterActions :is(a,button) { min-block-size:var(--control-height); }
 .periodNote { margin-block-start:.25rem; font-size:.8125rem; color:var(--muted-text); }
 .timeSummary dd > span { display:flex; margin-block-start:.25rem; }
 .logStats {
@@ -250,12 +240,11 @@
   margin:0;
 }
 .logStats div {
-  display:flex;
-  gap:.375rem;
-  align-items:baseline;
+  display:grid;
+  gap:.125rem;
 }
 .logStats dt { font-size:.75rem; color:var(--muted-text); }
-.logStats dd { margin:0; font-size:.8125rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.logStats dd { margin:0; font-size:1.125rem; font-weight:600; font-variant-numeric:tabular-nums; }
 .timeLog :global(.pagination) {
   margin:0;
   padding-inline:1rem;
@@ -269,6 +258,12 @@
   padding:.75rem 1rem;
 }
 .timeFilters > :global(.field), .durationBound { flex:1 1 min(100%,9rem); min-inline-size:0; }
+.filterActions { flex:0 0 auto; max-inline-size:100%; }
+@media (max-width:36rem) {
+  .logTools { inline-size:100%; }
+  .filterActions { flex-basis:100%; }
+  .logTools :is(a,button),.filterActions :is(a,button) { min-block-size:2.75rem; }
+}
 .durationBound small { display:block; margin-block-start:.25rem; }
 .bulkBar {
   display:flex;
@@ -363,4 +358,61 @@
 @media (max-width:600px) {
   .activeTimers > li { grid-template-columns:minmax(0,1fr) auto; }
   .activeTimers > li > :last-child { grid-column:1/-1; }
+}
+
+.pendingLog { min-block-size:clamp(24rem,65vh,48rem); }
+.pendingLog::after {
+  content:""; display:block; margin-inline:1rem; block-size:18rem;
+  background:repeating-linear-gradient(transparent 0 3.5rem,var(--line) 3.5rem calc(3.5rem + 1px));
+}
+.timeStack { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+.timeNav,.timeNav nav,.timeNav a {
+  display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1.25rem;
+}
+.timeNav { justify-content:space-between; margin-block:-.5rem 1rem; border-block-end:1px solid var(--line); }
+.timeNav p { padding-block:.375rem; }
+.timeNav a { min-block-size:2.75rem; font-size:.875rem; font-weight:600; }
+.timeNav a { border-block-end:2px solid transparent; }
+.timeNav a:hover,.timeNav a:focus-visible { border-color:var(--primary); }
+.timeStack :is(h2,[id]) { scroll-margin-block-start:6rem; }
+.recentTimers { border:1px solid var(--line); background:var(--surface); }
+.timerForm {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:.875rem;
+  padding:1rem; border-block-start:1px solid var(--line);
+}
+.activeTimers [aria-label="Elapsed time"] { font-size:1.375rem; font-weight:600; }
+@media (min-width:60rem) {
+  .timerForm { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto; }
+  .timerForm > div:last-child { align-self:end; }
+}
+@media (min-width:79rem) {
+  .timerForm { grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.4fr) auto; }
+  .timerForm > div:first-child { grid-column:auto; }
+  .timerForm > div:last-child { align-self:start; padding-block-start:1.55rem; }
+}
+.hours { container:hours / inline-size; }
+.hoursLabel { display:none; }
+.hoursProgress { display:flex; align-items:center; gap:.5rem; }
+.hoursProgress meter { inline-size:4rem; min-inline-size:0; }
+.hours .schedule button { margin-block-start:.25rem; }
+@container hours (max-width:52rem) {
+  .hours table { display:block; min-inline-size:0; }
+  .hours thead {
+    position:absolute; inline-size:1px; block-size:1px; overflow:hidden;
+    clip-path:inset(50%); white-space:nowrap;
+  }
+  .hours tbody { display:block; }
+  .hours tbody tr {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem;
+    border-block-start:1px solid var(--line); padding:1rem;
+  }
+  .hours tbody :is(th,td) { padding:0; border:0; min-inline-size:0; }
+  .hours tbody th,.hours .schedule,.hours .balance { grid-column:1/-1; }
+  .hours tbody th { font-size:1rem; }
+  .hoursLabel { display:block; color:var(--muted-text); font-size:.75rem; margin-block-end:.125rem; }
+  .hours .schedule button { min-block-size:2.5rem; }
+}
+@container hours (34rem < width <= 52rem) {
+  .hours tbody tr { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .hours .balance,.hours .schedule { grid-column:span 2; }
 }

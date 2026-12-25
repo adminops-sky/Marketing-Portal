@@ -1,7 +1,7 @@
 'use client'
 
 import { CalendarDays, GripVertical } from 'lucide-react'
-import { useId, useOptimistic, useRef, useState, useTransition, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useId, useOptimistic, useRef, useState, useTransition, type DragEvent, type ReactNode } from 'react'
 import { FormSelect } from '@/components/ui/filter-select'
 import { moveErrors, TaskMoveMenu, type MoveResult } from './task-controls'
 import { TaskStatus } from './task-status'
@@ -31,6 +31,7 @@ export function TaskBoard({ tasks, moveAction }: {
 }) {
   const boardId = useId()
   const board = useRef<HTMLDivElement>(null)
+  const jumpTarget = useRef<HTMLElement | null>(null)
   const [dragged, setDragged] = useState<BoardTask | null>(null)
   const [destination, setDestination] = useState<TaskState | null>(null)
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null)
@@ -93,6 +94,7 @@ export function TaskBoard({ tasks, moveAction }: {
     const target = lane.getBoundingClientRect()
     const rtl = getComputedStyle(board.current).direction==='rtl'
     board.current.scrollBy({left:rtl ? target.right-viewport.right : target.left-viewport.left})
+    jumpTarget.current = lane
   }
 
   return <div>
@@ -100,9 +102,13 @@ export function TaskBoard({ tasks, moveAction }: {
       <p className={styles.total}>{tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}</p>
       <FormSelect className={styles.jump} label="Jump to task status" hideLabel value="" placeholder="Jump to status"
         options={columns.map(([value,label])=>({value,label:label+' ('+(byStatus.get(value)?.length ?? 0)+')'}))}
-        onValueChange={jump}/>
+        onValueChange={jump} finalFocus={()=>{
+          const lane = jumpTarget.current
+          jumpTarget.current = null
+          return lane ?? true
+        }}/>
       <p className={`${styles.feedback} ${feedback?.error ? styles.error : ''}`} role="status">
-        {feedback?.message ?? <span className={styles.dragHint}>Drag a card or use its move menu.</span>}
+        {feedback?.message ?? <span className={styles.dragHint}>{tasks.some(task=>task.moves.length) ? 'Drag a card or use its move menu.' : 'Use the status menu to jump to a column.'}</span>}
       </p>
     </div>
     <div ref={board} className={styles.board} role="region" tabIndex={0} aria-label="Task board">
@@ -124,7 +130,7 @@ export function TaskBoard({ tasks, moveAction }: {
           }}
           onDrop={event => drop(event, status)}>
           <div className={styles.columnHeading}>
-            <h2 id={heading}><TaskStatus status={status} variant="label"/></h2><span className={styles.columnCount} aria-label={cards.length + ' tasks'}>{cards.length}</span>
+            <h2 id={heading} tabIndex={-1}><TaskStatus status={status} variant="label"/></h2><span className={styles.columnCount} aria-label={cards.length + (cards.length===1 ? ' task' : ' tasks')}>{cards.length}</span>
           </div>
           {!cards.length && <p className={styles.empty}>{canDrop ? 'Drop task here' : 'No tasks'}</p>}
           {cards.map(task =>
@@ -142,12 +148,12 @@ export function TaskBoard({ tasks, moveAction }: {
               <p dir="auto">{task.destination}</p>
               <div className={styles.cardMeta}>
                 {task.priority !== 'normal' && <span className={styles.priority} data-priority={task.priority}>{task.priority}</span>}
-                {task.loggedTime && <span>Logged time · {task.loggedTime}</span>}
+                {task.loggedTime && <span>Logged time · <Fragment key={'time-'+task.id}>{task.loggedTime}</Fragment></span>}
                 {task.due && <span><CalendarDays size={13} aria-hidden="true"/><time dateTime={task.due}>{task.due}</time></span>}
-                {task.source}
+                <Fragment key={'source-'+task.id}>{task.source}</Fragment>
               </div>
               <div className={styles.cardFooter}>{task.assignee}</div>
-              {task.review}
+              <Fragment key={'review-'+task.id}>{task.review}</Fragment>
               {task.removal && <div className={styles.cardFooter}>{task.removal}</div>}
             </article>,
           )}

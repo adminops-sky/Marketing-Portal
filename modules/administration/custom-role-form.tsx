@@ -1,110 +1,73 @@
 'use client'
 
 import Link from 'next/link'
-import { BriefcaseBusiness, Eye, FolderOpen, Pencil, Radar, ShieldCheck } from 'lucide-react'
 import { useActionState, useState } from 'react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormSelect } from '@/components/ui/filter-select'
 import type { BuiltinRoleOption } from '@/modules/workspace/contracts'
-import { workspaceFeatureKeys, workspaceFeatures, type WorkspaceFeature } from '@/modules/workspace/features'
+import { workspaceFeatureKeys, type WorkspaceFeature } from '@/modules/workspace/features'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
+import { SectionAccessRow } from '@/modules/workspace/section-access-row'
+import styles from '@/modules/workspace/staff.module.css'
 import { renameBuiltinRole, saveBuiltinRolePermissions, saveCustomRole, setBuiltinRoleArchived } from './custom-role-actions'
-import { customRoleAccessLabels, customRoleFeatures, type CustomRole } from './custom-role-permissions'
+import { customRoleAccessLabels, customRoleAccessLevels, customRoleFeatures, type BuiltinRoleEditor, type CustomRoleEditor } from './custom-role-permissions'
 
-const accessOptions = [
-  { value:'view', icon:Eye, description:'Read the selected sections.' },
-  { value:'editor', icon:Pencil, description:'Read, update assigned tasks, and track personal time.' },
-  { value:'full', icon:ShieldCheck, description:'Create and manage work with Marketing Manager permissions.' },
-] as const
+const levelOptions = customRoleAccessLevels.map(value=>({value,label:customRoleAccessLabels[value]}))
+const customVisibility = [{value:'allow',label:'Allow access'},{value:'block',label:'Block access'}]
+const protectedVisibility = [{value:'block',label:'Reserved for built-in roles'}]
 
-const featureGroups = [
-  { name:'Work and delivery', icon:BriefcaseBusiness, features:['projects','tasks','campaigns','time'] },
-  { name:'Intelligence', icon:Radar, features:['portfolio','listening','reports'] },
-  { name:'Workspace resources', icon:FolderOpen, features:['accounts','assets','team'] },
-] as const satisfies ReadonlyArray<{ name:string; icon:typeof Eye; features:readonly WorkspaceFeature[] }>
-
-export function CustomRoleForm({ workspace, role }: { workspace: string; role?: CustomRole }) {
-  const [message, submit] = useActionState(saveCustomRole.bind(null,workspace,role?.role_id ?? null),'')
-  const [name, setName] = useState(role?.name ?? '')
-  const [access, setAccess] = useState<CustomRole['access_level']>(role?.access_level ?? 'view')
-  const [enabled, setEnabled] = useState(role?.features ?? [])
-  const allSelected = enabled.length === customRoleFeatures.length
-
-  return <form className="panel max-w-6xl" action={submit}>
-    <div className="grid gap-5 p-4 sm:p-6">
-      <div className="max-w-md">
-        <Field label="Role name">
-          <Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={60}/>
-        </Field>
-      </div>
-      <fieldset className="min-w-0">
-        <legend className="mb-2 text-sm font-semibold">Access level</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {accessOptions.map(({value,icon:Icon,description})=><label key={value}
-            className="flex cursor-pointer items-start gap-3 border bg-background p-3 transition-colors hover:border-foreground/40 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-2 has-focus-visible:ring-ring">
-            <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true"/>
-            <span className="grid flex-1 gap-1">
-              <span className="text-sm font-medium">{customRoleAccessLabels[value]}</span>
-              <span className="text-xs leading-relaxed text-muted-foreground">{description}</span>
-            </span>
-            <input type="radio" name="access" value={value} checked={access===value}
-              onChange={()=>setAccess(value)} className="mt-0.5 size-4! min-h-4! shrink-0 p-0! accent-primary"/>
-          </label>)}
-        </div>
-      </fieldset>
+export function CustomRoleForm({workspace,roleId,role}:{
+  workspace:string;roleId?:string;role?:CustomRoleEditor
+}) {
+  const [message,submit]=useActionState(saveCustomRole.bind(null,workspace,roleId??null,role??null),'')
+  const [name,setName]=useState(role?.name??'')
+  const [access,setAccess]=useState(role?.access??'view')
+  const [enabled,setEnabled]=useState<WorkspaceFeature[]>(role?.features??[])
+  const [levels,setLevels]=useState<Record<string,string>>(role?.levels??{})
+  const ceiling=customRoleAccessLevels.indexOf(access)
+  const allowedLevels=levelOptions.slice(0,ceiling+1)
+  return <form className={'panel max-w-5xl '+styles.permissions} action={submit}>
+    <div className="grid gap-3 px-4 py-4 sm:grid-cols-2">
+      <Field label="Role name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={60}/></Field>
+      <FormSelect label="Role capability ceiling" name="access" options={levelOptions} value={access}
+        onValueChange={value=>{
+          const next=customRoleAccessLevels.find(level=>level===value)
+          if (next) setAccess(next)
+        }}/>
     </div>
-    <section aria-labelledby="section-permissions" className="grid gap-4 border-t p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="section-permissions" className="text-base font-semibold">Section permissions</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Staff management and Integrations are reserved for built-in roles.</p>
-        </div>
-        <button type="button" className={buttonVariants({variant:'outline',size:'sm'})}
-          onClick={()=>setEnabled(allSelected ? [] : [...customRoleFeatures])}>
-          {allSelected ? 'Clear selection' : 'Select all sections'}
-        </button>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-3">
-        {featureGroups.map(({name,icon:Icon,features})=><fieldset key={name} className="min-w-0 border bg-background px-2 pb-2">
-          <legend className="ms-1 px-2 text-sm font-medium"><span className="inline-flex items-center gap-2">
-            <Icon className="size-4 text-muted-foreground" aria-hidden="true"/>{name}
-          </span></legend>
-          <div className="grid gap-1">
-            {features.map(feature=>{
-              const { label, description } = workspaceFeatures[feature]
-              return <label key={feature}
-                className="flex min-h-14 cursor-pointer items-start gap-3 border border-transparent px-2 py-2 transition-colors hover:bg-muted has-checked:border-primary/25 has-checked:bg-primary/5">
-                <input type="checkbox" className="mt-0.5 size-4! min-h-4! shrink-0 p-0! accent-primary" name="feature" value={feature}
-                  checked={enabled.includes(feature)} onChange={event=>{
-                    const checked = event.currentTarget.checked
-                    setEnabled(current=>checked ? [...current,feature] : current.filter(item=>item!==feature))
-                  }}/>
-                <span className="grid gap-0.5">
-                  <span className="text-sm font-medium">{label}</span>
-                  <span className="text-xs leading-relaxed text-muted-foreground">{description}</span>
-                </span>
-              </label>
-            })}
-          </div>
-        </fieldset>)}
-      </div>
-    </section>
-    <footer className="grid gap-3 border-t px-4 py-4 sm:px-6">
-      {message && <p role="alert" className="notice warning">{message}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p role="status" className="text-sm tabular-nums text-muted-foreground">{enabled.length} of {customRoleFeatures.length} sections selected</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(workspace,'roles')}>Cancel</Link>
-          <Submit>{role ? 'Save role' : 'Create role'}</Submit>
-        </div>
-      </div>
+    <header className="panel-header border-t border-border">
+      <div><h2>Section access</h2>
+        <p>Choose the sections members can open. A section can have a lower access level than the overall role.</p></div>
+      <Button type="button" variant="outline" onClick={()=>setEnabled(enabled.length===customRoleFeatures.length?[]:[...customRoleFeatures])}>
+        {enabled.length===customRoleFeatures.length?'Block all sections':'Allow eligible sections'}
+      </Button>
+    </header>
+    {workspaceFeatureKeys.map(feature=>{
+      const eligible=feature!=='integrations' && feature!=='staff'
+      const allowed=eligible && enabled.includes(feature)
+      const selected=allowedLevels.some(option=>option.value===levels[feature])?levels[feature]:'default'
+      return <SectionAccessRow key={feature} feature={feature} blocked={!allowed}
+        visibility={{
+          name:eligible?feature:undefined,value:allowed?'allow':'block',disabled:!eligible,
+          options:eligible?customVisibility:protectedVisibility,
+          onValueChange:value=>setEnabled(current=>value==='allow'?[...new Set([...current,feature])]:current.filter(key=>key!==feature)),
+        }}
+        level={eligible?{
+          name:feature+'-level',value:selected,
+          options:[{value:'default',label:'Role ceiling ('+customRoleAccessLabels[access]+')'},...allowedLevels],
+          onValueChange:value=>setLevels(current=>({...current,[feature]:value})),
+        }:undefined}/>
+    })}
+    <footer className={styles.permissionsFooter}>
+      <Submit>{role?'Save role':'Create role'}</Submit>
+      <Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(workspace,'roles')}>Cancel</Link>
+      {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
     </footer>
   </form>
 }
-
 
 export function BuiltinRoleForm({ workspace, role }: { workspace:string; role:BuiltinRoleOption }) {
   const [message, submit] = useActionState(renameBuiltinRole.bind(null,workspace,role.code),'')
@@ -130,35 +93,53 @@ export function BuiltinRoleForm({ workspace, role }: { workspace:string; role:Bu
   </div>
 }
 
-export function BuiltinRolePermissions({workspace,role,sections,readOnly}:{
-  workspace:string; role:BuiltinRoleOption; sections:Record<string,boolean>; readOnly:boolean
+export function BuiltinRolePermissions({workspace,role,policy}:{
+  workspace:string;role:BuiltinRoleOption;policy:BuiltinRoleEditor
 }) {
-  const [message, submit] = useActionState(saveBuiltinRolePermissions.bind(null,workspace,role.code),'')
-  return <form action={submit} className="panel min-w-0" aria-labelledby="builtin-permissions-title">
+  const [message,submit]=useActionState(saveBuiltinRolePermissions.bind(null,workspace,role.code,policy),'')
+  const [sections,setSections]=useState(policy.sections)
+  const [levels,setLevels]=useState<Record<string,string>>(policy.levels)
+  const [readOnly,setReadOnly]=useState(policy.readOnly)
+  return <form action={submit} className={'panel min-w-0 '+styles.permissions} aria-labelledby="builtin-permissions-title">
     <header className="panel-header">
-      <div><h2 id="builtin-permissions-title">Permissions and privileges</h2>
-        <p>Applies to members with this built-in role in this workspace. Reporting hierarchy and ownership rules still apply.</p></div>
+      <div><h2 id="builtin-permissions-title">Section access</h2>
+        <p>{role.code==='admin' ? 'Admins can always view every workspace section. Blocking a section limits them to viewing it.'
+          : 'Applies to this built-in role in this workspace. Section levels can limit existing access. Reporting scope stays the same.'}</p></div>
     </header>
-    <div className="grid gap-4 px-4 pb-4 sm:px-6">
-      <label className="flex items-start gap-3 border bg-background p-3">
-        <input type="checkbox" name="read_only" value="yes" defaultChecked={readOnly} className="mt-0.5 size-4! min-h-4! shrink-0 p-0! accent-primary"/>
-        <span><strong className="block text-sm">Limit this role to viewing</strong>
-          <small className="text-muted-foreground">Disable changes and stop active timers for members using this role.</small></span>
-      </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {workspaceFeatureKeys.map(feature=><div className="grid gap-1 border bg-background p-3" key={feature}>
-          <FormSelect label={workspaceFeatures[feature].label} name={feature}
-            defaultValue={sections[feature]===true?'allow':sections[feature]===false?'block':'inherit'}
-            options={[
-              {value:'inherit',label:'Use existing access'},
-              ...(feature!=='staff' || role.code==='admin' ? [{value:'allow',label:'Allow where eligible'}] : []),
-              {value:'block',label:'Block for this role'},
-            ]}/>
-          <small className="text-muted-foreground">{workspaceFeatures[feature].description}</small>
-        </div>)}
-      </div>
-      {message && <p role="alert" className="notice warning">{message}</p>}
-      <div><Submit>Save permissions</Submit></div>
-    </div>
+    <label className="flex items-start gap-3 border-t border-border bg-background px-4 py-3">
+      <input type="checkbox" name="read_only" value="yes" checked={readOnly} onChange={event=>setReadOnly(event.target.checked)}
+        className="mt-0.5 size-4! min-h-4! shrink-0 p-0! accent-primary"/>
+      <span><strong className="block text-sm">Limit this role to viewing</strong>
+        <small className="text-muted-foreground">Disable changes in all sections and stop active timers for affected members.</small></span>
+    </label>
+    {workspaceFeatureKeys.map(feature=>{
+      const configured=sections[feature]
+      const restricted=feature==='staff' && role.code!=='admin'
+      return <SectionAccessRow key={feature} feature={feature} blocked={restricted || configured===false}
+        visibility={{
+          name:feature,value:configured===true?'allow':configured===false?'block':'inherit',
+          options:[
+            {value:'inherit',label:'Use existing visibility'},
+            ...(!restricted?[{value:'allow',label:'Allow where eligible'}]:[]),
+            {value:'block',label:'Block access'},
+          ],
+          onValueChange:value=>setSections(current=>{
+            const next={...current}
+            if (value==='inherit') delete next[feature]
+            else next[feature]=value==='allow'
+            return next
+          }),
+        }}
+        level={{
+          name:feature+'-level',value:levels[feature]??'default',
+          options:[{value:'default',label:'Use existing level'},...levelOptions],
+          onValueChange:value=>setLevels(current=>({...current,[feature]:value})),
+        }}/>
+    })}
+    <footer className={styles.permissionsFooter}>
+      <Submit>Save permissions</Submit>
+      <Button type="button" variant="outline" onClick={()=>{setSections({});setLevels({});setReadOnly(false)}}>Restore defaults</Button>
+      {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+    </footer>
   </form>
 }

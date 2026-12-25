@@ -1,0 +1,420 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import axe from 'axe-core'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { email, password, platformEmail, groupMember, workspace, legacyWorkspace, missingLevelWorkspace, largeWorkspace,
+  groupWorkspace, groupSchemaWorkspace, groupRetryWorkspace } from './supabase-fixture.mjs'
+
+const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
+assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname))
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright')
+const output=process.env.PORTAL_TEST_SCREENSHOTS
+
+async function signedIn(t,account=platformEmail) {
+  const browser=await chromium.launch({channel:'chromium'})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({baseURL:origin.href,reducedMotion:'reduce'})
+  page.setDefaultTimeout(6000)
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(account)
+  await page.getByLabel('Password',{exact:true}).fill(password)
+  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  await page.waitForURL('/w/'+workspace)
+  return page
+}
+
+for (const wid of [legacyWorkspace,missingLevelWorkspace]) {
+  test('incomplete permission schema blocks workspace '+wid,async t=>{
+    const page=await signedIn(t,email)
+    await page.goto('/w/'+wid+'/operations/projects')
+    await page.getByText(/needs a database update/).waitFor()
+    assert.equal(await page.getByText('Launch project').count(),0)
+  })
+}
+
+test('member cannot open staff and admin retains platform identity on topic settings',async t=>{
+  const member=await signedIn(t,email)
+  await member.goto('/w/'+workspace+'/settings/team')
+  await member.getByRole('heading',{name:'Page unavailable'}).waitFor()
+  const page=await signedIn(t)
+  await page.goto('/w/'+workspace+'/settings/notifications')
+  await page.getByRole('heading',{name:'Notification topics'}).waitFor()
+  await page.getByText('Super Admin',{exact:true}).first().waitFor()
+  assert.equal(await page.locator('nav[aria-label="Workspace navigation"] [aria-current]').count(),0)
+  assert.equal(await page.locator('[data-overview]').count(),0)
+})
+
+test('permission groups distinguish a missing RPC, an empty catalog and a recoverable failure',async t=>{
+  const page=await signedIn(t)
+  const roles=wid=>'/w/'+wid+'/settings/roles'
+  await page.goto(roles(groupSchemaWorkspace))
+  await page.getByText(/Permission groups require a workspace database update/).waitFor()
+  assert.equal(await page.getByRole('button',{name:'Create group'}).count(),0)
+  await page.goto(roles(workspace))
+  await page.getByText(/No groups yet/).waitFor()
+  await page.goto(roles(groupRetryWorkspace))
+  const failure=page.getByRole('status').filter({hasText:'Permission groups could not load'})
+  assert.match(await failure.innerText(),/Reference [a-f0-9]{8}/)
+  await failure.getByRole('button',{name:'Retry loading groups'}).click()
+  await page.getByText('Campaign reviewers',{exact:true}).waitFor()
+
+  const owner=await signedIn(t,'owner@roles.test')
+  await owner.goto(roles(groupWorkspace))
+  await owner.getByText('Campaign reviewers',{exact:true}).waitFor()
+  const admin=await signedIn(t,'admin@roles.test')
+  await admin.goto(roles(groupWorkspace))
+  await admin.getByRole('heading',{name:'Workspace roles',exact:true}).waitFor()
+  await admin.getByRole('button',{name:'Create group'}).waitFor()
+  await admin.getByRole('button',{name:'Roles and groups for Fixture administrator'}).click()
+  const editor=admin.getByRole('dialog')
+  await editor.getByRole('checkbox',{name:'Campaign reviewers'}).check()
+  await editor.getByRole('button',{name:'Save assignments'}).click()
+  await editor.waitFor({state:'hidden'})
+  await admin.reload()
+  await admin.getByRole('region',{name:'Administrator assignments'}).getByText('Campaign reviewers',{exact:true}).waitFor()
+})
+
+test('out-of-range platform page recovers while retaining approval pagination',async t=>{
+  const page=await signedIn(t)
+  await page.goto('/platform?page=2&approvalPage=3')
+  await page.getByRole('heading',{name:'Platform administration'}).waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('approvalPage'),'3')
+  await page.getByRole('link',{name:'Search fixture workspace',exact:true}).waitFor()
+})
+
+test('time note retains the selected duration display after save',async t=>{
+  const page=await signedIn(t)
+  await page.goto('/w/'+workspace+'/operations/time?display=hours')
+  await page.getByRole('button',{name:/Entry details for/}).first().click()
+  await page.getByText('Add a note',{exact:true}).click()
+  await page.getByLabel('Feedback').fill('Synthetic note')
+  await page.getByRole('button',{name:'Add note',exact:true}).click()
+  await page.waitForURL(url=>url.searchParams.has('timeNotice'))
+  assert.equal(new URL(page.url()).searchParams.get('timeNotice'),'saved')
+  assert.equal(new URL(page.url()).searchParams.get('display'),'hours')
+})
+
+test('project directory can reach project 101',async t=>{
+  const page=await signedIn(t,email)
+  await page.goto('/w/'+largeWorkspace+'/operations/projects')
+  await page.getByText('Project 001',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'Next',exact:true}).click()
+  await page.getByText('Project 101',{exact:true}).waitFor()
+})
+
+test('long bilingual notification history keeps records and paging reachable',async t=>{
+  const page=await signedIn(t)
+  await page.addInitScript(axe.source)
+  await page.goto('/notifications?type=task')
+  const list=page.getByRole('list',{name:'Notifications',exact:true})
+  await list.waitFor()
+  const older=page.getByRole('link',{name:'Older notifications'})
+  const failures=[]
+  for (const colorScheme of ['light','dark']) {
+    await page.emulateMedia({colorScheme})
+    for (const [width,height] of [[320,480],[375,760],[390,780],[768,320],[1024,768],[1440,900],[1920,1080]]) {
+      await page.setViewportSize({width,height})
+      if (width>=768) {
+        const bottom=async locator=>locator.evaluate(el=>el.getBoundingClientRect().bottom)
+        const offset=await bottom(page.getByRole('button',{name:'Apply filters'}))-await bottom(page.locator('[data-field-name="range"]'))
+        if (Math.abs(offset)>2) failures.push({width,colorScheme,offset})
+      }
+      if (width===390) {
+        const violations=await page.evaluate(async()=>{
+          const result=await window.axe.run({runOnly:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']})
+          return result.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>[v.id,v.nodes.length])
+        })
+        assert.deepEqual(violations,[],colorScheme+' inbox accessibility')
+      }
+      await list.focus()
+      await page.keyboard.press('End')
+      await page.waitForTimeout(180)
+      const metrics=await list.evaluate(el=>({
+        scroll:el.scrollHeight,top:el.scrollTop,height:el.clientHeight,overflow:document.documentElement.scrollWidth-innerWidth,
+        lastTop:el.lastElementChild.getBoundingClientRect().top,
+        dateBottom:[...el.querySelectorAll('li:has(> time)')].at(-1).getBoundingClientRect().bottom,
+        last:el.lastElementChild.getBoundingClientRect().bottom,bottom:el.getBoundingClientRect().bottom,
+      }))
+      if (output) await page.screenshot({path:resolve(output,'history-'+colorScheme+'-'+width+'.png'),fullPage:true})
+      if (metrics.overflow>0 || metrics.lastTop+1<metrics.dateBottom || metrics.last>metrics.bottom+2 || !metrics.height) failures.push({width,height,colorScheme,...metrics})
+      await older.scrollIntoViewIfNeeded()
+      if (!await older.evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0 && box.bottom<=innerHeight})) failures.push({width,height,pagination:false})
+    }
+  }
+  await older.click()
+  await page.getByRole('link',{name:'Newest notifications'}).waitFor()
+  assert.equal(await list.getByRole('button').count(),6)
+  assert.deepEqual(failures,[])
+})
+
+test('exports, files and provider entry recheck the current actor and workspace',async t=>{
+  const member=await signedIn(t,email)
+  const admin=await signedIn(t)
+  const report='/reports/c7900000-0000-4000-8000-000000000051/export'
+  const asset='/assets/c7900000-0000-4000-8000-000000000051/download'
+  const small='/w/'+workspace
+  const large='/w/'+largeWorkspace
+  for (const path of [
+    small+report, small+asset, small+'/operations/time/export',
+    '/api/auth/google/start?workspace='+workspace+'&source=ga4',
+    '/api/auth/meta/login?workspace='+workspace,
+  ]) {
+    assert.equal((await member.request.get(path,{maxRedirects:0})).status(),404,path)
+  }
+  // Reports is enabled here, but the member role lacks the export entitlement.
+  assert.equal((await member.request.get(large+report)).status(),403)
+  assert.equal((await admin.request.get(small+report)).status(),404)
+  assert.equal((await admin.request.get(small+asset)).status(),404)
+  assert.equal((await admin.request.get(large+'/operations/time/export')).status(),422)
+  const csv=await admin.request.get(large+report)
+  assert.equal(csv.status(),200)
+  assert.match(csv.headers()['cache-control'],/no-store/)
+  const body=await csv.text()
+  assert.match(body,/Report 051/)
+  assert.match(body,/"'=Fixture note"/)
+  assert.doesNotMatch(body,/Unreviewed draft/)
+})
+
+test('timer and manual entry can select task 151 without resetting log units',async t=>{
+  const page=await signedIn(t)
+  await page.goto('/w/'+largeWorkspace+'/operations/time?display=hours')
+  const pager=page.getByRole('navigation',{name:'Task choices'})
+  await pager.getByRole('link',{name:'Next'}).click()
+  await page.waitForURL(url=>url.searchParams.get('taskPage')==='2')
+  assert.equal(new URL(page.url()).searchParams.get('display'),'hours')
+  const choose=async area=>{
+    await area.getByRole('combobox',{name:'Task',exact:true}).click()
+    await page.getByRole('option',{name:/Timer task 151/}).click()
+    await area.getByText(/Project · Launch project/).first().waitFor()
+  }
+  const timers=page.getByRole('region',{name:'Task timers'})
+  await choose(timers)
+  await page.getByRole('button',{name:'Add manual entry'}).click()
+  await choose(page.getByRole('dialog'))
+  await page.keyboard.press('Escape')
+  await pager.getByRole('link',{name:'Previous'}).click()
+  await page.waitForURL(url=>url.searchParams.get('taskPage')==='1')
+  assert.equal(await page.getByText('Timer task 151',{exact:true}).count(),0)
+})
+
+test('large selectors preserve input and the selected project while paging and searching',async t=>{
+  const page=await signedIn(t)
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('/w/'+largeWorkspace+'/operations/campaigns')
+  await page.getByRole('button',{name:'Add campaign',exact:true}).first().click()
+  const dialog=page.getByRole('dialog')
+  const name=dialog.getByLabel('Campaign name')
+  await name.fill('Draft for launch')
+  await dialog.getByRole('button',{name:'Next projects'}).click()
+  await dialog.getByText('Project choices · Page 2').waitFor()
+  const picker=dialog.getByRole('combobox',{name:'Project',exact:true})
+  await picker.click()
+  await page.getByRole('option',{name:'Project 101',exact:true}).click()
+  await dialog.getByRole('button',{name:'Previous projects'}).click()
+  await dialog.getByText('Project choices · Page 1').waitFor()
+  await dialog.getByRole('searchbox',{name:'Find projects'}).fill('no match')
+  await dialog.getByRole('searchbox',{name:'Find projects'}).press('Enter')
+  await dialog.getByText(/No matches/).waitFor()
+  assert.match(await picker.innerText(),/Project 101/)
+  assert.equal(await name.inputValue(),'Draft for launch')
+  assert.equal(await dialog.locator('form').evaluate(f=>new FormData(f).get('project_id')),'c7400000-0000-4000-8000-000000000101')
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390)
+  if(output) await page.screenshot({path:output+'/directory-project.png'})
+})
+
+test('source search selects the last row and its URL restores the selected name',async t=>{
+  const page=await signedIn(t,email)
+  await page.goto('/w/'+largeWorkspace+'/listening/signals')
+  await page.getByRole('searchbox',{name:'Find sources'}).fill('101')
+  await page.getByRole('button',{name:'Find',exact:true}).click()
+  const picker=page.getByRole('combobox',{name:'Source',exact:true})
+  await picker.click()
+  await page.getByRole('option',{name:'Source 101',exact:true}).click()
+  await picker.evaluate(button=>button.closest('form').requestSubmit())
+  await page.waitForURL(url=>url.searchParams.get('source')==='c7800000-0000-4000-8000-000000000101')
+  await page.reload()
+  await picker.filter({hasText:'Source 101'}).waitFor()
+  if(output) await page.screenshot({path:output+'/directory-source.png'})
+})
+
+test('file history, stale file pages and workspace menu reach row 101',async t=>{
+  const page=await signedIn(t)
+  const path='/w/'+largeWorkspace+'/assets'
+  await page.goto(path+'?page=3')
+  await page.getByText('File 001.pdf',{exact:true}).waitFor()
+  const pager=page.getByRole('navigation',{name:'File pages'})
+  await pager.getByRole('link',{name:'Next'}).click()
+  await page.getByText('File 101.pdf',{exact:true}).waitFor()
+  assert.equal(await page.getByText('File 001.pdf',{exact:true}).count(),0)
+  await page.getByRole('button',{name:/Switch workspace/}).click()
+  await page.getByText('Next workspaces',{exact:true}).click()
+  await page.getByText('Team 101',{exact:true}).waitFor()
+  if(output) await page.screenshot({path:output+'/directory-workspace.png'})
+  await page.getByText('Previous workspaces',{exact:true}).click()
+  await page.getByText('Team 001',{exact:true}).waitFor()
+})
+
+test('workspace switcher dismisses on page scroll but keeps its own list open',async t=>{
+  const page=await signedIn(t)
+  await page.setViewportSize({width:1280,height:580})
+  const trigger=page.getByRole('button',{name:/Switch workspace/})
+  const menu=page.locator('.workspace-menu')
+  await trigger.click()
+  await menu.waitFor()
+  await page.mouse.move(950,450)
+  await page.mouse.wheel(0,400)
+  await page.waitForFunction(()=>window.scrollY>0 || document.querySelector('#workspace-main').scrollTop>0)
+  await menu.waitFor({state:'hidden',timeout:1800})
+  await page.goto('/w/'+largeWorkspace+'/assets')
+  await trigger.press('Enter')
+  const list=menu.locator('.workspace-menu-list')
+  await list.hover()
+  await page.mouse.wheel(0,260)
+  await page.waitForFunction(()=>document.querySelector('.workspace-menu-list')?.scrollTop>0)
+  assert.equal(await menu.isVisible(),true)
+  await page.keyboard.press('Escape')
+  await page.locator('.workspace-switch:focus').waitFor()
+})
+
+test('workspace deletion keeps typed confirmation and supports keyboard cancellation',async t=>{
+  const page=await signedIn(t)
+  await page.goto('/w/'+workspace+'/settings/delete')
+  const button=page.getByRole('button',{name:'Delete workspace',exact:true})
+  assert.equal(await button.isDisabled(),true)
+  const name=page.getByLabel('Workspace name')
+  let submissions=0
+  page.on('request',request=>{
+    if (request.method()==='POST' && request.url().endsWith('/settings/delete')) submissions++
+  })
+  await name.fill('Search fixture workspace')
+  await name.press('Enter')
+  assert.equal(await page.locator('form [role=alert]').count(),0)
+  await button.click()
+  const dialog=page.getByRole('alertdialog')
+  await dialog.waitFor({timeout:2000})
+  await dialog.getByRole('button',{name:'Cancel'}).waitFor()
+  await page.waitForFunction(()=>document.activeElement?.textContent==='Cancel')
+  await dialog.getByRole('button',{name:'Cancel'}).click()
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(await name.inputValue(),'Search fixture workspace')
+  await button.press('Enter')
+  await dialog.waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(submissions,0)
+  assert.ok(page.url().endsWith('/settings/delete'))
+  await button.click()
+  await dialog.getByRole('button',{name:'Delete workspace',exact:true}).click()
+  // A simulated rename after the page loaded must reject the stale name.
+  await page.getByText('Enter the workspace name exactly as shown.').waitFor()
+  assert.equal(submissions,1)
+})
+
+test('creator admin sees the appropriate deletion path only on eligible workspaces',async t=>{
+  const page=await signedIn(t,'admin@roles.test')
+  const trigger=page.getByRole('button',{name:/Switch workspace/})
+  const menu=page.locator('.workspace-menu')
+  await trigger.click()
+  await menu.waitFor()
+  assert.equal(await menu.getByText('Delete workspace').count(),0)
+  await page.goto('/w/'+workspace+'/settings/delete')
+  assert.equal(await page.getByLabel('Workspace name').count(),0)
+  await page.goto('/w/'+groupWorkspace)
+  await trigger.click()
+  await menu.getByText('Delete workspace').click()
+  await page.getByLabel('Workspace name').waitFor()
+  await page.goto('/w/'+largeWorkspace)
+  await trigger.click()
+  await menu.getByText('Delete demo workspace').waitFor()
+  await menu.getByText('Delete demo workspace').click()
+  await page.waitForURL('/settings/demo#delete-demo')
+  await page.getByRole('button',{name:'Delete demo workspace'}).click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Cancel'}).click()
+  await page.getByRole('link',{name:'Open demo workspace'}).waitFor()
+})
+
+test('workspace switcher fits mobile and account deletion can be cancelled',async t=>{
+  const page=await signedIn(t,'admin@roles.test')
+  await page.setViewportSize({width:390,height:700})
+  await page.emulateMedia({colorScheme:'dark'})
+  await page.goto('/w/'+groupWorkspace)
+  await page.getByRole('button',{name:'Open workspace navigation'}).click()
+  await page.getByRole('button',{name:/Switch workspace/}).click()
+  const menu=page.locator('.workspace-menu')
+  await menu.getByText('Delete workspace').waitFor()
+  const bounds=await menu.boundingBox()
+  assert.ok(bounds.x>=0 && bounds.x+bounds.width<=390 && bounds.y+bounds.height<=700)
+  if(output) await page.screenshot({path:output+'/switch-mobile.png'})
+  await page.keyboard.press('Escape')
+  await menu.waitFor({state:'hidden'})
+  await page.goto('/settings/account/delete')
+  await page.getByLabel('Confirm email address').fill('admin@roles.test')
+  await page.getByRole('button',{name:'Delete my account'}).click()
+  const dialog=page.getByRole('alertdialog')
+  await dialog.waitFor()
+  if(output) await page.screenshot({path:output+'/account-confirm.png'})
+  await dialog.getByRole('button',{name:'Cancel'}).click()
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(await page.getByLabel('Confirm email address').inputValue(),'admin@roles.test')
+})
+
+test('removing an assignment submits the named action only after confirmation',async t=>{
+  const page=await signedIn(t)
+  await page.goto('/w/'+largeWorkspace+'/operations/accounts')
+  await page.getByRole('link',{name:/assignments for West studio/i}).click()
+  const form=page.getByRole('form',{name:'Time logging access for assigned@example.test'})
+  const trigger=form.getByRole('button',{name:'Remove assignment'})
+  await trigger.waitFor()
+  await form.evaluate(element=>{
+    element.addEventListener('submit',event=>{
+      event.preventDefault()
+      const data=new FormData(element,event.submitter)
+      element.dataset.submissions=(element.dataset.submissions??'')+data.get('assigned')
+    })
+  })
+  const dialog=page.getByRole('alertdialog',{name:'Remove assignment'})
+  await trigger.click()
+  assert.match(await dialog.innerText(),/assigned@example.test.*West studio/)
+  await dialog.getByRole('button',{name:'Cancel'}).click()
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(await form.getAttribute('data-submissions'),null)
+  await trigger.click()
+  await dialog.getByRole('button',{name:'Remove assignment'}).click()
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(await form.getAttribute('data-submissions'),'no')
+})
+
+test('member permission groups preserve the primary role and require a current preview',async t=>{
+  const page=await signedIn(t)
+  const access=wid=>'/w/'+wid+'/settings/team?access='+groupMember
+  await page.goto(access(groupWorkspace))
+  await page.getByText(/Primary role · Project reviewer/).waitFor()
+  const form=page.getByRole('form',{name:'Member permission groups'})
+  const campaigns=form.getByRole('checkbox',{name:'Campaign reviewers'})
+  const reports=form.getByRole('checkbox',{name:'Report readers'})
+  const preview=form.getByRole('button',{name:'Preview permissions'})
+  const save=form.getByRole('button',{name:'Save group assignments'})
+  await campaigns.check()
+  await preview.click()
+  await save.waitFor()
+  await reports.check()
+  await save.waitFor({state:'hidden'})
+  await preview.click()
+  const effective=form.getByRole('list',{name:'Effective permissions'})
+  await effective.getByText('Campaigns',{exact:true}).waitFor()
+  await effective.getByText('Listening reports',{exact:true}).waitFor()
+  await save.click()
+  await save.waitFor({state:'hidden'})
+  await page.reload()
+  await campaigns.waitFor()
+  assert.ok(await campaigns.isChecked() && await reports.isChecked())
+  await page.getByText(/Primary role · Project reviewer/).waitFor()
+  await page.goto(access(workspace))
+  await page.getByText(/Primary role · Project reviewer/).waitFor()
+  assert.equal(await form.count(),0)
+  const setup=page.getByRole('link',{name:'Set up permission groups'})
+  assert.equal(await setup.getAttribute('href'),'/w/'+workspace+'/settings/roles#permission-groups')
+  await setup.click()
+  await page.locator('#permission-groups').getByRole('button',{name:'Create group'}).waitFor()
+})

@@ -1,5 +1,6 @@
 'use server'
 
+import { loggedUnit } from './logged-time'
 import { durationQueryParams } from './duration-filter'
 
 import { revalidatePath } from 'next/cache'
@@ -84,7 +85,7 @@ export async function timeAction(wid: string, command: Command, form: FormData) 
   const { db } = await requireWorkspaceFeature(wid,'time','editor')
   const path = workspaceViewPath(wid, 'time')
   const fields = Object.fromEntries(form)
-  const params = new URLSearchParams()
+  const params = new URLSearchParams({display:loggedUnit(form.get('filter_display'))})
   for (const key of ['scope','period','kind','status','page']) {
     const value = form.get('filter_' + key)
     if (typeof value === 'string' && /^[a-z0-9]{1,8}$/.test(value)) params.set(key,value)

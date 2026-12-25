@@ -37,15 +37,7 @@ const stages = [
 const initialAssignees = 8
 const count = new Intl.NumberFormat('en')
 
-export function AssigneeProgressDetails({rows,person}: {rows:AssigneeProgressRow[];person?:string}) {
-  const [open,setOpen] = useState(Boolean(person))
-  return <details className={styles.breakdown} open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary><span>Progress by assignee <small>{count.format(rows.length)}</small></span><ChevronDown size={16} aria-hidden="true"/></summary>
-    {open && <AssigneeProgressChart rows={rows} person={person}/>}
-  </details>
-}
-
-function AssigneeProgressChart({rows,person}: {rows:AssigneeProgressRow[];person?:string}) {
+export function AssigneeProgressChart({rows,person}: {rows:AssigneeProgressRow[];person?:string}) {
   const [selected,setSelected] = useState(person??'')
   const [showAll,setShowAll] = useState(false)
   const ordered = useMemo(()=>rows.map(row=>{
@@ -102,14 +94,14 @@ function AssigneeRow({row,max,showTasks}:{
       <div className={styles.member}>
         {row.assignee && <ProfileAvatar initial={row.name} photoUrl={row.photoUrl} size={28}/>}
         <div className={styles.assigneeName}>
-          {row.profile ? <Link href={row.profile} className="quiet-link"><bdi>{row.name}</bdi><span className="sr-only"> profile</span></Link>
+          {row.profile ? <Link prefetch={false} href={row.profile} className="quiet-link"><bdi>{row.name}</bdi><span className="sr-only"> profile</span></Link>
             : <strong><bdi>{row.name}</bdi></strong>}
           {row.detail && <small><bdi>{row.detail}</bdi></small>}
         </div>
       </div>
       <div className={styles.assigneeMeta}>
         {row.rated>0 && <StarRating rating={Math.round(row.rating_points/row.rated*10)/10}/>}
-        {row.tasks && showTasks && <Link className="quiet-link" href={row.tasks}>
+        {row.tasks && showTasks && <Link prefetch={false} className="quiet-link" href={row.tasks}>
           View tasks<ArrowUpRight size={13} aria-hidden="true"/><span className="sr-only"> for {row.name}</span>
         </Link>}
       </div>

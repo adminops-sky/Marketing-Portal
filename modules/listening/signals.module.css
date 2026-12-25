@@ -287,6 +287,7 @@
 .activityNote { font-size: .8rem; }
 
 .activity {
+  container-type:inline-size;
   --activity-comments:light-dark(oklch(.48 .065 167),oklch(.72 .075 167));
   --activity-shares:light-dark(oklch(.54 .12 298),oklch(.77 .12 298));
   padding:clamp(1rem,2.2vw,1.4rem); margin-block:1rem; min-width:0;
@@ -306,7 +307,7 @@
 .activityTotals dt svg { flex:none; }
 .activityTotals dd { margin-top: .1rem; font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .activityTotals dd small { font-size: .85rem; }
-.activityPlot { aspect-ratio: auto; width: 100%; height: clamp(12rem, 25vw, 18rem); }
+.activityPlot { aspect-ratio: auto; width: 100%; height: var(--dashboard-plot-height); margin-block-start:1rem; }
 .activityNote { margin-top: .55rem; }
 @media (max-width:34rem) {
   .activityDates { grid-template-columns:repeat(2,minmax(0,11rem)); }

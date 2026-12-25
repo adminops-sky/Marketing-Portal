@@ -1,6 +1,6 @@
 const zone = 'Africa/Cairo'
 
-const dateTime = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: zone })
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: zone })
 const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: zone })
 const localClock = new Intl.DateTimeFormat('en-GB', {
@@ -9,7 +9,12 @@ const localClock = new Intl.DateTimeFormat('en-GB', {
 })
 
 export function formatPortalTime(value: string | Date) {
-  return dateTime.format(new Date(value))
+  // ICU versions disagree on the date/time separator and AM/PM spacing.
+  // Use Cairo wall-clock parts and the same punctuation during SSR and hydration.
+  const { day, time } = portalWallTime(value)
+  const [year, month, date] = day.split('-')
+  const hour = Number(time.slice(0, 2))
+  return `${months[Number(month) - 1]} ${Number(date)}, ${year}, ${hour % 12 || 12}:${time.slice(3)} ${hour < 12 ? 'AM' : 'PM'}`
 }
 
 export function formatPortalDate(value: string, short = false) {

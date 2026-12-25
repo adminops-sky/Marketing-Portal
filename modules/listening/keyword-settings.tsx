@@ -1,7 +1,8 @@
 'use client'
 
 import { useId, useRef, useState, useTransition, type FormEvent } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
+import { ConfirmAction } from '@/modules/workspace/record-controls'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
@@ -162,8 +163,9 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
               setNotice('')
               requestAnimationFrame(()=>entry.current?.focus())
             }}><Pencil aria-hidden="true"/>Edit</Button>
-          <Button type="button" variant="ghost" size="sm" aria-label={'Delete phrase '+phrase} disabled={pending || Boolean(latest)}
-            onClick={()=>persist({operation:'delete',index})}><Trash2 aria-hidden="true"/>Delete</Button>
+          <ConfirmAction label="Delete" accessibleLabel={'Delete phrase '+phrase} variant="ghost" size="sm"
+            disabled={pending || Boolean(latest)} description={<>Delete <strong><bdi>{phrase}</bdi></strong> from <bdi>{label(topic)}</bdi>?</>}
+            onConfirm={()=>persist({operation:'delete',index})}/>
         </div>
       </li>)}
       </ul> : <p className={styles.keywordEmpty}>No phrases for <bdi>{label(topic)}</bdi> yet.</p>}

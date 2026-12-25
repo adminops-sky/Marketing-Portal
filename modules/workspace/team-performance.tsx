@@ -7,7 +7,8 @@ import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import type { CommandCenterAnalytics } from './command-center-data'
 
-type Member = CommandCenterAnalytics['members'][number] & { profile?: string; tasks: string }
+type Member = Pick<CommandCenterAnalytics['members'][number],
+  'id'|'name'|'department'|'jobTitle'|'role'|'assigned'|'finished'|'overdue'|'review'|'rating'|'rated'|'seconds'|'taskSeconds'> & { profile?: string; tasks: string }
 
 const hours = (seconds: number) => (seconds / 3600).toLocaleString('en', { maximumFractionDigits: 1 })
 
@@ -18,10 +19,10 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
   const term = query.trim().toLocaleLowerCase()
   const visible = term ? members.filter(member => [member.name, member.jobTitle, member.role].some(value => value?.toLocaleLowerCase().includes(term))) : members
 
-  return <section id="team-performance" className="panel" aria-labelledby="team-performance-title">
+  return <section id="team-performance" className="panel" aria-label="Member results">
     <header className="panel-header flex-wrap items-end gap-3">
-      <div><h2 id="team-performance-title">Team performance</h2>
-        <p>{showTasks && 'Tasks created in ' + period}{showTasks && showTime && ' · '}{showTime && <Link className="quiet-link" href={hoursHref}>Hours logged in {period} · View targets</Link>}</p>
+      <div>
+        <p>{showTasks && 'Tasks created in ' + period}{showTasks && showTime && ' · '}{showTime && <Link prefetch={false} className="quiet-link" href={hoursHref}>Hours logged in {period} · View targets</Link>}</p>
       </div>
       {members.length > 0 && <label className="team-member-search">
         <span className="sr-only">Search team by name or title</span>
@@ -35,7 +36,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
         const completion = member.assigned ? Math.round(member.finished * 100 / member.assigned) : 0
         return <li key={member.id} className="grid items-start gap-3 px-4 py-3 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-5 sm:px-5">
           <div className="min-w-0">
-            {member.profile ? <Link className="quiet-link inline-flex min-h-10 items-center font-semibold wrap-anywhere"
+            {member.profile ? <Link prefetch={false} className="quiet-link inline-flex min-h-10 items-center font-semibold wrap-anywhere"
               href={member.profile}><bdi>{member.name}</bdi></Link>
               : <strong className="inline-flex min-h-10 items-center font-semibold wrap-anywhere"><bdi>{member.name}</bdi></strong>}
             <p className="text-xs text-muted-foreground wrap-anywhere">{[...new Set([member.jobTitle,member.role,member.department])].filter(Boolean).join(' · ')}</p>
@@ -43,8 +44,8 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
           {(showTasks || showTime) && <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
             {showTasks && <>
               <div><dt className="text-xs text-muted-foreground">Assigned</dt>
-                <dd className="mt-1 font-semibold tabular-nums"><DashboardLink className="quiet-link" href={member.tasks} applyRange="range-task-analytics"
-                  aria-label={member.name + ' assigned tasks'}>{member.assigned}</DashboardLink></dd>
+                <dd className="mt-1 font-semibold tabular-nums"><DashboardLink prefetch={false} className="quiet-link" href={member.tasks} applyRange="range-task-analytics"
+                  aria-label={member.assigned + ' assigned tasks for ' + member.name}>{member.assigned}</DashboardLink></dd>
                 {member.overdue > 0 && <dd className="text-xs text-muted-foreground">{member.overdue} overdue</dd>}
               </div>
               <div><dt className="text-xs text-muted-foreground">Progress</dt>

@@ -1,3 +1,4 @@
+import { DirectorySelect } from '@/modules/workspace/directory-select'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, AudioLines, CalendarClock, CheckCircle2, ChevronDown, CircleAlert, CircleMinus, Clock3, Database, LoaderCircle, Pencil, Play, Plus, ShieldAlert, SlidersHorizontal } from 'lucide-react'
 import { z } from 'zod'
@@ -6,7 +7,6 @@ import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
 import { Submit } from '@/components/submit'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { DatePickerField } from '@/components/ui/date-picker'
 import { FilterSelect, FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { workspaceAction } from '@/modules/workspace/actions'
@@ -14,8 +14,8 @@ import { deleteWorkspaceRecord, editListeningSource } from '@/modules/workspace/
 import { DeleteRecordDialog, RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { CollectionUsage, collectionBudgetStatus } from './collection-usage'
-import { listeningPurposes, listeningRoles, reportExportRoles, reviews, sentiments, sourceAdmins, taskManagers } from '@/modules/workspace/contracts'
-import { collectionProviders, projects, reports, signals, sourceCollectionStatuses, sources, syncRuns } from '@/modules/workspace/data'
+import { listeningPurposes, listeningRoles, reviews, sentiments, sourceAdmins, taskManagers } from '@/modules/workspace/contracts'
+import { collectionProviders, projects, sourceDirectory, signals, sourceCollectionStatuses, sources, syncRuns } from '@/modules/workspace/data'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { ProjectField } from '@/modules/workspace/work-views'
@@ -32,7 +32,6 @@ import { SourceEligibility } from './source-eligibility'
 import { saveSourceEligibility } from './source-eligibility-action'
 import { ActivityChart } from './activity-chart'
 import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
-import { reportWindow } from './report-snapshot'
 import styles from './signals.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
@@ -69,21 +68,21 @@ function SourceRunResult({run}:{run:{state:string;created_at:string;rows_saved:n
   </div>
 }
 
-export async function Sources({ctx}:{ctx:Context}) {
+export async function Sources({ctx,page}:{ctx:Context;page?:unknown}) {
   const wid = ctx.workspace.id
   const admin = sourceAdmins.includes(ctx.role)
   const canEdit = admin && ctx.listeningWrite
   const managesProviders = admin && ctx.sectionLevels.integrations === 'full' && ctx.features.includes('integrations')
   const integrationsPath = workspaceViewPath(wid,'integrations')
-  const [items, projectRows, runs, statuses, readiness, dailyUsage] = await Promise.all([
-    sources(ctx),ctx.features.includes('projects') ? projects(ctx) : [],syncRuns(ctx),sourceCollectionStatuses(ctx),collectionProviders(ctx),
+  const [directory, projectRows, runs, statuses, readiness, dailyUsage] = await Promise.all([
+    sourceDirectory(ctx,page),ctx.features.includes('projects') ? projects(ctx) : [],syncRuns(ctx),sourceCollectionStatuses(ctx),collectionProviders(ctx),
     admin && ctx.features.includes('integrations') ? ctx.db.rpc('collection_daily_usage',{wid}) : null,
   ])
   if (dailyUsage?.error) throw new Error('Daily collection usage is unavailable.')
   const action = workspaceAction.bind(null,ctx.workspace.id,'source')
   const collect = workspaceAction.bind(null,ctx.workspace.id,'collect')
   const schedule = workspaceAction.bind(null,wid,'source-schedule')
-  const sourceNames = new Map(items.map(item=>[item.id,item.name]))
+  const items = directory.rows
   const configured = new Set([...readiness].filter(([,state])=>state.configured).map(([provider])=>provider))
   const collecting = [...statuses.values()].some(run=>run.state==='queued' || run.state==='running')
   const canClearHistory = canEdit && ctx.sectionLevels.listening==='full'
@@ -99,7 +98,7 @@ export async function Sources({ctx}:{ctx:Context}) {
     {ctx.listeningWrite && ['owner','admin','manager','analyst'].includes(ctx.role) && projectRows.length ? <details className="panel create-panel" open={!items.length}>
       <summary><Plus size={17}/> Register source</summary>
       <form action={action} className="form-grid">
-        <Field label="Name"><input required maxLength={100} name="name"/></Field><ProjectField items={projectRows}/>
+        <Field label="Name"><input required maxLength={100} name="name"/></Field><ProjectField wid={wid} items={projectRows}/>
         <FormSelect label="Platform" name="platform" options={collectionPlatforms.map(value=>({value,label:platformNames[value]}))}/>
         <Field label="Public handle, Page reference or numeric group ID"><input required maxLength={100} name="reference"/></Field>
         <FormSelect label="Collection provider" name="provider" defaultValue={configured?.has('creatorcrawl') && !configured.has('scrapecreators') ? 'creatorcrawl' : 'scrapecreators'}
@@ -172,6 +171,8 @@ export async function Sources({ctx}:{ctx:Context}) {
         </div>}
       </article>
     })}</section> : <section className="panel"><Empty title="No sources registered">Create a project, then register a source and review its collection rights.</Empty></section>}
+    {(directory.page>1 || directory.hasNext) && <Pagination label="Source pages" page={directory.page}
+      hasNext={directory.hasNext} href={n=>workspaceViewPath(wid,'sources')+'?page='+n}/>}
     <CollectionUsage rows={dailyUsage?.data ?? []}/>
     <section className="panel table-panel history">
       <div className="panel-header"><div><h2>Collection history</h2><p>Latest 25 runs · One page per run · Up to 20 supplier requests per workspace per budget day</p></div>
@@ -185,7 +186,7 @@ export async function Sources({ctx}:{ctx:Context}) {
       </div>
       {runs.length ? <table><thead><tr><th>Source</th><th>Status</th><th>New signals</th><th>Supplier credits</th><th>Quota used</th><th>Requested</th>{canClearHistory && <th>Actions</th>}</tr></thead><tbody>
         {runs.map(run=><tr key={run.id}>
-          <th scope="row">{sourceNames.get(run.source_id)??'Source'}<small className="block font-normal">{run.approval_triggered?'After approval':run.scheduled?'Scheduled':'Manual'} · {run.parent_signal_id?'Comments':'Feed'}</small></th>
+          <th scope="row">{run.sources?.name ?? 'Source'}<small className="block font-normal">{run.approval_triggered?'After approval':run.scheduled?'Scheduled':'Manual'} · {run.parent_signal_id?'Comments':'Feed'}</small></th>
           <td><span className={'badge '+(run.state==='complete'?'badge-green':'capitalize')}>{label(run.state)}</span></td>
           <td>{run.rows_saved}</td><td>{run.credits??'Unknown'}</td><td>{run.rows_saved>0 ? run.credits??0 : 0}</td><td><time dateTime={run.created_at}>{formatPortalTime(run.created_at)}</time></td>
           {canClearHistory && <td>{run.state!=='queued' && run.state!=='running' && <RecordRemovalDialog label="Remove run" size="sm"
@@ -217,9 +218,9 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const canRemove = admin && ctx.listeningWrite && ctx.sectionLevels.listening === 'full'
   const canCreateTask = taskManagers.includes(ctx.role) && ctx.features.includes('tasks')
   const canConfigure = ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && ['owner','admin','manager','analyst'].includes(ctx.role)
-  const [result,sourceRows,readiness,alerts,settings,catalog,sentimentCatalog,topicCatalog] = await Promise.all([
+  const [result,sourceChoices,readiness,alerts,settings,catalog,sentimentCatalog,topicCatalog] = await Promise.all([
     signals(ctx,{term,sentiment,source,id,topic,evidence,segment,flag,parent,recent:!!period,priority:!recentFirst && !parent,page}),
-    sources(ctx),
+    sources(ctx,source),
     admin ? collectionProviders(ctx) : null,
     id ? null : ctx.db.rpc('listening_flags',{wid}),
     canConfigure && !id ? ctx.db.rpc('signal_keyword_rules',{wid}) : null,
@@ -239,6 +240,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const reviewAction = workspaceAction.bind(null,wid,'signal-review')
   const collectComments = workspaceAction.bind(null,wid,'collect-comments')
   const path = workspaceViewPath(wid,'signals')
+  const sourceRows=sourceChoices.rows
   const sourceById = new Map(sourceRows.map(item=>[item.id,item]))
   const applied = new URLSearchParams()
   for (const [key,value] of Object.entries({ q:term,sentiment,source,topic,evidence,segment,flag,period,id,parent,order:recentFirst?'recent':'' })) {
@@ -287,11 +289,11 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
           ...customOptions.map(option=>({...option,disabled:false})),
           ...(sentiment?.startsWith('custom_') && !sentimentNames.has(sentiment) ? [{value:sentiment,label:'Custom sentiment'}] : []),
         ]}/>
-        <FilterSelect label="Source" name="source" value={source??''} options={[
-          { value:'', label:'All sources' },
-          ...(source && !sourceById.has(source) ? [{value:source,label:'Selected source'}] : []),
-          ...sourceRows.filter(row=>row.listening_purpose!=='competitor' || row.id===source).map(row => ({ value:row.id, label:row.name })),
-        ]}/>
+        <DirectorySelect key={source??''} scope="sources" wid={wid} name="source" selected={source}
+          more={sourceChoices.more} items={[
+            ...(source && !sourceById.has(source) ? [{id:source,name:'Selected source'}] : []),
+            ...sourceRows.map(({id,name})=>({id,name})),
+          ]}/>
       </div>
       <details key={applied.toString()} className={styles.additionalFilters} open={additionalCount > 0 ? true : undefined}>
         <summary>More filters{additionalCount > 0 && <span className="badge">{additionalCount} applied</span>}
@@ -318,7 +320,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
     </form>
     <p id="signal-results" className="result-count">{result.total.toLocaleString('en')} matching {result.total===1?'signal':'signals'}</p>
     {result.rows.length ? <div className="signal-list">{result.rows.map(row=>{
-      const origin = sourceById.get(row.source_id)
+      const origin = row.sources ?? sourceById.get(row.source_id)
       return <article className="panel signal-record" key={row.id}>
         <header><div><strong>{origin?.name??'Source'}</strong><small>{origin?providerNames[origin.provider]:'Provider unavailable'} · {label(row.evidence_kind)} · {row.published_at?'Published':'Observed'} <time dateTime={row.published_at??row.observed_at}>{formatPortalTime(row.published_at??row.observed_at)}</time></small></div>
           <div className={`chips ${styles.chips}`}>
@@ -387,6 +389,10 @@ export async function MarketIntelligence({ ctx }: { ctx: Context }) {
     <PageHeading title="Market Intelligence" description="Follow public conversations and competitor activity across your monitored sources."
       action={<Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(wid,'sources')}>Manage sources</Link>}/>
     <SignalsLiveBanner workspace={wid} destination={destination}/>
+    {emergencyCount>0 && <Link className="notice warning" href={workspaceViewPath(wid,'watch')}>
+      {emergencyCount} possible {emergencyCount===1?'emergency':'emergencies'} awaiting review
+    </Link>}
+    {activity.data ? <ActivityChart days={activity.data}/> : <section className="panel"><Empty title="Activity chart unavailable">Try again after the database is updated.</Empty></section>}
     <div className="hub-links">
       <Link className="panel hub-link" href={destination}>
         <span className="metric-icon"><AudioLines size={18} aria-hidden="true"/></span>
@@ -397,7 +403,6 @@ export async function MarketIntelligence({ ctx }: { ctx: Context }) {
         <div><strong>Crisis watch</strong><p>{emergencyCount} possible {emergencyCount===1?'emergency':'emergencies'} awaiting review in the past 7 days</p></div><ArrowUpRight size={16} aria-hidden="true"/>
       </Link>
     </div>
-    {activity.data ? <ActivityChart days={activity.data}/> : <section className="panel"><Empty title="Activity chart unavailable">Try again after the database is updated.</Empty></section>}
     <div className="overview-grid">
       <Breakdown title="Topic clusters" data={topicTotals} path={destination} filter="topic"/>
       <Breakdown title="Sentiment" data={sentimentTotals} path={destination} filter="sentiment" names={new Map(sentiments.data?.map(item=>[item.code,item.name]))}/>
@@ -408,8 +413,8 @@ export async function MarketIntelligence({ ctx }: { ctx: Context }) {
 
 function Breakdown({title,data,path,filter,names}:{title:string;data:Map<string,number>;path:string;filter:string;names?:Map<string,string>}) {
   const sorted=[...data].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))
-  return <section className="panel">
-    <header className="panel-header"><div><h2>{title}</h2><p>Signals collected in the last 30 days</p></div></header>
+  return <section className="panel self-start">
+    <header className="panel-header"><h2>{title}</h2><small>Last 30 days</small></header>
     {sorted.length ? <ul className="queue-list">{sorted.map(([key,total])=><li key={key}>
       <Link href={path+'?'+new URLSearchParams({[filter]:key,period:'30d'})}><strong className="breakdown-label">{signalSentimentLabel(key,names)}</strong></Link>
       <span>{total.toLocaleString('en')}</span>
@@ -442,37 +447,5 @@ export async function CrisisWatch({ ctx }: { ctx: Context }) {
           </div></td>
         </tr>)}</tbody></table> : <Empty title="No unresolved alerts">New safety flags and complaints will appear here as signals are collected.</Empty>}
     </section>
-  </>
-}
-
-export async function Reports({ ctx }: {ctx:Context}) {
-  const items = await reports(ctx)
-  const create = workspaceAction.bind(null,ctx.workspace.id,'report')
-  const canDelete = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.reports === 'full'
-  return <>
-    <PageHeading title="Reports" description="Save fixed counts from collected evidence for a selected date range."/>
-    {ctx.listeningWrite && ctx.sectionLevels.reports !== 'view' && listeningRoles.includes(ctx.role) ? <details open={!items.length} className="panel create-panel"><summary><Plus size={17}/> Create report</summary>
-      <form action={create} className="form-grid">
-        <Field label="Report name"><input name="title" required maxLength={100}/></Field>
-        <DatePickerField label="From date" name="period_start" required/>
-        <DatePickerField label="To date, inclusive" name="period_end" required/>
-        <div className="form-actions"><Submit>Save snapshot</Submit></div>
-      </form>
-    </details> : null}
-    {items.length ? <div className="card-grid">{items.map(item=>{
-      const window = reportWindow(item.period_start,item.period_end,item.snapshot)
-      return <article key={item.id} className="panel item-panel">
-      <span className="badge badge-green"><CheckCircle2 size={14}/> Snapshot</span><h2><Link href={'/w/'+ctx.workspace.id+'/reports/'+item.id}>{item.title}</Link></h2>
-      <p><time dateTime={window.start}>{formatPortalTime(window.start)}</time> until <time dateTime={window.end}>{formatPortalTime(window.end)}</time></p>
-      <dl className="metadata"><div><dt>Signals</dt><dd>{item.snapshot.signals}</dd></div><div><dt>Negative</dt><dd>{item.snapshot.negative}</dd></div>
-        <div><dt>Reviewed</dt><dd>{item.snapshot.reviewed}</dd></div><div><dt>Source set</dt><dd>{item.snapshot.sources.length} sources</dd></div></dl>
-      <small>Generated <time dateTime={item.created_at}>{formatPortalTime(item.created_at)}</time></small>
-      {reportExportRoles.includes(ctx.role) ? <div className="record-details"><a className="quiet-link" href={'/w/'+ctx.workspace.id+'/reports/'+item.id+'/export'}>Download CSV <ArrowUpRight size={15}/></a></div> : null}
-      {item.snapshot.sources.length ? <details className="record-details"><summary>View source set</summary>
-        <ul>{item.snapshot.sources.map(source=><li key={source.name+source.provider}>{source.name} · {source.provider}</li>)}</ul>
-      </details> : null}
-      {canDelete && <div className="mt-3"><DeleteRecordDialog kind="report" name={item.title}
-        action={deleteWorkspaceRecord.bind(null,ctx.workspace.id,'report',item.id)}/></div>}
-    </article>})}</div> : <section className="panel"><Empty title="No report snapshots">Choose a reporting period to record its current source set and counts.</Empty></section>}
   </>
 }

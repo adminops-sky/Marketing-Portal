@@ -1,6 +1,6 @@
 "use client";
 
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   ChartContainer,
   ChartTooltip,
@@ -22,7 +22,6 @@ const dateLabel = new Intl.DateTimeFormat("en", {
 });
 const formatDay = (day: string) =>
   dateLabel.format(new Date(day + "T12:00:00Z"));
-const dashes = [undefined, "6 3", "2 3"];
 
 export function TaskStatusTrend({
   trend,
@@ -35,71 +34,53 @@ export function TaskStatusTrend({
     series.map(({ key, label, color }) => [key, { label, color }]),
   );
   return (
-    <>
-      <ChartContainer
-        className={styles.missionChart}
-        config={config}
-        aria-label="Daily task counts by current status"
+    <ChartContainer
+      className={styles.missionChart}
+      config={config}
+      aria-label="Daily task counts by current status"
+    >
+      <BarChart
+        accessibilityLayer
+        data={trend}
+        margin={{ left: 0, right: 12, top: 8, bottom: 0 }}
       >
-        <LineChart
-          accessibilityLayer
-          data={trend}
-          margin={{ left: 0, right: 12, top: 8, bottom: 0 }}
-        >
-          <CartesianGrid vertical={false} stroke="var(--line)" />
-          <XAxis
-            dataKey="day"
-            tickFormatter={formatDay}
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            minTickGap={26}
-          />
-          <YAxis
-            width={32}
-            tickLine={false}
-            axisLine={false}
-            allowDecimals={false}
-            domain={[0, "auto"]}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(value) =>
-                  typeof value === "string" ? formatDay(value) : value
-                }
-              />
-            }
-          />
-          {series.map(({ key }, i) => (
-            <Line
-              key={key}
-              dataKey={key}
-              type="monotone"
-              stroke={"var(--color-" + key + ")"}
-              strokeWidth={2}
-              strokeDasharray={dashes[i]}
-              dot={trend.length === 1}
-              activeDot={{ r: 4 }}
-              isAnimationActive={false}
+        <CartesianGrid vertical={false} stroke="var(--line)" />
+        <XAxis
+          dataKey="day"
+          tickFormatter={formatDay}
+          tickLine={false}
+          axisLine={false}
+          tickMargin={8}
+          minTickGap={26}
+        />
+        <YAxis
+          width={32}
+          tickLine={false}
+          axisLine={false}
+          allowDecimals={false}
+          domain={[0, "auto"]}
+        />
+        <ChartTooltip
+          cursor={{ fill: "var(--tint)" }}
+          content={
+            <ChartTooltipContent
+              labelFormatter={(value) =>
+                typeof value === "string" ? formatDay(value) : value
+              }
             />
-          ))}
-        </LineChart>
-      </ChartContainer>
-      <ul className={styles.trendLegend} aria-label="Chart series">
-        {series.map(({ key, label, color }, i) => (
-          <li key={key}>
-            <span
-              style={{
-                borderColor: color,
-                borderTopStyle: dashes[i] ? "dashed" : "solid",
-              }}
-              aria-hidden="true"
-            />
-            {label}
-          </li>
+          }
+        />
+        {series.map(({ key }) => (
+          <Bar
+            key={key}
+            dataKey={key}
+            fill={"var(--color-" + key + ")"}
+            stackId="tasks"
+            maxBarSize={36}
+            isAnimationActive={false}
+          />
         ))}
-      </ul>
-    </>
+      </BarChart>
+    </ChartContainer>
   );
 }

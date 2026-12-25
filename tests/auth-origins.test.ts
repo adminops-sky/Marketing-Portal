@@ -34,3 +34,15 @@ test('post-auth continuation never accepts an external or encoded redirect targe
   const invite = '1'.repeat(64)
   assert.equal(afterAuthPath(authContinuation(invite, null)), '/join?invite=' + invite)
 })
+
+test('hosted templates retain an explicit localhost redirect and bind invitation codes before appending token hashes',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  for (const [name,path] of [['signup-confirmation','confirm-email'],['password-recovery','reset-password'],['staff-invite','staff-invitation'],['staff-magic-link','staff-invitation']]) {
+    const template=await readFile('supabase/templates/'+name+'.html','utf8')
+    assert.ok(template.includes(local+'/auth/'+path),name)
+    assert.doesNotMatch(template,/sky-test|\.ConfirmationURL/)
+    if(path==='staff-invitation') {
+      assert.match(template,/eq \(len \$code\) 64[\s\S]*href="\{\{ .RedirectTo \}\}&amp;token_hash=/)
+    }
+  }
+})

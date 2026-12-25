@@ -1,3 +1,6 @@
+import { PermissionGroups, PermissionGroupsUnavailable, mayManagePermissionGroups } from './permission-groups'
+import { readPermissionGroups } from './permission-group-data'
+import { ReportsTo, reportingLines as loadReportingLines } from './reporting-lines'
 import { staffInvitationHistory } from '@/modules/workspace/staff-email'
 import { invitationRowKey, recentInvitationRows } from './staff-invitation'
 import { formatPortalTime } from '@/lib/portal-time'
@@ -34,6 +37,7 @@ import { StaffSupervisorField } from './staff-supervisor-field'
 import { StaffRowActions } from './staff-row-actions'
 import { MemberLifecycleControls } from './member-lifecycle-controls'
 import { RefreshInvitationsAtExpiry } from './staff-invitation-refresh'
+import { staffCrm, CrmUnavailable, StaffCrmEditor } from './staff-crm'
 import styles from './staff.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
@@ -45,7 +49,7 @@ type StaffInvitation = Omit<ApplicationDatabase['public']['Functions']['staff_in
 
 function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:{
   invitations:StaffInvitation[];departmentNames:Map<string,string>;roleNames:Record<Role,string>;
-  managers:(AssigneeOption & {role:string})[];ctx:Context
+  managers:(AssigneeOption & {role:string;department?:string|null})[];ctx:Context
 }) {
   const nextExpiry = invitations.reduce((first, invite) => Math.min(first,invite.status==='pending' && invite.expires_at ? Date.parse(invite.expires_at) : Infinity), Infinity)
   return <section className="panel" aria-labelledby="staff-invitations">
@@ -61,8 +65,10 @@ function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:
           const department = invite.department_code ? departmentNames.get(invite.department_code) ?? invite.department_code : 'Unassigned'
           const accepted = invite.status === 'accepted'
           const options=managers.filter(manager=>invite.member_role==='super_admin' ? manager.role==='super_admin'
-            : invite.member_role!=='md' || ['owner','admin'].includes(manager.role))
-            .map(manager=>({value:manager.id,label:manager.name}))
+            : invite.member_role==='md' ? ['owner','admin'].includes(manager.role)
+            : ['owner','admin','md','super_admin'].includes(manager.role) || (ctx.role==='owner' && manager.role==='head')
+              || manager.department===invite.department_code)
+            .map(manager=>({value:manager.id,label:[manager.name,manager.detail].filter(Boolean).join(' — ')}))
           const canEdit=invite.status==='pending' && ctx.sectionLevels.staff==='full' && (invite.member_role==='super_admin'?ctx.platformAdmin:
             ctx.role==='owner' || !['admin','md'].includes(invite.member_role))
           return <tr key={invitationRowKey(invite)}>
@@ -104,7 +110,7 @@ async function StaffFeatureAccess({ctx, member, back}: { ctx: Context; member: s
     ctx.db.rpc('staff_directory',{wid}).eq('member_id',member).maybeSingle(),
     ctx.db.rpc('staff_section_access',{wid,member}),
     ctx.db.rpc('workspace_member_custom_roles',{wid,member_ids:[member]}).maybeSingle(),
-    ctx.role==='owner' ? ctx.db.rpc('staff_function_access',{wid,member}) : null,
+    ctx.db.rpc('staff_function_access',{wid,member}),
   ])
   const backAction = <Link className={buttonVariants({variant:'outline',size:'lg'})} href={back}>
     <ArrowLeft aria-hidden="true"/> Back to staff
@@ -116,10 +122,14 @@ async function StaffFeatureAccess({ctx, member, back}: { ctx: Context; member: s
   if (!person.data) notFound()
   const name = person.data.display_name || person.data.email || 'Workspace member'
   const customRole = assignment.data
+  const roleName = customRole?.name ?? ctx.builtinRoles.find(role=>role.code===person.data?.member_role)?.name ?? person.data.member_role
+  const heading = <PageHeading title={name} description={'Primary role · '+roleName} action={backAction}/>
   if (customRole) return <>
-    <PageHeading title={name} description={'This member’s permissions come from the '+customRole.name+' role.'} action={backAction}/>
-    {ctx.role==='owner' && <Link className={buttonVariants({variant:'outline'})}
-      href={workspaceViewPath(wid,'roles')+'?role='+customRole.role_id}>Edit workspace role</Link>}
+    {heading}
+    <StaffCrmEditor ctx={ctx} member={member}/>
+    <PermissionGroups ctx={ctx} member={member}/>
+    <Link className={buttonVariants({variant:'outline'})}
+      href={workspaceViewPath(wid,'roles')+'?role='+customRole.role_id}>Edit workspace role</Link>
   </>
   if (access.error || functions?.error) return unavailable
   if (!access.data.length) notFound()
@@ -132,9 +142,11 @@ async function StaffFeatureAccess({ctx, member, back}: { ctx: Context; member: s
   if (rows.length !== workspaceFeatureKeys.length) return unavailable
 
   return <>
-    <PageHeading title={name} description="Set visibility and access for each section. Each level permits actions within this member’s role."
-      action={backAction}/>
-    <StaffFeatureForm key={member} workspace={wid} member={member} canSetLevels={ctx.role==='owner'}
+    {heading}
+    <StaffCrmEditor ctx={ctx} member={member}/>
+    <ReportsTo ctx={ctx} member={member}/>
+    {person.data.member_role!=='owner' && person.data.member_role!=='super_admin' && <PermissionGroups ctx={ctx} member={member}/>}
+    <StaffFeatureForm key={member+JSON.stringify(rows)} workspace={wid} member={member} canSetLevels
       staffRole={sourceAdmins.includes(person.data.member_role as Role)} rows={rows} functions={functions?.data ?? []}/>
   </>
 }
@@ -150,6 +162,11 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
   const department = typeof query.department === 'string' && /^[A-Z][A-Z0-9]{1,7}$/.test(query.department) ? query.department : ''
   const page = typeof query.page === 'string' && /^[1-9][0-9]{0,4}$/.test(query.page) ? Number(query.page) : 1
   const listFilters = memberPage('',department,page).slice(1)
+  if (query.crm !== undefined) {
+    const member=z.uuid().safeParse(query.crm)
+    if (!canManage || !member.success) notFound()
+    return <StaffCrmEditor ctx={ctx} member={member.data} back={memberPage(path,department,page)}/>
+  }
   if (query.details !== undefined) {
     const member = z.uuid().safeParse(query.details)
     if (!isOwner || !member.success) notFound()
@@ -164,11 +181,13 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
     .order('joined_at',{ ascending:false }).order('member_id').range((page-1)*pageSize,page*pageSize-1)
   if (department) membersQuery.eq('department_code',department)
 
-  const [destinations, members, lifecycle, departments, roles] = await Promise.all([
+  const [destinations, members, lifecycle, departments, roles, groups, crm] = await Promise.all([
     ctx.db.rpc('member_move_destinations',{wid}),membersQuery,
     staffInvitationHistory(ctx.db,wid),
     ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('is_core',{ascending:false}).order('name'),
-    isOwner ? ctx.db.rpc('workspace_custom_roles',{wid}) : null,
+    canManage ? ctx.db.rpc('workspace_custom_roles',{wid}) : null,
+    mayManagePermissionGroups(ctx) ? readPermissionGroups(ctx.db,wid) : null,
+    staffCrm(ctx),
   ])
   if (members.error || departments.error) throw new Error('Staff management is unavailable')
   const legacyInvitations=lifecycle.error ? await ctx.db.rpc('staff_invitation_details',{wid}) : null
@@ -180,7 +199,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
   const departmentNames = new Map(departments.data.map(row=>[row.code,row.name]))
   const photosAvailable = !!cloudinaryConfig()
   const ids = members.data.map(member=>member.member_id)
-  const [photos, workload, levels, profiles, assignments, reporting, reportingLines, managers, ownerCandidates] = await Promise.all([
+  const [photos, workload, levels, profiles, assignments, reporting, reportingLines, managers, ownerCandidates, supervisorsByMember] = await Promise.all([
     workspaceAvatarPhotos(ctx,ids),ownerStaffWorkload(ctx,ids),
     ids.length ? ctx.db.from('workspace_members').select('user_id,access_level').eq('workspace_id',wid).in('user_id',ids) : null,
     memberProfiles(ctx,ids),
@@ -190,6 +209,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
     staffManagerOptions(ctx,departmentNames),
     ctx.platformAdmin && members.data.some(member=>member.member_role==='owner' && member.member_id!==ctx.user)
       ? ctx.db.rpc('platform_user_accounts',{wid}).eq('approval_pending',false).order('display_name').order('member_id') : null,
+    loadReportingLines(ctx,ids),
   ])
   const roleError = roles?.error ?? assignments?.error
   if (roleError && !['PGRST202','42883'].includes(roleError.code)) throw new Error('Staff role assignments are unavailable')
@@ -205,10 +225,13 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
   return <>
     <PageHeading title="Staff management" description="Manage people, reporting lines and workspace access."
       action={<div className="flex flex-wrap gap-2">
-        {isOwner && <Link href={workspaceViewPath(wid,'roles')} className={buttonVariants({variant:'outline',size:'lg'})}>Workspace roles</Link>}
-        {isOwner && <Link href={memberPage(workspaceViewPath(wid,'departments'),department,page)}
-          className={buttonVariants({variant:'outline',size:'lg'})}><Building2 aria-hidden="true"/>Manage departments</Link>}
-        {canManage && (inviteRoles.length > 0 || ctx.platformAdmin) && <StaffInviteDialog workspace={wid} roles={inviteRoles}
+        <Link href={workspaceViewPath(wid,'roles')} className={buttonVariants({variant:'outline',size:'lg'})}>Workspace roles</Link>
+        <Link href={memberPage(workspaceViewPath(wid,'departments'),department,page)}
+          className={buttonVariants({variant:'outline',size:'lg'})}><Building2 aria-hidden="true"/>{isOwner ? 'Manage departments' : 'Departments'}</Link>
+        {canManage && (inviteRoles.length > 0 || ctx.platformAdmin) && <StaffInviteDialog
+          groups={groups?.status==='ready' ? groups.groups : []}
+          groupNotice={groups && groups.status!=='ready' ? <PermissionGroupsUnavailable failure={groups}/> : null}
+          owner={isOwner} workspace={wid} roles={inviteRoles}
           departments={departments.data} managers={managers ?? []} allowSuperAdmin={ctx.platformAdmin}/>}
       </div>}/>
     <section className={'panel mb-4 '+styles.memberPanel} id="staff-members" aria-labelledby="staff-members-heading">
@@ -227,6 +250,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
         <span>Supervisor choices could not load.</span>
         <a className="quiet-link underline" href={memberPage(path,department,page)+'#staff-members'}>Reload members</a>
       </div>}
+      {crm?.unavailable && <CrmUnavailable/>}
       {members.data.length ? <div className={styles.rosterContainer}>
         <table className={styles.roster} role="table" aria-labelledby="staff-members-heading"
           data-owner={isOwner || undefined} data-admin={!isOwner && canManage || undefined}>
@@ -247,8 +271,9 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
             const canManageRow = canManage && (!platformMember || ctx.platformAdmin) && member.member_id !== ctx.user && (isOwner || !['owner','admin','md'].includes(role))
             const canRemove = canManage && member.member_id!==ctx.user && (ctx.platformAdmin ||
               (!platformMember && (isOwner || (ctx.role==='admin' && role!=='owner'))))
-            const canEdit = canManageRow && !platformMember && role !== 'owner' && (isOwner || !customRole)
+            const canEdit = canManageRow && !platformMember && role !== 'owner'
             const resetEmail = staffRecoveryRecipient(ctx.role, ctx.user, member.member_id, member)
+            const crmAccess = crm?.roster?.get(member.member_id)
             const featureQuery = new URLSearchParams(listFilters)
             featureQuery.set('access',member.member_id)
             const detailQuery = new URLSearchParams(listFilters)
@@ -284,6 +309,13 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
                   {platformMember ? <><ShieldCheck size={14} aria-hidden="true"/>Super Admin</> : <bdi>{roleName}</bdi>}
                 </span>
                 {level && !platformMember && <small className={styles.accessLabel}>Default: {workspaceAccessLabels[level]}</small>}
+                {crmAccess && <div className={styles.accessLabel}>
+                  <Link className="quiet-link" prefetch={false} aria-label={'CRM access for '+name}
+                    href={path+'?crm='+member.member_id+(listFilters?'&'+listFilters:'')}>
+                    {crmAccess.member.code || crmAccess.member.administrator ? <>CRM · <bdi>{crmAccess.role}</bdi></> : 'Assign CRM access'}
+                  </Link>
+                  {crmAccess.visibility && <span className="block text-muted-foreground">{crmAccess.visibility}</span>}
+                </div>}
               </td>
               <td role="cell" className={styles.departmentCell}>
                 <span className={styles.cellLabel} aria-hidden="true">Department</span>
@@ -295,7 +327,8 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
                     current={currentSupervisor} options={currentSupervisor && !supervisors.some(option=>option.value===currentSupervisor)
                       ? [...supervisors,{value:currentSupervisor,label:line.supervisor_name || 'Current supervisor'}] : supervisors}
                     save={saveStaffSupervisor.bind(null,wid,member.member_id,line.reports_to)}/>
-                    : <bdi>{line?.supervisor_name || '—'}</bdi>}
+                    : <bdi>{supervisorsByMember?.get(member.member_id) ?? line?.supervisor_name ?? 'Unavailable'}</bdi>}
+                  {line && supervisors && currentSupervisor && <small className="block wrap-anywhere"><bdi>{supervisorsByMember?.get(member.member_id)}</bdi></small>}
                 </td>
                 {isOwner && <td role="cell" className={styles.workload}>
                   <span className={styles.cellLabel} aria-hidden="true">Workload</span>
@@ -306,8 +339,12 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
                   </> : '—'}
                 </td>}
               {canManage && <td role="cell" className={styles.actionsCell}><div className={styles.actions}>
+                {(role==='admin' && !platformMember || platformMember && ctx.platformAdmin) &&
+                  <Link className={buttonVariants({variant:'outline',size:'sm'})}
+                    href={workspaceViewPath(wid,'roles')+'#admin-'+member.member_id}
+                    aria-label={'Roles and groups for '+name}>Duties</Link>}
                 {isOwner && <Link className={buttonVariants({variant:'outline',size:'sm'})} href={path+'?'+detailQuery}
-                  aria-label={'Edit staff details for '+name}><Pencil aria-hidden="true"/>Edit details</Link>}
+                  aria-label={'Edit details for '+name}><Pencil aria-hidden="true"/>Edit details</Link>}
                 {(canEdit || canRemove) ? <StaffRowActions name={name} removalActions={canRemove && <MemberLifecycleControls
                   wid={wid} member={member.member_id} name={name} email={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? member.email : null} filters={listFilters}
                   workspaceName={ctx.workspace.name} roleLabel={roleName} keepsPlatformAccess={platformMember} owner={role==='owner'} platformAdmin={ctx.platformAdmin} successors={role==='owner' && ctx.platformAdmin
@@ -318,7 +355,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
                     memberRole={role} customRole={customRole} customRoles={roles?.data ?? []}
                     roles={assignableRoles.filter(option=>!option.archived || (!customRole && option.code===role))}
                     memberDepartment={member.department_code ?? ''} departments={departments.data}/>}
-                  {canEdit && !customRole && <Link className={buttonVariants({variant:'ghost',size:'sm'})} href={path+'?'+featureQuery}
+                  {canEdit && <Link className={buttonVariants({variant:'ghost',size:'sm'})} href={path+'?'+featureQuery}
                     aria-label={'Permissions for '+name}><ShieldCheck aria-hidden="true"/> Permissions</Link>}
                   {!platformMember && role !== 'owner' && resetEmail && <StaffPasswordResetDialog key={resetEmail} workspace={wid} member={member.member_id} email={resetEmail}/>}
                 </StaffRowActions> : !isOwner && <small>{member.member_id === ctx.user ? 'Your access' : 'Protected role'}</small>}

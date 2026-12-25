@@ -23,6 +23,9 @@ $$;
 create function private.workspace_feature_for(wid uuid,actor uuid,feature_name text) returns boolean language sql stable as $$
   select exists(select 1 from public.workspace_members where workspace_id=wid and user_id=actor)
 $$;
+create function private.can_use_workspace_feature(wid uuid,feature_name text) returns boolean language sql stable as $$
+  select private.workspace_feature_for(wid,auth.uid(),feature_name)
+$$;
 create function private.member_section_level(wid uuid,actor uuid,feature_name text) returns text language sql stable as $$
   select case when role in ('owner','admin') then 'full' else 'view' end
   from public.workspace_members where workspace_id=wid and user_id=actor
@@ -70,12 +73,63 @@ reset role;
 
 set local role authenticated;
 select public.google_set_enabled('20000000-0000-4000-8000-000000000001',true);
+reset role;
+-- Upgrade with an in-flight job and a retained historical snapshot.
+select public.google_write_grant('20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001',
+  'tag_manager',repeat('t',80),clock_timestamp());
+select set_config('fixture.stale',public.google_claim_sync(1)->0->>'lease',true);
+select set_config('fixture.retired',id::text,true) from public.google_report_mappings where source='tag_manager';
+insert into public.google_tag_snapshots(mapping_id,observed_at,live_version)
+  values(current_setting('fixture.retired')::uuid,now(),'{"id":"1"}');
+
+-- A workspace may receive diagnostic fields while Tag Manager is still active.
+\ir ../supabase/migrations/20261221190544_google_mapping_diagnostics.sql
+do $$ begin
+  if not exists(select from public.google_report_mappings where source='tag_manager' and sync_enabled
+    and lease::text=current_setting('fixture.stale') and last_error_code is null and last_request_id is null)
+    then raise exception 'Diagnostics interrupted the active mapping'; end if;
+end $$;
+\ir ../supabase/migrations/20261215110001_google_reporting.sql
+
+do $$
+declare
+  wid uuid:='20000000-0000-4000-8000-000000000001';
+  actor uuid:=auth.uid();
+  client uuid:='40000000-0000-4000-8000-000000000002';
+  mapping uuid:=current_setting('fixture.retired')::uuid;
+  token uuid:=current_setting('fixture.stale')::uuid;
+begin
+  if public.google_finish_sync(mapping,token,'ready','{"live":{"id":"2"}}',0)
+    or public.google_read_grant(wid,'tag_manager') is not null
+    or public.google_claim_sync(3)<>'[]' or public.google_claim_client_sync(wid,actor,client,'tag_manager',mapping)<>'[]'
+    or not exists(select 1 from public.google_tag_snapshots where mapping_id=mapping and live_version->>'id'='1')
+    or not exists(select 1 from private.google_sync_runs where id=token and status='interrupted')
+    then raise exception 'Retirement did not cancel jobs or preserve restricted history'; end if;
+  begin
+    perform public.google_save_mapping(wid,actor,client,'tag_manager','GTM-NEW','New',null,null,null,90,24,'',null);
+    raise exception 'New GTM mapping accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.google_write_grant(wid,actor,'tag_manager',repeat('x',80),clock_timestamp());
+    raise exception 'New GTM grant accepted';
+  exception when check_violation then null;
+  end;
+end $$;
+set local role authenticated;
+select public.google_set_enabled('20000000-0000-4000-8000-000000000001',false);
+select public.google_set_enabled('20000000-0000-4000-8000-000000000001',true);
 do $$
 begin
-  if (select count(*) from public.google_report_mappings)<>3 then raise exception 'Owner cannot read client resource IDs'; end if;
-  if not exists(select 1 from public.google_report_mappings
-    where source='tag_manager' and resource_id='GTM-ABCDEFG' and status='disconnected' and priorities='Compare published tags')
-    then raise exception 'Public Tag Manager ID and reporting priority were not staged'; end if;
+  if (select count(*) from public.google_report_mappings)<>2 or
+    public.google_grant_statuses('20000000-0000-4000-8000-000000000001')?'tag_manager'
+    or has_table_privilege(current_user,'public.google_tag_snapshots','select')
+    then raise exception 'Retired history is visible or active mappings lost'; end if;
+  begin
+    perform public.google_set_mapping_sync('20000000-0000-4000-8000-000000000001',current_setting('fixture.retired')::uuid,true);
+    raise exception 'Retired sync could be enabled';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.google_read_grant('20000000-0000-4000-8000-000000000001','ads');
     raise exception 'Authenticated user can call credential RPC';
@@ -122,7 +176,7 @@ begin
     '{"totals":{"clicks":11,"spend":8,"conversions":2},"rows":[{"grain":"campaign","dimensions":[{"key":"campaign","id":"1","label":"Launch"}],"metrics":{"clicks":11,"spend":8}}]}',0)
     then raise exception 'Replay failed'; end if;
   job := public.google_claim_sync(1)->0;
-  if not public.google_finish_sync(mapping,(job->>'lease')::uuid,'delayed',null,300) then raise exception 'Failed attempt was not recorded'; end if;
+  if not public.google_finish_sync(mapping,(job->>'lease')::uuid,'delayed','{"code":"rate","requestId":"request_17"}',300) then raise exception 'Failed attempt was not recorded'; end if;
 end $$;
 reset role;
 
@@ -133,6 +187,8 @@ declare
   day date:=current_setting('fixture.report_date')::date;
   snapshot jsonb:=public.google_report_rollup(current_setting('fixture.mapping')::uuid,day,day,day-1);
 begin
+  if not exists(select 1 from public.google_report_mappings where last_error_code='rate' and last_request_id='request_17')
+    then raise exception 'Missing scoped sync diagnostics'; end if;
   if snapshot->'days'->0->'metrics'->>'clicks' is distinct from '11' or snapshot->'rows'->0->'metrics'->>'clicks' is distinct from '11'
     then raise exception 'Totals changed after replay or failed attempt'; end if;
   if (select count(*) from public.google_report_mappings)<>1 then raise exception 'Same-workspace client mapping escaped scope'; end if;
@@ -148,7 +204,19 @@ begin
 end $$;
 reset role;
 update public.google_report_mappings set next_due_at=clock_timestamp() where source='ads';
-select set_config('fixture.google_tag_mapping',(select id::text from public.google_report_mappings where source='tag_manager'),true);
+do $$
+declare wid uuid:='20000000-0000-4000-8000-000000000001';
+  actor uuid:='30000000-0000-4000-8000-000000000001';
+  client uuid:='40000000-0000-4000-8000-000000000001';
+  revision uuid:=(public.google_read_grant(wid,'ads')->>'revision')::uuid;
+begin
+  perform public.google_save_mapping(wid,actor,client,'ads','9999999999','Another customer',null,'Africa/Cairo','EGP',90,24,'',revision);
+  perform public.google_save_mapping(wid,actor,client,'ads','9999999999','Same customer',null,'Africa/Cairo','EGP',90,24,'',revision);
+  if (select count(*) from public.google_report_mappings where source='ads')<>2 or
+    not exists(select 1 from public.google_report_days where mapping_id=current_setting('fixture.mapping')::uuid)
+    then raise exception 'Adding or editing a second resource deleted the first history'; end if;
+end $$;
+select set_config('fixture.analytics_mapping',(select id::text from public.google_report_mappings where source='ga4'),true);
 set local role service_role;
 do $$
 declare
@@ -156,14 +224,14 @@ declare
   owner_id uuid:='30000000-0000-4000-8000-000000000001';
   member_id uuid:='30000000-0000-4000-8000-000000000002';
   client uuid:='40000000-0000-4000-8000-000000000002';
-  mapping uuid:=current_setting('fixture.google_tag_mapping')::uuid;
+  mapping uuid:=current_setting('fixture.analytics_mapping')::uuid;
   found_job jsonb;
 begin
-  if public.google_claim_client_sync(wid,owner_id,client,'tag_manager',mapping)<>'[]' then
+  if public.google_claim_client_sync(wid,owner_id,client,'ga4',mapping)<>'[]' then
     raise exception 'A staged mapping could sync without a Google grant';
   end if;
   begin
-    perform public.google_claim_client_sync(wid,member_id,client,'tag_manager',mapping);
+    perform public.google_claim_client_sync(wid,member_id,client,'ga4',mapping);
     raise exception 'A member could claim a client mapping';
   exception when insufficient_privilege then null;
   end;
@@ -172,10 +240,10 @@ begin
     raise exception 'A mapping could be claimed as a different source';
   exception when insufficient_privilege then null;
   end;
-  perform public.google_write_grant(wid,owner_id,'tag_manager',repeat('b',80),clock_timestamp());
-  found_job:=public.google_claim_client_sync(wid,owner_id,client,'tag_manager',mapping)->0;
+  perform public.google_write_grant(wid,owner_id,'ga4',repeat('b',80),clock_timestamp());
+  found_job:=public.google_claim_client_sync(wid,owner_id,client,'ga4',mapping)->0;
   if found_job->>'id' is distinct from mapping::text then raise exception 'Wrong mapping claimed on demand'; end if;
-  if public.google_claim_client_sync(wid,owner_id,client,'tag_manager',mapping)<>'[]' then
+  if public.google_claim_client_sync(wid,owner_id,client,'ga4',mapping)<>'[]' then
     raise exception 'An active lease was acquired twice';
   end if;
   if public.google_claim_sync(1)->0->>'source' is distinct from 'ads' then
@@ -184,17 +252,17 @@ begin
   if not public.google_finish_sync(mapping,(found_job->>'lease')::uuid,'delayed',null,300) then
     raise exception 'On-demand claim did not use the shared lease';
   end if;
-  if public.google_claim_client_sync(wid,owner_id,client,'tag_manager',mapping)<>'[]' then
+  if public.google_claim_client_sync(wid,owner_id,client,'ga4',mapping)<>'[]' then
     raise exception 'On-demand sync ignored rate limiting';
   end if;
 end $$;
 reset role;
-update public.google_report_mappings set status='permission',next_due_at=now()-interval '1 hour',lease=null,lease_until=null;
+update public.google_report_mappings set status='permission',next_due_at=now()-interval '1 hour',lease=null,lease_until=null where sync_enabled;
 do $$
 declare item public.google_report_mappings;
 begin
   if public.google_claim_sync(3)<>'[]' then raise exception 'Scheduled jobs retried a permanent permission failure'; end if;
-  select * into strict item from public.google_report_mappings where source='tag_manager';
+  select * into strict item from public.google_report_mappings where source='ga4';
   if private.google_claim_due_sync(1,item.id)->0->>'id' is distinct from item.id::text then
     raise exception 'Explicit recheck could not recover a permission-paused mapping';
   end if;

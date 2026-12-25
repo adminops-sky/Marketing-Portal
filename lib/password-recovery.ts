@@ -27,12 +27,19 @@ export function staffRecoveryRecipient(actorRole: Role, actor: string, member: s
 
 type RecoveryCredentials = NonNullable<ReturnType<typeof passwordRecoveryCredentials>>
 
-export async function completePasswordRecovery(auth: Pick<SupabaseClient['auth'], 'verifyOtp' | 'updateUser'>,
-  credentials: RecoveryCredentials, password: string) {
-  const { data, error } = await auth.verifyOtp(credentials)
+export const recoverySession = z.object({
+  type:z.literal('recovery'), refresh_token:z.string().regex(/^[A-Za-z0-9_-]{12,512}$/), email:recoveryEmail,
+})
+
+export async function completePasswordRecovery(auth: Pick<SupabaseClient['auth'], 'verifyOtp' | 'updateUser' | 'refreshSession'>,
+  credentials: RecoveryCredentials | z.infer<typeof recoverySession>, password: string) {
+  const { data, error } = 'refresh_token' in credentials
+    ? await auth.refreshSession({refresh_token:credentials.refresh_token})
+    : await auth.verifyOtp(credentials)
   if (error?.status === 429) return 'rate'
   if (error || !data.session) return 'invalid'
 
+  if ('email' in credentials && data.user?.email?.toLowerCase()!==credentials.email) return 'invalid'
   const update = await auth.updateUser({ password })
   if (update.error?.code === 'same_password' || update.error?.code === 'weak_password') return 'password'
   if (update.error) return 'failed'

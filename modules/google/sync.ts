@@ -5,7 +5,7 @@ import type { Json } from '@/lib/database.types'
 import { serviceDatabase } from '@/lib/supabase'
 import { googleSources, type GoogleSource } from './contracts'
 import { getGoogleConfig, GoogleError, type GoogleConfig } from './oauth'
-import { fetchGoogleDay, fetchGoogleTagSnapshot, verifyGoogleResource } from './providers'
+import { fetchGoogleDay, verifyGoogleResource } from './providers'
 import { claimClientGoogleSync, grantConnection } from './server'
 
 const claims = z.array(z.object({
@@ -36,9 +36,6 @@ async function syncOne(db:Service,config:GoogleConfig,claim:Claim,interactive = 
     if (error) throw new GoogleError('unavailable')
     const work = preparation.parse(data)
     if (!work.valid) return 'interrupted'
-    if (source==='tag_manager') {
-      return await finish(db,claim,'ready',await fetchGoogleTagSnapshot(connection,resource.id))
-    }
     if (!work.date) return await finish(db,claim,'idle',null)
     const {rows,detailLimited} = await fetchGoogleDay(connection,source,resource,work.date)
     const totals = rows.find(row=>row.grain==='total')?.metrics
@@ -49,8 +46,8 @@ async function syncOne(db:Service,config:GoogleConfig,claim:Claim,interactive = 
     const outcome = error.accessDenied?'permission':error.code==='rate'?'delayed':'failed'
     const jitter = Math.floor(Math.random()*30)
     const delay = Math.max(error.retryAfter ?? 0, 60 * 2 ** Math.min(claim.failure_count,outcome==='permission'?10:8)+jitter)
-    const finished = await finish(db,claim,outcome,null,delay)
-    if (interactive && finished===outcome) throw error
+    const finished = await finish(db,claim,outcome,{code:error.code,requestId:error.requestId ?? null},delay)
+    if (interactive && (finished===outcome || error.accessDenied)) throw error
     return finished
   }
 }

@@ -20,7 +20,11 @@
 .voice .mentions, .share { font-variant-numeric:tabular-nums; }
 .share { inline-size:23%; min-inline-size:5rem; }
 .share strong { color:var(--text); }
-.share meter { margin-block-start:.4rem; }
+.brandShares { display:grid; gap:1rem; padding:0 1rem 1.25rem; font-size:.875rem; }
+.brandShares li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.375rem 1rem; overflow-wrap:anywhere; }
+.brandShares span { font-variant-numeric:tabular-nums; color:var(--muted-text); }
+.brandShares strong { color:var(--text); }
+.brandShares meter { grid-column:1/-1; block-size:.75rem; }
 .evidenceLinks { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; font-size:.8rem; font-weight:400; }
 .evidenceLinks a { display:flex; align-items:baseline; gap:.4rem; color:var(--muted-text); text-underline-offset:.18em; }
 .evidenceLinks a:hover, .evidenceLinks a:focus-visible { color:var(--text); text-decoration:underline; }

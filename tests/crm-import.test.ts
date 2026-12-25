@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { strToU8, zipSync } from 'fflate'
+import { accounts, readAccount } from '../modules/crm/import-api.ts'
+import { mapRows, matchColumns, objectSheet, readImport, tableFor } from '../modules/crm/import-data.ts'
+import type { Field } from '../modules/crm/journey.ts'
+
+test('CRM CSV handles BOM, multilingual quoted values, embedded newlines and owner/stage overrides',async()=>{
+  const csv = '\uFEFFRecord ID,Full Name,Phone,Owner,Stage,Note,Budget,Terms,Choices,Received at\r\n001,"Ali, علي",01023456789,Old,Open,"First\n""Second""",0,no,A|B,\r\n'
+  const [sheet] = await readImport(new File([csv],'leads.csv'))
+  const table = tableFor(sheet.data)
+  const fields:Field[] = [
+    {id:'b',type:'number',label:'Budget',target:'lead',section:''},
+    {id:'t',type:'checkbox',label:'Terms',target:'contact',section:''},
+    {id:'c',type:'multi',label:'Choices',target:'lead',section:''},
+  ]
+  const columns = matchColumns(table.headers,fields)
+  const result = mapRows(table,columns,{'owner:Old':'eligible','stage:Open':'new'},fields)
+  assert.deepEqual(result,[{ref:'001',name:'Ali, علي',phone:'01023456789',owner:'eligible',stage:'new',
+    note:'First\n"Second"',fields:{b:0,t:false,c:['A','B']}}])
+  assert.throws(()=>mapRows(table,{...columns,Owner:'name'},{},fields),/only once/)
+  assert.equal(matchColumns(['Phone'],fields,{Phone:'field:removed'}).Phone,'')
+  assert.equal(matchColumns(['Phone'],fields,{Phone:''}).Phone,'')
+})
+
+test('CRM workbook supports selecting a non-first sheet and reading platform submissions',async()=>{
+  const sheet = (value:string)=>strToU8(`<worksheet><sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>Submission ID</t></is></c></row>
+    <row r="2"><c r="A2" t="n"><v>${value}</v></c></row>
+    </sheetData></worksheet>`)
+  const xlsx = zipSync({
+    'xl/workbook.xml':strToU8('<workbook><sheets><sheet name="CRM" sheetId="1" r:id="rId1"/><sheet name="Social" sheetId="2" r:id="rId2"/></sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels':strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"/><Relationship Id="rId2" Target="worksheets/sheet2.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"/></Relationships>'),
+    'xl/worksheets/sheet1.xml':sheet('123'),
+    'xl/worksheets/sheet2.xml':sheet('456'),
+  })
+  const sheets = await readImport(new File([new Uint8Array(xlsx)],'export.xlsx'))
+  assert.deepEqual(sheets.map(sheet=>sheet.sheet),['CRM','Social'])
+  const table = tableFor(sheets[1].data)
+  assert.deepEqual(mapRows(table,matchColumns(table.headers,[]),{},[]),[{submission:'456'}])
+})
+
+test('CRM file parsing fails closed on oversized batches, ambiguous columns and malformed CSV',async()=>{
+  assert.throws(()=>tableFor([['a','a'],['1','2']]),/distinct/)
+  assert.throws(()=>tableFor([['a'],['1','2']]),/extra/)
+  const [sheet] = await readImport(new File(['id,name\n'+'1,customer\n'.repeat(102)],'export.csv'))
+  assert.throws(()=>tableFor(sheet.data),/100/)
+  await assert.rejects(readImport(new File(['id,name\n1,"broken'],'export.csv')),/quotation/)
+})
+
+test('CRM read-only connection lists scoped accounts and repeats one GET after interruption',async t=>{
+  const previous = process.env.CRM_IMPORT_CONNECTIONS
+  t.after(()=>{if(previous)process.env.CRM_IMPORT_CONNECTIONS=previous;else delete process.env.CRM_IMPORT_CONNECTIONS})
+  const source = {source:'History',account:'archive'}
+  const endpoint = {...source,wid:'a',url:'https://crm.invalid/records',token:'test-token'}
+  process.env.CRM_IMPORT_CONNECTIONS = JSON.stringify([endpoint])
+  const [sample] = accounts('b')
+  assert.deepEqual(accounts('a'),[sample,source])
+  assert.deepEqual(accounts('b'),[sample])
+  const filters = {recordType:'lead' as const,form:'Vehicles',from:'2026-03-01',to:'2026-03-31'}
+  const fixture = await readAccount('a',{...sample,...filters})
+  assert.equal(fixture.length,1)
+  const table = tableFor(objectSheet(fixture).data)
+  const apiRows = mapRows(table,matchColumns(table.headers,[]),{},[])
+  assert.equal(apiRows[0].submission,'F-01')
+  const [sheet] = await readImport(new File([[
+    'Record ID,Record type,Name,Phone,Interest,Campaign,Platform,Platform account,Form,Submission ID,Received at',
+    'L-01,lead,Example lead,+12025550101,Test drive,Spring,Facebook,Sample ads,Vehicles,F-01,2026-03-10T10:00:00Z',
+  ].join('\n')],'crm.csv'))
+  const file = tableFor(sheet.data)
+  assert.deepEqual(mapRows(file,matchColumns(file.headers,[]),{},[]),apiRows)
+  let calls=0
+  t.mock.method(globalThis,'fetch',async(url:URL,init:RequestInit)=>{
+    calls++
+    assert.equal(init.method,'GET')
+    assert.equal(init.redirect,'error')
+    assert.equal(init.body,undefined)
+    assert.equal(url.origin,'https://crm.invalid')
+    assert.equal(url.searchParams.get('form'),'Vehicles')
+    if(calls===1) throw Error('interrupted')
+    return Response.json({rows:fixture})
+  })
+  const request = {...source,...filters}
+  await assert.rejects(readAccount('b',request))
+  await assert.rejects(readAccount('a',{...request,from:'2026-04-01'}))
+  await assert.rejects(readAccount('a',request),/interrupted/)
+  assert.deepEqual(await readAccount('a',request),fixture)
+  process.env.CRM_IMPORT_CONNECTIONS = JSON.stringify([{...endpoint,url:'http://crm.invalid/'}])
+  await assert.rejects(readAccount('a',request))
+  assert.equal(calls,2)
+})

@@ -1,3 +1,5 @@
+import { Pagination } from '@/components/pagination'
+import { directoryPage } from '@/modules/workspace/data'
 import { formatPortalTime } from '@/lib/portal-time'
 import { ChevronDown, Download, FileUp, Upload } from 'lucide-react'
 import { Empty } from '@/components/fields'
@@ -23,25 +25,28 @@ function FileField({ id, label }: { id: string; label: string }) {
   </div>
 }
 
-async function getFiles(ctx: Context) {
+async function getFiles(ctx:Context,page:unknown) {
   const rows = () => ctx.db.from('workspace_assets')
-  const recent = 'id,object_name,byte_size,created_at'
   const filters = { workspace_id:ctx.workspace.id, state:'ready' }
-  const current = await rows().select('id,object_name,byte_size,created_at,object_revision').match(filters)
-    .order('created_at',{ascending:false}).order('id').limit(100)
-  if (!current.error) return { rows:current.data, needsMigration:false }
-  if (!['42703','PGRST204'].includes(current.error.code)) throw new Error('Workspace files unavailable')
-  const legacy = await rows().select(recent).match(filters).order('created_at',{ascending:false}).order('id').limit(100)
-  if (legacy.error) throw new Error('Workspace files unavailable')
-  return { rows:legacy.data.map(row => ({...row,object_revision:null})), needsMigration:true }
+  let needsMigration=false
+  const result=await directoryPage(page,100,'workspace files',async(from,to)=>{
+    const current=await rows().select('id,object_name,byte_size,created_at,object_revision').match(filters)
+      .order('created_at',{ascending:false}).order('id').range(from,to)
+    if (!current.error || !['42703','PGRST204'].includes(current.error.code)) return current
+    needsMigration=true
+    const legacy=await rows().select('id,object_name,byte_size,created_at').match(filters)
+      .order('created_at',{ascending:false}).order('id').range(from,to)
+    return {error:legacy.error,data:legacy.data?.map(row=>({...row,object_revision:null}))??null}
+  })
+  return {...result,needsMigration}
 }
 
-export async function Assets({ctx}:{ctx:Context}) {
+export async function Assets({ctx,page:requested}:{ctx:Context;page?:unknown}) {
   const workspace = ctx.workspace.id
   const enabled = Boolean(cloudinaryConfig())
   const canEdit = enabled && ctx.sectionLevels.assets !== 'view' && taskManagers.includes(ctx.role)
   const canDelete = canEdit && ctx.sectionLevels.assets === 'full'
-  const { rows, needsMigration } = await getFiles(ctx)
+  const { rows, needsMigration, page, hasNext } = await getFiles(ctx,requested)
 
   return <>
     <PageHeading title="Files" description="Upload and manage private workspace files."/>
@@ -56,7 +61,7 @@ export async function Assets({ctx}:{ctx:Context}) {
         </form>
       </details>
     </>}
-    <section className={'panel table-panel history '+styles.files} aria-label="Workspace files">
+    <section id="file-list" className={'panel table-panel history '+styles.files} aria-label="Workspace files">
       {rows.length ? <table><thead><tr><th scope="col">File</th><th className={styles.wide} scope="col">Size</th>
         <th className={styles.wide} scope="col">Added</th>{enabled && <th className={styles.manage} scope="col">Actions</th>}</tr></thead>
         <tbody>{rows.map(row => {
@@ -84,5 +89,7 @@ export async function Assets({ctx}:{ctx:Context}) {
         })}</tbody>
       </table> : <Empty title="No files in this workspace">{canEdit ? 'Upload a file to make it available here.' : 'Files shared with this workspace will appear here.'}</Empty>}
     </section>
+    {(page>1 || hasNext) && <Pagination label="File pages" page={page} hasNext={hasNext}
+      href={n=>'/w/'+workspace+'/assets?page='+n+'#file-list'}/>}
   </>
 }

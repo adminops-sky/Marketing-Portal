@@ -1,6 +1,6 @@
 import { canAdministerAccounts } from '@/modules/workspace/session'
 import Link from 'next/link'
-import { Box, BriefcaseBusiness, ChartNoAxesCombined, Radar } from 'lucide-react'
+import { Box, BriefcaseBusiness, ChartNoAxesCombined, Clock } from 'lucide-react'
 import { Brand } from '@/components/brand'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
@@ -12,18 +12,18 @@ import styles from './demo.module.css'
 export const metadata = { title:'Demo workspace' }
 
 const areas = [
-  { icon:ChartNoAxesCombined, title:'Brand Hub', detail:'Facebook and Instagram audience snapshots' },
-  { icon:Radar, title:'Market Intelligence', detail:'Competitor posts, audience comments, and a crisis alert' },
-  { icon:BriefcaseBusiness, title:'Mission Control', detail:'Projects, reviewed tasks, campaigns, and time entries' },
+  { icon:ChartNoAxesCombined, title:'Projects', detail:'Spring launch and brand guidelines' },
+  { icon:Clock, title:'Time log', detail:'Task time and a planning meeting' },
+  { icon:BriefcaseBusiness, title:'Mission Control', detail:'A campaign with five tasks at different stages' },
 ]
 
 export default async function DemoPage({ searchParams }: {
   searchParams: Promise<{ notice?: string; from?: string }>
 }) {
-  const [{ db }, query] = await Promise.all([authenticated(), searchParams])
-  const canCreate = await canAdministerAccounts()
+  const [{data:workspaceId,error},query,canCreate] = await Promise.all([
+    authenticated().then(({db})=>db.rpc('my_demo_workspace')),searchParams,canAdministerAccounts(),
+  ])
   const fromPlatform = query.from === 'platform'
-  const { data:workspaceId, error } = await db.rpc('my_demo_workspace')
   const status = error ? (
     ['42883','PGRST202'].includes(error.code)
       ? 'The demo workspace is waiting for a database update.'
@@ -50,14 +50,14 @@ export default async function DemoPage({ searchParams }: {
           </li>)}
         </ul>
         <div className={styles.footer}>
-          <p>Use a regular workspace to invite staff and connect live providers.</p>
+          <p>Demo records stay separate from your workspaces. Use a regular workspace to invite staff or connect providers.</p>
           {status && <p role="status" className={'notice '+(query.notice==='removed' && !error ? 'success' : 'warning')}>{status}</p>}
-          <div className={styles.actions}>
+          <div className={styles.actions} id="delete-demo">
           {workspaceId ? <>
             <Link className={buttonVariants({size:'lg'})} href={'/w/'+workspaceId}>Open demo workspace</Link>
             <RecordRemovalDialog label="Delete demo workspace" accessibleLabel="Delete demo workspace" pendingLabel="Deleting…" action={deleteDemoWorkspace.bind(null,fromPlatform)}
               size="lg" description="Delete the demo and any changes you made in it? Your other workspaces will keep their data."/>
-          </> : !error && canCreate && <form action={openDemoWorkspace.bind(null,fromPlatform)}><Submit>Create demo workspace</Submit></form>}
+          </> : !error && (canCreate ? <form action={openDemoWorkspace.bind(null,fromPlatform)}><Submit>Create demo workspace</Submit></form> : <p>Only an account administrator can create a demo workspace.</p>)}
             <Link className="quiet-link px-2 py-2 text-sm" href={fromPlatform ? '/platform' : '/'}>{fromPlatform ? 'Back to platform' : 'Back to portal'}</Link>
           </div>
         </div>

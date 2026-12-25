@@ -12,7 +12,23 @@ insert into public.workspaces(id,organization_id,name) values
  ('a4300000-0000-4000-8000-000000000001','a4200000-0000-4000-8000-000000000001','Approvals'),
  ('a4300000-0000-4000-8000-000000000002','a4200000-0000-4000-8000-000000000001','Unassigned');
 
-do $$ begin
+-- Repeated checks in one session must follow the actor and later changes.
+do $$
+declare
+  allowed uuid:='a4100000-0000-4000-8000-000000000001';
+  pending uuid:='a4100000-0000-4000-8000-000000000002';
+begin
+  for i in 1..8 loop
+    if private.account_is_approved(allowed) is not true or private.account_is_approved(pending) is not false
+      or private.account_is_approved(null) is not false then raise exception 'Approval state crossed actors'; end if;
+  end loop;
+  update auth.users set banned_until=now()+interval '1 day' where id=allowed;
+  if private.account_is_approved(allowed) is not false then raise exception 'Ban ignored'; end if;
+  update auth.users set banned_until=null where id=allowed;
+  if private.account_is_approved(allowed) is not true then raise exception 'Ban removal ignored'; end if;
+  update auth.users set deleted_at=now() where id=allowed;
+  if private.account_is_approved(allowed) is not false then raise exception 'Deletion ignored'; end if;
+  update auth.users set deleted_at=null where id=allowed;
   if private.account_is_approved('a4100000-0000-4000-8000-000000000004') then
     raise exception 'Disabled account retained an approved authorization state';
   end if;

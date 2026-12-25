@@ -1,0 +1,39 @@
+# Phase 03 · Manual sales journey
+
+The CRM has its own sidebar section. The active workspace still determines access, contacts, settings and history. The portal uses its existing Lyra theme, responsive sidebar, heading, form controls and record sheet. The page list in `modules/crm/pages.ts` drives navigation, feature search and direct-link checks.
+
+## Try the journey
+
+1. Sign in to the local portal and choose **Northstar Demo → CRM → Team Today**. Use fictional details. This workspace uses hosted data and saved entries persist.
+2. Choose **New lead**, enter the contact, source and interest, and check the owner, group and pipeline. The record opens after creation.
+3. Log a call outcome and schedule a follow-up. **Call** opens the device dialer and **Open WhatsApp** hands off to the agent’s app. Opening a link records no successful contact. Enter the actual outcome separately.
+4. Check **Follow-ups** and **Calendar**. Schedule a meeting from a record, mark attendance and enter the required feedback under **Meetings**. A scheduled task can remain actionable after closing the inquiry.
+5. On **Pipeline**, drag a card or use **Move to** and **Move**. Complete required fields and use **Progress** to qualify, submit for review, hand off or record a sale according to the pipeline.
+6. Review **Customers**, open the timeline and start a new inquiry for the same person. Check **Sales reports** for inquiry totals and permitted revenue by pipeline and currency.
+
+## Page map
+
+All paths below follow `/w/{workspace}/crm/`. The old CRM root redirects to the first permitted page. A saved `?lead=` link rechecks record access before showing a detail sheet.
+
+| Section | Pages and paths |
+| --- | --- |
+| CRM | Team Today · `team-today`, Today · `today`, Leads · `leads`, Customers · `customers`, Pipeline · `pipeline` |
+| CRM | Calendar · `calendar`, Follow-ups · `follow-ups`, Meetings · `meetings`, Sales reports · `reports` |
+| CRM settings | CRM access · `access`, CRM roles · `roles`, Agent visibility · `visibility`, Change history · `history` |
+| CRM settings | Profile fields · `fields`, Pipeline settings · `pipeline-settings`, Call settings · `call-settings`, Meeting feedback · `meeting-feedback` |
+
+Today shows personal assignments. Team Today shows the authorized team or workspace. Leads lists all inquiries within the viewer’s scope. Search inside a CRM page filters visible records. Portal search finds permitted feature pages. Record actions and history access are checked by the database.
+
+## Administration
+
+Phase 03 supersedes the explicit-grant requirement for approved Super Admins and workspace Admins in the earlier guides. They retain administrative access when assigned an operational role and groups. An ordinary workspace owner still needs a CRM grant. The independent CRM Admin role manages configuration without automatic sales record access.
+
+- Use **CRM settings → CRM access** to assign sales roles and groups. Use **CRM roles** to build a custom role and **Agent visibility** for assigned, shared queue or team visibility.
+- Use **Workspace settings → Workspace roles → Administrator assignments** for portal roles and permission groups. Assigning duties cannot grant platform administrator status. Workspace Admins manage their own workspace. Platform-only operations remain restricted.
+- Use **Change history** for CRM changes. Refresh before retrying a stale configuration edit.
+
+## Pilot limits and verification
+
+The sales desk loads the visible workspace records together. Add pagination before bulk ingestion. Deadline clocks use elapsed minutes, with defaults of 15 minutes to first attempt and 60 minutes to successful contact. Displays use Cairo time and date-time inputs use the device time zone. Automated escalations, live provider imports and AI qualification are outside this manual phase. There is no inventory or shared messaging inbox.
+
+The SQL suites in `tests/crm-journey.sql` and `tests/portal-admin-permissions.sql` exercise the migrations against local synthetic data. The CRM browser cases in `tests/browser/feature-routes.mjs` use isolated fixtures. Run browser fixtures in a disposable checkout without hosted credentials.

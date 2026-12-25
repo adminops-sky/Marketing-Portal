@@ -38,3 +38,12 @@ test('peak insights require a complete period and non-flat observations',()=>{
   assert.equal(googlePeakDay('ads',{complete:true,trend}), null)
   assert.equal(googlePeakDay('search_console',{complete:true,trend}), 'Clicks peaked at 8 on Dec 2, 2026.')
 })
+
+test('each Google headline appears in one related group, preserving CSV and detail metrics', async () => {
+  const { headlineGroups, sourceMetrics } = await import('./report-presentation.ts')
+  for (const source of ['ads', 'ga4', 'search_console'] as const) {
+    const groups = headlineGroups[source]
+    assert.deepEqual(groups.flatMap(group => group.metrics).sort(), [...sourceMetrics[source]].sort())
+    assert.ok(groups.every(group => group.metrics.length <= 4 && group.metrics.length >= 2))
+  }
+})

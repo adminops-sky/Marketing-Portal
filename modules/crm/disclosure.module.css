@@ -1,0 +1,39 @@
+details > summary.trigger {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-block-size: 3rem;
+  padding: .625rem .875rem;
+  cursor: pointer;
+  color: var(--text);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: start;
+}
+.trigger .content {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  overflow-wrap: anywhere;
+}
+.title { min-inline-size: 0; }
+.title > small { display: block; color: var(--muted-text); font-weight: 400; }
+.meta { color: var(--muted-text); font-size: .8125rem; font-weight: 500; }
+.icon, .chevron { display: inline-flex; flex: none; color: var(--muted-text); }
+.icon > svg { width: 1.125rem; height: 1.125rem; }
+details > summary.trigger:hover, details[open] > summary.trigger { background: var(--muted); }
+details > summary.trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+details[open] > .trigger { box-shadow: inset 3px 0 var(--primary); }
+details[open] > .trigger .chevron { rotate: 180deg; }
+.trigger:is(:hover,:focus-visible) .chevron, details[open] > .trigger :is(.icon,.chevron) { color: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .chevron { transition: rotate 150ms ease; }
+}
+@media (forced-colors: active) {
+  details[open] > .trigger { border-inline-start: 3px solid Highlight; }
+}

@@ -69,22 +69,23 @@ export type ManagementKpi = ReturnType<typeof buildManagementKpis>[number]
 
 export function managementEvidence(data: CommandCenterAnalytics): ManagementEvidence[] {
   const evidence: ManagementEvidence[] = []
-  const add = (subject: string, measure: string, suggestedAction: string) =>
-    evidence.push({ subject, measure, suggestedAction })
+  const add = (subject: string, measure: string, suggestedAction: string, kind?: ManagementKpiKind) =>
+    evidence.push({ subject, measure, suggestedAction, kind })
 
+  const taskCount = (count:number) => count===1 ? '1 task' : count+' tasks'
   const tasks = data.tasks
   if (tasks?.overdue) {
-    add('Overdue delivery', `${tasks.overdue} overdue tasks in your scope.`,
-      'Review the overdue queue with the assignees. Agree on a revised deadline or move blocked work to someone available.')
+    add('Overdue delivery', `${tasks.overdue} overdue ${tasks.overdue === 1 ? 'task' : 'tasks'} in your scope.`,
+      'Check what is delaying the oldest overdue task and agree on a deadline with its owner.', 'backlog')
   }
   const busiest = data.members.filter(member => member.overdue > 0).sort((a,b) => b.overdue - a.overdue)[0]
   if (busiest) {
-    add(busiest.name, `${busiest.overdue} overdue out of ${busiest.assigned} assigned tasks, ${busiest.finished} finished.`,
-      'Review the oldest overdue task together and agree on the next delivery date.')
+    add(busiest.name, `${busiest.overdue} overdue out of ${busiest.assigned} assigned ${busiest.assigned === 1 ? 'task' : 'tasks'}, ${busiest.finished} finished.`,
+      'Check which commitments can move to another teammate before assigning more work.')
   }
   if (tasks?.review) {
-    add('Review queue', `${tasks.review} tasks are awaiting review.`,
-      'Identify a reviewer for the oldest submissions and set aside a review window.')
+    add('Review queue', `${taskCount(tasks.review)} ${tasks.review===1?'is':'are'} awaiting review.`,
+      'Assign a reviewer to the oldest submission and set a review time.', 'review')
   }
   if (tasks) {
     const activeMembers = data.members.filter(member => member.active > 0)
@@ -96,16 +97,17 @@ export function managementEvidence(data: CommandCenterAnalytics): ManagementEvid
     }
   }
   if (tasks?.rated && tasks.rating !== null) {
-    add('Review quality', `Average task rating is ${tasks.rating.toFixed(1)} out of 5 across ${tasks.rated} rated tasks.`,
+    add('Review quality', `Average task rating is ${tasks.rating.toFixed(1)} out of 5 across ${tasks.rated} rated ${tasks.rated===1?'task':'tasks'}.`,
       'Read a sample of completed task reviews with the team and agree on one quality practice for the next assignment.')
   }
-  if (tasks?.assigned) {
-    add('Task delivery', `${tasks.finished} finished tasks out of ${tasks.assigned} tasks in scope.`,
-      'Review the unfinished work against the next delivery dates and confirm each owner’s next step.')
+  if (tasks?.assigned && tasks.finished < tasks.assigned) {
+    add('Task delivery', `${tasks.finished} of ${taskCount(tasks.assigned)} completed.`,
+      'Review the unfinished work against the next delivery dates and confirm each owner’s next step.', 'delivery')
   }
   const logged = data.members.reduce((sum, member) => sum + member.seconds, 0)
   if (logged) {
-    add('Tracked effort', `${(logged / 3600).toFixed(1)} hours logged by visible team members in this period.`,
+    const hours = (logged / 3600).toFixed(1)
+    add('Tracked effort', `${hours} ${hours==='1.0'?'hour':'hours'} logged by visible team members in this period.`,
       'Compare logged hours with upcoming commitments and ask the team where extra coverage would help.')
   }
   return evidence

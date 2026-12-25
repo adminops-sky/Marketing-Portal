@@ -35,7 +35,7 @@ export function WorkspaceRemovalControl({name,workspace,role,owner,successors,ac
     {keepsPlatformAccess && ' Their platform-wide Super Admin access stays active.'} Their account and work history stay intact. Their tasks here will become unassigned.</>
   return owner && successors ? <DetailSheet title="Remove workspace owner" label="Remove from workspace"
     accessibleLabel={'Remove workspace access for '+name} description="Choose how to keep this workspace owned." triggerSize="sm">
-    <RecordEditForm kind="account" submitLabel="Remove workspace access" action={action}>
+    <RecordEditForm kind="account" submitLabel="Remove workspace access" removalWarning={description} action={action}>
       <FormSelect label="New owner" name="successor" defaultValue="" options={[
         {value:'',label:'Keep another active owner'},...successors.map(person=>({value:person.id,label:person.name})),
       ]}/>

@@ -1,3 +1,4 @@
+import { ReportsTo } from './reporting-lines'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -30,9 +31,9 @@ async function profileProgress(ctx: Context, member: string) {
   return error ? null : data
 }
 
-function ProfileIdentity({ name, jobTitle, email, role, department, avatarEditor, photoUrl, own, platform }: {
+function ProfileIdentity({ name, jobTitle, email, role, department, avatarEditor, photoUrl, own, platform, reporting }: {
   name: string; jobTitle?: string | null; email?: string | null; role: string; department?: string | null
-  avatarEditor?: ReactNode; photoUrl?: string; own?: boolean; platform?: boolean
+  avatarEditor?: ReactNode; photoUrl?: string; own?: boolean; platform?: boolean; reporting:ReactNode
 }) {
   const Heading = own ? 'h2' : 'h1'
   return <section className={own ? styles.identity : `panel ${styles.identity}`} aria-labelledby="profile-name">
@@ -41,6 +42,7 @@ function ProfileIdentity({ name, jobTitle, email, role, department, avatarEditor
       <div className={styles.personText}>
         <Heading id="profile-name"><bdi>{name}</bdi></Heading>
         {jobTitle && <p><bdi>{jobTitle}</bdi></p>}
+        {reporting}
         {email && email !== name && <p className={styles.email}><bdi>{email}</bdi></p>}
       </div>
     </div>
@@ -112,7 +114,7 @@ async function TeamMemberProfile({ ctx, member, from }: { ctx: Context; member: 
       href={workspaceViewPath(ctx.workspace.id, back)}>
       <ArrowLeft aria-hidden="true"/> Back to {workspaceViewName(back, ctx.role, ctx.features)}
     </Link>
-    <ProfileIdentity name={display_name || email || 'Workspace member'} email={email} jobTitle={job_title}
+    <ProfileIdentity reporting={<ReportsTo ctx={ctx} member={member}/>} name={display_name || email || 'Workspace member'} email={email} jobTitle={job_title}
       platform={member_role==='super_admin'} role={member_role==='super_admin' ? 'Super Admin' : custom_role_name ?? ctx.roleNames[member_role as Role] ?? member_role}
       department={department_name} photoUrl={photos.get(member)}/>
     <ProfileHours ctx={ctx} member={member}/>
@@ -149,7 +151,7 @@ export async function Profile({ ctx, member, from }: { ctx: Context; member?: un
     <PageHeading title="Profile" description="Manage your photo and personal details across workspaces."/>
     <div className={styles.profile}>
       <div className="panel">
-        <ProfileIdentity name={displayName.trim() || email} jobTitle={jobTitle} email={email} role={role}
+        <ProfileIdentity reporting={<ReportsTo ctx={ctx}/>} name={displayName.trim() || email} jobTitle={jobTitle} email={email} role={role}
           department={department?.data?.name ?? ctx.department} own platform={ctx.platformAdmin}
           avatarEditor={<ProfileAvatar initial={displayName || email} revision={revision} size={72}/>}/>
         <ProfilePhotoEditor key={revision ?? 'no-photo'} action={photoAction} replacing={Boolean(revision)} available={photoAvailable}/>

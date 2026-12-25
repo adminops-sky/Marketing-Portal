@@ -1,7 +1,8 @@
+import { socialApps } from '@/modules/meta/app-config'
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { exchangeMetaCode } from '@/modules/meta/graph'
-import { getMetaConfig, metaCallbackPath, metaPortfolioPath, openMetaState } from '@/modules/meta/oauth'
+import { metaCallbackPath, metaPortfolioPath, openMetaState } from '@/modules/meta/oauth'
 import { metaDatabase } from '@/modules/meta/server'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { requireWorkspace } from '@/modules/workspace/session'
@@ -9,13 +10,13 @@ import { requireWorkspace } from '@/modules/workspace/session'
 const privateHeaders = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }
 
 export async function GET(request: NextRequest) {
-  const config = getMetaConfig(process.env)
+  const config = (await socialApps()).meta
   const admin = metaDatabase()
   if (!config || !admin) return new Response('Meta connection unavailable', { status: 503, headers: privateHeaders })
 
   const state = openMetaState(config.appSecret, request.cookies.get(config.cookieName)?.value ?? '',
     request.nextUrl.searchParams.get('state') ?? '')
-  if (!state) return new Response('Meta connection expired. Open Brand Portfolio to try again.',
+  if (!state) return new Response('Meta connection expired. Open Company Portfolio to try again.',
     { status: 400, headers: privateHeaders })
 
   const response = (status: string) => {

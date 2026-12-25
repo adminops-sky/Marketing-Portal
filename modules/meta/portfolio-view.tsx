@@ -1,21 +1,22 @@
+import { ConfirmAction } from '@/modules/workspace/record-controls'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
-import { FormSelect } from '@/components/ui/filter-select'
+import { CompanyInsights } from './social-view'
+import { socialApps } from './app-config'
 import 'server-only'
 import Link from 'next/link'
-import { after } from 'next/server'
 import { ChevronDown, ExternalLink, Facebook, Instagram, Link2, MessageSquare, RefreshCw } from 'lucide-react'
 import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { sourceAdmins } from '@/modules/workspace/contracts'
-import { workspaceViewPath } from '@/modules/workspace/navigation'
+import { workspaceViewName, workspaceViewPath } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
-import { MetaAccountDirectory, type AdReportSelection } from './account-directory'
-import { disconnectPortfolio, refreshPortfolio, selectPortfolioPage } from './actions'
-import { listMetaAccounts, metaAdAccountId, metaPostUrl, MetaGraphError, portfolioComments, readMetaAdReport } from './graph'
-import { getMetaConfig, metaPortfolioPath } from './oauth'
-import { metaDatabase, refreshMetaPortfolio } from './server'
+import { MetaAccountDirectory } from './account-directory'
+import { disconnectPortfolio, refreshPortfolio } from './actions'
+import { listMetaAccounts, metaPostUrl, portfolioComments } from './graph'
+import { metaPortfolioPath } from './oauth'
+import { metaDatabase } from './server'
 import styles from './portfolio.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
@@ -26,14 +27,28 @@ type Snapshot = {
 }
 
 const notices: Record<string, string> = {
+  mapped: 'Account connected. The first snapshot is queued.',
+  queued: 'Refresh queued for the next scheduled run.',
+  paused: 'Refreshes paused. Choose Refresh to resume.',
+  removed: 'Account disconnected and saved analytics removed.',
+  'mapping-failed': 'Could not connect that account. Verify ownership and authorize again.',
+  'change-failed': 'Could not change this account. Check permissions and retry after the current refresh or cooldown.',
+  'tiktok-setup': 'TikTok Login Kit requires server configuration and an approved HTTPS callback.',
+  'tiktok-confirm': 'Confirm your TikTok profile below within ten minutes.',
+  'tiktok-cancelled': 'TikTok authorization cancelled.',
+  'tiktok-access': 'Reconnect and grant access to your TikTok profile and public videos.',
+  'tiktok-failed': 'Could not verify this TikTok account. Try connecting again.',
+  'tiktok-unavailable': 'TikTok is unavailable. Try connecting later.',
+  'tiktok-rate': 'TikTok is limiting requests. Try again later.',
+  'tiktok-revoke': 'Account removed locally. Revoke app access in TikTok settings.',
   cancelled: 'Facebook authorization was cancelled.',
   expired: 'The Facebook authorization has expired. Reconnect to choose a Page.',
-  disconnected: 'Facebook was disconnected from this workspace.',
+  disconnected: 'Meta accounts were disconnected from this workspace.',
   failed: 'Could not complete the Meta connection. Try again.',
   'page-required': 'Choose a Facebook Page.',
   'page-unavailable': 'That Page is no longer available through this Facebook account.',
   permission: 'A workspace owner or administrator must complete the connection.',
-  rate: 'Too many Meta requests. Wait a minute and try again.',
+  rate: 'Too many connection requests. Wait a minute and try again.',
   selected: 'The Facebook Page was connected.',
   connected: 'Meta authorization is ready. Choose the Facebook Page to track.',
   'token-invalid': 'Meta could not verify this User access token. Use a current token for the portal’s Meta app.',
@@ -82,69 +97,53 @@ function Growth({ snapshots, field }: { snapshots: Snapshot[]; field: 'fb_follow
 async function loadPortfolio(ctx: Context, query: Query) {
   const wid = ctx.workspace.id
   const isAdmin = ctx.sectionLevels.portfolio==='full' && sourceAdmins.includes(ctx.role)
-  const config = getMetaConfig(process.env)
   const admin = metaDatabase()
-  const [result, authorization] = await Promise.all([
+  const [result, authorization, social, apps] = await Promise.all([
     ctx.db.from('meta_portfolios').select(portfolioColumns)
       .eq('workspace_id', wid).abortSignal(AbortSignal.timeout(8000)).maybeSingle(),
-    admin && config && isAdmin ? admin.rpc('get_meta_graph_token', { wid, actor_id: ctx.user }) : null,
+    admin && isAdmin ? ctx.db.rpc('social_meta_status',{wid}) : null,
+    ctx.db.rpc('social_accounts',{wid}),
+    isAdmin ? socialApps() : null,
   ])
-  if (result.error) throw new Error('Brand Portfolio could not load')
+  const config=apps?.meta
+  if (result.error) throw new Error('Company Portfolio could not load')
   const portfolio = result.data
   const status = typeof query.meta === 'string' ? query.meta : ''
 
-  if (admin && isAdmin && !['connected','pages','refresh-pending'].includes(status) && portfolio?.origin === 'graph'
-    && (portfolio.last_attempt === null || Date.now() - Date.parse(portfolio.last_attempt) >= 300_000)) {
-    after(async () => { await refreshMetaPortfolio(admin, wid) })
-  }
-
   const authorizationRow = authorization?.data?.[0]
-  const showPages = !!authorizationRow && (portfolio?.origin !== 'graph' || ['connected','pages','page-required','page-unavailable'].includes(status))
+  const showPages = !!authorizationRow && ['connected','pages','page-required','page-unavailable'].includes(status)
   const dailyRequest = portfolio ? Promise.resolve(ctx.db.from('meta_daily_metrics').select('day,collected_at,fb_followers,ig_followers,ig_media,instagram_id')
       .eq('workspace_id', wid).eq('page_id', portfolio.page_id).eq('origin', portfolio.origin)
       .order('day', { ascending: false }).limit(30)) : null
   const expired = Boolean(authorizationRow?.expires_at && Date.parse(authorizationRow.expires_at) <= Date.now())
 
   let directory: Awaited<ReturnType<typeof listMetaAccounts>> | null = null
-  let report: AdReportSelection | null = null
   let pageIssue: string | null = null
   if (admin && config && isAdmin && showPages && authorizationRow && !expired) {
     const budget = await ctx.db.rpc('take_meta_page_budget', { wid })
     if (budget.error) pageIssue = 'Meta accounts could not load. Try reloading.'
     else if (!budget.data) pageIssue = notices.rate
     else {
-      const token = authorizationRow.user_token
-      directory = await listMetaAccounts(config, token)
-      const selectedAd = metaAdAccountId.safeParse(query.ad)
-      if (selectedAd.success) {
-        const account = directory.ads.rows.find(account => account.id === selectedAd.data)
-        if (account) {
-          try {
-            report = { account, data: await readMetaAdReport(config, account.id, token), failure: null }
-          } catch (error) {
-            report = { account, data: null, failure: error instanceof MetaGraphError ? error.reason : 'unavailable' }
-          }
-        } else {
-          pageIssue = 'The selected ad account is unavailable through this Meta connection.'
-        }
-      }
+      const grant = await admin.rpc('get_meta_graph_token',{wid,actor_id:ctx.user})
+      const token = grant.data?.[0]?.user_token
+      if (token) directory = await listMetaAccounts(config,token)
+      else pageIssue = notices.expired
     }
   }
   const daily = await dailyRequest
   return {
-    wid, isAdmin, configured: !!admin, oauthConfigured: !!admin && !!config, hasUserToken:!!authorizationRow,
+    wid, isAdmin, tikTokReady:!!apps?.tiktok, configured: !!admin, oauthConfigured: !!admin && !!config, hasUserToken:!!authorizationRow && !!config,
     portfolio, status, showPages, connected: !!authorizationRow || portfolio?.origin==='graph', expired,
     authorizationFailed: !!authorization?.error, snapshots: daily?.data ?? [], dailyFailed: !!daily?.error,
-    directory, report, pageIssue,
+    directory, social, pageIssue,
   }
 }
 
 export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) {
   const {
-    wid, isAdmin, configured, oauthConfigured, hasUserToken, portfolio, status, showPages, connected, expired, authorizationFailed,
-    snapshots: storedSnapshots, dailyFailed, directory, report, pageIssue,
+    wid, isAdmin, tikTokReady, configured, oauthConfigured, hasUserToken, portfolio, status, showPages, connected, expired, authorizationFailed,
+    snapshots: storedSnapshots, dailyFailed, directory, social, pageIssue,
   } = await loadPortfolio(ctx, query)
-  const pages = directory?.pages.rows.filter(page => page.selectable) ?? []
   const snapshots = storedSnapshots.map(snapshot => portfolio?.origin === 'graph' && snapshot.instagram_id !== portfolio.instagram_id
     ? { ...snapshot, ig_followers: null, ig_media: null } : snapshot)
   const latest = snapshots[0]
@@ -158,54 +157,17 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
   </a> : null
 
   return <>
-    <PageHeading title="Brand Portfolio"
-      description="Track Facebook and Instagram growth and review the accounts authorized in Meta."/>
+    <PageHeading title={workspaceViewName('portfolio')}
+      description="Compare account activity and top content across reporting periods."
+      action={isAdmin && !!social.data?.length && <a href="#portfolio-connection" className={buttonVariants({variant:'outline',size:'lg'})}>
+        <Link2 aria-hidden="true"/>Connections
+      </a>}/>
     <div className={styles.stack}>
-    {Object.hasOwn(notices,status) && <p className={`notice ${['disconnected','selected','connected','refreshed'].includes(status) ? 'success' : 'warning'}`} role="status">
+    {Object.hasOwn(notices,status) && <p className={`notice ${['disconnected','selected','connected','refreshed','mapped','removed','queued','paused','tiktok-confirm'].includes(status) ? 'success' : 'warning'}`} role="status">
       {notices[status]}</p>}
     {authorizationFailed && <p className="notice warning" role="status">Facebook authorization could not be checked. Try reloading.</p>}
-    {(!portfolio || isAdmin) && <section className="panel" aria-labelledby="portfolio-connection">
-      <header className={styles.connection}>
-        <span className={styles.connectionIcon}><Link2 size={20} aria-hidden="true"/></span>
-        <div className={styles.connectionBody}>
-          <h2 id="portfolio-connection">{connected ? 'Facebook connection' : 'Connect a company Page'}</h2>
-          <p>{expired ? 'Your Facebook authorization has expired.'
-            : portfolio?.origin === 'graph' && connected ? 'Manage which Facebook Page is connected to this workspace.'
-            : connected ? 'Choose the Page you want to track in this workspace.'
-            : !isAdmin ? 'Ask a workspace owner or administrator to connect a Facebook Page.'
-            : 'Connect a Facebook Page you manage from Integrations.'}</p>
-        </div>
-        <div className={styles.connectionActions}>
-          {isAdmin && configured && connected && !expired && portfolio?.origin === 'graph' && !showPages &&
-            <form action={refreshPortfolio.bind(null, wid)}><Submit secondary><RefreshCw aria-hidden="true"/>Refresh data</Submit></form>}
-          {hasUserToken && !showPages && !expired &&
-            <Link prefetch={false} href={metaPortfolioPath(wid, 'pages') + '#meta-accounts'} className={buttonVariants({ variant:'outline', size:'lg', className:styles.action })}>View Meta accounts</Link>}
-          {isAdmin && ctx.features.includes('integrations') && <Link className={connected ? styles.inlineLink : buttonVariants({variant:'outline',size:'lg'})}
-            href={workspaceViewPath(wid,'integrations')+'#meta'}>{connected?'Manage Meta connection':'Connect with Page token'}</Link>}
-          {isAdmin && portfolio?.origin==='graph' && ctx.features.includes('campaigns') && <Link className={styles.inlineLink}
-            href={workspaceViewPath(wid,'campaigns')}>Import ad campaigns</Link>}
-          {connect}
-        </div>
-      </header>
-      {isAdmin && connected && <div className={styles.connectionOptions}>
-        {pageIssue && <p role="status">{pageIssue} <Link prefetch={false} className={styles.inlineLink} href={metaPortfolioPath(wid, 'pages')}>Reload accounts</Link></p>}
-        {pages.length > 0 && <form action={selectPortfolioPage.bind(null, wid)} className={styles.pagePicker}>
-            <FormSelect label="Managed Facebook Page" name="page_id" required placeholder="Select a Page"
-              defaultValue={pages.some(page=>page.id===portfolio?.page_id) ? portfolio?.page_id : ''}
-              options={pages.map(page=>({value:page.id,label:page.name}))}/>
-            <Submit>Connect selected Page</Submit>
-          </form>}
-        <details className={styles.disconnect}>
-          <summary>Disconnect Facebook <ChevronDown size={14} aria-hidden="true"/></summary>
-          <form action={disconnectPortfolio.bind(null, wid)}>
-            <p>Stop future Facebook and Instagram refreshes for this workspace.</p>
-            <Submit secondary>Disconnect this workspace</Submit>
-          </form>
-        </details>
-      </div>}
-    </section>}
-    {directory && <MetaAccountDirectory wid={wid} directory={directory} report={report}
-      selectedPage={portfolio?.origin === 'graph' ? portfolio.page_id : null}/>}
+    {social.error ? <p role="alert" className="notice warning">Could not load your company accounts. Try reloading.</p> :
+      <CompanyInsights ctx={ctx} query={query} accounts={social.data} canManage={isAdmin}/>}
     {portfolio && <>
       <section className="panel" aria-labelledby="portfolio-page">
         <header className={styles.portfolioHeader}>
@@ -239,40 +201,93 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
         {portfolio.origin === 'graph' && Object.hasOwn(syncIssues,portfolio.status) &&
           <p className={styles.syncIssue} role="status">{syncIssues[portfolio.status]}</p>}
       </section>
-      <div className={styles.detailGrid}>
-        <section className="panel" aria-labelledby="portfolio-snapshots">
-          <header className="panel-header"><div><h2 id="portfolio-snapshots">Daily snapshots</h2><p>Follower and post totals by date.</p></div></header>
-          {dailyFailed ? <Empty title="Snapshots could not load">Try reloading the portfolio.</Empty>
-            : snapshots.length ? <div className={styles.snapshotRegion} tabIndex={0} role="region" aria-label="Scrollable daily snapshots">
-              <table className={styles.snapshots}><thead><tr><th scope="col">Day</th><th scope="col">Facebook followers</th>
-                {igLinked && <><th scope="col">Instagram followers</th><th scope="col">Instagram posts</th></>}</tr></thead>
-                <tbody>{snapshots.map(snapshot => <tr key={snapshot.day}><th scope="row"><time dateTime={snapshot.day}>{formatPortalDate(snapshot.day)}</time></th>
-                  <td>{counter(snapshot.fb_followers)}</td>{igLinked && <><td>{counter(snapshot.ig_followers)}</td><td>{counter(snapshot.ig_media)}</td></>}</tr>)}</tbody>
-              </table></div>
-              : <Empty title="No snapshots yet">The first successful refresh starts your follower history.</Empty>}
-        </section>
-        <section className="panel" aria-labelledby="portfolio-comments">
-          <header className="panel-header"><div><h2 id="portfolio-comments">Recent comments</h2><p>Direct comments on your latest Facebook and Instagram posts.</p></div>
-            <MessageSquare size={18} aria-hidden="true"/></header>
-          {comments.length ? <ul className="divide-y divide-border">
-            {comments.map(comment => {
-              const url = metaPostUrl(comment.url)
-              return <li key={comment.platform + comment.id} className="px-4 py-3 wrap-anywhere">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <span className="badge">{comment.platform}</span>
-                  {comment.author && <bdi>{comment.author}</bdi>}
-                  <time className="text-muted-foreground" dateTime={comment.at}>{formatPortalTime(comment.at)}</time>
-                </div>
-                <p dir="auto" className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{comment.text}</p>
-                {url && <a href={url} target="_blank" rel="noopener noreferrer" className={`${styles.inlineLink} mt-2 text-xs`}>
-                  View post on {comment.platform} <ExternalLink size={12} aria-hidden="true"/>
-                </a>}
-              </li>
-            })}
-          </ul> : <Empty title="No direct comments to show">Comments will appear here as Meta returns them for your published posts.</Empty>}
-        </section>
-      </div>
+        <div className={styles.detailGrid}>
+          <section className="panel" aria-labelledby="portfolio-snapshots">
+            <header className="panel-header"><div><h2 id="portfolio-snapshots">Daily snapshots</h2><p>Follower and post totals by date.</p></div></header>
+            {dailyFailed ? <Empty title="Snapshots could not load">Try reloading the portfolio.</Empty>
+              : snapshots.length ? <div className={styles.snapshotRegion} tabIndex={0} role="region" aria-label="Scrollable daily snapshots">
+                <table className={styles.snapshots}><thead><tr><th scope="col">Day</th><th scope="col">Facebook followers</th>
+                  {igLinked && <><th scope="col">Instagram followers</th><th scope="col">Instagram posts</th></>}</tr></thead>
+                  <tbody>{snapshots.map(snapshot => <tr key={snapshot.day}><th scope="row"><time dateTime={snapshot.day}>{formatPortalDate(snapshot.day)}</time></th>
+                    <td>{counter(snapshot.fb_followers)}</td>{igLinked && <><td>{counter(snapshot.ig_followers)}</td><td>{counter(snapshot.ig_media)}</td></>}</tr>)}</tbody>
+                </table></div>
+                : <Empty title="No snapshots yet">The first successful refresh starts your follower history.</Empty>}
+          </section>
+          <section className="panel" aria-labelledby="portfolio-comments">
+            <header className="panel-header"><div><h2 id="portfolio-comments">Recent comments</h2><p>Direct comments on your latest Facebook and Instagram posts.</p></div>
+              <MessageSquare size={18} aria-hidden="true"/></header>
+            {comments.length ? <ul className="divide-y divide-border">
+              {comments.map(comment => {
+                const url = metaPostUrl(comment.url)
+                return <li key={comment.platform + comment.id} className="px-4 py-3 wrap-anywhere">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    <span className="badge">{comment.platform}</span>
+                    {comment.author && <bdi>{comment.author}</bdi>}
+                    <time className="text-muted-foreground" dateTime={comment.at}>{formatPortalTime(comment.at)}</time>
+                  </div>
+                  <p dir="auto" className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{comment.text}</p>
+                  {url && <a href={url} target="_blank" rel="noopener noreferrer" className={`${styles.inlineLink} mt-2 text-xs`}>
+                    View post on {comment.platform} <ExternalLink size={12} aria-hidden="true"/>
+                  </a>}
+                </li>
+              })}
+            </ul> : <Empty title="No direct comments to show">Comments will appear here as Meta returns them for your published posts.</Empty>}
+          </section>
+        </div>
     </>}
+    {(!portfolio || isAdmin) && <details className="panel workflow-fold"
+      open={Boolean((!social.data?.length && !portfolio) || expired || authorizationFailed || pageIssue || showPages || status || portfolio?.status==='access')}>
+      <summary>Account connections <ChevronDown size={16} aria-hidden="true"/></summary>
+      <section aria-labelledby="portfolio-connection">
+        <header className={styles.connection}>
+          <span className={styles.connectionIcon}><Link2 size={20} aria-hidden="true"/></span>
+          <div className={styles.connectionBody}>
+            <h2 id="portfolio-connection" className="scroll-mt-28" tabIndex={-1}>{connected ? 'Meta connection' : 'Facebook and Instagram'}</h2>
+            <p>{expired ? 'Your Facebook authorization has expired.'
+              : portfolio?.origin === 'graph' && connected ? 'Manage your company accounts and legacy Page connection.'
+              : connected ? 'Choose which company accounts to track in this workspace.'
+              : !isAdmin ? 'Ask a workspace owner or administrator to connect a Facebook Page.'
+              : 'Connect with Facebook to choose accounts or add a Page token in Integrations.'}</p>
+          </div>
+          <div className={styles.connectionActions}>
+            {isAdmin && configured && connected && !expired && portfolio?.origin === 'graph' && !showPages &&
+              <form action={refreshPortfolio.bind(null, wid)}><Submit secondary><RefreshCw aria-hidden="true"/>Refresh data</Submit></form>}
+            {hasUserToken && !showPages && !expired &&
+              <Link prefetch={false} href={metaPortfolioPath(wid, 'pages') + '#meta-accounts'} className={buttonVariants({ variant:'outline', size:'lg', className:styles.action })}>View Meta accounts</Link>}
+            {isAdmin && ctx.features.includes('integrations') && <Link className={connected ? styles.inlineLink : buttonVariants({variant:'outline',size:'lg'})}
+              href={workspaceViewPath(wid,'integrations')+'#meta'}>{connected?'Manage Meta connection':'Connect with Page token'}</Link>}
+            {isAdmin && portfolio?.origin==='graph' && ctx.features.includes('campaigns') && <Link className={styles.inlineLink}
+              href={workspaceViewPath(wid,'campaigns')}>Import ad campaigns</Link>}
+            {connect}
+          </div>
+        </header>
+        {isAdmin && connected && <div className={styles.connectionOptions}>
+          {pageIssue && <p role="status">{pageIssue} <Link prefetch={false} className={styles.inlineLink} href={metaPortfolioPath(wid, 'pages')}>Reload accounts</Link></p>}
+          <details className={styles.disconnect}>
+            <summary>Disconnect all Meta accounts <ChevronDown size={14} aria-hidden="true"/></summary>
+            <form action={disconnectPortfolio.bind(null, wid)}>
+              <p>Remove all Meta connections and their company snapshots from this workspace.</p>
+              <ConfirmAction label="Disconnect all Meta accounts"
+                description="Remove every Meta connection and its saved company snapshots from this workspace?"/>
+            </form>
+          </details>
+        </div>}
+      </section>
+      {directory && <MetaAccountDirectory wid={wid} directory={directory}/>}
+      {isAdmin && <section className="border-t" aria-labelledby="tiktok-connection">
+        <header className={styles.connection}>
+          <span className={styles.connectionIcon}><Link2 size={20} aria-hidden="true"/></span>
+          <div className={styles.connectionBody}>
+            <h2 id="tiktok-connection">TikTok</h2>
+            <p>{configured && tikTokReady
+              ? 'Sign in to the company profile and confirm it here to track public videos and follower totals.'
+              : 'A deployment administrator must configure TikTok Login Kit and Display API access.'}</p>
+          </div>
+          {configured && tikTokReady && <a className={buttonVariants({variant:'outline',size:'lg'})}
+            href={'/api/auth/tiktok/login?workspace='+wid}>Connect TikTok</a>}
+        </header>
+      </section>}
+    </details>}
     </div>
   </>
 }

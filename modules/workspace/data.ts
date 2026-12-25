@@ -1,7 +1,7 @@
 import 'server-only'
 import { normalizeSearch } from '@/modules/listening/scrapecreators'
 import type { ModelProvider } from '@/modules/listening/classify'
-import { requireWorkspace } from './session'
+import { canAdministerAccounts, requireWorkspace } from './session'
 import { durationBounds } from './duration-filter'
 import { periods,reviewStates,type TimeQuery } from './time-management'
 import type { TaskState } from './contracts'
@@ -24,13 +24,73 @@ export type Campaign = {id: string; project_id: string; name: string; objective:
 type Report = {id: string; title: string; created_at: string; period_start: string; period_end: string;
   snapshot: {signals: number; negative: number; reviewed: number; window_start?: string; window_end?: string;
     sources: {name: string; provider: string}[]}}
-type Sync = { id: string; source_id: string; state: string; created_at: string; credits: number | null; rows_saved: number;
+type Sync = { sources: {name:string} | null; id: string; source_id: string; state: string; created_at: string; credits: number | null; rows_saved: number;
   approval_triggered: boolean; scheduled: boolean; parent_signal_id: string | null }
 
-export async function projects(ctx: Context, selected?:string) {
-  const query = ctx.db.from('projects').select('id,name,brand,description').eq('workspace_id',ctx.workspace.id)
-  if (selected) query.eq('id',selected)
-  return read<Project[]>(await query.order('name').limit(100), 'projects')
+export async function workspaceShellContext(ctx: Context) {
+  const wid = ctx.workspace.id
+  const { data, error } = await ctx.db.rpc('portal_shell_context',{wid})
+  if (data && !error) return data
+  if (!error || !['PGRST202','42883'].includes(error.code)) throw new Error('Workspace menu unavailable')
+
+  // Support databases that have not installed the batched RPC yet.
+  const [menu, role, demo, canCreate] = await Promise.all([
+    ctx.db.from('workspaces').select('id,name').order('name').order('id').limit(101),
+    ctx.platformAdmin ? null : ctx.db.rpc('workspace_member_custom_roles',{wid,member_ids:[ctx.user]}),
+    ctx.db.rpc('my_demo_workspace'),
+    canAdministerAccounts(),
+  ])
+  return {
+    workspaces:read<{id:string;name:string}[]>(menu,'workspace menu'),
+    custom_role:role?.data?.[0]?.name, demo:demo.data===wid, can_create:canCreate, can_delete:ctx.role==='owner',
+  }
+}
+
+export async function directoryPage<T>(raw: unknown, size: number, operation: string,
+  fetchPage: (from:number,to:number) => PromiseLike<Result & {data:T[]|null}>) {
+  let page = typeof raw === 'string' && /^[1-9]\d{0,4}$/.test(raw) ? Number(raw) : 1
+  // PostgREST ranges are inclusive. One extra row avoids a full RLS count.
+  const load = () => fetchPage((page-1)*size,page*size)
+  let result = await load()
+  if (page>1 && (result.error?.code==='PGRST103' || (!result.error && !result.data?.length))) {
+    page=1
+    result=await load()
+  }
+  const rows=read<T[]>(result,operation)
+  return {rows:rows.slice(0,size),page,hasNext:rows.length>size}
+}
+
+function namePattern(term:string) {
+  return '%'+term.replace(/[\\%_]/g,ch=>'\\'+ch)+'%'
+}
+
+export function projectDirectory(ctx: Context, page:unknown, term:string) {
+  return directoryPage<Project>(page,100,'projects',(from,to)=>{
+    const query=ctx.db.from('projects').select('id,name,brand,description').eq('workspace_id',ctx.workspace.id)
+    if (term) query.ilike('name',namePattern(term))
+    return query.order('name').order('id').range(from,to)
+  })
+}
+
+export async function projectById(ctx:Context,id:string) {
+  return read<Project[]>(await ctx.db.from('projects').select('id,name,brand,description')
+    .eq('workspace_id',ctx.workspace.id).eq('id',id),'project')
+}
+
+export async function projects(ctx:Context) {
+  return read<Pick<Project,'id'|'name'>[]>(await ctx.db.from('projects').select('id,name')
+    .eq('workspace_id',ctx.workspace.id).order('name').order('id').limit(101),'project choices')
+}
+
+// A row may refer to a project beyond the current picker page.
+export async function projectNames(ctx:Context,ids:(string|null)[],loaded:Pick<Project,'id'|'name'>[]=[]) {
+  const names=new Map(loaded.map(project=>[project.id,project.name]))
+  const missing=[...new Set(ids.filter((id):id is string=>!!id && !names.has(id)))]
+  if (ctx.features.includes('projects') && missing.length) {
+    const {data}=await ctx.db.from('projects').select('id,name').eq('workspace_id',ctx.workspace.id).in('id',missing)
+    for (const row of data??[]) names.set(row.id,row.name)
+  }
+  return names
 }
 
 const missingColumn = (code?:string) => code==='42703' || code==='PGRST204'
@@ -104,20 +164,21 @@ export async function tasks(ctx: Context, mine: boolean, department: string | un
   return { rows, total:result.count ?? 0, reviewsReady, clientTasksReady, page:currentPage, durationError:null }
 }
 
-export async function timeTaskChoices(ctx: Context) {
-  function request(columns:string) {
-    return ctx.db.from('tasks').select(columns).eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
-      .order('due_on',{nullsFirst:false}).order('id').limit(150)
-  }
+export async function timeTaskChoices(ctx: Context, page:unknown) {
   const fields = 'id,title,project_id,projects(name)'
-  const current = await request(fields+',time_accounts(name)')
-  const legacy = current.error?.code==='PGRST200' || missingColumn(current.error?.code)
-  const rows = read<{id:string;title:string;project_id:string|null;projects?:{name:string}|null;time_accounts?:{name:string}|null}[]>(
-    legacy ? await request(fields) : current, 'timer task choices',
-  )
-  return rows.map(row=>({id:row.id,title:row.title,
+  function request<T extends string>(columns:T, from:number, to:number) {
+    return ctx.db.from('tasks').select(columns).eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
+      .order('due_on',{nullsFirst:false}).order('id').range(from,to)
+  }
+  const result = await directoryPage(page,150,'timer task choices',async (from,to)=>{
+    const current = await request(`${fields},time_accounts(name)`,from,to)
+    const legacy = current.error?.code==='PGRST200' || missingColumn(current.error?.code)
+    return legacy ? request(fields,from,to) : current
+  })
+  const rows: {id:string;title:string;project_id:string|null;projects?:{name:string}|null;time_accounts?:{name:string}|null}[] = result.rows
+  return {...result,rows:rows.map(row=>({id:row.id,title:row.title,
     destination:row.project_id ? (row.projects?.name ? 'Project · '+row.projects.name : 'Linked project')
-      : row.time_accounts?.name ? 'Client account · '+row.time_accounts.name : 'Linked client account'}))
+      : row.time_accounts?.name ? 'Client account · '+row.time_accounts.name : 'Linked client account'}))}
 }
 
 export async function signalForTask(ctx: Context, id: string) {
@@ -125,29 +186,55 @@ export async function signalForTask(ctx: Context, id: string) {
     .select('id,project_id,content').eq('workspace_id',ctx.workspace.id).eq('id',id).maybeSingle(), 'source signal')
 }
 
-export async function campaigns(ctx: Context,page:number,size:number) {
+export async function campaigns(ctx:Context,rawPage:unknown,size:number,term:string,status:string) {
   const columns = 'id,project_id,name,objective,starts_on,ends_on,status'
-  const offset = (page-1)*size
-  const query = (selected:string) => ctx.db.from('campaigns').select(selected,{count:'exact'})
-    .eq('workspace_id',ctx.workspace.id).order('starts_on',{ascending:false,nullsFirst:false}).order('id').range(offset,offset+size-1)
-  const withMeta = columns+',meta_campaign_id'
-  let result = await query(withMeta+',ai_category,ai_category_provider')
-  const categoriesReady = !['42703','PGRST204'].includes(result.error?.code ?? '')
-  if (!categoriesReady) result = await query(withMeta)
-  if (['42703','PGRST204'].includes(result.error?.code ?? '')) result = await query(columns)
-  return { rows:read<Campaign[]>(result,'campaigns'), total:result.count ?? 0, categoriesReady }
+  let page=typeof rawPage==='string' && /^[1-9]\d{0,4}$/.test(rawPage) ? Number(rawPage) : 1
+  const load = (selected:string) => {
+    const query=ctx.db.from('campaigns').select(selected,{count:'exact'}).eq('workspace_id',ctx.workspace.id)
+    if (term) query.ilike('name',namePattern(term))
+    if (status) query.eq('status',status)
+    return query.order('starts_on',{ascending:false,nullsFirst:false}).order('id').range((page-1)*size,page*size-1)
+  }
+  let selected=columns+',meta_campaign_id,ai_category,ai_category_provider'
+  let result=await load(selected)
+  const categoriesReady=!missingColumn(result.error?.code)
+  if (!categoriesReady) {
+    selected=columns+',meta_campaign_id'
+    result=await load(selected)
+    if (missingColumn(result.error?.code)) {
+      selected=columns
+      result=await load(selected)
+    }
+  }
+  if (page>1 && (result.error?.code==='PGRST103' || (!result.error && !result.data?.length))) {
+    page=1
+    result=await load(selected)
+  }
+  return {rows:read<Campaign[]>(result,'campaigns'),total:result.count ?? 0,categoriesReady,page}
 }
 
-export async function sources(ctx: Context) {
-  const result = await ctx.db.from('sources')
+export function sourceDirectory(ctx: Context, page:unknown) {
+  return directoryPage(page,100,'listening sources',(from,to)=>ctx.db.from('sources')
     .select('id,project_id,name,platform,reference,provider,eligibility,rights_note,last_success_at,continuation_available,listening_purpose,brand_name,time_account_id,next_collection_at,schedule_mode,schedule_minutes,schedule_local_time,scheduled_by')
-    .eq('workspace_id',ctx.workspace.id).order('name').order('id').limit(100)
+    .eq('workspace_id',ctx.workspace.id).order('name').order('id').range(from,to))
+}
+
+export async function sources(ctx:Context, selected?:string) {
+  const options = () => ctx.db.from('sources').select('id,name,provider,listening_purpose,eligibility,platform')
+    .eq('workspace_id',ctx.workspace.id)
+  const result = await options().neq('listening_purpose','competitor').order('name').order('id').limit(101)
   if (result.error) throw new Error('Listening sources are unavailable.')
-  return result.data
+  const rows=result.data.slice(0,100)
+  const more=result.data.length>100
+  if (!selected || rows.some(row=>row.id===selected)) return {rows,more}
+  const current=await options().eq('id',selected).maybeSingle()
+  if (current.error) throw new Error('Selected source is unavailable.')
+  if (current.data) rows.unshift(current.data)
+  return {rows,more}
 }
 
 export async function syncRuns(ctx: Context) {
-  return read<Sync[]>(await ctx.db.from('sync_runs').select('id,source_id,state,created_at,credits,rows_saved,approval_triggered,scheduled,parent_signal_id')
+  return read<Sync[]>(await ctx.db.from('sync_runs').select('id,source_id,state,created_at,credits,rows_saved,approval_triggered,scheduled,parent_signal_id,sources(name)')
     .eq('workspace_id',ctx.workspace.id).is('hidden_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(25),'collection history')
 }
 
@@ -163,7 +250,7 @@ export async function signals(ctx: Context, filters: {
 }) {
   const size = 20
   let query = ctx.db.from('signals')
-    .select('id,project_id,source_id,content,url,sentiment,review_status,observed_at,published_at,reactions,comment_count,shares,metrics_observed_at,evidence_kind,parent_signal_id,alert_type,segment,topic,summary,classification_method,sources!inner(listening_purpose)',{count:'exact'})
+    .select('id,project_id,source_id,content,url,sentiment,review_status,observed_at,published_at,reactions,comment_count,shares,metrics_observed_at,evidence_kind,parent_signal_id,alert_type,segment,topic,summary,classification_method,sources!inner(listening_purpose,name,provider,eligibility)',{count:'exact'})
     .eq('workspace_id',ctx.workspace.id)
   if (!filters.id && !filters.parent) query = query.neq('sources.listening_purpose','competitor')
   if (filters.id) query = query.eq('id', filters.id)
@@ -188,19 +275,22 @@ export async function signals(ctx: Context, filters: {
   return { rows: result.data, total: result.count ?? 0, size }
 }
 
-export async function reports(ctx: Context) {
-  return read<Report[]>(await ctx.db.from('reports').select('id,title,created_at,period_start,period_end,snapshot')
-    .eq('workspace_id',ctx.workspace.id).order('created_at',{ascending:false}).limit(50),'reports')
+export async function reports(ctx: Context, page:unknown) {
+  const result = await directoryPage(page,50,'reports',(from,to)=>ctx.db.from('reports')
+    .select('id,title,created_at,period_start,period_end,snapshot')
+    .eq('workspace_id',ctx.workspace.id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,to))
+  return {...result,rows:result.rows as Report[]}
 }
 
-export async function overview(ctx: Context) {
-  return read<{signals: number; negative: number; review_queue: number; open_tasks: number; projects: number; sources: number; last_sync: string | null;
-    series: {day: string; total: number}[]
-  }>(await ctx.db.rpc('overview',{ wid: ctx.workspace.id }),'overview')
-}
-
-export async function workspaceList(ctx: Context) {
-  return read<{id: string; name: string}[]>(await ctx.db.from('workspaces').select('id,name').order('name').limit(100),'workspace menu')
+export async function personalTotals(ctx: Context) {
+  const wid = ctx.workspace.id
+  const showProjects = ctx.features.includes('projects')
+  if (!showProjects && !ctx.listening) return {projects:null,sources:null,signals:undefined,negative:undefined,review_queue:undefined}
+  const result = await ctx.db.rpc('personal_dashboard_totals',{wid,show_listening:ctx.listening,show_projects:showProjects})
+  if (result.error && ['42883','PGRST202'].includes(result.error.code)) {
+    return read<NonNullable<typeof result.data>>(await ctx.db.rpc('overview',{wid}),'overview')
+  }
+  return read<typeof result.data>(result,'personal totals')
 }
 
 export async function directory(ctx: Context) {

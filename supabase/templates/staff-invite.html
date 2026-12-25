@@ -1,15 +1,19 @@
 {{ $staffPrefix := printf "%s/auth/staff-invitation?invite=" .SiteURL }}
+{{ $localPrefix := "http://localhost:3000/auth/staff-invitation?invite=" }}
+{{ $code := "" }}
+{{ if and (ge (len .RedirectTo) (len $staffPrefix)) (eq (slice .RedirectTo 0 (len $staffPrefix)) $staffPrefix) }}
+  {{ $code = slice .RedirectTo (len $staffPrefix) }}
+{{ else if and (ge (len .RedirectTo) (len $localPrefix)) (eq (slice .RedirectTo 0 (len $localPrefix)) $localPrefix) }}
+  {{ $code = slice .RedirectTo (len $localPrefix) }}
+{{ end }}
 <div style="max-width:520px;margin:24px auto;padding:24px;border-top:3px solid #a83c1f;font-family:Arial,sans-serif;color:#241c19;line-height:1.5">
   <p style="margin:0 0 24px;font-size:19px;font-weight:bold"><img src="{{ .SiteURL }}/logo-email.png" width="36" height="36" alt="" style="vertical-align:middle;margin-right:8px">Marketing Portal</p>
   <h1 style="margin:0 0 12px;font-size:25px;line-height:1.25">You’ve been invited</h1>
-  {{ if and (ge (len .RedirectTo) (len $staffPrefix)) (eq (slice .RedirectTo 0 (len $staffPrefix)) $staffPrefix) }}
+  {{ if eq (len $code) 64 }}
   <p style="margin:0 0 20px">Open your invitation to verify your email and join the workspace.</p>
   <p style="margin:0 0 20px"><a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}&amp;type=invite" style="display:inline-block;padding:10px 16px;background-color:#a83c1f;color:#fff;font-weight:bold;text-decoration:none">Open invitation</a></p>
-  {{ $code := slice .RedirectTo (len $staffPrefix) }}
-  {{ if eq (len $code) 64 }}
   <p style="margin:0 0 16px">Already signed in with this address? Enter this one-time code under Accept invitation.</p>
   <p style="word-break:break-all;margin:0 0 16px"><code>{{ $code }}</code></p>
-  {{ end }}
   <p style="margin:0;color:#625550;font-size:14px">This invitation expires in one hour and can be used once.</p>
   {{ else }}
   <p style="margin:0 0 20px">Open your invitation to confirm your email address.</p>

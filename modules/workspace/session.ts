@@ -17,8 +17,9 @@ export const canAdministerAccounts = cache(async () => {
   return data === true
 })
 
-export const hasPlatformAccess = cache(async () => {
-  const { db } = await authenticated()
+type PortalSession = Awaited<ReturnType<typeof authenticated>>
+
+const platformAccess = cache(async (db:PortalSession['db']) => {
   const { data, error } = await db.rpc('is_platform_admin')
   if (error && !['PGRST202', '42883'].includes(error.code)) {
     console.error('Platform access lookup failed', { code: error.code })
@@ -26,9 +27,15 @@ export const hasPlatformAccess = cache(async () => {
   return data === true
 })
 
-export const platformNavigationRole = cache(async () => {
-  if (await hasPlatformAccess()) return 'super-admin'
-  const { db, user } = await authenticated()
+export async function hasPlatformAccess() {
+  return platformAccess((await authenticated()).db)
+}
+
+export const platformNavigationRole = cache(async (session?:PortalSession) => {
+  const auth = session ?? await authenticated()
+  if (auth.approval!=='approved') return null
+  const { db, user } = auth
+  if (await platformAccess(db)) return 'super-admin'
   const { data, error } = await db.from('workspace_members').select('workspace_id')
     .eq('user_id', user).eq('role', 'admin').limit(1)
   if (error) throw new Error('Workspace Admin access lookup failed')
@@ -51,42 +58,60 @@ export async function workspaceEntry() {
   return { id:data?.workspace_id ?? null, error }
 }
 
-export const requireWorkspace = cache(async (id: string) => {
-  if (!z.uuid().safeParse(id).success) notFound()
-  const auth = await authenticated()
-  const membershipQuery = async () => {
-    const current = await auth.db.from('workspace_members').select('role,department_code,access_level')
-      .eq('workspace_id', id).eq('user_id', auth.user).maybeSingle()
-    if (!current.error || !['42703', 'PGRST204'].includes(current.error.code)) return current
-    const legacy = await auth.db.from('workspace_members').select('role,department_code')
-      .eq('workspace_id', id).eq('user_id', auth.user).maybeSingle()
-    return { error: legacy.error, data: legacy.data && { ...legacy.data, access_level: 'full' as const } }
+async function workspaceContext(auth:PortalSession,id:string) {
+  const {data,error}=await auth.db.rpc('portal_workspace_context',{wid:id})
+  if (!error) {
+    if (!data || data.workspace?.id!==id) notFound()
+    return [
+      {data:data.membership,error:null},{data:data.workspace,error:null},{data:data.features,error:null},
+      data.platform===true,{data:data.roles,error:null},{data:data.display_name,error:null},
+    ] as const
   }
-  const [membership, workspace, access, platformAdmin, roleOptions, accountName] = await Promise.all([
-    membershipQuery(),
+  // Older deployments expose only individual reads. Never retry a denied context with broader access.
+  if (!['PGRST202','42883'].includes(error.code)) {
+    if (error.code==='42501') notFound()
+    redirect('/workspace-access?workspace='+id+'&reason=retry')
+  }
+  return Promise.all([
+    auth.db.from('workspace_members').select('role,department_code,access_level')
+      .eq('workspace_id', id).eq('user_id', auth.user).maybeSingle(),
     auth.db.from('workspaces').select('id,name').eq('id', id).maybeSingle(),
     auth.db.rpc('workspace_feature_access',{wid:id}),
-    hasPlatformAccess(),
+    platformAccess(auth.db),
     auth.db.rpc('workspace_builtin_roles',{wid:id}),
     auth.db.rpc('current_account_display_name'),
   ])
+}
+
+// Route handlers can reuse their verified session without a second approval lookup.
+export const requireWorkspace = cache(async (id: string, session?:PortalSession) => {
+  if (!z.uuid().safeParse(id).success) notFound()
+  const auth = session ?? await authenticated()
+  if (auth.approval!=='approved') notFound()
+  const [membership,workspace,access,platformAdmin,roleOptions,accountName] = await workspaceContext(auth,id)
+  const schemaError = '/workspace-access?workspace=' + id + '&reason=schema'
+  if (membership.error && ['42703','PGRST204'].includes(membership.error.code)) redirect(schemaError)
   if (membership.error || workspace.error) {
     console.error('Workspace lookup failed', { membership:membership.error?.code, workspace:workspace.error?.code })
     throw new Error('Workspace lookup failed')
   }
-  const role = z.enum(workspaceRoles).safeParse(platformAdmin ? 'owner' : membership.data?.role)
+  // Platform administrators have owner-equivalent policy scope, independent of membership.
+  const membershipRole = membership.data?.role ?? null
+  const role = z.enum(workspaceRoles).safeParse(platformAdmin ? 'owner' : membershipRole)
   if (!role.success || !workspace.data) notFound()
   if (access.error) {
-    const reason = ['PGRST202','42883'].includes(access.error.code) ? 'schema' : 'retry'
-    redirect('/workspace-access?workspace=' + id + '&reason=' + reason)
+    if (['PGRST202','42883','42703','PGRST204'].includes(access.error.code)) redirect(schemaError)
+    redirect('/workspace-access?workspace=' + id + '&reason=retry')
   }
   const department = platformAdmin ? null : membership.data?.department_code ?? null
-  const defaultLevel = membership.data?.access_level ?? 'full'
+  if (!Array.isArray(access.data) || access.data.some(row =>
+    typeof row?.allowed !== 'boolean' || (row.allowed && !workspaceAccessLevels.includes(row.access_level))
+  )) redirect(schemaError)
   const bySection = new Map(access.data.map(row=>[row.feature,row]))
   const features = workspaceFeatureKeys.filter(feature=>bySection.get(feature)?.allowed)
   const sectionLevels = Object.fromEntries(workspaceFeatureKeys.map(feature=>{
     const section = bySection.get(feature)
-    return [feature, section?.allowed ? section.access_level ?? defaultLevel : 'view']
+    return [feature, section?.allowed ? section.access_level : 'view']
   })) as Record<WorkspaceFeature,WorkspaceAccessLevel>
   if (roleOptions.error && !['PGRST202','42883'].includes(roleOptions.error.code)) {
     console.error('Workspace role options lookup failed', { code: roleOptions.error.code })
@@ -97,12 +122,21 @@ export const requireWorkspace = cache(async (id: string) => {
   })
   const roleNames = Object.fromEntries(builtinRoles.map(option=>[option.code,option.name])) as typeof roleLabels
   const listening = features.includes('listening')
-  return { ...auth, displayName:accountName.data ?? auth.displayName, workspace: workspace.data, role: role.data, platformAdmin, sectionLevels, department, features, builtinRoles, roleNames, roleSettingsAvailable:!roleOptions.error, listening,
+  return { ...auth, displayName:accountName.data ?? auth.displayName, workspace: workspace.data, role: role.data, membershipRole, platformAdmin, sectionLevels, department, features, builtinRoles, roleNames, roleSettingsAvailable:!roleOptions.error, listening,
     listeningWrite: listening && sectionLevels.listening !== 'view' && canOpenListening(role.data,department) }
 })
 
 export async function requireWorkspaceFeature(id: string, feature: WorkspaceFeature, minimum: WorkspaceAccessLevel = 'view') {
   const ctx = await requireWorkspace(id)
   if (!ctx.features.includes(feature) || workspaceAccessLevels.indexOf(ctx.sectionLevels[feature]) < workspaceAccessLevels.indexOf(minimum)) notFound()
+  return ctx
+}
+
+export async function requireWorkspaceDeletion(wid:string) {
+  const ctx=await requireWorkspace(wid)
+  if (ctx.role==='owner') return ctx
+  if (ctx.role!=='admin') notFound()
+  const permission=await ctx.db.rpc('can_delete_workspace',{wid:ctx.workspace.id})
+  if (permission.error || permission.data!==true) notFound()
   return ctx
 }

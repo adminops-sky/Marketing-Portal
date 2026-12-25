@@ -1,5 +1,12 @@
 .trigger { inline-size:2.75rem; min-block-size:2.75rem; padding-inline:.5rem; }
-.triggerLabel { display:none; }
+.triggerLabel,.shortcut { display:none; }
+@container workspace-bar (min-width:58rem) {
+  .shortcut::before { content:attr(data-shortcut); }
+  .shortcut {
+    display:inline-block; margin-inline-start:1.25rem; padding:.125rem .35rem; line-height:1rem;
+    font-family:inherit; font-size:.6875rem; color:var(--muted-text); background:var(--surface); border:1px solid var(--line);
+  }
+}
 .dialog {
   position:fixed; inset-inline:0; inset-block-start:max(.625rem,env(safe-area-inset-top)); z-index:60;
   display:flex; flex-direction:column; gap:.625rem; inline-size:min(calc(100% - 1.25rem),34rem);

@@ -1,11 +1,14 @@
 'use server'
 
+import { managedApp, socialApps } from '@/modules/meta/app-config'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { sourceAdmins } from '@/modules/workspace/contracts'
+import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
-import { exchangeMetaUserToken, listManagedPages, metaPageId, MetaGraphError, metaUserToken, verifyMetaPageToken } from './graph'
-import { getMetaConfig, metaPageGraphConfig, metaPortfolioPath } from './oauth'
+import { listMetaAccounts, exchangeMetaUserToken, listManagedPages, metaPageId, MetaGraphError, metaUserToken, verifyMetaPageToken } from './graph'
+import { metaPortfolioPath } from './oauth'
+import { revokeTikTok, tiktokCredential } from './tiktok'
 import { metaDatabase, refreshMetaPortfolio } from './server'
 
 async function reserveMetaOAuth(ctx: Awaited<ReturnType<typeof requireWorkspaceFeature>>) {
@@ -16,7 +19,7 @@ async function reserveMetaOAuth(ctx: Awaited<ReturnType<typeof requireWorkspaceF
 
 export async function connectMetaPageToken(workspace: string, form: FormData) {
   const ctx = await requireWorkspaceFeature(workspace, 'integrations', 'full')
-  if (!sourceAdmins.includes(ctx.role) || !ctx.features.includes('portfolio')) notFound()
+  if (!sourceAdmins.includes(ctx.role) || !ctx.features.includes('portfolio') || ctx.sectionLevels.portfolio!=='full') notFound()
   const admin = metaDatabase()
   const input = z.object({page_id:metaPageId,token:metaUserToken}).safeParse(Object.fromEntries(form))
   if (!admin) redirect(metaPortfolioPath(workspace,'page-token-setup'))
@@ -25,7 +28,7 @@ export async function connectMetaPageToken(workspace: string, form: FormData) {
 
   let page
   try {
-    page = await verifyMetaPageToken(metaPageGraphConfig(process.env),input.data.page_id,input.data.token)
+    page = await verifyMetaPageToken((await socialApps()).page,input.data.page_id,input.data.token)
   } catch (error) {
     const reason = error instanceof MetaGraphError ? error.reason : 'unavailable'
     redirect(metaPortfolioPath(workspace,reason==='rate' ? 'rate' : 'page-token-'+reason))
@@ -41,7 +44,7 @@ export async function connectMetaToken(workspace: string, form: FormData) {
   const ctx = await requireWorkspaceFeature(workspace, 'portfolio', 'full')
   if (!sourceAdmins.includes(ctx.role)) notFound()
   const token = metaUserToken.safeParse(form.get('token'))
-  const config = getMetaConfig(process.env)
+  const config = (await socialApps()).meta
   const admin = metaDatabase()
   if (!config || !admin) redirect(metaPortfolioPath(workspace, 'setup'))
   if (!token.success) redirect(metaPortfolioPath(workspace, 'token-invalid'))
@@ -75,40 +78,71 @@ export async function refreshPortfolio(workspace: string) {
   redirect(metaPortfolioPath(workspace, refreshed ? 'refreshed' : 'refresh-pending'))
 }
 
-export async function selectPortfolioPage(workspace: string, form: FormData) {
+export async function chooseCompanyAccount(workspace:string,form:FormData) {
   const ctx = await requireWorkspaceFeature(workspace,'portfolio','full')
   if (!sourceAdmins.includes(ctx.role)) notFound()
-  const page = metaPageId.safeParse(form.get('page_id'))
-  if (!page.success) redirect(metaPortfolioPath(workspace, 'page-required'))
-  const config = getMetaConfig(process.env)
   const admin = metaDatabase()
-  if (!config || !admin) redirect(metaPortfolioPath(workspace, 'setup'))
-  const budget = await ctx.db.rpc('take_meta_page_budget', { wid: workspace })
-  if (budget.error) redirect(metaPortfolioPath(workspace, 'failed'))
-  if (!budget.data) redirect(metaPortfolioPath(workspace, 'rate'))
-
-  const authorization = await admin.rpc('get_meta_graph_token', { wid: workspace, actor_id: ctx.user })
-  if (authorization.error) redirect(metaPortfolioPath(workspace, 'failed'))
-  const record = authorization.data?.[0]
-  if (!record || (record.expires_at && Date.parse(record.expires_at) <= Date.now())) {
-    redirect(metaPortfolioPath(workspace, 'expired'))
+  const network = z.enum(['facebook','instagram','meta_ads','tiktok']).safeParse(form.get('network')).data
+  const selected = (network==='tiktok'?z.uuid():metaPageId).safeParse(form.get('account')).data
+  if (!admin || !network || !selected) redirect(metaPortfolioPath(workspace,'page-required'))
+  const budget = await ctx.db.rpc('take_meta_page_budget',{wid:workspace})
+  if (!budget.data) redirect(metaPortfolioPath(workspace,'rate'))
+  const args = {wid:workspace,actor_id:ctx.user}
+  let label:string|undefined
+  let token:string|null=null
+  let revision=selected
+  if (network!=='tiktok') {
+    const config = (await socialApps()).meta
+    if (!config) redirect(metaPortfolioPath(workspace,'setup'))
+    const authorization = await admin.rpc('get_meta_graph_token',args)
+    const record = authorization.data?.[0]
+    if (!record || (record.expires_at && Date.parse(record.expires_at)<=Date.now())) redirect(metaPortfolioPath(workspace,'expired'))
+    revision=record.revision
+    try {
+      if (network==='meta_ads') {
+        const {ads}=await listMetaAccounts(config,record.user_token)
+        const ad=ads.rows.find(account=>account.id===selected)
+        if (ad) label=ad.name||'Ad account '+ad.id
+      } else {
+        const pages=await listManagedPages(config,record.user_token)
+        const page=pages.find(p=>network==='instagram'?p.instagram?.id===selected:p.id===selected)
+        if (page) {
+          label=network==='instagram'?page.instagram?.username||page.name:page.name
+          if (network==='facebook') token=page.token
+        }
+      }
+    } catch (error) {
+      redirect(metaPortfolioPath(workspace,error instanceof MetaGraphError && error.reason==='rate'?'rate':'failed'))
+    }
+    if (!label) redirect(metaPortfolioPath(workspace,'page-unavailable'))
   }
+  const saved=await admin.rpc('social_connect',{...args,network,revision_id:revision,
+    external_key:selected,label:label??'',page_token:token})
+  if (!saved.data) redirect(metaPortfolioPath(workspace,'mapping-failed'))
+  redirect(metaPortfolioPath(workspace,'mapped')+'&account='+saved.data)
+}
 
-  let pages
-  try {
-    pages = await listManagedPages(config, record.user_token)
-  } catch (error) {
-    const status = error instanceof MetaGraphError && ['expired','rate'].includes(error.reason) ? error.reason : 'failed'
-    redirect(metaPortfolioPath(workspace, status))
+export async function manageCompanyAccount(workspace:string,account:string,form:FormData) {
+  const ctx=await requireWorkspaceFeature(workspace,'portfolio','full')
+  if (!sourceAdmins.includes(ctx.role) || !z.uuid().safeParse(account).success) notFound()
+  const command=z.enum(['disconnect','refresh','cancel']).safeParse(form.get('command')).data
+  if (!command) notFound()
+  if (command==='disconnect') {
+    const admin=metaDatabase()
+    if (!admin) redirect(metaPortfolioPath(workspace,'setup'))
+    const result=await admin.rpc('social_disconnect',{wid:workspace,account,actor_id:ctx.user})
+    if (result.error) redirect(metaPortfolioPath(workspace,'change-failed'))
+    const grant=tiktokCredential.safeParse(result.data).data
+    if (grant) {
+      const config=(await socialApps()).tiktok
+      if (!config) redirect(metaPortfolioPath(workspace,'tiktok-revoke'))
+      try { await revokeTikTok(config,grant.access_token) }
+      catch { redirect(metaPortfolioPath(workspace,'tiktok-revoke')) }
+    }
+    redirect(metaPortfolioPath(workspace,'removed'))
   }
-  const selected = pages.find(candidate => candidate.id === page.data)
-  if (!selected) redirect(metaPortfolioPath(workspace, 'page-unavailable'))
-  const { error } = await admin.rpc('select_meta_page', {
-    wid: workspace, actor_id: ctx.user, authorization_revision: record.revision,
-    selected_id: selected.id, selected_name: selected.name, selected_token: selected.token,
-    selected_ig_id: selected.instagram?.id ?? null, selected_ig_name: selected.instagram?.username || null,
-  })
-  redirect(metaPortfolioPath(workspace, error ? (error.code === 'PT409' ? 'expired' : 'failed') : 'selected'))
+  const result=await ctx.db.rpc('social_control',{wid:workspace,account,command})
+  redirect(metaPortfolioPath(workspace,result.data?(command==='cancel'?'paused':'queued'):'change-failed')+'&account='+account)
 }
 
 export async function disconnectPortfolio(workspace: string) {
@@ -116,4 +150,21 @@ export async function disconnectPortfolio(workspace: string) {
   if (!sourceAdmins.includes(ctx.role)) notFound()
   const { error } = await ctx.db.rpc('disconnect_meta_portfolio', { wid: workspace })
   redirect(metaPortfolioPath(workspace, error ? (error.code === 'PT429' ? 'rate' : 'failed') : 'disconnected'))
+}
+
+export async function saveSocialApp(wid:string,network:'meta'|'tiktok',form:FormData) {
+  const ctx=await requireWorkspaceFeature(wid,'integrations','full')
+  if (!ctx.platformAdmin || !ctx.features.includes('portfolio') || ctx.sectionLevels.portfolio!=='full'
+    || !['meta','tiktok'].includes(network)) notFound()
+  const finish=(state:string):never=>redirect(workspaceViewPath(wid,'integrations')+'?social='+state+'#meta')
+  const service=metaDatabase()
+  if (!service || managedApp(network)) return finish('managed')
+  const key=network==='meta'?/^\d{5,32}$/:/^[A-Za-z0-9_-]{4,128}$/
+  const data=z.object({app_key:z.string().trim().regex(key),app_secret:z.string().trim().regex(/^[!-~]{8,512}$/),
+    revision:z.union([z.literal(''),z.uuid()]),confirm:z.literal('on')}).safeParse(Object.fromEntries(form))
+  if (!data.success) return finish('invalid')
+  const {app_key,app_secret,revision}=data.data
+  const {error}=await service.rpc('save_social_app',{actor:ctx.user,network,app_key,app_secret,expected:revision||null})
+  if (error) return finish(error.code==='PT409'?'stale':error.code==='PT422'?'in-use':'failed')
+  finish(network)
 }

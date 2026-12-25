@@ -1,0 +1,170 @@
+import { ConfirmAction } from '@/modules/workspace/record-controls'
+import 'server-only'
+import Link from 'next/link'
+import { Empty } from '@/components/fields'
+import { Submit } from '@/components/submit'
+import { FormSelect } from '@/components/ui/filter-select'
+import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
+import type { requireWorkspace } from '@/modules/workspace/session'
+import { socialStatus, type Provider, type SocialAccount } from './social-contracts'
+import { field, numberAt, observationWindow, reportRows } from './social-math'
+import { chooseCompanyAccount, manageCompanyAccount } from './actions'
+import { SocialTrend } from './social-trend'
+import styles from './portfolio.module.css'
+
+const networks={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',meta_ads:'Meta ads'}
+const labels:Record<string,string>={
+  videoViews:'3-second video views',
+  posts:'Posts',followers:'Followers',likes:'Likes',comments:'Comments',shares:'Shares',saves:'Saves',
+  views:'Views',reach:'Reach',uniqueViewers:'Unique viewers',profileViews:'Profile views',interactions:'Interactions',
+  spend:'Spend',clicks:'Clicks',impressions:'Impressions',ctr:'CTR (%)',cpc:'CPC',cpm:'CPM',
+}
+const groups:Record<Provider,Record<string,string[]>>={
+  facebook:{Audience:['followers'],Viewing:['views','uniqueViewers','videoViews']},
+  instagram:{Profile:['followers','posts','profileViews'],Distribution:['views','reach'],Engagement:['interactions','saves','shares']},
+  tiktok:{Profile:['followers','posts','likes']},
+  meta_ads:{Delivery:['spend','impressions','clicks'],Efficiency:['ctr','cpc','cpm']},
+}
+const number=new Intl.NumberFormat('en',{maximumFractionDigits:2})
+const change=new Intl.NumberFormat('en',{maximumFractionDigits:2,signDisplay:'exceptZero'})
+const display=(n:number|null)=>n===null?'Unavailable':number.format(n)
+
+function preferredAccount(accounts:SocialAccount[]) {
+  return accounts.find(row=>row.last_success_at && !row.demo) ?? accounts.find(row=>row.last_success_at) ?? accounts[0]
+}
+
+export async function CompanyInsights({ctx,accounts,query,canManage}:{
+  ctx:Awaited<ReturnType<typeof requireWorkspace>>;accounts:SocialAccount[];query:Record<string,string|string[]|undefined>;canManage:boolean
+}) {
+  const wid=ctx.workspace.id
+  const mapped=accounts.filter(row=>row.status!=='confirm')
+  const candidate=accounts.find(row=>row.status==='confirm')
+  const selected=query.account===undefined
+    ? preferredAccount(mapped)
+    : mapped.find(row=>row.id===query.account)
+  const range=observationWindow(query.days,query.asOf)
+  const href='/w/'+wid+'/portfolio'
+  if (query.account!==undefined && !selected) return <section className="panel">
+    <Empty title="Company account unavailable">
+      This account is no longer available in this workspace.{' '}
+      <Link className="quiet-link" href={href+'?days='+range.size+'&asOf='+range.end}>View available accounts</Link>
+    </Empty>
+  </section>
+  const data=selected?await ctx.db.rpc('social_history',{wid,account:selected.id,first_day:range.previous,last_day:range.end}):null
+  const confirm=canManage && candidate && <form action={chooseCompanyAccount.bind(null,wid)} className={'panel '+styles.socialBar}>
+    <input type="hidden" name="network" value="tiktok"/>
+    <input type="hidden" name="account" value={candidate.id}/>
+    <p>Add TikTok profile <bdi>{candidate.display_name}</bdi> to <bdi>{ctx.workspace.name}</bdi>?</p>
+    <Submit>Confirm TikTok account</Submit>
+  </form>
+  if (!selected) return confirm||null
+  const provider=selected.provider
+  const paid=provider==='meta_ads'
+  const {trendFor,history,current,previous,delta,top,rank,observed,previousObserved}=reportRows(data?.data??[],range,provider)
+  const series=Object.values(groups[provider]).flat().map(key=>({
+    label:paid?'Rolling 30-day '+labels[key]:labels[key],
+    points:trendFor(key),
+  })).filter(entry=>entry.points.some(point=>point.value!==null))
+
+  const columns=paid?['clicks','impressions','spend','ctr','cpc','cpm']:provider==='facebook'?
+    ['likes','comments','shares']:['views','likes','comments','shares',...(provider==='instagram'?['saves']:[])]
+  const metrics=current?.metrics
+  const imported=field(metrics,'source')==='meta_daily_metrics'
+  const countries=field(metrics,'countries')
+  const conversions=field(metrics,'conversions')
+  const periodEnd=field(metrics,'periodEnd')
+  const stale=selected.last_success_at && range.now-Date.parse(selected.last_success_at)>36*3600000
+  return <>{confirm}
+    <section className={'panel '+styles.insights} aria-labelledby="social-account">
+      <nav className={styles.platforms} aria-label="Company platforms">
+        {Array.from(new Set(mapped.map(row=>row.provider))).map(network=>{
+          const account=provider===network ? selected : preferredAccount(mapped.filter(row=>row.provider===network))
+          return <Link key={network} prefetch={false} aria-current={provider===network?'page':undefined}
+            href={href+'?account='+account.id+'&days='+range.size+'&asOf='+range.end}>
+            {networks[network]}
+          </Link>
+        })}
+      </nav>
+      <form action={href} className={styles.filters} aria-label="Account and dates">
+        <FormSelect name="account" label="Company account" defaultValue={selected.id} options={mapped.map(row=>({
+          value:row.id,label:(row.demo?'Demo · ':'')+networks[row.provider]+' · '+row.display_name,
+        }))}/>
+        <FormSelect name="days" label="Observation window" defaultValue={String(range.size)}
+          options={['7','30','90'].map(value=>({value,label:value+' days'}))}/>
+        <label className="field">Through<input name="asOf" type="date" defaultValue={range.end} max={range.today} min="2010-01-01"/></label>
+        <Submit>Apply</Submit>
+      </form>
+      <header className={styles.portfolioHeader}>
+        <div>
+          <div className={styles.accountIdentity}>
+            <h2 id="social-account"><bdi>{selected.display_name}</bdi></h2>
+            <span className="badge">{selected.demo?'Demo data':socialStatus[selected.status]??'Status unavailable'}</span>
+            {stale && <span className={styles.stale}>Stale data</span>}
+          </div>
+          <p className={styles.sync}>
+            {selected.last_success_at && <span>Last sync <time dateTime={selected.last_success_at}>{formatPortalTime(selected.last_success_at)}</time> Cairo</span>}
+            {current && !data?.error && <span>{observed} of {range.size} days observed</span>}
+            {paid && current && <span>Rolling 30 days · {String(field(metrics,'currency')??'Currency unavailable')}</span>}
+          </p>
+        </div>
+        {canManage && !selected.demo && <form action={manageCompanyAccount.bind(null,wid,selected.id)} className={styles.connectionActions}>
+          {selected.status!=='access' && <>
+            {selected.status!=='refreshing' && <Submit secondary name="command" value="refresh">Refresh</Submit>}
+            {selected.status!=='paused' && <Submit secondary name="command" value="cancel">Pause</Submit>}
+          </>}
+          <details className={styles.disconnect}><summary>Disconnect</summary>
+            <p>Remove this account and its snapshots?</p>
+            <ConfirmAction name="command" value="disconnect" label="Confirm disconnect"
+              description={<>Disconnect <bdi>{selected.display_name}</bdi> and remove its saved analytics from this workspace?</>}/>
+          </details>
+        </form>}
+      </header>
+      {data?.error ? <Empty title="Snapshots could not load">Try again later.</Empty> :
+        !current ? <Empty title="No observations for this period">Choose another date or wait for a successful refresh.</Empty> : <>
+        <SocialTrend series={series} key={selected.id}/>
+        <div className={styles.metricGroups}>
+          {Object.entries(groups[provider]).map(([title,keys])=><section key={title} className={styles.metricGroup}>
+            <h3>{title}</h3>
+            <dl className={styles.metrics}>
+              {keys.map(key=>{
+                const difference=delta(key)
+                const value=numberAt(metrics,key)
+                return <div key={key}><dt>{labels[key]}</dt><dd>
+                  {value===null?<span>Unavailable</span>:<strong>{display(value)}</strong>}
+                  {difference!==null && <small>{change.format(difference)}{key==='ctr'?' pp':''} vs previous</small>}
+                </dd></div>
+              })}
+            </dl>
+          </section>)}
+        </div>
+        <header className="panel-header border-t"><div>
+          <h3>{paid?'Campaigns and ads':'Top content'} by {provider==='facebook'?'reactions':labels[rank].toLowerCase()}</h3>
+          <p>{paid?'Rolling 30-day ad performance.':'Lifetime counts for sampled posts published during this window.'}</p>
+        </div></header>
+        {top.length ? <div className={styles.accountTableRegion} role="region" aria-label="Company content performance" tabIndex={0}>
+          <table className={styles.accountTable}><thead><tr><th scope="col">{paid?'Campaign / ad':'Post'}</th>
+            {columns.map(key=><th key={key} scope="col">{key==='likes'&&provider==='facebook'?'Reactions':labels[key]}</th>)}</tr></thead>
+            <tbody>{top.map(post=><tr key={String(field(post,'id'))}>
+              <th scope="row"><bdi>{String(field(post,'title'))}</bdi></th>
+              {columns.map(key=><td key={key}>{display(numberAt(post,key))}</td>)}
+            </tr>)}</tbody></table>
+        </div> : <p className={styles.socialNote}>No matching content in this observation.</p>}
+        {history && <SocialTrend series={[history]} history/>}
+        <footer className={styles.method}>
+          <p className={styles.socialNote}>Observed {formatPortalTime(current.observed_at)} Cairo.
+            {previous?' Changes since '+formatPortalDate(previous.day)+' in the previous period.':' No observation in the previous period.'}</p>
+          <p className={styles.socialNote}>{previousObserved} of {range.size} days observed in the previous period.
+            {paid?' Trends include only observations in the current account currency.':''}</p>
+          {imported ? <p className={styles.socialNote}>Imported from saved Meta observations. Only measured account totals are available.</p> : paid ? <p className={styles.socialNote}>Paid delivery · {String(field(metrics,'currency')??'Currency unavailable')} ·
+            {' '}{String(field(metrics,'start')??'')} – {String(field(metrics,'end')??'')} in the ad account’s timezone.</p> :
+            provider!=='tiktok' && <p className={styles.socialNote}>Followers and posts are totals. Other figures cover one provider day
+              {typeof periodEnd==='string'?' ending '+periodEnd:''} and may include promoted distribution.</p>}
+        {Array.isArray(countries) && countries.length>0 && <p className={styles.socialNote}>Follower countries · last 30 days · {countries.map(row=>
+          String(field(row,'country'))+' '+display(numberAt(row,'followers'))).join(' · ')}</p>}
+        {paid && <p className={styles.socialNote}>Conversions by type · {Array.isArray(conversions)&&conversions.length>0?conversions.map(row=>
+          String(field(row,'type'))+' '+display(numberAt(row,'count'))).join(' · '):'Unavailable'}</p>}
+        </footer>
+      </>}
+    </section>
+  </>
+}

@@ -85,7 +85,33 @@ declare
   portal_counts jsonb;
   delegated jsonb;
 begin
+  if public.personal_dashboard_totals(outside,true,true) is not null
+    or public.personal_dashboard_totals(wid,true,true) is distinct from (public.overview(wid)-'series'-'last_sync'-'open_tasks')
+    or public.personal_dashboard_totals(wid,false,true) ? 'signals'
+    then raise exception 'Personal totals mismatch'; end if;
+  if public.portal_shell_context(outside) is not null
+    or public.portal_shell_context(wid)#>>'{workspaces,0,id}' is distinct from wid::text
+    or jsonb_array_length(public.portal_shell_context(wid)->'workspaces')<>1
+    then raise exception 'Unauthorized workspace in switcher'; end if;
+  if public.management_advisor_settings(wid,null,null,null)->>'priority' is distinct from 'balanced'
+    then raise exception 'Incorrect advisor default'; end if;
+  perform public.management_advisor_settings(wid,'Review decisions','Check for delays','delivery');
   perform public.management_advisor_pilot(wid,true);
+  if public.management_advisor_settings(wid,null,null,null) is distinct from
+    '{"instructions":"Review decisions","criteria":"Check for delays","priority":"delivery","pilot":true}'::jsonb
+    then raise exception 'Guidance was not preserved'; end if;
+  begin
+    perform public.management_advisor_settings(outside,'','','delivery');
+    raise exception 'Foreign guidance changed';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.management_advisor_settings(wid,repeat('x',1201),'','delivery');
+    raise exception 'Oversized guidance accepted';
+  exception when check_violation then null; end;
+  begin
+    perform public.management_advisor_settings(wid,'','','unsupported');
+    raise exception 'Invalid priority accepted';
+  exception when check_violation then null; end;
   if period#>>'{accounts,0,assigned}' is distinct from '0' or period#>>'{accounts,0,created_at}' is null
     then raise exception 'Client totals missing'; end if;
   if jsonb_array_length(public.mission_control_period(wid,false,true,false,today,today)->'queue')<>1
@@ -209,6 +235,10 @@ declare
   wid uuid := pg_temp.fixture_id('workspace');
   mine jsonb := public.mission_control_summary(wid,true,true,false);
 begin
+  begin
+    perform public.management_advisor_settings(wid,'','','review');
+    raise exception 'Member changed guidance';
+  exception when insufficient_privilege then null; end;
   if (public.dashboard_listening_activity(wid,(now() at time zone 'Africa/Cairo')::date,
     (now() at time zone 'Africa/Cairo')::date)->'series'->0->>'total')::integer is distinct from 1
     then raise exception 'Personal Listening did not count the member-visible signal'; end if;

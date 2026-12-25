@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { timeFilters } from './time-management.ts'
+import { timeCapabilities, timeFilters } from './time-management.ts'
 
 // These explicit values must compile; generic fallback inference must not narrow
 // a filter's public return type to its default value.
 type Filters = ReturnType<typeof timeFilters>
-const scopes: Filters['scope'][] = ['mine', 'visible', 'review']
+const scopes: Filters['scope'][] = ['mine', 'visible', 'direct', 'review']
 const kinds: Filters['kind'][] = ['all', 'task', 'meeting']
 const statuses: Filters['status'][] = ['all', 'pending', 'approved', 'returned']
 const periods: Filters['period'][] = ['all', 'today', 'week', 'last', '2w', '30']
@@ -39,4 +39,20 @@ test('every supported kind, status and period survives parsing', () => {
   assert.equal(invalid.period, 'all')
   assert.equal(invalid.page, 1)
   assert.equal(timeFilters({page:'2'}, 'md').page, 2)
+})
+
+test('only a missing capability RPC uses existing section, review and membership limits',()=>{
+  for (const code of ['PGRST202','42883']) {
+    const result={data:null,error:{code}}
+    assert.equal(timeCapabilities(result,true,false,true)?.start,true)
+    assert.equal(timeCapabilities(result,false,true,true)?.start,false)
+    assert.equal(timeCapabilities(result,false,true,true)?.review,true)
+    assert.ok(Object.values(timeCapabilities(result,true,true,false)!).every(value=>!value))
+  }
+  for (const code of ['42501','PGRST301','57014','']) {
+    assert.equal(timeCapabilities({data:null,error:{code}},true,true,true),null)
+  }
+  const denied={start:false,update:false,remove:false,review:false,note:false}
+  assert.equal(timeCapabilities({data:denied,error:null},true,true,true),denied)
+  assert.equal(timeCapabilities({data:null,error:null},true,true,true),null)
 })

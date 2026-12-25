@@ -1,8 +1,10 @@
+import { Suspense } from 'react'
+import { PendingInvitations, type InvitationFilters } from './pending-invitations'
 import { SearchPalette } from '@/modules/search/search-palette'
 import { formatPortalTime } from '@/lib/portal-time'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { ArrowUpRight, Box, Building2, List, Plus, ShieldCheck, Users } from 'lucide-react'
+import { notFound, redirect } from 'next/navigation'
+import { ArrowUpRight, Box, Building2, List, Plus, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -23,7 +25,7 @@ function pageNumber(value?: string) {
 }
 
 export default async function PlatformPage({ searchParams }: {
-  searchParams: Promise<{ page?: string; approvalPage?: string }>
+  searchParams: Promise<InvitationFilters>
 }) {
   const [{ db, email, user }, query, platformAdmin] = await Promise.all([authenticated(), searchParams, hasPlatformAccess()])
   const page = pageNumber(query.page)
@@ -39,7 +41,7 @@ export default async function PlatformPage({ searchParams }: {
     db.rpc('pending_account_approvals', { page_offset: approvalOffset }),
   ])
   const { data, error, count } = workspaces
-  if (error?.code === 'PGRST103') notFound()
+  if (page > 1 && error?.code === 'PGRST103') redirect(platformPath(1,approvalPage))
   if (error) throw new Error('Platform workspaces unavailable')
   if (!platformAdmin && !count) notFound()
   const next = (count ?? 0) > offset + PAGE_SIZE
@@ -65,13 +67,13 @@ export default async function PlatformPage({ searchParams }: {
   return <main className={styles.page}>
     <header className={styles.header}>
       <Brand />
-      <form action={signOut} className={styles.account}>
-        <span>{email}</span>
+      <div className={styles.account}>
+        <bdi>{email}</bdi>
         <SearchPalette key={'search:'+user}/>
         <NotificationCenter key={'notifications:'+user} viewerId={user}/>
         <Link href="/settings/account/password?from=platform" className={buttonVariants({variant:'ghost'})}>Change password</Link>
-        <Button type="submit" variant="ghost">Sign out</Button>
-      </form>
+        <form action={signOut}><Button type="submit" variant="ghost">Sign out</Button></form>
+      </div>
     </header>
     <div className={styles.heading}>
       <div>
@@ -80,6 +82,7 @@ export default async function PlatformPage({ searchParams }: {
         <p>{platformAdmin ? 'Open a workspace to manage its settings, members, and invitations.' : 'Choose a workspace you administer.'}</p>
       </div>
       <nav className={styles.tools} aria-label="Platform tools">
+        <Link href="/platform/invitations/new" className={buttonVariants({variant:'outline'})}><UserPlus aria-hidden="true"/>Invite workspace member</Link>
         {platformAdmin && <Link href="/platform/users" className={buttonVariants({variant:'outline'})}><Users aria-hidden="true"/>Super Admin accounts</Link>}
         <Link href="/platform/logs" className={buttonVariants({variant:'outline'})}><List aria-hidden="true"/>User logs</Link>
         <Link href="/settings/demo?from=platform" className={buttonVariants({variant:'outline'})}><Box aria-hidden="true"/>Demo workspace</Link>
@@ -114,33 +117,37 @@ export default async function PlatformPage({ searchParams }: {
           href={platformPath(page,approvalPage+1)+'#pending-accounts'}>Next</Link>}
       </nav>}
     </section>
-    <section className={styles.directory} aria-labelledby="platform-workspaces">
-      <header className={styles.directoryHeader}>
-        <h2 id="platform-workspaces">Workspaces</h2>
-        <span>{count ?? 0} total</span>
-      </header>
-      {data.length > 0 ? <ul className={styles.list}>
-        {data.map(item => <li key={item.id} className={styles.workspaceEntry}>
-          <Link href={'/w/' + item.id} className={styles.workspaceLink}>
-            <Building2 size={18} className={styles.building} aria-hidden="true"/>
-            <span><strong>{item.name}</strong>
-              {item.organizations?.name && item.organizations.name !== item.name && <small>{item.organizations.name}</small>}
-            </span>
-            <ArrowUpRight size={16} className={styles.arrow} aria-hidden="true"/>
-          </Link>
-          {platformAdmin && <Link href={workspaceViewPath(item.id,'staff')} className={buttonVariants({variant:'ghost',size:'sm'})}
-            aria-label={'Staff invitations in '+item.name}>Staff invitations</Link>}
-          <Link href={'/platform/users?workspace='+item.id} className={buttonVariants({variant:'outline',size:'sm',className:styles.manageUsers})}
-            aria-label={'Manage users in '+item.name}>Manage users</Link>
-        </li>)}
-      </ul> : <div className={styles.empty}>
-        <h3>{page === 1 ? 'No workspaces yet' : 'No workspaces on this page'}</h3>
-        <p>{page === 1 ? 'Create the first workspace when you’re ready to add your team.' : 'Go back to see more workspaces.'}</p>
-      </div>}
-      {(page > 1 || next) && <nav className={styles.pagination} aria-label="Workspace pages">
-        {page > 1 && <Link className={buttonVariants({ variant:'outline' })} href={platformPath(page-1,approvalPage)}>Previous</Link>}
-        {next && <Link className={buttonVariants({ variant:'outline' })} href={platformPath(page+1,approvalPage)}>Next</Link>}
-      </nav>}
-    </section>
+    {/* Keep directory links in place while the invitation list streams in. */}
+    <Suspense fallback={<p role="status">Loading invitations and workspaces…</p>}>
+      <PendingInvitations query={query} page={pageNumber(query.invitationPage)} workspaces={data}/>
+      <section className={styles.directory} aria-labelledby="platform-workspaces">
+        <header className={styles.directoryHeader}>
+          <h2 id="platform-workspaces">Workspaces</h2>
+          <span>{count ?? 0} total</span>
+        </header>
+        {data.length > 0 ? <ul className={styles.list}>
+          {data.map(item => <li key={item.id} className={styles.workspaceEntry}>
+            <Link prefetch={false} href={'/w/' + item.id} className={styles.workspaceLink}>
+              <Building2 size={18} className={styles.building} aria-hidden="true"/>
+              <span><strong>{item.name}</strong>
+                {item.organizations?.name && item.organizations.name !== item.name && <small>{item.organizations.name}</small>}
+              </span>
+              <ArrowUpRight size={16} className={styles.arrow} aria-hidden="true"/>
+            </Link>
+            {platformAdmin && <Link prefetch={false} href={workspaceViewPath(item.id,'staff')} className={buttonVariants({variant:'ghost',size:'sm'})}
+              aria-label={'Staff invitations in '+item.name}>Staff invitations</Link>}
+            <Link prefetch={false} href={'/platform/users?workspace='+item.id} className={buttonVariants({variant:'outline',size:'sm',className:styles.manageUsers})}
+              aria-label={'Manage users in '+item.name}>Manage users</Link>
+          </li>)}
+        </ul> : <div className={styles.empty}>
+          <h3>{page === 1 ? 'No workspaces yet' : 'No workspaces on this page'}</h3>
+          <p>{page === 1 ? 'Create the first workspace when you’re ready to add your team.' : 'Go back to see more workspaces.'}</p>
+        </div>}
+        {(page > 1 || next) && <nav className={styles.pagination} aria-label="Workspace pages">
+          {page > 1 && <Link prefetch={false} className={buttonVariants({ variant:'outline' })} href={platformPath(page-1,approvalPage)}>Previous</Link>}
+          {next && <Link prefetch={false} className={buttonVariants({ variant:'outline' })} href={platformPath(page+1,approvalPage)}>Next</Link>}
+        </nav>}
+      </section>
+    </Suspense>
   </main>
 }

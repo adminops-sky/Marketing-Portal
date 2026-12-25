@@ -1,3 +1,5 @@
+import type { TimeCapabilities } from '@/lib/access-contracts'
+import { ReportsTo } from './reporting-lines'
 import { LoggedTime } from './logged-time-value'
 import { LoggedTimeControl } from './logged-time-control'
 import { loggedUnit } from './logged-time'
@@ -13,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { DatePickerField } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
-import { readOnlyRoles, taskOperators } from "./contracts";
+import { taskOperators } from "./contracts";
 import { timeTaskChoices } from "./data";
 import { requireWorkspace } from "./session";
 import { deleteTimeLogEntry, timeAction } from "./time-actions";
@@ -21,7 +23,7 @@ import { readTimeLog } from "./time-log";
 import { durationBounds, durationQueryParams } from './duration-filter';
 import { durationReportParams, loadDurationReport } from './duration-reports';
 import { TaskTimeReport } from './task-time-report';
-import { TimeReportControls } from './time-report-controls';
+import { TimeReportControls, TimeSummary } from './time-report-controls';
 import { Pagination } from "@/components/pagination";
 import {
   accountOptions,
@@ -31,6 +33,7 @@ import {
   timeDashboard,
   timeFilters,
   canReviewTeamTime,
+  timeCapabilities,
   type AccountOptions,
   type TimeEntry,
   type TimeQuery,
@@ -45,7 +48,7 @@ import { TimeDestinationFields, type TimeTaskOption } from "./time-destination-f
 import styles from "./operations.module.css";
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>;
-type Filters = ReturnType<typeof timeFilters> & { durationParams?:Record<string,string> };
+type Filters = ReturnType<typeof timeFilters> & { display:ReturnType<typeof loggedUnit>; durationParams?:Record<string,string> };
 type TaskChoice = TimeTaskOption;
 const notices: Record<string, string> = {
   saved: "Saved.",
@@ -221,6 +224,7 @@ function EntryDetails({
   accounts,
   taskChoices,
   canLog,
+  canRemove,
   canNote,
 }: {
   wid: string;
@@ -230,6 +234,7 @@ function EntryDetails({
   accounts: AccountOptions;
   taskChoices: TaskChoice[];
   canLog: boolean;
+  canRemove: boolean;
   canNote: boolean;
 }) {
   return (
@@ -268,16 +273,16 @@ function EntryDetails({
       {item.canReview && (
         <ReviewControls wid={wid} item={item} filters={filters} />
       )}
-      {item.mine && canLog && item.status !== "approved" && <>
-        <details className={styles.sheetSection}>
+      {item.mine && item.status !== "approved" && <>
+        {canLog && <details className={styles.sheetSection}>
           <summary>Edit entry</summary>
           <ManualEntry wid={wid} rows={taskChoices} entry={item} filters={filters} today={today} accounts={accounts}/>
-        </details>
-        <div className={styles.sheetSection}>
+        </details>}
+        {canRemove && <div className={styles.sheetSection}>
           <RecordRemovalDialog label="Delete time entry" accessibleLabel={'Delete time entry for '+item.title} pendingLabel="Deleting…"
             description={<>Delete the time logged for <strong>{item.title}</strong>? This entry will be removed from the time log and its totals.</>}
             action={deleteTimeLogEntry.bind(null,wid,item.id)}/>
-        </div>
+        </div>}
       </>}
       {item.notes.length > 0 && (
         <section className={styles.sheetSection}>
@@ -322,9 +327,8 @@ export async function TimeTracker({
   query?: TimeQuery;
 }) {
   const wid = ctx.workspace.id;
-  const filters = { ...timeFilters(query,ctx.role),durationParams:durationQueryParams(query) };
-  const canLog =
-    ctx.sectionLevels.time !== "view" && !readOnlyRoles.includes(ctx.role);
+  const filters = { ...timeFilters(query,ctx.role),display:loggedUnit(query.display),durationParams:durationQueryParams(query) };
+  const eligible = ctx.sectionLevels.time !== "view" && !!ctx.membershipRole && !["md","viewer"].includes(ctx.membershipRole);
   const canReview = canReviewTeamTime(ctx.role);
   const path = workspaceViewPath(wid, "time");
   if (query.report==='tasks' && ctx.features.includes('tasks')) return <TaskTimeReport ctx={ctx} path={path} query={query}/>;
@@ -360,21 +364,24 @@ export async function TimeTracker({
         account_filter: null,
       })),
   );
-  const [activeResult, loadedTasks, options, savedTimers] = await Promise.all([
-    canLog ? ctx.db
+  const [activeResult, loadedTasks, options, savedTimers, capabilities] = await Promise.all([
+    eligible ? ctx.db
       .from("time_entries")
       .select("id,task_id,note,state,elapsed_seconds,resumed_at,tasks(title)")
       .eq("user_id", ctx.user).eq("workspace_id", wid)
       .in("state", ["running", "paused"]).order("started_at").order("id") : null,
-    canLog && ctx.features.includes("tasks") ? timeTaskChoices(ctx).catch(() => null) : [],
-    canLog ? ctx.db.rpc("time_account_options", { wid }) : null,
-    canLog ? ctx.db.from("time_entries").select("id,task_id,note,ended_at,elapsed_seconds,tasks(title)")
+    eligible && ctx.features.includes("tasks") ? timeTaskChoices(ctx,query.taskPage).catch(() => null) : undefined,
+    eligible ? ctx.db.rpc("time_account_options", { wid }) : null,
+    eligible ? ctx.db.from("time_entries").select("id,task_id,note,ended_at,elapsed_seconds,tasks(title)")
       .eq("workspace_id",wid).eq("user_id",ctx.user).eq("state","stopped").eq("entry_source","timer")
       .not("task_id","is",null).order("ended_at",{ascending:false}).order("id",{ascending:false}).limit(5) : null,
+    ctx.db.rpc('workspace_time_capabilities',{wid}),
   ]);
+  const access = timeCapabilities(capabilities,eligible,canReview,ctx.sectionLevels.time!=="view")
+  const canLog = eligible && access?.update===true
   const parsedAccounts = options && !options.error ? accountOptions.safeParse(options.data).data : undefined;
   const setupUnavailable = loadedTasks === null;
-  const taskChoices = loadedTasks ?? [];
+  const taskChoices = loadedTasks?.rows ?? [];
   const accounts = parsedAccounts ?? { required: false, accounts: [] };
   const active = (activeResult?.data ?? []).flatMap(timer =>
     timer.state === "running" || timer.state === "paused"
@@ -382,8 +389,8 @@ export async function TimeTracker({
       : []
   );
   const canStart =
-    canLog && !!parsedAccounts && (!accounts.required || accounts.accounts.length > 0 || taskChoices.length > 0);
-  const canStartTimer = canLog && !setupUnavailable && taskChoices.length > 0;
+    canLog && access?.start && !!parsedAccounts && (!accounts.required || accounts.accounts.length > 0 || taskChoices.length > 0);
+  const canStartTimer = canLog && access?.start && !setupUnavailable && taskChoices.length > 0;
   return (
     <>
       <PageHeading
@@ -431,6 +438,19 @@ export async function TimeTracker({
           ) : undefined
         }
       />
+      <div className={styles.timeNav}>
+        <nav aria-label="Time reports">
+          <a href="#time-log-title">{isFortnight ? "Fortnight review" : "Time log"}</a>
+          <a href="#working-hours">Working hours</a>
+        </nav>
+        <ReportsTo ctx={ctx}/>
+      </div>
+      <div className={styles.timeStack}>
+      {!access ? <p role="status" className="notice warning">Time changes are unavailable. {capabilities.error?.code==='42501'?'Ask a workspace administrator to check your access.':'Refresh to check your permissions again.'}</p>
+        : !eligible ? <p className="text-sm text-muted-foreground">{!ctx.membershipRole ? 'Personal logging requires a workspace membership.' : 'Your access allows viewing time, without personal logging.'}</p>
+        : !access.start ? <p role="status">Creating entries is restricted for your account.</p>
+        : !parsedAccounts ? <p role="status" className="notice warning">Time destinations could not load. Refresh to try again.</p>
+        : !canStart ? <p role="status">Ask a manager to assign you a client account or a task before logging time.</p> : null}
       {message && (
         <div
           className={
@@ -451,11 +471,11 @@ export async function TimeTracker({
         <WorkTimer
           wid={wid}
           current={active}
-          key={wid}
+          key={wid+ctx.user}
         >
-          {canStartTimer && <Fields rows={taskChoices} />}
+          {canStartTimer && <Fields key={loadedTasks?.page} rows={taskChoices} />}
         </WorkTimer>
-      ) : canLog ? (
+      ) : canLog && access?.start ? (
         <section className="panel">
           <Empty title="A task is required to start the timer">
             {taskOperators.includes(ctx.role) && ctx.features.includes("tasks") && (ctx.features.includes("projects") || ctx.features.includes("accounts"))
@@ -464,27 +484,23 @@ export async function TimeTracker({
           </Empty>
         </section>
       ) : null}
-      {canLog && <section className="panel" aria-labelledby="saved-task-timers">
-        <header className="panel-header"><div><h2 id="saved-task-timers">Recently saved task timers</h2>
-          <p>Your last five task timers, across all dates.</p></div></header>
-        {savedTimers?.error ? <Empty title="Saved timers could not load">Reload the page to check your saved timers.</Empty>
-          : savedTimers?.data?.length ? <ul className={styles.activeTimers}>
-            {savedTimers.data.map(timer=><li key={timer.id}>
-              <div className="min-w-0"><strong className="block wrap-anywhere"><bdi>{timer.tasks?.title ?? 'Linked task'}</bdi></strong>
-                {timer.note && <small dir="auto" className="block text-muted-foreground wrap-anywhere">{timer.note}</small>}
-              </div>
-              <strong className="tabular-nums">{compactDuration(timer.elapsed_seconds)}</strong>
-              {timer.ended_at && <time dateTime={timer.ended_at}>{formatPortalTime(timer.ended_at)}</time>}
-            </li>)}
-          </ul> : <Empty title="No saved task timers yet">Select a task and use Stop and save to log your time.</Empty>}
-      </section>}
-      <Suspense fallback={<p role="status">Loading working hours…</p>}>
-        <WorkingHours ctx={ctx} query={query} today={today}/>
-      </Suspense>
+      {loadedTasks && (loadedTasks.page > 1 || loadedTasks.hasNext) && (
+        <section className="panel" aria-labelledby="task-choices">
+          <header className="panel-header">
+            <div><h2 id="task-choices">Task choices</h2>
+              <p>Choose which tasks appear in the timer and manual entry forms.</p>
+            </div>
+            <Pagination label="Task choices" page={loadedTasks.page} hasNext={loadedTasks.hasNext}
+              href={n=>path+'?'+new URLSearchParams({
+                ...durationReportParams(logQuery,ctx.role),taskPage:String(n),
+              })+'#task-choices'}/>
+          </header>
+        </section>
+      )}
       <Suspense
         key={JSON.stringify(filters)}
         fallback={
-          <section className="panel history" aria-busy="true">
+          <section className={"panel "+styles.pendingLog} aria-busy="true" id="time-log-title">
             <header className="panel-header">
               <div>
                 <h2>Time log</h2>
@@ -501,11 +517,30 @@ export async function TimeTracker({
           taskChoices={taskChoices}
           accounts={accounts}
           today={today}
+          access={access}
           canLog={canLog}
           query={logQuery}
           isFortnight={isFortnight}
         />
       </Suspense>
+      {canLog && <section className={styles.recentTimers}>
+        <h2 className="px-4 py-3 text-sm font-semibold">Recently saved task timers</h2>
+        <p className="px-4 pb-3 text-xs text-muted-foreground">Your last five task timers, across all dates.</p>
+        {savedTimers?.error ? <Empty title="Saved timers could not load">Reload the page to check your saved timers.</Empty>
+          : savedTimers?.data?.length ? <ul className={styles.activeTimers}>
+            {savedTimers.data.map(timer=><li key={timer.id}>
+              <div className="min-w-0"><strong className="block wrap-anywhere"><bdi>{timer.tasks?.title ?? 'Linked task'}</bdi></strong>
+                {timer.note && <small dir="auto" className="block text-muted-foreground wrap-anywhere">{timer.note}</small>}
+              </div>
+              <strong className="tabular-nums">{compactDuration(timer.elapsed_seconds)}</strong>
+              {timer.ended_at && <time dateTime={timer.ended_at}>{formatPortalTime(timer.ended_at)}</time>}
+            </li>)}
+          </ul> : <Empty title="No saved task timers yet">Select a task and use Stop and save to log your time.</Empty>}
+      </section>}
+      <Suspense fallback={<p role="status" id="working-hours">Loading working hours…</p>}>
+        <WorkingHours ctx={ctx} query={query} today={today}/>
+      </Suspense>
+      </div>
     </>
   );
 }
@@ -517,6 +552,7 @@ async function TimeLog({
   taskChoices,
   accounts,
   today,
+  access,
   canLog,
   query,
   isFortnight,
@@ -527,12 +563,13 @@ async function TimeLog({
   taskChoices: TaskChoice[];
   accounts: AccountOptions;
   today: string;
+  access:TimeCapabilities|null;
   canLog: boolean;
   query: TimeQuery;
   isFortnight: boolean;
 }) {
   const wid = ctx.workspace.id;
-  const display=loggedUnit(query.display);
+  const {display}=filters;
   const path = workspaceViewPath(wid, "time");
   function pageLink(page: number) {
     return (
@@ -557,7 +594,7 @@ async function TimeLog({
       code: result.error?.code ?? "invalid_payload",
     });
     return (
-      <section className="panel history" id="time-log-title">
+      <section className="panel" id="time-log-title" tabIndex={-1}>
         <TimeReportControls path={path} role={ctx.role} query={query}/>
         {result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
           : <Empty title="Time log unavailable">Reload the page to retry the time log.</Empty>}
@@ -566,7 +603,7 @@ async function TimeLog({
   }
   const dashboard = parsed.data;
   const rows =
-    ctx.sectionLevels.time === "view"
+    !access?.review || ctx.sectionLevels.time === "view"
       ? dashboard.rows.map((row) => ({ ...row, canReview: false }))
       : dashboard.rows;
   const count = dashboard.summary?.entries ?? 0;
@@ -665,8 +702,9 @@ async function TimeLog({
                     accounts={accounts}
                     taskChoices={taskChoices}
                     canLog={canLog}
+                    canRemove={access?.remove===true}
                     canNote={
-                      ctx.sectionLevels.time !== "view" &&
+                      access?.note===true && ctx.sectionLevels.time !== "view" &&
                       (item.canReview ||
                         (item.mine && canLog) ||
                         ctx.role === "owner" ||
@@ -683,12 +721,12 @@ async function TimeLog({
   );
   return (
     <section
-      className={`panel history ${styles.directory} ${styles.timeLog}`}
+      className={`panel ${styles.directory} ${styles.timeLog}`}
       aria-labelledby="time-log-title"
     >
       <header className={styles.logHeader}>
         <div>
-          <h2 id="time-log-title">
+          <h2 id="time-log-title" tabIndex={-1}>
             {isFortnight ? "Fortnight review" : "Time log"}
           </h2>
           {isFortnight && (
@@ -697,24 +735,13 @@ async function TimeLog({
             </p>
           )}
         </div>
-        <LoggedTimeControl/>
-        {ctx.features.includes('tasks') && <Link className={buttonVariants({variant:'outline'})}
-          href={path+'?'+new URLSearchParams({...durationReportParams(query,ctx.role),report:'tasks',page:'1'})+'#time-log-title'}>View task time</Link>}
-        <dl className={styles.logStats}>
-          <div>
-            <dt>Entries</dt>
-            <dd>{count.toLocaleString("en")}</dd>
-          </div>
-          <div>
-            <dt>Logged</dt>
-            <dd><LoggedTime seconds={dashboard.summary?.seconds ?? 0} unit={display}/></dd>
-          </div>
-          <div>
-            <dt>Approved</dt>
-            <dd><LoggedTime seconds={dashboard.summary?.approvedSeconds ?? 0} unit={display}/></dd>
-          </div>
-        </dl>
+        <div className={styles.logTools}>
+          <LoggedTimeControl/>
+          {ctx.features.includes('tasks') && <Link prefetch={false} className={buttonVariants({variant:'outline'})}
+            href={path+'?'+new URLSearchParams({...durationReportParams(query,ctx.role),report:'tasks',page:'1'})+'#time-log-title'}>View task time</Link>}
+        </div>
       </header>
+      {dashboard.summary && <TimeSummary summary={dashboard.summary} display={display}/>}
       <TimeReportControls path={path} role={ctx.role} query={query}/>
       {bulk ? (
         <TimeBulkReview

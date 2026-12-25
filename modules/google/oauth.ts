@@ -23,7 +23,6 @@ const googleScopes: Record<GoogleSource, string> = {
   ads: 'https://www.googleapis.com/auth/adwords',
   ga4: 'https://www.googleapis.com/auth/analytics.readonly',
   search_console: 'https://www.googleapis.com/auth/webmasters.readonly',
-  tag_manager: 'https://www.googleapis.com/auth/tagmanager.readonly',
 }
 
 export const googleCallbackPath = '/api/auth/google/callback'
@@ -68,10 +67,11 @@ export function getGoogleConfig(env = process.env) {
 export type GoogleConfig = NonNullable<ReturnType<typeof getGoogleConfig>>
 
 type GoogleErrorCode = 'invalid' | 'forbidden' | 'permission' | 'rate' | 'disconnected'
-  | 'adsProduction' | 'adsManager' | 'adsCustomer' | 'apiDisabled' | 'resourceMissing' | 'scope' | 'authExpired'
+  | 'incompatible' | 'adsProduction' | 'adsManager' | 'adsCustomer' | 'apiDisabled' | 'resourceMissing' | 'scope' | 'authExpired'
   | 'unavailable' | 'failed' | 'changed' | 'setup' | 'migration'
 
 const messages: Record<GoogleErrorCode, string> = {
+  incompatible: 'Google rejected this report combination. Check API version, metrics and dimension compatibility before retrying.',
   invalid: 'Check the Google resource and reporting settings.',
   forbidden: 'You do not have access to this workspace or client.',
   permission: 'Google denied access. Use Find accessible resources to check the connected account, or reconnect with an account that has read access.',
@@ -91,7 +91,7 @@ const messages: Record<GoogleErrorCode, string> = {
   migration: 'Google reporting needs a database update.',
 }
 
-const manualSyncDiagnostics = ['adsProduction','adsCustomer','adsManager','apiDisabled','authExpired','scope','resourceMissing','permission'] as const
+const manualSyncDiagnostics = ['incompatible','adsProduction','adsCustomer','adsManager','apiDisabled','authExpired','scope','resourceMissing','permission'] as const
 
 export function googleSyncDiagnostic(value: unknown) {
   const code = manualSyncDiagnostics.find(code => code === value)
@@ -101,16 +101,18 @@ export function googleSyncDiagnostic(value: unknown) {
 export class GoogleError extends Error {
   readonly code: GoogleErrorCode
   readonly retryAfter: number | undefined
+  readonly requestId?: string
 
   get accessDenied() {
-    return ['permission','authExpired','scope','adsProduction','adsCustomer','adsManager','apiDisabled','resourceMissing'].includes(this.code)
+    return ['incompatible','permission','authExpired','scope','adsProduction','adsCustomer','adsManager','apiDisabled','resourceMissing'].includes(this.code)
   }
 
-  constructor(code: GoogleErrorCode, retryAfter?: number) {
+  constructor(code: GoogleErrorCode, retryAfter?: number, requestId?: string) {
     super(messages[code])
     this.name = 'GoogleError'
     this.code = code
     this.retryAfter = retryAfter
+    this.requestId = requestId
   }
 }
 

@@ -10,10 +10,12 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { FormSelect } from "@/components/ui/filter-select";
-import type { GoogleMetric, GoogleReportPeriod } from "./contracts";
+import type { GoogleMetric, GoogleReportPeriod, GoogleSource } from "./contracts";
 import { addGoogleDays } from "./report-math";
 import {
+  formatGoogleChange,
   formatGoogleDate,
+  headlineGroups,
   formatGoogleMetric,
   googleMetricLabels,
   googleMetricUnit,
@@ -28,19 +30,65 @@ const compact = new Intl.NumberFormat("en", {
 const currentColor = "var(--primary)";
 const previousColor = "var(--muted-text)";
 
-export function GoogleReportTrend({
-  current,
-  previous,
-  metrics,
-  currency,
-  awaitingData,
-}: {
+type TrendProps = {
+  source: GoogleSource;
   current: GoogleReportPeriod;
   previous: GoogleReportPeriod | null;
   metrics: readonly GoogleMetric[];
   currency: string | null;
   awaitingData: boolean;
+  hasTotals: boolean;
+};
+
+function HeadlineMetrics({
+  source, current, previous, currency, selected, onSelect,
+}: Pick<TrendProps, "source" | "current" | "previous" | "currency"> & {
+  selected: GoogleMetric;
+  onSelect: (metric: GoogleMetric) => void;
 }) {
+  return <section className={"panel " + styles.metrics} aria-label="Headline metrics">
+    <p className={styles.measureHint}>Select a measure to see its daily trend</p>
+    {headlineGroups[source].map(group => <div key={group.title} role="group" aria-label={group.title}>
+      <h3>{group.title}</h3>
+      <div className={styles.metricRow}>
+        {group.metrics.map(metric => {
+          const value = current.totals?.[metric];
+          const prior = previous?.totals?.[metric];
+          const unit = googleMetricUnit(metric, currency);
+          const change = current.complete && previous?.complete && value != null && prior != null
+            ? formatGoogleChange(metric, value, prior) : null;
+          return <button type="button" key={metric} className={styles.metric}
+            aria-pressed={selected === metric} aria-controls="google-trend"
+            onClick={() => onSelect(metric)}>
+            <span className={styles.metricName}>{googleMetricLabels[metric]}</span>
+            <span className={styles.metricValue} dir="ltr">
+              <MetricReading metric={metric} value={value} currency={currency}/>
+              {value != null && unit === "Seconds" && " s"}
+              {value != null && unit === "Multiple" && "×"}
+            </span>
+            {unit === "Currency unavailable" && <span className={styles.metricCompare}>{unit}</span>}
+            {prior != null && <span className={styles.metricCompare}>
+              Previous <bdi><MetricReading metric={metric} value={prior} currency={currency}/></bdi>
+            </span>}
+            {change && change !== "Previous value was zero" && <span className={styles.metricChange}>
+              {change}
+            </span>}
+          </button>
+        })}
+      </div>
+    </div>)}
+  </section>
+}
+
+export function GoogleReportTrend({
+  source,
+  hasTotals,
+  current,
+  previous,
+  metrics,
+  currency,
+  awaitingData,
+}: TrendProps) {
   const [metric, setMetric] = useState<GoogleMetric>(metrics[0]);
   const metricLabel = googleMetricLabels[metric];
   const currentDays = new Map(
@@ -67,15 +115,16 @@ export function GoogleReportTrend({
   const hasValues = data.some(
     (point) => point.current != null || point.previous != null,
   );
-  return (
-    <section className="panel" aria-labelledby="google-trend-heading">
-      <header className={"panel-header " + styles.sectionHeader}>
+  return <>
+    <section id="google-trend" tabIndex={-1} className="panel scroll-mt-20" aria-labelledby="google-trend-heading">
+      <header className={"panel-header " + styles.trendHeader}>
         <div>
           <h2 id="google-trend-heading">Daily trend</h2>
-          <p>{metricLabel} in the current and previous periods.</p>
+          <p className="max-sm:sr-only">{metricLabel} in the current and previous periods.</p>
         </div>
         <FormSelect
           label="Trend measure"
+          hideLabel
           value={metric}
           className={styles.sectionSelect}
           options={metrics.map((value) => ({
@@ -112,7 +161,8 @@ export function GoogleReportTrend({
             </span>
           </div>
           <ChartContainer
-            className={styles.trend}
+            className={`aspect-auto ${styles.trend}`}
+            aria-label="Daily trend chart"
             config={{
               current: { label: "Selected period" },
               previous: { label: "Previous period" },
@@ -255,5 +305,10 @@ export function GoogleReportTrend({
         </>
       )}
     </section>
-  );
+    {hasTotals && <HeadlineMetrics source={source} current={current} previous={previous}
+      currency={currency} selected={metric} onSelect={next => {
+        setMetric(next);
+        document.getElementById("google-trend")?.focus();
+      }}/>}
+  </>;
 }

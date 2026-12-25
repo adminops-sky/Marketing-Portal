@@ -1,4 +1,6 @@
 import { serviceDatabase } from '@/lib/supabase'
+import { deliverMetaConversions } from '@/modules/crm/meta-worker'
+import { deliverStaffAlerts } from '@/modules/crm/staff-alerts-worker'
 import { safelyEqual } from '@/modules/google/oauth'
 import { deliverNotificationChannels } from '@/modules/notifications/channel-worker'
 import { deliverySecret } from '@/modules/notifications/delivery-config'
@@ -16,15 +18,19 @@ export async function POST(request: Request) {
   const db = serviceDatabase()
   if (!db) return new Response(null,{status:503,headers})
   try {
-    const outcomes = await Promise.allSettled([deliverQueuedInvitations(db),deliverNotificationChannels(db)])
-    const [invitations,notifications] = outcomes
-    if (invitations.status==='rejected' || notifications.status==='rejected') {
+    const deadlines = await db.rpc('process_crm_deadlines',{})
+    if (deadlines.error) console.warn('CRM deadline check failed',deadlines.error.code)
+    const automation = await db.rpc('process_crm_automation',{})
+    if (automation.error) console.warn('CRM automation failed',automation.error.code)
+    const outcomes = await Promise.allSettled([deliverQueuedInvitations(db),deliverNotificationChannels(db),deliverStaffAlerts(db),deliverMetaConversions(db)])
+    const [invitations,notifications,alerts,conversions] = outcomes
+    if (conversions.status==='rejected' || automation.error || deadlines.error || invitations.status==='rejected' || notifications.status==='rejected' || alerts.status==='rejected') {
       console.warn('Portal delivery worker could not process a batch',{
-        invitations:invitations.status==='rejected',notifications:notifications.status==='rejected',
+        conversions:conversions.status==='rejected',invitations:invitations.status==='rejected',notifications:notifications.status==='rejected',alerts:alerts.status==='rejected',
       })
       return new Response(null,{status:503,headers})
     }
-    return Response.json({invitations:invitations.value,notifications:notifications.value},{headers})
+    return Response.json({invitations:invitations.value,notifications:notifications.value+alerts.value},{headers})
   } catch {
     return new Response(null,{status:503,headers})
   }

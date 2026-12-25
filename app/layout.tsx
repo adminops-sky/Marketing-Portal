@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: { default: 'Marketing Portal', template: '%s · Marketing Portal' },
   robots: { index:false, follow:false },
   description: 'A workspace for marketing work, social listening and time.',
-  icons: { icon: { url: '/logo.svg', type: 'image/svg+xml' } },
+  icons: { apple: { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }, icon: { url: '/logo.svg', type: 'image/svg+xml' } },
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -21,7 +21,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <head>
       <script id="portal-theme" nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootstrap }}/>
     </head>
-    <body>
+    {/* Writing extensions can add attributes to body before hydration. */}
+    <body suppressHydrationWarning>
       {children}
     </body>
   </html>

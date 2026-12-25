@@ -1,6 +1,8 @@
 import { portalWallTime } from '../../lib/portal-time.ts'
 import { createHmac } from 'node:crypto'
 import { get } from 'node:https'
+import { promisify } from 'node:util'
+import { brotliDecompress, gunzip } from 'node:zlib'
 import { z } from 'zod'
 import type { MetaConfig } from './oauth.ts'
 
@@ -8,9 +10,11 @@ export type GraphFailure = 'expired' | 'access' | 'issuer' | 'mismatch' | 'rate'
 
 export class MetaGraphError extends Error {
   readonly reason: GraphFailure
-  constructor(reason: GraphFailure) {
+  readonly code?: number
+  constructor(reason: GraphFailure, code?: number) {
     super(`Meta Graph request failed (${reason})`)
     this.reason = reason
+    this.code = code
   }
 }
 
@@ -22,9 +26,20 @@ const engagementCount = z.number().int().nonnegative()
 type GraphTransport = (url: URL, init: RequestInit) => Promise<Pick<Response,'ok' | 'status' | 'json'>>
 type GraphConfig = {version:string; appSecret?:string; proofOnDemand?:boolean}
 
+const expandBrotli = promisify(brotliDecompress)
+const expandGzip = promisify(gunzip)
+const maxOutputLength = 3_000_000
+
+export async function decodeGraphBody(body:Buffer, encoding = 'identity') {
+  if (encoding === 'br') body = await expandBrotli(body, { maxOutputLength })
+  else if (encoding === 'gzip') body = await expandGzip(body, { maxOutputLength })
+  else if (encoding !== 'identity') throw new MetaGraphError('unavailable')
+  return JSON.parse(body.toString('utf8'))
+}
+
 // The OAuth endpoint uses query parameters for secrets. Use Node's transport so
 // Next's enhanced fetch does not attach the token-exchange URL to its traces.
-const requestGraph: GraphTransport = (url, init) => new Promise((resolve, reject) => {
+export const requestGraph: GraphTransport = (url, init) => new Promise((resolve, reject) => {
   const request = get(url, {
     headers: Object.fromEntries(new Headers(init.headers)), signal: init.signal ?? undefined,
   }, response => {
@@ -32,7 +47,7 @@ const requestGraph: GraphTransport = (url, init) => new Promise((resolve, reject
     let size = 0
     response.on('data', (chunk: Buffer) => {
       size += chunk.length
-      if (size > 3_000_000) response.destroy(new MetaGraphError('unavailable'))
+      if (size > maxOutputLength) response.destroy(new MetaGraphError('unavailable'))
       else chunks.push(chunk)
     })
     response.once('error', reject)
@@ -40,18 +55,18 @@ const requestGraph: GraphTransport = (url, init) => new Promise((resolve, reject
       const status = response.statusCode ?? 503
       resolve({
         status, ok: status >= 200 && status < 300,
-        json: async () => JSON.parse(Buffer.concat(chunks).toString('utf8')),
+        json: () => decodeGraphBody(Buffer.concat(chunks), response.headers['content-encoding']),
       })
     })
   })
   request.once('error', reject)
 })
 
-async function graphGet<T>(config: GraphConfig, path: string, query: Record<string, string>,
+export async function graphGet<T>(config: GraphConfig, path: string, query: Record<string, string>,
   schema: z.ZodType<T>, request: GraphTransport, token?: string, deadline?: AbortSignal): Promise<T> {
   const url = new URL(`https://graph.facebook.com/${config.version}/${path}`)
   url.search = new URLSearchParams(query).toString()
-  const headers = new Headers({ Accept: 'application/json', 'Accept-Encoding': 'identity' })
+  const headers = new Headers({ Accept: 'application/json', 'Accept-Encoding': 'br, gzip' })
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (token && config.appSecret && !config.proofOnDemand) {
     url.searchParams.set('appsecret_proof', createHmac('sha256', config.appSecret).update(token).digest('hex'))
@@ -89,7 +104,7 @@ async function graphGet<T>(config: GraphConfig, path: string, query: Record<stri
     if (response.status === 403 || code === 10 || code === 200 || code === 283 || (code === 100 && graphIssue?.error_subcode === 33)) {
       throw new MetaGraphError('access')
     }
-    throw new MetaGraphError('unavailable')
+    throw new MetaGraphError('unavailable',code)
   }
   const decoded = schema.safeParse(body)
   if (!decoded.success) throw new MetaGraphError('unavailable')

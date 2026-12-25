@@ -2,11 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect, RedirectType } from 'next/navigation'
-import { requireWorkspace } from './session'
+import { requireWorkspaceDeletion } from './session'
 
 export async function deleteWorkspace(wid: string, _: string, form: FormData) {
-  const { db, workspace, role } = await requireWorkspace(wid)
-  if (role !== 'owner') notFound()
+  const { db, workspace } = await requireWorkspaceDeletion(wid)
   const confirmation = form.get('confirmation')
   const mismatch = 'Enter the workspace name exactly as shown.'
   if (confirmation !== workspace.name) return mismatch

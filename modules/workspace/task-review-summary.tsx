@@ -1,4 +1,6 @@
 import 'server-only'
+import type { ReactNode } from 'react'
+import dashboard from './command-center.module.css'
 import { ChevronDown } from 'lucide-react'
 import { Empty } from '@/components/fields'
 import { StarRating } from '@/components/star-rating'
@@ -20,7 +22,7 @@ const statuses = [
 
 export function TaskDistribution({totals}:{totals:Pick<NonNullable<MissionControlData['review']>,'active'|'in_review'|'finished'>}) {
   const total = totals.active + totals.in_review + totals.finished
-  return <div className={styles.missionDistribution}>
+  return <div className={styles.missionDistribution} data-work-chart={total>0 || undefined}>
     <p className={styles.missionTotal}><strong>{formatCount.format(total)}</strong> {total===1 ? 'task' : 'tasks'}</p>
     {total > 0
       ? <div className={styles.taskDistribution} aria-hidden="true">
@@ -42,53 +44,58 @@ export function TaskDistribution({totals}:{totals:Pick<NonNullable<MissionContro
   </div>
 }
 
-export function TaskReviewSummary({mine,totals,trend,period}:{mine:boolean;period:string;totals:MissionControlData['review'];trend:MissionControlData['trend']}) {
+export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
+  mine:boolean
+  totals:MissionControlData['review']
+  trend:MissionControlData['trend']
+  period:string
+  upcoming:ReactNode
+}) {
   const hasActivity = trend.some(row=>row.active+row.review+row.finished>0)
   const dates = trend.map(row=>shortDate.format(new Date(row.day+'T12:00:00Z')))
 
-  return <section className={'panel '+styles.missionProgress} aria-labelledby="operations-review-title">
-    <header className="panel-header">
-      <div>
-        <h2 id="operations-review-title">Task progress</h2>
-        <p>{mine ? 'Your assignments' : 'Visible tasks'} created in {period}</p>
-      </div>
-    </header>
+  return <section className={'panel '+styles.missionProgress} aria-label="Task status and ratings">
     {!totals ? <Empty title="Task progress could not load">Refresh the page to try again.</Empty>
       : <>
-        <TaskDistribution totals={totals}/>
-        <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
-          <h3 id="mission-trend-title">Tasks created in {period}</h3>
-          <p className={styles.missionNote}>Daily totals grouped by current status</p>
-          {hasActivity
-            ? <TaskStatusTrend trend={trend} series={statuses}/>
-            : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
-          {trend.length>0 && <details className={styles.missionTrendDetails}>
-            <summary><span>Daily task counts</span><ChevronDown size={14} aria-hidden="true"/></summary>
-            <div className={styles.missionTableScroll} role="region" aria-label="Daily task counts" tabIndex={0}>
-            <table>
-              <caption className="sr-only">Tasks created by date and current status</caption>
-              <thead><tr>
-                <th scope="col">Created</th>
-                {statuses.map(({key,label})=><th key={key} scope="col">{label}</th>)}
-              </tr></thead>
-              <tbody>{trend.map((row,index)=><tr key={row.day}>
-                <th scope="row"><time dateTime={row.day}>{dates[index]}</time></th>
-                {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
-              </tr>)}</tbody>
-            </table>
-            </div>
-          </details>}
-        </section>
-        <section className={operationsStyles.ratings} aria-labelledby="operations-ratings">
-          <div className={operationsStyles.ratingSummary}>
-            <h3 id="operations-ratings">Review ratings</h3>
-            {totals.rated ? <>
-              <StarRating rating={Math.round(totals.rating_points/totals.rated*10)/10}/>
-              <small>{formatCount.format(totals.rated)} rated {totals.rated===1 ? 'task' : 'tasks'}</small>
-            </> : <small>0 rated tasks</small>}
+        <div className={dashboard.activity}>
+          <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
+            <h3 id="mission-trend-title">Daily task volume</h3>
+            <p className={styles.missionNote}>Grouped by creation date and current status</p>
+            {hasActivity
+              ? <TaskStatusTrend trend={trend} series={statuses}/>
+              : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
+            {trend.length>0 && <details className={styles.missionTrendDetails}>
+              <summary><span>Daily task counts</span><ChevronDown size={14} aria-hidden="true"/></summary>
+              <div className={styles.missionTableScroll} role="region" aria-label="Daily task counts" tabIndex={0}>
+              <table>
+                <caption className="sr-only">Tasks created by date and current status</caption>
+                <thead><tr>
+                  <th scope="col">Created</th>
+                  {statuses.map(({key,label})=><th key={key} scope="col">{label}</th>)}
+                </tr></thead>
+                <tbody>{trend.map((row,index)=><tr key={row.day}>
+                  <th scope="row"><time dateTime={row.day}>{dates[index]}</time></th>
+                  {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
+                </tr>)}</tbody>
+              </table>
+              </div>
+            </details>}
+          </section>
+          <div className={styles.summary}>
+            <p className={styles.missionNote}>{mine ? 'Your assignments' : 'Visible tasks'} created in {period}</p>
+            <TaskDistribution totals={totals}/>
           </div>
-          {totals.rated>0 && <TaskRatingChart ratings={totals.ratings}/>}
-        </section>
+          {upcoming}
+        </div>
+          <div className={operationsStyles.ratings}>
+            <div className={operationsStyles.ratingSummary}>
+              <h3>Average rating</h3>
+              {totals.rated>0 && <small>{formatCount.format(totals.rated)} rated {totals.rated===1 ? 'task' : 'tasks'}</small>}
+              {totals.rated ? <StarRating rating={Math.round(totals.rating_points/totals.rated*10)/10}/>
+                : <small>No ratings for these assignments.</small>}
+            </div>
+            {totals.rated>0 && <TaskRatingChart ratings={totals.ratings}/>}
+          </div>
       </>}
   </section>
 }

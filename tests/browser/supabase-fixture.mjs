@@ -1,7 +1,14 @@
 import { createHmac, randomBytes } from 'node:crypto'
+import { googleFixture } from './google-fixture.mjs'
 import { createServer } from 'node:http'
 
 export const workspace = 'c7300000-0000-4000-8000-000000000001'
+export const legacyWorkspace = 'c7300000-0000-4000-8000-000000000002'
+export const missingLevelWorkspace = 'c7300000-0000-4000-8000-000000000003'
+export const largeWorkspace = 'c7300000-0000-4000-8000-000000000004'
+export const groupWorkspace = 'c7300000-0000-4000-8000-000000000005'
+export const groupSchemaWorkspace = 'c7300000-0000-4000-8000-000000000006'
+export const groupRetryWorkspace = 'c7300000-0000-4000-8000-000000000007'
 export const project = 'c7400000-0000-4000-8000-000000000001'
 export const email = 'portal-search@fixture.test'
 export const password = 'local-search-fixture-password'
@@ -14,9 +21,17 @@ const port = Number(process.env.PORTAL_FIXTURE_PORT ?? 54328)
 const expireAt = Math.floor(Date.now()/1000)+1800
 const sessionKey = process.env.PORTAL_FIXTURE_SERVICE_KEY
 const devices = new Map()
+const socialApps = new Map()
+const socialWorker = {reads:0,settled:[]}
+let pendingExamples = ['accepted','failed'].map((delivery,index)=>({
+  invitation_id:'c7710000-0000-4000-8000-00000000000'+index,workspace_id:workspace,workspace_name:'Search fixture workspace',
+  email:'pending-fixture'+index+'@fixture.test',member_role:index?'member':'super_admin',
+  invited_at:index?new Date().toISOString():null,expires_at:new Date(Date.now()+3600000).toISOString(),
+  onboarding:'pending',delivery,can_resend:true,
+}))
 
 function account(id,email,suffix) {
-  const session_id = 'c7600000-0000-4000-8000-00000000000'+suffix
+  const session_id = 'c7600000-0000-4000-8000-000000000000'.slice(0,-String(suffix).length)+suffix
   const user = { id,email,aud:'authenticated',role:'authenticated',
     email_confirmed_at:new Date().toISOString(),created_at:new Date().toISOString(),
     user_metadata:{display_name:'Search fixture'},app_metadata:{} }
@@ -28,16 +43,25 @@ function account(id,email,suffix) {
   const token = jwtBody+'.'+createHmac('sha256',secret).update(jwtBody).digest('base64url')
   return {user,token,session_id}
 }
+export const roleCases=['owner','admin','md','head','manager','lead','member','analyst','viewer','custom','pending','disabled']
 const accounts = [account('c7100000-0000-4000-8000-000000000001',email,1),
-  account(userId,platformEmail,4),account(secondUserId,secondEmail,2)]
+  account(userId,platformEmail,4),account(secondUserId,secondEmail,2),
+  ...roleCases.map((role,index)=>({
+    ...account('c7100000-0000-4000-8000-0000000000'+(30+index),role+'@roles.test',30+index),role,
+  }))]
 
 const taskId='c7500000-0000-4000-8000-000000000001'
 const memberships=['owner','admin','md','head','manager','lead','member','viewer','analyst','super_admin'].map((account_role,index)=>({
   user_id:'c7100000-0000-4000-8000-00000000001'+index,role:account_role==='super_admin' ? 'member' : account_role,account_role,
 }))
+const advisorPreferences=new Map()
+export const groupMember = 'c7100000-0000-4000-8000-000000000016'
+let assignedGroups={}
+const adminDuties=new Map()
 const hiddenLogs=new Set()
 const analyticsCalls=[]
 let analyticsFault
+let groupRetryAvailable = true
 const legacyInvite='c'.repeat(64)
 let syntheticInviteRecipient
 let unfinishedInviteAccount = { invitation_id:'c7700000-0000-4000-8000-000000000001',member_id:'c7700000-0000-4000-8000-000000000002',
@@ -53,6 +77,33 @@ const records=Array.from({length:110},(_,index)=>({
 function json(response,data,status=200) {
   return response.writeHead(status,{'content-type':'application/json','cache-control':'private, no-store'}).end(JSON.stringify(data))
 }
+
+function pageRows(response,url,rows) {
+  const term=url.searchParams.get('name')?.match(/^ilike\.%(.*)%$/)?.[1]
+  if (term) rows=rows.filter(row=>row.name.toLowerCase().includes(term.toLowerCase()))
+  const offset=Number(url.searchParams.get('offset'))
+  const limit=Number(url.searchParams.get('limit') ?? rows.length)
+  const selected=url.searchParams.get('id')
+  if (selected?.startsWith('eq.')) rows=rows.filter(row=>row.id===selected.slice(3))
+  if (offset>0 && offset>=rows.length) return json(response,{code:'PGRST103'},416)
+  const page=rows.slice(offset,offset+limit)
+  const range=page.length ? offset+'-'+(offset+page.length-1) : '*'
+  response.setHeader('content-range',range+'/'+rows.length)
+  return json(response,page)
+}
+
+const numbered=(prefix,n)=>prefix+'-0000-4000-8000-'+String(n).padStart(12,'0')
+const largeSources=Array.from({length:101},(_,i)=>({
+  id:numbered('c7800000',i+1),project_id:project,name:'Source '+String(i+1).padStart(3,'0'),
+  platform:'facebook_page',provider:'fixture',eligibility:'approved',reference:'fixture'+(i+1),
+  listening_purpose:'community',last_success_at:null,continuation_available:false,next_collection_at:null,
+}))
+const largeReports=Array.from({length:51},(_,i)=>({
+  id:numbered('c7900000',i+1),title:'Report '+String(i+1).padStart(3,'0'),
+  created_at:new Date(Date.parse(day)-i*86400000).toISOString(),period_start:day,period_end:day,
+  snapshot:{signals:0,negative:0,reviewed:0,version:1,sources:[]},
+}))
+
 async function readBody(request) {
   let value=''
   for await (const chunk of request) value+=chunk
@@ -60,6 +111,18 @@ async function readBody(request) {
 }
 
 if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href) {
+  const crm = {
+    mode:'assigned',revision:numbered('c8100000',1),history:[],
+    members:[{id:userId,name:'Mariam Hassan',teams:[],code:'marketing'}],
+    roles:[
+      ['crm_admin','CRM Admin','none', ['roles','settings']],
+      ['sales_manager','Sales Manager','team',['contacts','assign']],
+      ['team_leader','Team Leader','team',['contacts','assign']],
+      ['sales_agent','Sales Agent','assigned',['contacts','whatsapp','history']],
+      ['marketing','Marketing','none',['reports']],
+      ['management','Management / MD','none',['reports','revenue']],
+    ].map(([code,name,scope,permissions])=>({code,name,scope,permissions,builtin:true})),
+  }
   createServer(async (request,response)=>{
     const url = new URL(request.url,'http://127.0.0.1')
     const route = url.pathname
@@ -69,6 +132,14 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     }
     if (route==='/fixture-dashboard-calls') return json(response,analyticsCalls)
     if (route==='/fixture-health') return json(response,{ready:true})
+    if (route==='/fixture-social-worker') return json(response,socialWorker)
+    if (route==='/auth/v1/token' && url.searchParams.get('grant_type')==='refresh_token') {
+      const input=await readBody(request)
+      const login=accounts.find(entry=>entry.user.email===email)
+      if (input.refresh_token!=='fixture-recovery-only') return json(response,{msg:'invalid'},400)
+      return json(response,{access_token:login.token,token_type:'bearer',refresh_token:'fixture-rotated',
+        expires_at:expireAt,expires_in:1800,user:login.user})
+    }
     if (route==='/auth/v1/token' && url.searchParams.get('grant_type')==='password') {
       const input=await readBody(request)
       const login=accounts.find(entry=>entry.user.email===input.email)
@@ -78,6 +149,34 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     }
     const authorized=accounts.find(entry=>request.headers.authorization==='Bearer '+entry.token)
     if (sessionKey && request.headers.authorization==='Bearer '+sessionKey) {
+      if (route.startsWith('/rest/v1/rpc/crm_')) {
+        const {crmWorkerFixture}=await import('./crm-fixture.mjs')
+        return json(response,await crmWorkerFixture(route.split('/').at(-1),await readBody(request)))
+      }
+      if (route.endsWith('/read_social_apps')) {
+        socialWorker.reads++
+        return json(response,[...socialApps.values()])
+      }
+      if (route.endsWith('/pending_meta_snapshots')) return json(response,[workspace,legacyWorkspace].map(workspace_id=>({workspace_id})))
+      if (route.endsWith('/claim_meta_refresh')) return json(response,[{claim:'lease',page_id:'invalid-id'}])
+      if (route.endsWith('/meta_refresh_credentials')) return json(response,[{page_only:true}])
+      if (route.endsWith('/claim_social_jobs')) return json(response,['tiktok','instagram'].map(provider=>({
+        provider,account:provider,lease:'lease',external_id:'invalid-id',credential:{},
+      })))
+      if (route.endsWith('/finish_meta_portfolio_refresh') || route.endsWith('/finish_social_job')) {
+        const body=await readBody(request)
+        socialWorker.settled.push([body.account??body.wid,body.outcome])
+        return json(response,true)
+      }
+      if (route.endsWith('/save_social_app')) {
+        const body=await readBody(request)
+        if (body.actor===userId && ['meta','tiktok'].includes(body.network)
+          && body.expected===null && body.app_secret==='fixture-only-secret') {
+          socialApps.set(body.network,{network:body.network,app_key:body.app_key,app_secret:body.app_secret,revision:groupWorkspace})
+          return json(response,null)
+        }
+        return json(response,{code:'42501'},403)
+      }
       if (route.endsWith('/staff_invitation_link_status')) {
         const input=await readBody(request)
         return json(response,input.invite_code==='f'.repeat(64) || (input.invite_code===legacyInvite && syntheticInviteRecipient) ? 'active' : 'expired')
@@ -94,39 +193,143 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
         if (operation==='bind' && !devices.has(address)) devices.set(address,actor)
         return json(response,operation==='remove' || devices.get(address)===actor)
       }
+      if (route.endsWith('/process_crm_deadlines') || route.endsWith('/process_crm_automation')) return json(response,0)
       if (route.endsWith('/claim_staff_invitation_deliveries') || route.endsWith('/claim_notification_deliveries')) return json(response,[])
     }
     if (!authorized) return json(response,{code:'42501',message:'Fixture session required'},401)
+    const actor=authorized.role
+    const platform=[platformEmail,secondEmail].includes(authorized.user.email)
     if (route==='/auth/v1/user') return json(response,authorized.user)
     if (route==='/auth/v1/logout') {
       for (const [address,viewer] of devices) if (viewer===authorized.user.id) devices.delete(address)
       return response.writeHead(204).end()
     }
     if (route==='/rest/v1/workspaces') {
-      const row={id:workspace,name:'Search fixture workspace'}
-      return json(response,url.searchParams.has('id') ? row : [row])
+      if (authorized.user.email===platformEmail && url.searchParams.get('select')==='id,name' && !url.searchParams.has('id'))
+        return pageRows(response,url,Array.from({length:101},(_,i)=>({
+          id:numbered('c7300000',i+1),name:'Team '+String(i+1).padStart(3,'0'),
+        })))
+      if (Number(url.searchParams.get('offset'))>0) return json(response,{code:'PGRST103'},416)
+      const row={id:url.searchParams.get('id')?.slice(3) ?? workspace,name:'Search fixture workspace'}
+      return url.searchParams.has('id') ? json(response,row) : pageRows(response,url,[row])
     }
     if (route==='/rest/v1/workspace_members') {
       if (url.searchParams.get('user_id')?.startsWith('in.')) return json(response,memberships)
-      return json(response,{role:'member',department_code:null,access_level:'view'})
+      if (!url.searchParams.has('user_id') || url.searchParams.get('role')==='eq.admin') return json(response,[])
+      if (url.searchParams.get('workspace_id')==='eq.'+legacyWorkspace && url.searchParams.get('select')?.includes('access_level'))
+        return json(response,{code:'42703'},400)
+      return json(response,{role:actor && actor!=='custom' ? actor : 'member',department_code:null,access_level:'view'})
     }
-    if (route==='/rest/v1/workspace_departments' || route==='/rest/v1/time_accounts' || route==='/rest/v1/time_entries') return json(response,[])
+    const large=url.searchParams.get('workspace_id')==='eq.'+largeWorkspace
+    if (authorized.user.email===platformEmail && await googleFixture({route,url,request,response,json,readBody,largeWorkspace})) return
+    if (authorized.user.email===platformEmail && ['/rest/v1/rpc/social_accounts','/rest/v1/rpc/social_history'].includes(route)) {
+      const {wid,account}=await readBody(request)
+      if (wid!==largeWorkspace) return json(response,[])
+      const accounts=['facebook','instagram','tiktok','meta_ads'].map((provider,i)=>({
+        id:numbered('c7a30000',i),provider,display_name:'Company '+i+' · الحساب الرسمي',status:'partial',demo:true,
+        last_success_at:'2026-01-14T08:00:00Z',capabilities:['posts'],
+      }))
+      if (!account) return json(response,accounts)
+      if (!accounts.some(row=>row.id===account)) return json(response,[])
+      return json(response,[14,13,7].map(n=>{
+        const day='2026-01-'+String(n).padStart(2,'0')
+        const observed_at=day+'T08:00:00Z'
+        const sample=n===14 ? {views:0,reach:0,likes:0,clicks:0,daily:{'2026-01-12':8,'2026-01-13':0}} : {}
+        return {day,observed_at,metrics:{followers:100+n,spend:50+n,currency:'EGP',...sample},
+          content:[{id:'post',title:'Launch · القاهرة',published:observed_at,views:120,likes:30}]}
+      }))
+    }
+    if (route==='/rest/v1/sources') return pageRows(response,url,large ? largeSources : [])
+    if (route==='/rest/v1/report_drafts') {
+      const approved=url.searchParams.get('state')==='eq.approved'
+      return json(response,[{narrative:approved ? '=Fixture note' : 'Unreviewed draft',metric_refs:['signals'],reviewed_at:null}])
+    }
+    if (route==='/rest/v1/reports') return pageRows(response,url,large ? largeReports : [])
+    if (route==='/rest/v1/sync_runs') return json(response,large ? [{
+      id:numbered('c7a00000',1),source_id:largeSources[100].id,sources:{name:largeSources[100].name},
+      state:'complete',created_at:day+'T09:00:00Z',credits:0,rows_saved:0,approval_triggered:false,scheduled:false,parent_signal_id:null,
+    }] : [])
+    if (route==='/rest/v1/crm_leads') return json(response,[])
+    if (route.startsWith('/rest/v1/rpc/crm_')) {
+      const body=await readBody(request)
+      const {wid,lead}=body
+      if (wid!==workspace && !(wid===groupWorkspace && actor==='admin')) return json(response,null)
+      if (actor==='viewer') return json(response,{code:'PGRST205'},404)
+      if (actor==='admin') {
+        try {
+          const {crmFixture}=await import('./crm-fixture.mjs')
+          return json(response,await crmFixture(route.split('/').at(-1),body,authorized.user.id))
+        } catch (err) {
+          console.error('CRM fixture failed',err.code,err.message,err.where)
+          return json(response,{code:err.code,message:err.message},400)
+        }
+      }
+      if (route.endsWith('/crm_workflow_options') || route.endsWith('/crm_desk') || route.endsWith('/crm_list_desk')) return json(response,{
+        config:{revision:'initial',pipelines:[{id:'sales',name:'Sales',stages:[]}],fields:[],outcomes:{}},
+        leads:[],roles:[],staff:[],
+      })
+      if (route.endsWith('/crm_record')) return json(response,actor==='member' && lead===workspace
+        ? {id:lead,source:'Web',interest:'Inquiry',contact:{name:'Test contact',phone:'010-000'},timeline:[]} : null)
+      if (route.endsWith('/crm_context')) {
+        const code = {member:'sales_agent', manager:'sales_manager', analyst:'marketing', admin:'crm_admin'}[actor]
+        const role = crm.roles.find(r=>r.code===code)
+        return json(response,role ? {...role,mode:'assigned',teams:[]} : null)
+      }
+      return json(response,{code:'42501'},403)
+    }
+    if (route==='/rest/v1/google_report_settings') return json(response,[{enabled:true}])
+    if (route==='/rest/v1/workspace_departments' && url.searchParams.get('workspace_id')==='eq.'+groupWorkspace && platform)
+      return json(response,[{code:'QA',name:'Quality assurance'}])
+    if (route==='/rest/v1/workspace_assets' && large) return pageRows(response,url,Array.from({length:101},(_,i)=>({
+      id:numbered('c7400000',i+1),object_name:'File '+String(i+1).padStart(3,'0')+'.pdf',
+      byte_size:1024,created_at:day+'T09:00:00Z',object_revision:numbered('c7500000',i+1),
+    })))
+    if (route==='/rest/v1/campaigns' && large) {
+      const status=url.searchParams.get('status')
+      const rows=Array.from({length:20},(_,i)=>({
+        id:numbered('c7900000',i+1),project_id:project,name:'Launch '+(i+1),objective:'Measure enquiries',
+        status:i===19?'finished':'active',starts_on:'2026-01-01',ends_on:null,
+      }))
+      return pageRows(response,url,rows.filter(row=>!status || status==='eq.'+row.status))
+    }
+    if (['workspace_departments','time_accounts','time_entries','campaigns','workspace_assets','signals',
+      'meta_portfolios','google_report_mappings'].some(table=>route==='/rest/v1/'+table)) return pageRows(response,url,[])
 
+    if (route==='/rest/v1/tasks' && large) return pageRows(response,url,Array.from({length:151},(_,i)=>({
+      id:numbered('c7500000',i+1),title:'Timer task '+(i+1),project_id:project,projects:{name:'Launch project'},
+    })))
     if (route==='/rest/v1/tasks') return json(response,[{id:taskId,title:'Fixture task',project_id:project,projects:{name:'Launch project'}}])
     if (route==='/rest/v1/projects') {
-      const selection=url.searchParams.get('id')
-      return json(response,selection && selection!=='eq.'+project ? [] : [{id:project,name:'Launch project',brand:'Fixture',description:'Synthetic workspace project.'}])
+      if (large) return pageRows(response,url,Array.from({length:101},(_,i)=>({
+        id:numbered('c7400000',i+1),name:'Project '+String(i+1).padStart(3,'0'),brand:'Fixture',description:'',
+      })))
+      return pageRows(response,url,[{id:project,name:'Launch project',brand:'Fixture',description:'Synthetic workspace project.'}])
     }
     const rpcs = {
-      my_account_approval:'approved', is_platform_admin:authorized.user.email!==email, portal_entry_workspace:workspace, current_account_display_name:'Search fixture',
-      workspace_builtin_roles:[], workspace_member_custom_roles:[], my_demo_workspace:null, can_administer_accounts:false,
-      workspace_feature_access:(authorized.user.email===email ? ['projects','listening'] : ['projects','tasks','time','accounts','staff','listening','team'])
-        .map(feature=>({feature,allowed:true,access_level:'full'})),
-      workspace_people:[], task_progress_details:[], workspace_member_profiles:[], member_profiles:[],
-      signal_sentiment_catalog:[], management_advisor_pilot:false, platform_invitation_workspaces:[{id:workspace,name:'Search fixture workspace'}],
-      time_account_options:{required:false,accounts:[]},working_hours:[],take_workspace_budget:true,
+      workspace_reporting_lines:[],workspace_permission_groups:[],
+      workspace_time_capabilities:{start:true,update:true,remove:true,review:true,note:true},
+      social_accounts:[],social_history:[],social_meta_status:[],
+      my_account_approval:['pending','disabled'].includes(actor) ? actor : 'approved', is_platform_admin:platform, portal_entry_workspace:workspace, current_account_display_name:'Search fixture',
+      workspace_builtin_roles:[], workspace_member_custom_roles:actor==='custom' ? [{name:'Project reviewer',member_id:authorized.user.id}] : [], my_demo_workspace:actor==='admin'?largeWorkspace:null, can_administer_accounts:actor==='admin',
+      workspace_people:[], workspace_member_profiles:[], member_profiles:[],
+      task_progress_details:[{assignee:null,active:1,in_review:0,finished:0,statuses:{todo:1},titles:{todo:['Fixture task']}}],
+      mission_control_period:{queue:[],timers:[],running:0,paused:0,trend:[],review:{active:1,in_review:0,finished:0,rated:0,rating_points:0,ratings:[]}},
+      time_account_registry:[],time_account_group_catalog:[{code:'ext',name:'External client'}],
+      workspace_directory:[],workspace_team_directory:[],member_move_destinations:[],staff_roster:[],
+      staff_reporting_lines:[],staff_reporting_options:[],staff_invitation_delivery_lifecycle:[],staff_manager_choices:[],workspace_custom_roles:[],
+      listening_breakdown:[],listening_flags:[],listening_activity:[],signal_keyword_rules:{},workspace_signal_topic_types:[],
+      read_competitor_classifications:[],facebook_voice:{brands:[],sources:[],denominator:0,evidence:0},
+      source_collection_status:[],collection_provider_status:[],collection_daily_usage:[],
+      integration_settings:[],agent_workspace_access:[],collection_credit_limits:[],collection_monthly_usage:[],
+      signal_ai_provider:'off',google_grant_statuses:{},
+      signal_sentiment_catalog:[], management_advisor_pilot:false,
+      time_account_options:{required:false,accounts:[]},working_hours:[{
+        member_id:userId,member_name:'Fixture teammate',first_day:'2026-01-11',last_day:'2026-01-17',
+        logged_seconds:5400,planned_seconds:5400,target_hours:3,planned_days:1,working_days:[1],can_plan:false,
+      }],take_workspace_budget:true,
 
       overview:{ signals:0,negative:0,review_queue:0,open_tasks:0,projects:1,sources:0,last_sync:null,series:[] },
+      platform_pending_invitations:[],
       pending_account_approvals:[],
       notification_preferences:[],
       notification_channel_preferences:[{email_enabled:false,push_enabled:true}],
@@ -134,6 +337,134 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       staff_invitation_recipient:null,
     }
     const name=route.split('/').at(-1)
+    if (name==='portal_shell_context' && actor==='admin') {
+      const {wid}=await readBody(request)
+      return json(response,{workspaces:[{id:wid,name:'Search fixture workspace'}],custom_role:null,
+        demo:wid===largeWorkspace,can_create:true,can_delete:wid===groupWorkspace || wid===largeWorkspace})
+    }
+    if (name==='can_delete_workspace') return json(response,actor==='admin' && (await readBody(request)).wid===groupWorkspace)
+    if (name==='delete_workspace' && platform) {
+      const {wid,confirmation}=await readBody(request)
+      if (wid===workspace && confirmation==='Search fixture workspace') return json(response,{code:'23514'},400)
+    }
+    if (name==='management_advisor_settings' && platform) {
+      const {wid,next_instructions:instructions,next_criteria:criteria,next_priority:priority}=await readBody(request)
+      if (priority) advisorPreferences.set(wid,{instructions,criteria,priority,pilot:false})
+      return json(response,advisorPreferences.get(wid) ?? {instructions:'',criteria:'',priority:'balanced',pilot:false})
+    }
+    if (name==='listening_activity' && platform && (await readBody(request)).wid===largeWorkspace)
+      return json(response,[1,2,3].map(i=>({day:'2026-01-0'+i,posts:i,comments:i+1,reactions:i*2,shares:null})))
+    if (name==='facebook_voice' && platform && (await readBody(request)).wid===largeWorkspace)
+      return json(response,{evidence:4,denominator:4,sources:['Fixture source'],brands:[
+        {brand:'Studio A',mentions:3,sentiment:[],audience:[]},{brand:'Studio B',mentions:1,sentiment:[],audience:[]},
+      ]})
+    if (name==='time_account_registry' && platform && (await readBody(request)).wid===largeWorkspace)
+      return json(response,['West studio','East studio'].map((name,index)=>({
+        id:numbered('c7600000',index+1),name,group:'ext',people:2,seconds:5400,archived:index===1,
+      })))
+    if (name==='time_account_members' && platform) return json(response,[{
+      id:userId,email:'assigned@example.test',department:null,assigned:true,
+    }])
+    if (name==='platform_pending_invitations' && platform) {
+      const {search_text}=await readBody(request)
+      if(search_text==='pending-fixture') await new Promise(resolve=>setTimeout(resolve,300))
+      return json(response,search_text==='pending-fixture'?pendingExamples:[])
+    }
+    if (name==='cancel_pending_invitations' && platform) {
+      const {requested}=await readBody(request)
+      if(requested.length!==2 || !pendingExamples.every(row=>requested.some(item=>item.wid===workspace &&
+        item.target===row.invitation_id && item.expiry===row.expires_at))) return json(response,{code:'PT409'},409)
+      pendingExamples=[]
+      return json(response,2)
+    }
+    if (name==='platform_invitation_workspaces' || name==='search_invitation_workspaces') {
+      const rows=platform ? [
+        {id:groupWorkspace,name:'Invitation fixture workspace'},{id:workspace,name:'Search fixture workspace'},
+        ...Array.from({length:31},(_,i)=>({id:numbered('c7310000',i+1),name:'West '+String(i+1).padStart(2,'0')})),
+      ] : []
+      if (name==='platform_invitation_workspaces') return pageRows(response,url,rows)
+      const {term,after_id}=await readBody(request)
+      const index=after_id ? rows.findIndex(row=>row.id===after_id) : -1
+      if(after_id && index===-1) return json(response,[])
+      return json(response,rows.slice(index+1).filter(row=>row.name.toLowerCase().includes(term.toLowerCase())).slice(0,31))
+    }
+    if (name==='staff_roster' && actor==='admin') {
+      const {wid}=await readBody(request)
+      if (wid===groupWorkspace) return pageRows(response,url,[{member_id:authorized.user.id,display_name:'Test administrator',member_role:'admin'}])
+    }
+    if (name==='staff_manager_choices' && platform) {
+      const {wid}=await readBody(request)
+      return json(response,wid===groupWorkspace ? [{
+        member_id:numbered('c7100000',104),display_name:'Fixture manager',member_role:'manager',department_code:'QA',
+      }] : [])
+    }
+    if (platform && name==='staff_directory' && url.searchParams.get('member_id')==='eq.'+groupMember)
+      return json(response,[{member_id:groupMember,display_name:'Fixture reviewer',member_role:'member'}])
+    if (platform && name==='workspace_member_custom_roles') {
+      const {member_ids}=await readBody(request)
+      if (member_ids?.includes(groupMember)) return json(response,[{member_id:groupMember,role_id:numbered('c7720000',1),name:'Project reviewer'}])
+    }
+    if (platform && name==='member_permission_groups') {
+      const {wid,member,selection,save}=await readBody(request)
+      if (wid!==groupWorkspace || member!==groupMember) return json(response,{code:'42501'},403)
+      if (save) assignedGroups=selection
+      return json(response,Object.keys(selection).map(id=>({
+        feature:id===numbered('c7710000',1)?'campaigns':'reports',access_level:'view',allowed:true,source:'Permission groups',
+      })))
+    }
+    if (name==='workspace_admin_assignments' || name==='save_workspace_admin_assignment') {
+      const {wid,member,role_key,selection}=await readBody(request)
+      if (wid!==groupWorkspace || (!platform && actor!=='admin')) return json(response,[])
+      const id=authorized.user.id
+      if (name==='save_workspace_admin_assignment') {
+        if (member!==id) return json(response,{code:'42501'},403)
+        adminDuties.set(id,{role:role_key,groups:selection})
+        return response.writeHead(204).end()
+      }
+      return json(response,[{member_id:id,display_name:'Fixture administrator',platform,
+        duties:adminDuties.get(id) ?? {role:null,groups:{}}}])
+    }
+    if (name==='workspace_permission_groups') {
+      const {wid,member}=await readBody(request)
+      if (platform && wid===groupWorkspace && member===groupMember) {
+        return json(response,['Campaign reviewers','Report readers'].map((name,i)=>{
+          const id=numbered('c7710000',i+1)
+          return {id,name,revision:i+1,purpose:'',archived:false,assigned:assignedGroups[id]===i+1,
+            member_count:0,entries:{[i?'reports':'campaigns']:{level:'view',blocked:[]}}}
+        }))
+      }
+      if (wid===groupSchemaWorkspace) return json(response,{code:'PGRST202',message:'Fixture catalog RPC not found'},404)
+      if (wid===groupRetryWorkspace && groupRetryAvailable) {
+        groupRetryAvailable=false
+        return json(response,{code:'PGRST503',message:'Fixture network failure'},503)
+      }
+      if ([groupWorkspace,groupRetryWorkspace].includes(wid)) return json(response,[{
+        id:numbered('c7710000',1), name:'Campaign reviewers',purpose:'Fixture group',revision:1,archived:false,
+        member_count:0,assigned:false,entries:{campaigns:{level:'view',blocked:[]}},
+      }])
+    }
+    if (name==='take_meta_oauth_budget') return json(response,true)
+    if (name==='workspace_feature_access') {
+      const {wid}=await readBody(request)
+      if (wid===legacyWorkspace || wid===missingLevelWorkspace) return json(response,[{feature:'projects',allowed:true}])
+      if (wid===groupWorkspace && ['owner','admin'].includes(actor)) return json(response,[{feature:'staff',allowed:true,access_level:'full'}])
+      if (actor) return json(response,[{feature:'projects',allowed:true,access_level:['owner','admin','manager'].includes(actor) ? 'full' : 'view'}])
+      const features=authorized.user.email===email ? (wid===largeWorkspace ? ['projects','listening','reports'] : ['projects','listening'])
+        : ['portfolio','listening','reports','projects','tasks','campaigns','time','accounts','assets','integrations','team','staff']
+      return json(response,features.map(feature=>({feature,allowed:true,access_level:'full'})))
+    }
+    if (name==='add_time_note') return response.writeHead(204).end()
+    if (name==='portal_notification_topic_settings') return json(response,{enabled:false,catalog:[],topics:[]})
+    if (name==='portal_notification_feed') {
+      const {mode,before_event,area_filter}=await readBody(request)
+      if (mode==='history' && area_filter==='task') {
+        const first=Number(before_event ?? 32)-1
+        return json(response,{unread:31,latestUnread:'31',items:Array.from({length:Math.min(first,26)},(_,i)=>({
+          id:String(first-i),when:new Date(Date.now()-i*3600000).toISOString(),workspace,workspaceName:'فريق التسويق · Synthetic workspace',
+          area:'task',action:'assigned',task:'Assignment '+(first-i)+' · '+'ع'.repeat(62),report:null,invited:false,personal:true,staffView:false,read:false,
+        }))})
+      }
+    }
     if (name==='platform_unfinished_invitation_accounts')
       return json(response,authorized.user.email===platformEmail && unfinishedInviteAccount ? [unfinishedInviteAccount] : [])
     if (name==='remove_unfinished_invitation_account') {
@@ -151,7 +482,10 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       if (fault) analyticsFault=null
       if (fault==='fail') return json(response,{code:'PGRST500'},503)
       if (fault==='delay') await new Promise(resolve=>setTimeout(resolve,350))
-      return json(response,{members:[],tasks:{...workload,series:[],breakdown:[],queue:[]},accounts:[],projects:[],
+      const progress={created_at:day+'T10:00:00Z',assigned:4,finished:3}
+      return json(response,{members:[],tasks:{...workload,series:[],breakdown:[],queue:[]},
+        accounts:[{...progress,id:numbered('c7900000',9),name:'Studio · القاهرة',people:2,seconds:3600}],
+        projects:[{...progress,id:project,name:'Studio launch'}],
         listening:{series:[],breakdown:[],signals:0,pending:0,sources:0,lastSync:null}})
     }
     if (name==='dashboard_listening_activity') {
@@ -166,6 +500,14 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
         (input.exclusive_max ? 5400<input.max_seconds : 5400<=input.max_seconds))
       return json(response,{total:matches ? 1 : 0,statuses:matches ? {todo:1} : {},rows:matches ? [row] : []})
     }
+    if (name==='issue_group_invitation') {
+      const input=await readBody(request)
+      if (!platform || input.wid!==groupWorkspace || input.invite_role!=='member' ||
+        input.department!=='QA' || input.supervisor!==numbered('c7100000',104) ||
+        input.selection[numbered('c7710000',1)]!==1 || input.send_email)
+        return json(response,{code:'23503'},400)
+      return json(response,legacyInvite)
+    }
     if (name==='issue_staff_invitation') {
       const input=await readBody(request)
       if (authorized.user.email!==platformEmail || input.wid!==workspace)
@@ -176,7 +518,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
 
     if (name==='platform_user_accounts') {
       const input=await readBody(request)
-      return json(response,input.wid===workspace ? memberships.map(({user_id,account_role:role})=>({
+      return pageRows(response,url,input.wid===workspace ? memberships.map(({user_id,account_role:role})=>({
         member_id:user_id,member_role:role,email:role+'@fixture.test',display_name:'Fixture '+role,job_title:'',approval_pending:false,
         department_code:null,created_at:day+'T10:00:00Z',editable:role!=='owner',deletable:false,custom_role_name:null,
       })) : [])
@@ -184,7 +526,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (name==='remove_workspace_access') {
       const {member,wid}=await readBody(request)
       const index=memberships.findIndex(item=>item.user_id===member)
-      if (wid!==workspace || authorized.user.email===email || index<0) return json(response,{code:'42501'},403)
+      if (wid!==workspace || !platform || index<0) return json(response,{code:'42501'},403)
       memberships.splice(index,1)
       return response.writeHead(204).end()
     }
@@ -200,11 +542,15 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       else hiddenLogs.delete(input.target_event)
       return json(response,1)
     }
-    if (name==='time_log_duration') return json(response,{rows:[{
+    if (name==='time_log_duration') {
+      const {page_size,wid}=await readBody(request)
+      const entries=page_size===5000 && wid===largeWorkspace ? 5001 : 1
+      return json(response,{rows:[{
       id:taskId,mine:true,person:'Synthetic user',title:'Fixture time entry',taskId,taskTitle:'Fixture task',note:'',
       accountId:null,accountName:null,kind:'task',source:'manual',edited:false,status:'approved',rating:null,
       startedAt:day+'T10:00:00Z',endedAt:day+'T11:30:00Z',seconds:5400,canReview:false,notes:[],
-    }],summary:{entries:1,seconds:5400,approvedSeconds:5400},capacityHours:null})
+    }],summary:{entries,seconds:5400,approvedSeconds:5400},capacityHours:null})
+    }
     if (name==='task_time_duration') return json(response,{summary:{tasks:1,seconds:5400,approvedSeconds:5400},
       rows:[{id:taskId,title:'Fixture task',entries:1,seconds:5400,approvedSeconds:5400}]})
     if (name==='tasks_with_logged_time') {
@@ -214,10 +560,20 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       const items=(query.min_seconds ?? 0)<=5400 && (query.max_seconds ?? 5401)>=5400 ? [task] : []
       return response.writeHead(200,{'content-type':'application/json','content-range':items.length ? '0-0/1' : '*/0'}).end(JSON.stringify(items))
     }
-    if (name==='portal_search_entities') {
+    if (name==='portal_search_page' || name==='portal_search_entities') {
       const input=await readBody(request)
-      if (input.wid!==workspace || input.result_offset || !String(input.query_text).toLowerCase().includes('launch')) return json(response,[])
-      return json(response,[{entity_kind:'project',entity_id:project,title:'Launch project'}])
+      if (input.wid!==workspace) return json(response,[])
+      const query=input.query_text.toLowerCase()
+      const rows=[{entity_kind:'project',entity_id:project,title:'Launch project'},
+        {entity_kind:'project',entity_id:numbered('c7400000',12),title:'Launch project'}]
+      if (name==='portal_search_entities') return json(response,rows.slice(input.result_offset))
+      if (query==='legacy') return json(response,{code:'PGRST202'},404)
+      if (query==='denied') return json(response,{code:'42501'},403)
+      if (!query.includes('launch')) return json(response,[])
+      if (query==='launch') return json(response,[{...rows[0],match_rank:1}])
+      if (input.after_id && (input.after_id!==project || input.after_title!==rows[0].title ||
+        input.after_rank!==1 || input.after_kind!=='project')) return json(response,{code:'22023'},400)
+      return json(response,rows.slice(input.after_id?1:0,input.result_limit).map(row=>({...row,match_rank:1})))
     }
     if (Object.hasOwn(rpcs,name)) return json(response,rpcs[name])
     return json(response,{code:'PGRST202',message:'Unimplemented synthetic fixture operation'},404)

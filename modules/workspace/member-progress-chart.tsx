@@ -154,11 +154,9 @@ function buildTimeline(
 export function MemberProgressChart({
   members,
   period,
-  label,
 }: {
   members: AnalyticsMember[];
   period: ChartPeriod;
-  label: string;
 }) {
   const [view, setView] = useState<View>("activity");
   const [statusPerson, setStatusPerson] = useState("");
@@ -311,17 +309,10 @@ export function MemberProgressChart({
   }
 
   return (
-    <section className="panel" aria-labelledby="member-progress-heading">
-      <header className={"panel-header " + styles.heading}>
-        <div>
-          <h2 id="member-progress-heading">Member progress</h2>
-          <p>{label}</p>
-        </div>
-      </header>
+    <section aria-label="Task activity chart">
       <div className={styles.plot}>
         <div className={styles.controls}>
           <div className={styles.control}>
-            <span>View</span>
             <div role="group" className="segmented" aria-label="Chart view">
               {(Object.keys(views) as View[]).map((option) => (
                 <button
@@ -379,74 +370,6 @@ export function MemberProgressChart({
             />
           )}
         </div>
-        <div className={styles.timelineHead}>
-          <p>{views[view].description}</p>
-          {point && (
-            <div
-              className={styles.dateControl}
-              role="group"
-              aria-label="Inspect chart date"
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={index === 0}
-                aria-label="Previous point"
-                onClick={() => setSelected(index - 1)}
-              >
-                <ChevronLeft aria-hidden="true" />
-              </Button>
-              <time dateTime={point.day}>{point.label}</time>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={index >= timeline.length - 1}
-                aria-label="Next point"
-                onClick={() => setSelected(index + 1)}
-              >
-                <ChevronRight aria-hidden="true" />
-              </Button>
-            </div>
-          )}
-        </div>
-        {point && (
-          <p className="sr-only" role="status">
-            {point.label}
-            {selectedCounts && ": " + selectedCounts}
-          </p>
-        )}
-        {(view === "team" || view === "activity") && point && (
-          <ul
-            className={styles.seriesLegend}
-            aria-label="Tasks at the selected date"
-          >
-            {series.map(({ id, label, color, dash }, i) => (
-              <li key={id}>
-                <span
-                  className={styles.lineKey}
-                  style={{
-                    borderColor: color,
-                    borderTopStyle: dash ? "dashed" : "solid",
-                  }}
-                  aria-hidden="true"
-                />
-                {label}
-                <strong>{data[index].values[i].toLocaleString("en")}</strong>
-                {view === "activity" && (
-                  <small>
-                    of{" "}
-                    {(last?.team[id as Measure].total ?? 0).toLocaleString(
-                      "en",
-                    )}{" "}
-                    in period
-                  </small>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
         {point && drawingSeries.length > 0 ? (
           <ChartContainer
             className={styles.chart}
@@ -529,7 +452,8 @@ export function MemberProgressChart({
                   key={id}
                   name={label}
                   dataKey={"values." + i}
-                  type="monotone"
+                  type={cumulative ? "stepAfter" : "linear"}
+                  connectNulls={false}
                   stroke={"var(--color-series" + i + ")"}
                   strokeWidth={focusedMember === id ? 3 : 2}
                   strokeDasharray={dash}
@@ -551,6 +475,76 @@ export function MemberProgressChart({
                   : "No task activity in this period."}
           </p>
         )}
+        {point && (
+          <p className="sr-only" role="status">
+            {point.label}
+            {selectedCounts && ": " + selectedCounts}
+          </p>
+        )}
+        <div className={styles.timelineHead}>
+          <p className={view === "team" || view === "activity" ? "sr-only" : undefined}>
+            {views[view].description}
+          </p>
+          {(view === "team" || view === "activity") && point && (
+            <ul
+              className={styles.seriesLegend}
+              aria-label="Tasks at the selected date"
+            >
+              {series.map(({ id, label, color, dash }, i) => (
+                <li key={id}>
+                  <span
+                    className={styles.lineKey}
+                    style={{
+                      borderColor: color,
+                      borderTopStyle: dash ? "dashed" : "solid",
+                    }}
+                    aria-hidden="true"
+                  />
+                  {label}
+                  <strong>{data[index].values[i].toLocaleString("en")}</strong>
+                  {view === "activity" && (
+                    <small>
+                      of{" "}
+                      {(last?.team[id as Measure].total ?? 0).toLocaleString(
+                        "en",
+                      )}{" "}
+                      in period
+                    </small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {point && (
+            <div
+              className={styles.dateControl}
+              role="group"
+              aria-label="Inspect chart date"
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={index === 0}
+                aria-label="Previous point"
+                onClick={() => setSelected(index - 1)}
+              >
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <time dateTime={point.day}>{point.label}</time>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={index >= timeline.length - 1}
+                aria-label="Next point"
+                onClick={() => setSelected(index + 1)}
+              >
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+        </div>
         {view === "statuses" && (
           <div className={styles.statusLegend}>
             <TaskStatusLegend

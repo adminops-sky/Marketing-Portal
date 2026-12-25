@@ -1,15 +1,15 @@
 import { activityRangeDays, activityRangeLimit, chartPeriod, type PeriodQuery } from './command-center-period.ts'
 
 export const dashboardSections = {
-  'team-totals':['Team totals','Tasks by creation date, hours by work start. Roster and directory counts use current records.'],
-  'member-progress':['Member progress','Recorded task activity and completions in Cairo time.'],
-  'task-analytics':['Task analytics','Assignments created in the selected range.'],
+  'team-totals':['Team totals','Tasks and signals use the selected dates. Team, client and project counts are current.'],
+  'member-progress':['Member progress','Compare task activity across the team or inspect one member.'],
+  'task-analytics':['Task analytics','Tasks created and stopped time entries recorded in this range.'],
   'listening-analytics':['Social listening analytics','Signals by collection date. Assigned sources and provider sync reflect current state.'],
   'team-performance':['Team performance','Assignments by creation date and time by work start. Targets use scheduled weeks.'],
   'client-accounts':['Client accounts','Current client assignments, tasks by creation and time by work start.'],
   'assigned-projects':['Assigned projects','Current projects and tasks created in the selected range.'],
   'management-advisor':['Management advisor','Recorded task history and backlog at the selected cutoff.'],
-  'personal-totals':['Your dashboard totals','The task count uses the selected range. Listening and project cards show the current snapshot.'],
+  'personal-totals':['Your dashboard totals','Dates apply to tasks. Signal and project totals are current.'],
   'listening-activity':['Listening activity','Signals by collection date.'],
   'work-queue':['Work queue','Open tasks created during the selected range, earliest due first.'],
   'task-review':['Task progress','Tasks by creation date, grouped by current status and recorded ratings.'],
@@ -17,6 +17,15 @@ export const dashboardSections = {
 } as const
 
 export type DashboardSection = keyof typeof dashboardSections
+export const dashboardGroups:Record<DashboardSection,string>={
+  'team-totals':'Team', 'member-progress':'Team', 'team-performance':'Team',
+  'task-analytics':'Workload', 'management-advisor':'Workload',
+  'client-accounts':'Clients and projects', 'assigned-projects':'Clients and projects',
+  'listening-analytics':'Listening',
+  'personal-totals':'My work', 'work-queue':'My work', 'task-review':'My work',
+  'listening-activity':'Insights', 'mission-review':'Delivery',
+}
+
 export type DashboardPeriod = ReturnType<typeof chartPeriod>
 export const dashboardPresets = {
   default:'Default range',today:'Today',yesterday:'Yesterday',week:'This week',month:'This month',last7:'Last 7 days',

@@ -1,3 +1,4 @@
+import { privateJson } from '@/lib/private-json'
 import { z } from 'zod'
 import { canonicalAppOrigin, supabaseConfig } from '@/lib/config'
 import { database } from '@/lib/supabase'
@@ -26,7 +27,7 @@ export async function GET(request:Request) {
   const result=await loadNotificationFeed(db,{view:view.data==='inbox'?'history':view.data,before:before.data},
     AbortSignal.any([request.signal,AbortSignal.timeout(8000)]))
   if (view.data==='count' && result.status===401) return new Response(null,{status:204,headers})
-  return result.page ? Response.json(result.page,{headers}) : failure(result.status)
+  return result.page ? privateJson(result.page) : failure(result.status)
 }
 
 export async function POST(request:Request) {

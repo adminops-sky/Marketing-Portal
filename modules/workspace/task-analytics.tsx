@@ -64,9 +64,9 @@ export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWo
   return result && page!==filters.page ? {page,...await fetchPage(page)} : {page,result,error}
 }
 
-export async function TaskAnalytics({members, assignments, filters, params, showTime, today}:{
+export async function TaskAnalytics({members, assignments, filters, showTime, today}:{
   members:AnalyticsMember[]; assignments:ReturnType<typeof currentAssignments> | null; filters:ReturnType<typeof analyticsFilters>
-  params:URLSearchParams; showTime:boolean; today:string
+  showTime:boolean; today:string
 }) {
   const people = new Map(members.map(member=>[member.id,member]))
   const {person,stage} = filters
@@ -74,7 +74,7 @@ export async function TaskAnalytics({members, assignments, filters, params, show
   const options = Array.from(people.values()).sort((a,b)=>a.name.localeCompare(b.name))
   const counts = assignmentCounts(result?.statuses ?? {})
   const href = (nextStage:Stage=stage,nextPage=1) => {
-    const query = new URLSearchParams(params)
+    const query = new URLSearchParams()
     if (filters.search) query.set('taskSearch',filters.search)
     if (person) query.set('assignee',person)
     if (showTime) for (const [key,value] of Object.entries(filters.timeQuery)) query.set(key,value)
@@ -83,9 +83,8 @@ export async function TaskAnalytics({members, assignments, filters, params, show
     return '?'+query.toString()+'#task-analytics'
   }
   const assigneeName = person ? people.get(person)?.name ?? 'Selected assignee' : 'All team members'
-  return <section className={'panel '+styles.analytics} id="task-analytics" aria-labelledby="task-analytics-title">
-    <header className={'panel-header '+styles.analyticsHeader}><div><h2 id="task-analytics-title">Task analytics</h2>
-      <p>Tasks created in this range. Tracked time includes stopped entries from the same range.</p></div>
+  return <section className={'panel '+styles.analytics} id="task-analytics" aria-label="Task assignments">
+    <header className={'panel-header '+styles.analyticsHeader}>
       <DashboardFilterForm className={styles.assignmentFilter}>
         <input type="hidden" name="status" value={stage}/>
         <Field label="Task title"><Input key={filters.search} type="search" name="taskSearch" defaultValue={filters.search}
@@ -99,7 +98,7 @@ export async function TaskAnalytics({members, assignments, filters, params, show
         <div className={styles.assignmentFilterActions}>
           <Button type="submit" variant="outline" size="sm">Apply filters</Button>
           {showTime && filters.timeQuery.duration && filters.timeQuery.duration!=='any' && <DashboardLink
-            href={'?'+new URLSearchParams({...Object.fromEntries(params),status:stage,...(person?{assignee:person}:{}),
+            href={'?'+new URLSearchParams({status:stage,...(person?{assignee:person}:{}),
               ...(filters.search?{taskSearch:filters.search}:{})})+'#task-analytics'}
             scroll={false} className="quiet-link">Reset duration</DashboardLink>}
         </div>

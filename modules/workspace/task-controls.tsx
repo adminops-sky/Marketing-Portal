@@ -5,6 +5,7 @@ import { useId, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DirectorySelect } from './directory-select'
 import { FormSelect } from '@/components/ui/filter-select'
 import type { moveWorkspaceTask } from './actions'
 import { taskStates, type TaskState } from './contracts'
@@ -39,19 +40,19 @@ export function TaskCreationForm({ action, children }: { action:(form:FormData)=
 
 type TaskDestinationOption = { id:string; name:string }
 
-export function TaskDestination({ projects, clients }: { projects:TaskDestinationOption[]; clients:TaskDestinationOption[] }) {
+export function TaskDestination({ wid,projects, clients }: { wid:string; projects:TaskDestinationOption[]; clients:TaskDestinationOption[] }) {
   const [destination, setDestination] = useState(projects.length ? 'project' : 'client')
   const project = destination==='project'
-  const options = project ? projects : clients
   return <>
     <FormSelect label="Link task to" value={destination} onValueChange={setDestination}
       options={[
         {value:'project',label:'Project',disabled:!projects.length},
         {value:'client',label:'Client account',disabled:!clients.length},
       ]}/>
-    <FormSelect key={destination} label={project?'Project':'Client account'} name={project?'project_id':'client_account_id'}
-      placeholder={project?'Select a project':'Select a client account'} required
-      options={options.map(option=>({value:option.id,label:option.name}))}/>
+    {project ? <DirectorySelect wid={wid} scope="projects" name="project_id" placeholder="Select a project"
+      items={projects.slice(0,100)} more={projects.length>100}/>
+      : <FormSelect label="Client account" name="client_account_id" placeholder="Select a client account" required
+        options={clients.map(option=>({value:option.id,label:option.name}))}/>}
   </>
 }
 
@@ -59,10 +60,11 @@ export function TaskMoveMenu({title,status,moves,onMove,pending=false,iconOnly=f
   title:string; status:TaskState; moves:TaskState[]; onMove:(status:TaskState)=>void; pending?:boolean; iconOnly?:boolean
 }) {
   const nextStepId = useId()
+  const moveLabel = pending ? 'Moving…' : 'Move task'
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Button type="button" variant={iconOnly?'ghost':'outline'} size={iconOnly?'icon':'default'}
-      disabled={pending} aria-label={'Move '+title} title={iconOnly?'Move task':undefined}/>}>
-      <ArrowRightLeft aria-hidden="true"/>{!iconOnly && (pending ? 'Moving…' : 'Move task')}
+      disabled={pending} aria-label={moveLabel+' '+title} title={iconOnly?moveLabel:undefined}/>}>
+      <ArrowRightLeft aria-hidden="true"/>{!iconOnly && moveLabel}
     </DropdownMenuTrigger>
     <DropdownMenuContent className={styles.moveMenu}>
       <div className={styles.moveCaption}>Move from {taskStates[status].toLowerCase()}</div>

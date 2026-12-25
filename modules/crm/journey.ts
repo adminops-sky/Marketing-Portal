@@ -1,0 +1,88 @@
+export type Field = {
+  id:string; section:string; label:string; type:'text'|'number'|'date'|'checkbox'|'select'|'multi'
+  target:'contact'|'lead'; required?:boolean; choices?:string[]; archived?:boolean; readonly?:boolean
+  when?:{field:string; equals:string}; read?:string[]; write?:string[]
+}
+export type Method = 'manual'|'criteria'|'review'|'ai'
+export type Stage = {id:string; name:string; color:string; required?:string[]}
+export type Pipeline = {
+  id:string; name:string; goal:'sale'|'handoff'|'both'; stages:Stage[]
+  method?:Method; matches?:string[]
+  criteria?:{field:string; op:'eq'|'gte'|'lte'; value:string}[]
+}
+export type FeedbackField = {id:string;label:string;required:boolean;choices?:string[]}
+export type Config = {
+  revision:string; fields:Field[]; pipelines:Pipeline[]
+  selection:'automatic'|'manual'|'default'; method:Method
+  conversion:'won'|'manual'|'stage'; conversionPipeline?:string; conversionStage?:string
+  outcomes:Record<string, ('note'|'reason'|'due'|'next')[]>
+  feedback:string[]; feedbackFields?:FeedbackField[]; attemptMinutes:number; contactMinutes:number
+}
+export function feedbackFields(config:Config):FeedbackField[] {
+  return config.feedbackFields ?? config.feedback.map(label=>({id:label,label,required:true}))
+}
+export type Answers = Record<string,string | number | boolean | string[] | null>
+export type Reminder = {
+  id:string;kind:'meeting'|'followup';due:string;ends?:string;note?:string;state:string;feedback?:Record<string,string>
+  appointment?:{
+    organizer?:string;attendees?:string;mode?:'online'|'in-person';place?:string;attended?:string;reason?:string
+    draft?:Record<string,string>;fields?:FeedbackField[];followup?:string
+  }
+}
+export type Lead = {
+  id:string; source:string; interest:string; legacy?:boolean; owner_id:string|null; team:string; pending:boolean; released:boolean
+  pipeline:string; stage:string; person?:string; customerSince?:string; convertedBy?:string
+  contact?:{name:string;phone:string;optOut:boolean}; fields?:Answers
+  whatsapp_pending_at?:string|null
+  attempt_due?:string; contact_due?:string; historical?:boolean; assigned_at:string|null; received_at:string; attempt?:string; connected?:string; review?:string; submitted_by?:string
+  qualified_at?:string; handoff_at?:string; closed?:string; deal?:{value:number;currency:string;expected:string;actual:string}
+  tasks:Reminder[]; timeline?:{at:string;author:string;kind:string;related:boolean;event:Record<string,unknown>;fields?:Answers}[]
+}
+export type DailyCount={day:string;measure:'inquiries'|'qualifications'|'handoffs';source:string|null;count:number}
+export type Desk = {
+  listing?:{total:number;teams:string[];term:string;group:string;page:number;activity:DailyCount[];asOf:string}
+  zone?:string
+  whatsapp?:{mode:'manual'|'required'|'automatic';sent:boolean;reply:boolean}
+  config:Config; staff:{id:string;name:string;teams:string[]}[];roles:{code:string;name:string}[]
+  leads:Lead[]; totals?:{inquiries:number;qualified:number;won:number;handoffs:number;revenue?:{pipeline:string;currency:string;amount:number}[]}
+}
+export type Command = {kind:string;id?:string;[key:string]:unknown}
+export type Save = (command:Command,done?:(id?:string)=>void)=>void
+export type QueueEntry = Pick<Lead,'id'|'source'|'received_at'> & {interest:string|null}
+
+export function applicable(field:Field, answers:Answers) {
+  if (field.archived) return false
+  if (!field.when) return true
+  const value = answers[field.when.field]
+  return Array.isArray(value) ? value.includes(field.when.equals) : String(value ?? '') === field.when.equals
+}
+
+export function missing(lead:Lead,config:Config,stage='qualified') {
+  const required = config.pipelines.find(p=>p.id===lead.pipeline)?.stages.find(s=>s.id===stage)?.required ?? []
+  return config.fields.filter(f=>applicable(f,lead.fields ?? {}) && ((stage==='qualified' && f.required) || required.includes(f.id))
+    && !String(lead.fields?.[f.id] ?? '').trim())
+}
+
+export function missingByStage(lead:Lead,config:Config) {
+  const pipeline=config.pipelines.find(p=>p.id===lead.pipeline)
+  return (pipeline?.stages ?? []).flatMap(stage=>{
+    const fields=missing(lead,config,stage.id)
+    return fields.length ? [{stage,fields}] : []
+  })
+}
+
+export function editable(lead:Lead,user:string,permissions:readonly string[]) {
+  return !lead.legacy && permissions.includes('edit') && (lead.owner_id===user || permissions.includes('edit_team'))
+}
+
+export function deadlines(lead:Lead,config:Config) {
+  if (lead.historical || !lead.owner_id || !lead.assigned_at) return {attempt:null,contact:null}
+  const start=Date.parse(lead.assigned_at)
+  return {
+    attempt:lead.attempt ? null : lead.attempt_due ? Date.parse(lead.attempt_due) : start+60000*config.attemptMinutes,
+    contact:lead.connected ? null : lead.contact_due ? Date.parse(lead.contact_due) : start+60000*config.contactMinutes,
+  }
+}
+export function displayTime(value:string|number,timeZone='Africa/Cairo') {
+  return new Date(value).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone})
+}

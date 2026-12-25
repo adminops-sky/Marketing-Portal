@@ -14,9 +14,12 @@ const dimensions: Record<string, string> = {
   customer: 'Customer', campaign: 'Campaign', ad_group: 'Ad group', adGroup: 'Ad group',
   channel: 'Channel', sessionDefaultChannelGroup: 'Channel', sessionCampaignName: 'Campaign',
   landing_page: 'Landing page', landingPage: 'Landing page', landingPagePlusQueryString: 'Landing page',
-  query: 'Search query', page: 'Page', country: 'Country', device: 'Device',
+  sourceMedium:'Source / medium', searchTerm:'Search term', query: 'Search query', page: 'Page', country: 'Country', device: 'Device',
 }
 const pageSize = 25
+const groupKey = (row: GoogleReportRow) => row.grain === 'detail'
+  ? row.dimensions.map(dimension => dimension.key).join('/') : row.grain
+const groupLabel = (value:string) => value.split('/').map(dimensionName).join(' · ')
 
 type Order = { key: GoogleMetric | 'dimension'; direction: 'asc' | 'desc' }
 
@@ -33,14 +36,15 @@ function DimensionTrail({ values }: { values: GoogleDimension[] }) {
   </dl>
 }
 
-export function GoogleReportDetails({ report, metrics }: { report: GoogleReport; metrics: readonly GoogleMetric[] }) {
-  const { rows, source, detailLimited } = report
-  const [grain, setGrain] = useState<GoogleReportRow['grain']>(rows.some(row => row.grain === 'campaign') ? 'campaign' : rows[0]?.grain ?? 'detail')
+export function GoogleReportDetails({ rows, source, detailLimited, metrics, currency, canCompare }:
+  Pick<GoogleReport,'rows'|'source'|'detailLimited'> & {
+    metrics: readonly GoogleMetric[]; currency:string|null; canCompare:boolean
+  }) {
+  const [grain, setGrain] = useState(rows.some(row => row.grain === 'campaign') ? 'campaign' : rows[0] ? groupKey(rows[0]) : 'detail')
   const [order, setOrder] = useState<Order>({ key: metrics[0] ?? 'dimension', direction: 'desc' })
   const [page, setPage] = useState(1)
-  const currency = report.mapping?.currency ?? null
   const sourceLabel = googleSourceLabels[source]
-  const displayedRows = rows.filter(row => row.grain === grain)
+  const displayedRows = rows.filter(row => groupKey(row) === grain)
   const dimensionKeys = [...new Set(displayedRows.flatMap(row => row.dimensions.map(dimension => dimension.key)))].filter(key => key !== 'customer')
   const primaryKey = dimensionKeys[0] ?? 'customer'
   const label = (row: GoogleReportRow) => row.dimensions.find(dimension => dimension.key === primaryKey)?.label ?? lastDimension(row)?.label ?? 'Unnamed resource'
@@ -57,7 +61,7 @@ export function GoogleReportDetails({ report, metrics }: { report: GoogleReport;
   }
   const pageRows = sortableRows.slice((page - 1) * pageSize, page * pageSize)
   const pages = Math.ceil(sortableRows.length / pageSize)
-  const availableGrains = [...new Set(rows.map(row => row.grain))]
+  const availableGrains = [...new Set(rows.map(groupKey))]
 
   function heading(key: Order['key'], title: string) {
     const active = key === order.key
@@ -73,7 +77,7 @@ export function GoogleReportDetails({ report, metrics }: { report: GoogleReport;
         <p>{source === 'search_console' ? 'Search Console omits some queries from its detail rows. Site totals appear above.' : 'Open a row to inspect its dimensions and values for the selected period.'}</p>
       </div>
       {availableGrains.length > 1 && <FormSelect label="Breakdown level" value={grain} className={styles.sectionSelect}
-        options={availableGrains.map(value => ({ value, label: value === 'campaign' ? 'Campaign' : value === 'ad_group' ? 'Ad group' : 'Detail' }))}
+        options={availableGrains.map(value => ({ value, label: groupLabel(value) }))}
         onValueChange={value => {
           const selection = availableGrains.find(grain => grain === value)
           if (selection) { setGrain(selection); setPage(1) }
@@ -92,8 +96,11 @@ export function GoogleReportDetails({ report, metrics }: { report: GoogleReport;
             <th scope="row"><DetailSheet label={<>{label(row)} <ChevronRight aria-hidden="true"/></>} triggerVariant="ghost" triggerSize="default"
               accessibleLabel={'Inspect ' + label(row)} title={label(row)} description={sourceLabel + ' source breakdown'}>
               <DimensionTrail values={row.dimensions}/>
+              {row.previous && canCompare && <p>Selected period compared with previous</p>}
               <dl className={styles.rowMetrics}>
-                {metrics.map(metric => <div key={metric}><dt>{googleMetricLabels[metric]}</dt><dd><MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/></dd></div>)}
+                {metrics.map(metric => <div key={metric}><dt>{googleMetricLabels[metric]}</dt><dd><MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/>
+                  {row.previous && canCompare &&
+                    <> vs <MetricReading metric={metric} value={row.previous[metric]} currency={currency}/></>}</dd></div>)}
               </dl>
               {row.grain === 'campaign' && <CampaignAdGroups rows={rows} campaign={row} currency={currency}/>}
             </DetailSheet></th>

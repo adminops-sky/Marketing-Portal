@@ -198,36 +198,6 @@ export function ActivityChart({ days }: { days: ActivityDay[] }) {
           </div>
           {hasWindowEvidence ? (
             <>
-              <dl className={styles.activityTotals}>
-                {totals.map(({ key, total }) => (
-                  <div key={key}>
-                    <dt>
-                      <svg
-                        width="20"
-                        height="6"
-                        viewBox="0 0 20 6"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M1 3H19"
-                          stroke={config[key].color}
-                          strokeWidth={2}
-                          strokeDasharray={config[key].dash}
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      {config[key].label}
-                    </dt>
-                    <dd>
-                      {total === null ? (
-                        <small>Unavailable</small>
-                      ) : (
-                        count.format(total)
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
               {hasMetrics && (
                 <ChartContainer
                   config={config}
@@ -268,19 +238,49 @@ export function ActivityChart({ days }: { days: ActivityDay[] }) {
                       <Line
                         key={key}
                         dataKey={key}
-                        type="monotone"
+                        type="linear"
                         stroke={`var(--color-${key})`}
                         strokeWidth={2}
                         strokeDasharray={config[key].dash}
                         strokeLinecap="round"
                         connectNulls={false}
-                        dot={visibleDays.length <= 7 || samples < 2}
+                        dot={visibleDays.length <= 7 || samples < visibleDays.length}
                         isAnimationActive={false}
                       />
                     ))}
                   </LineChart>
                 </ChartContainer>
               )}
+              <dl className={styles.activityTotals}>
+                {totals.map(({ key, total }) => (
+                  <div key={key}>
+                    <dt>
+                      <svg
+                        width="20"
+                        height="6"
+                        viewBox="0 0 20 6"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M1 3H19"
+                          stroke={config[key].color}
+                          strokeWidth={2}
+                          strokeDasharray={config[key].dash}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      {config[key].label}
+                    </dt>
+                    <dd>
+                      {total === null ? (
+                        <small>Unavailable</small>
+                      ) : (
+                        count.format(total)
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
               {view.id !== "evidence" && (
                 <p className={styles.activityNote}>
                   Engagement uses the latest reported totals for posts by

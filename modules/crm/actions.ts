@@ -1,0 +1,72 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { requireWorkspace } from '@/modules/workspace/session'
+import { crmAccess } from './access'
+import type { Change } from './roles'
+
+export async function saveAccess(wid: string, expected: string, change: Change) {
+  const ctx = await requireWorkspace(wid)
+  const { viewer } = await crmAccess(ctx)
+  if (viewer?.code !== 'crm_admin') return 'You no longer have access to CRM settings.'
+  const { error } = await ctx.db.rpc('crm_update', { wid, expected, change })
+  if (error) {
+    if (error.code === 'PT409') return 'Access changed while you were editing. Reload to review the latest settings.'
+    if (error.code === '23505') return 'A role already uses this name.'
+    if (error.code === '42501') return 'Access denied. Refresh to check your current permissions.'
+    return 'Could not save. Check the name, teams and permissions.'
+  }
+  revalidatePath('/w/' + wid, 'layout')
+  return null
+}
+
+export async function changeQueue(wid: string, lead: string, action: 'claim' | 'release') {
+  const ctx = await requireWorkspace(wid)
+  const { data, error } = await ctx.db.rpc('crm_queue_action', { wid, lead, action })
+  revalidatePath('/w/' + wid, 'layout')
+  if (error) return 'Could not update the queue. Refresh and try again.'
+  return data ? null : 'This lead is no longer available.'
+}
+
+export async function saveJourney(wid: string, token: string, cmd: import('./journey').Command) {
+  const ctx = await requireWorkspace(wid)
+  const { data, error } = await ctx.db.rpc('crm_command', { wid, token, cmd })
+  if (error) {
+    if (error.code === '42501') return { error:'Access changed or the selected owner is ineligible. Check the CRM role and group.' }
+    if (error.code === 'PT409') return { error:'Workflow settings changed. Refresh before publishing.' }
+    if (error.code === '23514' && !error.message.includes('constraint') && error.message !== 'check_violation')
+      return { error:error.message }
+    return { error:'Could not save. Check the required details and try again.' }
+  }
+  revalidatePath('/w/' + wid, 'layout')
+  return { id:data?.id }
+}
+
+export async function exportInquiries(wid:string,ids:string[]) {
+  if (!Array.isArray(ids) || !ids.length || ids.some(id=>typeof id!=='string')) return null
+  const {db}=await requireWorkspace(wid)
+  const {data,error}=await db.rpc('crm_export_leads',{wid,ids})
+  return error || data?.length!==ids.length ? null : data
+}
+
+export async function reminderCount(wid:string) {
+  const {db}=await requireWorkspace(wid)
+  const {data,error}=await db.rpc('crm_staff_alerts',{wid,cmd:{kind:'read'}})
+  if (error || !data) return null
+  return Object.values(data.active).reduce((sum,n)=>sum+n,0)
+}
+
+export async function changeLeadState(wid:string,id:string,deletedAt:string|null) {
+  const ctx=await requireWorkspace(wid)
+  const {pages}=await crmAccess(ctx)
+  if (!pages.includes('crmDeleted')) return 'Your role cannot manage deleted leads.'
+  const cmd=deletedAt===null ? {kind:'delete',id} : {kind:'restore',id,deletedAt}
+  const {data,error}=await ctx.db.rpc('crm_recycle',{wid,cmd})
+  if (error || !data || !('id' in data) || data.id!==id) {
+    if (error?.code==='PT409') return 'This lead changed. Refresh the list and try again.'
+    if (error?.code==='42501') return 'You no longer have access to this lead.'
+    return 'Could not update this lead. Refresh and try again.'
+  }
+  revalidatePath('/w/'+wid,'layout')
+  return ''
+}

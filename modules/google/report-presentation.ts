@@ -49,7 +49,18 @@ export const googleMetricLabels: Record<GoogleMetric, string> = {
   clicks: 'Clicks',
   conversions: 'Conversions',
   costPerConversion: 'Cost per conversion',
-  users: 'Users',
+  users: 'Total users',
+  activeUsers: 'Active users',
+  newUsers: 'New users',
+  engagementSeconds: 'User engagement time',
+  sessionKeyEventRate: 'Session key event rate',
+  revenue: 'Total revenue',
+  cpc: 'Cost per click',
+  cpm: 'Cost per 1,000 impressions',
+  dailyBudget: 'Observed daily budget',
+  conversionRate: 'Conversion rate',
+  conversionValue: 'Conversion value',
+  roas: 'Return on ad spend',
   sessions: 'Sessions',
   engagedSessions: 'Engaged sessions',
   keyEvents: 'Key events',
@@ -59,15 +70,36 @@ export const googleMetricLabels: Record<GoogleMetric, string> = {
 }
 
 export const sourceMetrics = {
-  ads: ['spend', 'impressions', 'clicks', 'conversions', 'costPerConversion'],
-  ga4: ['users', 'sessions', 'engagedSessions', 'keyEvents', 'engagementRate'],
+  ads: ['spend', 'impressions', 'clicks', 'ctr', 'cpc', 'cpm', 'conversions', 'costPerConversion', 'conversionRate', 'conversionValue', 'roas'],
+  ga4: ['sessions', 'activeUsers', 'users', 'newUsers', 'engagedSessions', 'engagementRate', 'engagementSeconds', 'keyEvents', 'sessionKeyEventRate', 'revenue'],
   search_console: ['clicks', 'impressions', 'ctr', 'position'],
-} satisfies Record<Exclude<GoogleSource, 'tag_manager'>, GoogleMetric[]>
+} satisfies Record<GoogleSource, GoogleMetric[]>
+
+// Report groups are independent of the stable column order used by CSV and tables.
+export const headlineGroups: Record<GoogleSource, { title:string; metrics:GoogleMetric[] }[]> = {
+  ads: [
+    {title:'Spend and costs',metrics:['spend','cpc','cpm','costPerConversion']},
+    {title:'Ad traffic',metrics:['impressions','clicks','ctr']},
+    {title:'Conversions and return',metrics:['conversions','conversionRate','conversionValue','roas']},
+  ],
+  ga4: [
+    {title:'Audience',metrics:['sessions','users','activeUsers','newUsers']},
+    {title:'Engagement',metrics:['engagedSessions','engagementRate','engagementSeconds']},
+    {title:'Key events and revenue',metrics:['keyEvents','sessionKeyEventRate','revenue']},
+  ],
+  search_console: [
+    {title:'Search visibility',metrics:['impressions','position']},
+    {title:'Search traffic',metrics:['clicks','ctr']},
+  ],
+}
 
 export function googleMetricUnit(metric: GoogleMetric, currency: string | null) {
   switch (metric) {
+    case 'engagementSeconds': return 'Seconds'
+    case 'roas': return 'Multiple'
+    case 'cpc': case 'cpm': case 'revenue': case 'conversionValue': case 'dailyBudget':
     case 'spend': case 'costPerConversion': return currency ?? 'Currency unavailable'
-    case 'ctr': case 'engagementRate': return 'Percent'
+    case 'ctr': case 'engagementRate': case 'sessionKeyEventRate': case 'conversionRate': return 'Percent'
     case 'position': return 'Position'
     default: return 'Count'
   }
@@ -75,14 +107,14 @@ export function googleMetricUnit(metric: GoogleMetric, currency: string | null) 
 
 export function formatGoogleMetric(metric: GoogleMetric, value: number, currency: string | null) {
   const unit = googleMetricUnit(metric, currency)
-  if ((metric === 'spend' || metric === 'costPerConversion') && currency && /^[A-Z]{3}$/.test(currency)) {
+  if (unit === currency && currency && /^[A-Z]{3}$/.test(currency)) {
     return currencyFormat(currency).format(value)
   }
   return unit === 'Percent' ? number.format(value) + '%' : number.format(value)
 }
 
 export function formatGoogleChange(metric: GoogleMetric, current: number, previous: number) {
-  if (metric === 'ctr' || metric === 'engagementRate') return signed.format(current - previous) + ' percentage points'
+  if (googleMetricUnit(metric, null) === 'Percent') return signed.format(current - previous) + ' percentage points'
   if (metric === 'position') return signed.format(current - previous) + ' positions'
   if (previous === 0) return current === 0 ? 'No change' : 'Previous value was zero'
   return signed.format((current - previous) / previous * 100) + '%'
@@ -96,7 +128,7 @@ export function compareReportNumbers(a: number | null | undefined, b: number | n
 
 // Never present an observed high as the period peak when dates are missing.
 export function googlePeakDay(source:GoogleSource, period:Pick<GoogleReportPeriod,'complete'|'trend'>) {
-  if (!period.complete || period.trend.length<2 || source==='tag_manager') return null
+  if (!period.complete || period.trend.length<2) return null
   const metric = source==='ads' ? 'conversions' : source==='ga4' ? 'sessions' : 'clicks'
   let peak = 0
   let date = ''

@@ -11,23 +11,25 @@ import { readSignalClassifier } from './classifier-data.ts'
 type Job = ApplicationDatabase['public']['Functions']['claim_listening_page']['Returns'][number]
 
 async function finish(db: SupabaseClient<ApplicationDatabase>, job: Job, result: CollectionResult,
-  evidence: Awaited<ReturnType<typeof classifyCollectionPage>>, signal: AbortSignal | undefined) {
+  evidence: Awaited<ReturnType<typeof classifyCollectionPage>>, signal: AbortSignal | undefined,
+  provider: CollectionProvider, started: number) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const saved = result.coverage === 'failed'
       ? await db.rpc('finish_rate_limited_collection_page', { rid: job.run_id, charged: result.credits, retry_seconds: result.retryAfter ?? 5 })
       : await db.rpc('finish_collection_page', { rid: job.run_id, result: result.coverage, charged: result.credits, evidence,
         continuation: job.parent_signal_id ? null : result.cursor })
+    const log = { operation: job.run_id, provider, attempt: attempt + 1, elapsedMs: Math.round(performance.now() - started) }
     if (!saved.error) {
-      console.info('Collection finished', { operation: job.run_id, state: result.coverage, credits: result.credits, signals: saved.data })
+      console.info('Collection finished', { ...log, state: result.coverage, credits: result.credits, signals: saved.data })
       return { coverage:result.coverage, saved:saved.data }
     }
-    console.error('Collection commit failed', { operation: job.run_id, code: saved.error.code })
+    console.error('Collection commit failed', { ...log, code: saved.error.code })
     if (['23514', '22P02', '22P05', '22001', '22003'].includes(saved.error.code)) {
       // Preserve the provider charge even if its payload cannot be stored.
       const rejected = await db.rpc('finish_rate_limited_collection_page', { rid: job.run_id, charged: result.credits, retry_seconds: 5 })
       if (!rejected.error) return { coverage:'failed' as const, saved:rejected.data }
     }
-    if (!signal?.aborted) await delay(500 * 2 ** attempt)
+    if (attempt < 2 && !signal?.aborted) await delay(500 * 2 ** attempt)
   }
   throw new Error('Collection result storage unavailable')
 }
@@ -37,11 +39,12 @@ export async function processCollectionPage(db: SupabaseClient<ApplicationDataba
   {signal, env = process.env, request = fetch}: {
     signal?: AbortSignal; env?: Record<string,string | undefined>; request?: typeof fetch
   } = {}) {
-  let result: CollectionResult = { coverage: 'failed', credits: null, items: [], cursor: null }
+  const started = performance.now()
+  let result: CollectionResult = { coverage: 'failed', credits: signal?.aborted ? 0 : null, items: [], cursor: null }
   const platform = collectionPlatforms.find(name => name === job.platform)
-  if (platform && (!job.resuming || job.cursor_value) && (!job.parent_signal_id || job.parent_url)) {
+  if (!signal?.aborted && platform && (!job.resuming || job.cursor_value) && (!job.parent_signal_id || job.parent_url)) {
     try {
-      result = await collectProviderPage(provider, { platform, reference: job.reference,
+      result = await collectProviderPage(provider, { platform, signal, reference: job.reference,
         cursor: job.cursor_value ?? null, parentUrl: job.parent_url ?? undefined }, key, request)
     } catch {
       // An ambiguous network failure may have incurred a charge. Do not replay it.
@@ -74,7 +77,7 @@ export async function processCollectionPage(db: SupabaseClient<ApplicationDataba
   const settled = await finish(db,job,result,evidence.map(item=>{
     const category = categories.get(item.external_id)
     return category ? {...item,ai_post_category:category,ai_category_provider:options.provider} : item
-  }),signal)
+  }),signal,provider,started)
   return { ...settled, retryAfter:result.retryAfter }
 
   async function categorizePosts() {

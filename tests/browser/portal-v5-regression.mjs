@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
-import { email,platformEmail,password,workspace } from './supabase-fixture.mjs'
+import { email,groupWorkspace,platformEmail,password,workspace } from './supabase-fixture.mjs'
 
 const origin=new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
 assert.ok(['localhost','127.0.0.1'].includes(origin.hostname))
@@ -117,6 +117,22 @@ test('changing one dashboard section fetches only that range and preserves the o
   } finally {await browser.close()}
 })
 
+test('reset dates stay reset in status links while another selection remains active',async()=>{
+  const {browser,page}=await signedIn(1280)
+  try {
+    await page.goto(new URL('/w/'+workspace+'?range-team-totals=last7&range-team-performance=month',origin).href)
+    const totals=page.locator('#dashboard-team-totals')
+    await totals.getByRole('button',{name:'Reset'}).click()
+    await page.waitForURL(url=>!url.searchParams.has('range-team-totals'))
+    const link=page.getByRole('navigation',{name:'Task status'}).getByRole('link').first()
+    await link.click()
+    await page.waitForURL(url=>url.hash==='#task-analytics')
+    const params=new URL(page.url()).searchParams
+    assert.equal(params.has('range-team-totals'),false)
+    assert.equal(params.get('range-team-performance'),'month')
+  } finally {await browser.close()}
+})
+
 test('a dashboard section retries a failure without overwriting other sections or applying stale selections',async()=>{
   const {browser,page}=await signedIn(375)
   try {
@@ -128,19 +144,26 @@ test('a dashboard section retries a failure without overwriting other sections o
     const other=await team.locator('[aria-live=polite]').textContent()
     for (const id of ['team-totals','member-progress','task-analytics','listening-analytics','team-performance',
       'client-accounts','assigned-projects','management-advisor']) {
-      assert.equal(await page.locator('[data-dashboard-section="'+id+'"]').getByRole('combobox').first().count(),1)
+      const slot=page.locator('[data-dashboard-section="'+id+'"]')
+      assert.equal(await slot.getByRole('combobox').first().count(),1)
     }
     const choose=async label=>{
       await totals.getByRole('combobox',{name:'Team totals preset'}).click()
-      await page.getByRole('option',{name:label,exact:true}).click()
+      await page.getByRole('option',{name:label,exact:typeof label==='string'}).click()
       await totals.getByRole('button',{name:'Apply',exact:true}).click()
     }
     await fetch(new URL('/fixture-dashboard-fault?kind=fail',fixture),{method:'POST'})
     await choose('Last 7 days')
     await totals.getByRole('alert').getByText(/could not load/).waitFor()
     assert.equal(await team.locator('[aria-live=polite]').textContent(),other)
+    const analyticsCalls=async()=> (await fetch(new URL('/fixture-dashboard-calls',fixture))).json()
+    const failed=await analyticsCalls()
+    assert.equal(failed.at(-1).name,'command_center_range_analytics')
     await totals.getByRole('button',{name:'Apply',exact:true}).click()
     await totals.getByText('Open tasks',{exact:true}).waitFor()
+    assert.deepEqual((await analyticsCalls()).slice(failed.length),[failed.at(-1)])
+    assert.equal(await totals.getByRole('alert').count(),0)
+    assert.equal(await team.locator('[aria-live=polite]').textContent(),other)
     await fetch(new URL('/fixture-dashboard-fault?kind=delay',fixture),{method:'POST'})
     await choose('Last 30 days')
     await choose('Today')
@@ -154,6 +177,7 @@ test('personal Listening can refresh its own range without management access',as
   const {browser,page}=await signedIn(375,'light',email)
   try {
     const listening=page.locator('[data-dashboard-section="listening-activity"]')
+    assert.equal(await page.locator('details[data-dashboard-section]').count(),0)
     await listening.getByText('Collection activity',{exact:true}).waitFor()
     assert.equal(await page.locator('[data-dashboard-section="team-performance"]').count(),0)
     await listening.getByRole('combobox',{name:'Listening activity preset'}).click()
@@ -167,23 +191,37 @@ test('personal Listening can refresh its own range without management access',as
 test('task display units preserve duration filter and render on narrow list and board',async()=>{
   const {browser,page}=await signedIn(320,'dark')
   try {
+    const failures=[]
+    page.on('pageerror',error=>failures.push(error.message))
+    page.on('console',message=>{
+      if(/hydration failed|hydrated but|didn't match/i.test(message.text())) failures.push(message.text())
+    })
     await page.goto(new URL('/w/'+workspace+'/operations/tasks?duration=atLeast&unit=minutes&minimum=25',origin).href)
-    await page.getByText('Fixture task',{exact:true}).waitFor()
-    await page.getByText('1 h 30 m',{exact:true}).waitFor()
+    const list=page.getByRole('table',{name:'Task list'})
+    await list.getByText('Fixture task',{exact:true}).waitFor()
+    await list.getByText('1 h 30 m',{exact:true}).waitFor()
+    const filters=page.getByRole('form',{name:'Filter task logged time'})
+    const minimum=filters.getByRole('textbox',{name:'Minimum duration',exact:true})
+    await minimum.fill('26')
     await page.getByRole('combobox',{name:'Display time in'}).click()
-    await page.getByRole('option',{name:'Hours',exact:true}).click()
+    await page.getByRole('option',{name:'Hours',exact:true,selected:false}).click()
     await page.waitForURL(url=>url.searchParams.get('display')==='hours')
     assert.equal(new URL(page.url()).searchParams.get('minimum'),'25')
-    await page.getByText('1.5 h',{exact:true}).waitFor()
+    await list.getByText('1.5 h',{exact:true}).waitFor()
+    assert.equal(await minimum.inputValue(),'26')
+    await minimum.fill('25')
     await page.getByRole('combobox',{name:'Duration unit',exact:true}).click()
-    await page.getByRole('option',{name:'Hours',exact:true}).click()
+    await page.getByRole('option',{name:'Hours',exact:true,selected:false}).click()
     await page.getByRole('button',{name:'Apply time filters'}).click()
     await page.waitForURL(url=>url.searchParams.get('unit')==='hours' && url.searchParams.get('minimumSeconds')==='1500')
     assert.equal(new URL(page.url()).searchParams.get('display'),'hours')
     await screenshot(page,'tasks-dark-320')
     await page.getByRole('link',{name:'Board',exact:true}).click()
-    await page.getByText('Fixture task',{exact:true}).waitFor()
-    await page.getByText(/Logged time · 1.5 h/).waitFor()
+    const board=page.getByRole('region',{name:'Task board',exact:true})
+    await board.getByText('Fixture task',{exact:true}).waitFor()
+    await board.getByText(/Logged time · 1.5 h/).waitFor()
+    assert.equal(await minimum.count(),1)
+    assert.deepEqual(failures,[])
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   } finally {await browser.close()}
 })
@@ -280,6 +318,8 @@ test('Super Admin invitations support both private links and setup email',async(
     await page.goto(new URL('/platform/users',origin).href)
     await page.getByRole('button',{name:'Invite Super Admin',exact:true}).click()
     const invite=page.getByRole('dialog',{name:'Invite Super Admin'})
+    await invite.getByRole('combobox',{name:'Workspace',exact:true}).click()
+    await page.getByRole('option',{name:'Search fixture workspace',exact:true}).click()
     await invite.getByLabel('Full name').fill('Synthetic invited administrator')
     await invite.getByLabel('Sign-in email').fill('synthetic-invited-admin@fixture.test')
     await invite.getByRole('combobox',{name:'Delivery'}).click()
@@ -296,5 +336,120 @@ test('Super Admin invitations support both private links and setup email',async(
     await invite.getByText(/Email accepted for delivery/).waitFor({timeout:7000}).catch(async error=>{
       throw new Error('Legacy invitation form: '+await invite.innerText(),{cause:error})
     })
+  } finally {await browser.close()}
+})
+
+test('Platform workspace invitations keep identity and reset scoped choices on workspace changes',async()=>{
+  const {browser,page}=await signedIn()
+  try {
+    await page.goto(new URL('/platform',origin).href)
+    await page.getByRole('link',{name:'Invite workspace member'}).click()
+    await page.getByRole('heading',{name:'Invite workspace member'}).waitFor()
+    const choose=async(name,label)=>{
+      await page.getByRole('combobox',{name,exact:true}).click()
+      await page.getByRole('option',{name:label,exact:true}).click()
+    }
+    const search=page.getByRole('searchbox',{name:'Find a workspace'})
+    const queries=[]
+    page.on('request',request=>{
+      const url=new URL(request.url())
+      if (url.pathname==='/api/platform/invitation-workspaces') queries.push(url.searchParams)
+    })
+    await page.getByRole('button',{name:'Next workspaces'}).click()
+    await page.getByRole('combobox',{name:'Workspace',exact:true}).click()
+    await page.getByRole('option',{name:'West 31'}).waitFor()
+    await page.keyboard.press('Escape')
+    assert.ok(queries[0].get('after'))
+    await page.getByRole('button',{name:'Previous workspaces'}).click()
+    await search.fill('No')
+    await search.fill('No matches')
+    await page.getByText('No matching workspaces').waitFor()
+    assert.deepEqual(queries.map(params=>params.get('q')),['','No matches'])
+    await search.fill('Invitation')
+    await choose('Workspace','Invitation fixture workspace')
+    await page.waitForURL(url=>url.searchParams.get('workspace')===groupWorkspace)
+    await page.getByLabel('Full name').fill('Fictional workspace invitee')
+    await page.getByLabel('Sign-in email').fill('workspace-invitee@fixture.test')
+    await choose('Department',/^Quality assurance/)
+    await page.getByRole('button',{name:'Show reporting managers'}).click()
+    await page.getByRole('option',{name:/Fixture manager/}).click()
+    await page.getByRole('checkbox',{name:/Campaign reviewers/}).check()
+    await choose('Workspace','Search fixture workspace')
+    await page.waitForURL(url=>url.searchParams.get('workspace')===workspace)
+    assert.equal(await page.getByLabel('Full name').inputValue(),'Fictional workspace invitee')
+    assert.equal(await page.getByRole('checkbox',{name:/Campaign reviewers/}).count(),0)
+    assert.doesNotMatch(await page.getByRole('combobox',{name:'Reports to',exact:true}).inputValue(),/Fixture manager/)
+    await choose('Workspace','Invitation fixture workspace')
+    await page.getByRole('checkbox',{name:/Campaign reviewers/}).waitFor()
+    assert.ok(!await page.getByRole('checkbox',{name:/Campaign reviewers/}).isChecked())
+    await choose('Department',/^Quality assurance/)
+    await page.getByRole('button',{name:'Show reporting managers'}).click()
+    await page.getByRole('option',{name:/Fixture manager/}).click()
+    await page.getByRole('checkbox',{name:/Campaign reviewers/}).check()
+    await choose('Delivery','Copy a private setup link')
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390)
+    await screenshot(page,'platform-workspace-invitation')
+    await page.getByRole('button',{name:'Create invitation'}).click()
+    const link=page.getByLabel('Private setup link')
+    await link.waitFor()
+    assert.match(await link.inputValue(),/\/join\?invite=[a-f0-9]{64}$/)
+  } finally {await browser.close()}
+})
+
+test('Pending invitations distinguish mail acceptance from setup and confirm a page selection',async()=>{
+  const {browser,page}=await signedIn(320,'dark')
+  try {
+    // Simulate a browser whose ICU joins medium dates and short times with "at".
+    const hydration=[]
+    page.on('pageerror',error=>hydration.push(error.message))
+    await page.addInitScript(()=>{
+      // A late invitation response must not displace an already visible directory.
+      window.directoryMoved=false
+      function inspectDirectory(){
+        if(document.getElementById('pending-invitations')) return
+        if(document.getElementById('platform-workspaces')?.getClientRects().length) window.directoryMoved=true
+        requestAnimationFrame(inspectDirectory)
+      }
+      requestAnimationFrame(inspectDirectory)
+      const proto=Intl.DateTimeFormat.prototype
+      const {get}=Object.getOwnPropertyDescriptor(proto,'format')
+      Object.defineProperty(proto,'format',{configurable:true,get(){
+        const format=get.call(this)
+        const {dateStyle,timeStyle,timeZone}=this.resolvedOptions()
+        if(dateStyle!=='medium'||timeStyle!=='short'||timeZone!=='Africa/Cairo')return format
+        return value=>format(value).replace(/(\d{4}), /,'$1 at ')
+      }})
+    })
+    await page.goto(new URL('/platform?invitationQuery=pending-fixture&invitationNotice=cancelled',origin).href)
+    const list=page.locator('#pending-invitations')
+    await list.getByText('Email accepted by mail service').waitFor()
+    await page.getByRole('heading',{name:'Workspaces',exact:true}).waitFor()
+    assert.equal(await page.evaluate(()=>window.directoryMoved),false)
+    assert.equal(await list.getByText('Awaiting acceptance').count(),2)
+    assert.doesNotMatch(await list.innerText(),/Invitation date unavailable|Invitation deleted|Pending · Accepted/)
+    const select=list.getByRole('checkbox',{name:'Select all on this page'})
+    await select.check()
+    await list.getByText('2 selected').waitFor()
+    assert.deepEqual(hydration,[])
+    const dates=await list.locator('time').allTextContents()
+    assert.equal(dates.length,3)
+    for(const date of dates) assert.match(date,/^[A-Z][a-z]{2} [0-9]{1,2}, [0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M$/)
+    await list.getByRole('button',{name:'Delete selected invitations'}).click()
+    const dialog=page.getByRole('alertdialog')
+    await dialog.getByText(/pending-fixture1@fixture.test/).waitFor()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({state:'hidden'})
+    assert.ok(await select.isChecked())
+    for(const width of [320,1024]) {
+      await page.setViewportSize({width,height:780})
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+      await list.scrollIntoViewIfNeeded()
+      await screenshot(page,'pending-'+width)
+    }
+    await list.getByRole('button',{name:'Delete selected invitations'}).click()
+    await dialog.getByRole('button',{name:'Delete selected invitations'}).click()
+    await list.getByText('2 invitations deleted. The setup links are no longer valid.').waitFor()
+    await list.getByText('No invitations match these filters.').waitFor()
+    assert.equal(await list.getByRole('listitem').count(),0)
   } finally {await browser.close()}
 })

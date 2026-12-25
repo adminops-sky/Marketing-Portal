@@ -1,12 +1,12 @@
 # Manual release runbook
 
-This branch of work is integrated into local `main`. The deployed application and hosted Auth settings were outside the write scope. Release remains gated on the incomplete checks in the implementation report.
+The application changes remain local on `main`. The owner authorized the jupiterdashboard database upgrade and confirmed a separate backup. See the [17 December verification record](../refactor/permissions-invitations-verification.md) for the release evidence and remaining checks. The application, hosted Auth settings and delivery scheduler have not been released or activated by this work.
 
 ## Database and recovery
 
-1. Confirm the already-linked project matches the portal's Supabase URL and audit its migration ledger. The verified remote ledger ends at `20261214205301`. Retain the ten previously applied migrations and the two historical filename corrections exactly as recorded.
-2. Confirm a usable backup or point-in-time recovery and rehearse a restore in a disposable approved environment. Compare schema bodies, grants and policies against the baseline, then rehearse upgrade with representative tenant and active-invitation data.
-3. Coordinate the pending migrations in version order with the manual application release. Run smoke tests against the old app before calling any step backward-compatible. Stop and investigate lock timeouts.
+1. Recheck the linked project and migration ledger before further changes. The hosted database has 159 of 160 versions. All versions in the tables below have been applied.
+2. Leave `20261215110001_google_reporting.sql` pending. It would retire one active Tag Manager sync. Avoid an unfiltered database push or migration ledger repair. Coordinate the cutover with the owner.
+3. Rehearse recovery from the owner’s backup in a disposable environment before the next release. Check permissions and active invitations against both app versions and investigate any lock timeout.
 
 | Version | Effect and rollout consideration |
 |---|---|
@@ -23,21 +23,21 @@ Use forward repair for isolated policy, RPC or grant mistakes. Do not roll back 
 
 ## Application and provider checks
 
-- Use Node 24.x for deployment parity. Local verification used the installed Node 26.13.1. Set the canonical production app URL, publishable Supabase configuration and server-only secrets through the operator's existing environment configuration.
+- Use Node 24.x for deployment parity. The latest local verification used Node 24.23.0. Set the canonical production app URL, publishable Supabase configuration and server-only secrets through the operator's existing environment configuration.
 - In Supabase Auth, confirm the site URL and exact callback paths documented in [deployment.md](../deployment.md). Install the checked-in confirmation and invitation templates, verify the SMTP sender and SPF/DKIM/DMARC, and test one authorized staging inbox. Preserve normal password recovery. The portal has no verified Realtime, Web Push or notification email worker release path.
 - In the Cloud Console project that issued the Google OAuth client, enable Google Ads and request Explorer or higher on the Ads API overview. Verify the exact OAuth callback and connected customer or manager relationship. After approval, use a read-only authorized customer query and the portal's manual sync. If the project is already approved but still receives authorization errors, compare Google's documented post-sunset known issue. [Google Ads access and migration](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) · [Google Ads errors](https://developers.google.com/google-ads/api/docs/common-errors)
 - After the operator deploys, smoke-test login and invitation/password continuation, selected-workspace approval, revoked users and invitations, notification isolation, staff avatars, exact duration export parity, authorized search result links, and saved reports through a provider outage. Include representative roles in two workspaces, mobile widths and both themes.
 
 ## V5 delivery prerequisites
 
-| Local migration | Purpose |
+| Applied migration | Purpose |
 |---|---|
 | `20261214205310_automatic_staff_invitation_delivery.sql` | Versioned setup email lease, retry and administrative delivery status. |
 | `20261214205311_personal_notification_realtime.sql` | Personal Realtime publication, active session RLS and recipient trigger. |
-| `20261214205312_notification_external_channels.sql` | Preferences, session-bound devices, optional channel jobs and Cron dispatch. |
+| `20261214205312_notification_external_channels.sql` | Preferences, session-bound devices, optional channel jobs and a dispatch function. No automatic schedule. |
 
-- The three migrations also require the prior remediation schema. Confirm remote drift, recovery, native locking behavior and deployed-app compatibility in a hosted-equivalent rehearsal before applying them. The hosted ledger contains 130 versions through `20261214205301`.
-- For the approved rollout, configure `PORTAL_DELIVERY_CRON_SECRET` in the app and the matching `jupiter_portal_delivery_secret` in Supabase Vault. Set Vault key `jupiter_portal_delivery_origin` to the canonical production app origin after coordinating the worker rollout. The scheduler requires `pg_cron` and `pg_net`.
+- The three migrations are installed. Leave scheduling disabled until the deployed worker and delivery credentials have been verified.
+- For the approved rollout, configure `PORTAL_DELIVERY_CRON_SECRET` in the app and the matching `jupiter_portal_delivery_secret` in Supabase Vault. Set Vault key `jupiter_portal_delivery_origin` to the canonical production app origin after coordinating the worker rollout. The scheduler requires `pg_cron` and `pg_net`. Once the owner has authorized delivery and tested the deployed worker, schedule `select private.dispatch_portal_deliveries()` once a minute. Verify only one schedule exists.
 - Automatic invitation retries require a stable `PORTAL_INVITATION_DELIVERY_KEY` and the existing Supabase Auth SMTP setup. Generate a random 32-byte base64url key. Preserve it while deliveries are pending. Retrying a timed-out Auth request can send another message for the same portal link.
 - Browser Push requires `PORTAL_WEB_PUSH_PRIVATE_KEY` and `PORTAL_WEB_PUSH_CONTACT_EMAIL`. Generate a P-256 key, pad the private scalar to 32 bytes, and encode it as base64url. Preserve the key across releases. Changing it requires browser re-enrollment.
 - Optional notification email uses `RESEND_API_KEY` and `PORTAL_NOTIFICATION_FROM_EMAIL` when Resend is the approved sender. Verify the sender domain and SPF, DKIM and DMARC with the provider. Keep this configuration separate from necessary Auth messages.
@@ -45,17 +45,17 @@ Use forward repair for isolated policy, RPC or grant mistakes. Do not roll back 
 
 Implementation references: [Supabase Realtime Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes), [Supabase Auth SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [VAPID RFC 8292](https://www.rfc-editor.org/rfc/rfc8292.html), [PushManager subscription](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe), and [Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys).
 
-## T17–T20 local migrations
+## T17–T20 migrations
 
-| Local migration | Purpose |
+| Applied migration | Purpose |
 |---|---|
 | `20261214205313_platform_log_query_and_audit.sql` | Authorized dated log pages and immutable audit events for changes to log visibility. |
 | `20261214205314_scoped_task_board_duration.sql` | Caller-RLS task totals and pre-pagination duration filtering. |
 
-Hosted verification on December 14 found 130 versions through `20261214205301`. The existing membership-removal and dashboard RPCs are present. The live database lacks `private.time_duration_window(text)`, introduced by the pending `20261214205307_scoped_time_duration.sql`. Keep these migrations in ledger order. Verify the complete upgrade and recovery procedure in a hosted-equivalent environment before applying the pending chain.
+The 17 December upgrade installed the scoped Time duration helper from `20261214205307_scoped_time_duration.sql` before the task board duration filter.
 
 The personal Listening migration `20261214205315_personal_dashboard_listening_range.sql` provides personal date buckets and preserves the default seven-day view on the previous schema.
 
 The Task Analytics duration filter is installed as `20261214164259_task_analytics_duration_filter.sql`. It adds a private bounds validator and two duration RPC functions. The existing unfiltered RPC remains available. The private invitation migration is also installed as `20261214171949_super_admin_private_invitations.sql`. Super Admins can issue private links and only the intended verified account can redeem them. The wider role-policy migration at `20261214205302` passed the local legacy Admin invitation tests. Hosted recovery and the remaining deployed-app checks above still gate the release.
 
-The deployed invitation issuer has no delivery reservation or outbox RPC. The app retains explicit email delivery on this schema after verifying a freshly issued link is active. Automatic retries require the later invitation outbox migration.
+At the 130-version checkpoint the invitation issuer had no delivery reservation or outbox RPC. The app retains explicit email delivery on this schema after verifying a freshly issued link is active. The invitation outbox is now installed. Retry processing still requires the configured worker.

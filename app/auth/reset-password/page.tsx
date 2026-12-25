@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { passwordRecoveryCredentials } from '@/lib/password-recovery'
 import { AuthLayout } from '../../login/auth-layout'
 import styles from '../../login/login.module.css'
-import { PasswordForm } from './password-form'
+import { PasswordForm, RecoveryRedirect } from './password-form'
 
 export const metadata = { title: 'Set a new password', referrer: 'strict-origin' as const }
 
@@ -22,7 +22,7 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
     : query.notice === 'password' ? 'Choose a different password that meets your account’s password requirements.'
       : query.notice === 'failed' ? 'The password could not be updated. Request a new link and try again.'
         : 'This password reset link is incomplete, expired, or already used.'
-  return <AuthLayout title="Reset your password" description={message}>
+  return <RecoveryRedirect><AuthLayout title="Reset your password" description={message}>
     <p className={styles.otherPage}><Link className="quiet-link" href="/auth/forgot-password">Request a new reset link</Link></p>
-  </AuthLayout>
+  </AuthLayout></RecoveryRedirect>
 }

@@ -1,0 +1,1447 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { googleClient, googleMappings, unmappedClient } from './google-fixture.mjs'
+import { email, groupWorkspace, largeWorkspace, password, platformEmail, roleCases, workspace } from './supabase-fixture.mjs'
+
+const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
+assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname),'Use a loopback test server')
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright')
+const output = process.env.PORTAL_TEST_SCREENSHOTS
+const base = '/w/'+workspace
+const routes = [
+  ['', 'Command center'],
+  ['/portfolio', 'Company Portfolio'],
+  ['/listening', 'Market Intelligence', 'Listening activity'],
+  ['/listening/signals', 'Signals', 'No matching signals'],
+  ['/listening/sources', 'Sources', 'No sources registered'],
+  ['/listening/competitors', 'Competitor Watch', 'No competitor posts'],
+  ['/listening/watch', 'Crisis watch', 'No unresolved alerts'],
+  ['/listening/reports', 'Reports', 'No report snapshots'],
+  ['/listening/google', 'Google reports', 'No client accounts available'],
+  ['/operations', 'Operations overview'],
+  ['/operations/tasks', 'Tasks', 'Fixture task'],
+  ['/operations/projects', 'Projects', 'Launch project'],
+  ['/operations/campaigns', 'Campaigns', 'No campaigns on this page'],
+  ['/operations/time', 'Time tracker'],
+  ['/operations/accounts', 'Client accounts', 'No client accounts yet'],
+  ['/assets', 'Files', 'No files in this workspace'],
+  ['/settings/integrations', 'Integrations'],
+  ['/team', 'User management'],
+  ['/settings/team', 'Staff management'],
+  ['/settings/team/departments', 'Departments'],
+  ['/settings/roles', 'Workspace roles'],
+  ['/profile', 'Profile'],
+]
+
+async function signIn(t,account,destination=base) {
+  const browser=await chromium.launch(process.env.PORTAL_HEADLESS_SHELL ? {} : {channel:'chromium'})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({baseURL:origin.href,reducedMotion:'reduce'})
+  await page.routeWebSocket('**/realtime/v1/websocket*',()=>{})
+  page.setDefaultTimeout(8000)
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(account)
+  await page.getByLabel('Password',{exact:true}).fill(password)
+  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  await page.waitForURL(destination)
+  return page
+}
+
+test('platform workspace routes render the expected content',async t=>{
+  const page=await signIn(t,platformEmail)
+  if (output) await mkdir(output,{recursive:true})
+  const failures=[]
+  page.on('pageerror',error=>failures.push(error.message))
+  page.on('console',message=>{
+    if (['error','warning'].includes(message.type())) failures.push(message.text().slice(0,180))
+  })
+  for (const [path,heading,content] of routes) {
+    await t.test(path || 'overview',async()=>{
+      failures.length=0
+      const response=await page.goto(base+path)
+      assert.equal(response.status(),200)
+      assert.equal(await page.locator('h1').first().innerText(),heading)
+      if (path==='/operations/time') await page.getByRole('rowheader',{name:/Fixture time entry/}).first().waitFor()
+      else if (content) await page.getByText(content,{exact:true}).first().waitFor()
+      await page.evaluate(()=>document.fonts.ready)
+      for (const colorScheme of ['light','dark']) {
+        await page.emulateMedia({colorScheme})
+        for (const width of [320,375,390,768,1024,1440,1920]) {
+          await page.setViewportSize({width,height:width===768 ? 320 : width<768 ? 780 : 900})
+          const overflow=await page.evaluate(async()=>{
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+            return document.documentElement.scrollWidth-innerWidth
+          })
+          if (overflow>0) failures.push({width,colorScheme,overflow})
+          if (output && [390,1440].includes(width)) {
+            const name='workspace'+path.replaceAll('/','-')+'-'+colorScheme+'-'+width+'.png'
+            await page.screenshot({path:resolve(output,name),animations:'disabled'})
+          }
+        }
+      }
+      assert.deepEqual(failures,[])
+    })
+  }
+})
+
+test('member sees assigned features and cannot open ungranted destinations directly',async t=>{
+  const page=await signIn(t,email)
+  for (const [path,heading] of routes) {
+    const allowed=['','/operations','/operations/projects','/profile','/listening','/listening/signals',
+      '/listening/sources','/listening/competitors','/listening/watch'].includes(path)
+    await page.goto(base+path)
+    assert.equal(await page.locator('h1').first().innerText(),allowed ? heading : 'Page unavailable',path)
+    if (!allowed) assert.equal(await page.getByRole('heading',{name:heading,exact:true}).count(),0,path)
+  }
+})
+
+// Deliberately use a restricted feature set independent of platform identity.
+for (const role of roleCases) {
+  test('workspace entry and direct access for '+role,async t=>{
+    const gated=['pending','disabled'].includes(role)
+    const page=await signIn(t,role+'@roles.test',gated ? '/pending-approval' : base)
+    await page.goto(base+'/operations/projects')
+    if (gated) {
+      const title=role==='disabled' ? 'Account access suspended' : 'Waiting for approval'
+      await page.getByRole('heading',{name:title}).waitFor()
+      assert.equal((await page.request.get('/api/search?q=Launch')).status(),401)
+      return
+    }
+    await page.getByText('Launch project',{exact:true}).waitFor()
+    if (role==='custom') await page.locator('.workspace-role').getByText('Project reviewer').waitFor()
+    assert.equal(await page.getByRole('button',{name:'Create project',exact:true}).count(),['owner','admin','manager'].includes(role) ? 1 : 0)
+    assert.equal(await page.getByRole('button',{name:'Edit project Launch project'}).count(),['owner','admin'].includes(role) ? 1 : 0)
+    await page.goto(base+'/operations/tasks')
+    await page.getByRole('heading',{name:'Page unavailable'}).waitFor()
+  })
+}
+
+test('mobile section jumps keep the heading visible when an earlier chart finishes loading',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.setViewportSize({width:390,height:780})
+  const destination=page.locator('#dashboard-assigned-projects')
+  const earlier=page.locator('#dashboard-member-progress')
+  await earlier.getByRole('region',{name:'Due next'}).waitFor()
+  // Force the same reflow even in browsers with automatic scroll anchoring.
+  await earlier.evaluate(section=>{
+    document.documentElement.style.overflowAnchor='none'
+    section.setAttribute('data-dashboard-loading','')
+  })
+  for (const method of ['click','press']){
+    await page.getByRole('button',{name:'Sections',exact:true}).click()
+    const link=page.getByRole('menuitem',{name:'Assigned projects',exact:true})
+    if(method==='click') await link.click()
+    else await link.press('Enter')
+    await page.locator('#dashboard-assigned-projects:focus').waitFor()
+    if(method==='click') {
+      await earlier.evaluate(section=>{
+        section.style.paddingBottom='700px'
+        section.removeAttribute('data-dashboard-loading')
+      })
+    }
+    await page.waitForFunction(()=>{
+      const top=document.querySelector('#dashboard-assigned-projects').getBoundingClientRect().top
+      return top>=document.querySelector('.topbar').getBoundingClientRect().bottom && top<innerHeight/2
+    })
+    assert.equal(new URL(page.url()).hash,'#dashboard-assigned-projects')
+    assert.ok(await destination.evaluate(node=>node===document.activeElement))
+    await page.evaluate(()=>window.scrollTo(0,0))
+  }
+})
+
+test('dashboard stays inside the viewport during chart resize and in forced colors',async t=>{
+  const page=await signIn(t,platformEmail)
+  const activity=page.locator('#dashboard-member-progress')
+  const chart=activity.getByRole('region',{name:'Task activity chart'})
+  const queue=activity.getByRole('region',{name:'Due next'})
+  await chart.waitFor()
+  assert.ok((await chart.boundingBox()).width>(await activity.boundingBox()).width*.9)
+  assert.ok((await chart.boundingBox()).y<(await queue.boundingBox()).y)
+  await activity.getByRole('link',{name:'View all tasks'}).waitFor()
+  const jump=page.getByRole('navigation',{name:'Jump to dashboard section'})
+  const trigger=jump.getByRole('button',{name:'Sections'})
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  const menu=page.getByRole('menu')
+  for(const group of ['Team','Workload','Clients and projects','Listening']) await menu.getByText(group,{exact:true}).waitFor()
+  for(const section of ['client-accounts','assigned-projects']){
+    await page.locator('#dashboard-'+section).waitFor()
+    assert.equal(await menu.locator('a[href="#dashboard-'+section+'"]').count(),1)
+  }
+  await page.keyboard.press('Escape')
+  await menu.waitFor({state:'hidden'})
+  assert.ok(await trigger.evaluate(el=>el===document.activeElement))
+  await trigger.click()
+  await menu.getByRole('menuitem',{name:'Client accounts'}).click()
+  await page.waitForURL(url=>url.hash==='#dashboard-client-accounts')
+  await menu.waitFor({state:'hidden'})
+  await page.locator('#dashboard-client-accounts:focus').waitFor()
+  await page.waitForFunction(()=>{
+    const top=document.getElementById('dashboard-client-accounts').getBoundingClientRect().top
+    return top>=document.querySelector('.topbar').getBoundingClientRect().bottom && top<innerHeight/2
+  })
+  assert.equal(await page.locator('details[data-dashboard-section]').count(),0)
+  for(const [section,label] of [['client-accounts','Client'],['assigned-projects','Project']]){
+    const area=page.locator('#dashboard-'+section)
+    await area.getByRole('group',{name:label+' task progress'}).locator('.recharts-surface').waitFor()
+    await area.getByRole('cell',{name:'3 / 4',exact:true}).waitFor()
+  }
+  await page.getByRole('region',{name:'Team totals',exact:true}).getByRole('link',{name:/Open tasks/}).first().press('Enter')
+  await page.locator('#dashboard-task-analytics:focus-within').waitFor()
+  await page.locator('[data-slot=chart] .recharts-surface').first().waitFor()
+  await page.evaluate(()=>document.fonts.ready)
+  await page.emulateMedia({forcedColors:'active'})
+  for (const width of [1440,320,1920,375,640,320]) {
+    await page.setViewportSize({width,height:450})
+    const widths=await page.evaluate(async()=>{
+      const sizes=[document.documentElement.scrollWidth]
+      for(let frame=0;frame<2;frame++) {
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        sizes.push(document.documentElement.scrollWidth)
+      }
+      return sizes
+    })
+    assert.ok(widths.every(value=>value<=width),width+'px viewport, body widths '+widths)
+    const rendered=await page.locator('[data-slot=chart] .recharts-surface').first().boundingBox()
+    assert.ok(rendered && rendered.width>100 && rendered.height>0,'Chart must remain visible at '+width)
+  }
+})
+
+test('listening dashboards lead with full-width observations and visible evidence',async t=>{
+  const page=await signIn(t,platformEmail)
+  for(const [path,selector,title] of [
+    ['/listening','[data-slot=chart]','Topic clusters'],
+    ['/listening/competitors','[data-work-chart]','Comment evidence by brand'],
+  ]){
+    await page.goto('/w/'+largeWorkspace+path)
+    const main=page.locator('#workspace-main')
+    const plot=main.locator(selector).first()
+    const evidence=main.getByRole(path.endsWith('competitors')?'table':'heading',{name:title})
+    await plot.waitFor()
+    await evidence.waitFor()
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:900})
+      const box=await plot.boundingBox()
+      assert.ok(box.width>=(await main.boundingBox()).width*.8)
+      assert.ok(box.y+box.height<=(await evidence.boundingBox()).y)
+    }
+    if(path.endsWith('competitors')) await plot.getByText('75%').waitFor()
+  }
+})
+
+test('Google defaults to a mapped client while preserving an explicit unmapped selection',async t=>{
+  const page=await signIn(t,platformEmail)
+  const path='/w/'+largeWorkspace+'/listening/google?from=2026-01-08&to=2026-01-14'
+  await page.goto(path)
+  await page.getByRole('region',{name:'Headline metrics'}).waitFor()
+  await page.goto(path+'&client='+unmappedClient)
+  await page.getByText('Client resource needed',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('region',{name:'Headline metrics'}).count(),0)
+  assert.equal(await page.getByRole('link',{name:'Export CSV'}).count(),0)
+})
+
+test('Google reports keep source, client and resource scope through CSV export and retired bookmarks',async t=>{
+  const page=await signIn(t,platformEmail)
+  const period='from=2026-01-08&to=2026-01-14'
+  const path='/w/'+largeWorkspace+'/listening/google?'+period
+  for (const row of googleMappings) {
+    await page.goto(path+'&source='+row.source+'&mapping='+row.id)
+    await page.getByText(row.resource_name,{exact:true}).last().waitFor()
+    const breakdown=page.getByRole('region',{name:/detail table/})
+    const metrics=page.getByRole('region',{name:'Headline metrics'})
+    const [group,measure]={
+      ads:['Ad traffic','Clicks'],ga4:['Engagement','Engaged sessions'],search_console:['Search visibility','Impressions'],
+    }[row.source]
+    const option=metrics.getByRole('group',{name:group}).getByRole('button',{name:new RegExp('^'+measure)})
+    await option.click()
+    assert.equal(await option.getAttribute('aria-pressed'),'true')
+    await page.getByText(measure+' in the current and previous periods.',{exact:true}).waitFor()
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'google-trend')
+    if(row.source==='ads'){
+      const spend=breakdown.getByRole('button',{name:'Spend',exact:true})
+      const first=breakdown.getByRole('rowheader').first()
+      await first.filter({hasText:'Autumn collection'}).waitFor()
+      await spend.click()
+      await first.filter({hasText:'Summer collection'}).waitFor()
+      await first.getByRole('button').click()
+      const dialog=page.getByRole('dialog')
+      await dialog.getByText('Selected period compared with previous').waitFor()
+      await dialog.getByText('Unavailable',{exact:true}).first().waitFor({state:'attached'})
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({state:'hidden'})
+      await page.getByText(/Recent conversions can arrive later/).waitFor()
+    } else if(row.source==='search_console'){
+      await page.getByText(/Search Console omits some queries/).waitFor()
+      await page.getByText(/privacy, top-row limits/).waitFor()
+    } else {
+      await page.getByText(/Users are distinct across the exact range/).waitFor()
+    }
+    const link=await page.getByRole('link',{name:'Export CSV'}).getAttribute('href')
+    const exported=await page.request.get(link)
+    assert.equal(exported.status(),200)
+    const csv=await exported.text()
+    assert.ok(csv.includes(row.resource_id) && csv.includes('Previous') && csv.includes('Selected'))
+    for (const other of googleMappings) if (other!==row) assert.ok(!csv.includes(other.resource_id))
+    assert.equal((await page.request.get(link.replace(googleClient,workspace))).status(),404)
+    await page.setViewportSize({width:320,height:720})
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320)
+  }
+  await page.goto(path+'&source=gtm&mapping='+workspace)
+  await page.locator('#workspace-main').getByText(/That report is no longer available/).waitFor()
+  assert.equal(await page.getByText(/tag manager/i).count(),0)
+  await page.goto('/w/'+largeWorkspace+'/listening/google?from=2026-01-10&to=2026-01-01')
+  await page.getByRole('alert').filter({hasText:'Choose valid dates'}).waitFor()
+  assert.equal(await page.getByRole('link',{name:'Export CSV'}).count(),0)
+})
+
+test('operations keeps board and timer actions in reach while dates change',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.setViewportSize({width:390,height:780})
+  await page.goto(base+'/operations')
+  const main=page.locator('#workspace-main')
+  const board=main.getByRole('link',{name:'Task board',exact:true})
+  const tracker=main.getByRole('link',{name:'Time tracker',exact:true})
+  assert.equal(await board.getAttribute('href'),base+'/operations/tasks?layout=board')
+  assert.equal(await tracker.getAttribute('href'),base+'/operations/time')
+  for(const link of [board,tracker]){
+    const bounds=await link.boundingBox()
+    assert.ok(bounds && bounds.y>=0 && bounds.y+bounds.height<780)
+  }
+  const dates=main.getByRole('form',{name:'Task progress dates'})
+  await dates.getByRole('combobox').click()
+  await page.getByRole('option',{name:'Last 7 days',exact:true}).click()
+  await dates.getByRole('button',{name:'Apply'}).click()
+  await page.waitForURL(url=>url.searchParams.get('range-mission-review')==='last7')
+  await main.getByRole('region',{name:'Due next'}).waitFor()
+  await main.getByText('No timers running or paused.').waitFor()
+  await main.getByRole('heading',{name:'Average rating'}).waitFor()
+  await dates.getByRole('button',{name:'Reset'}).click()
+  await page.waitForURL(url=>!url.searchParams.has('range-mission-review'))
+  await board.click()
+  await page.waitForURL(base+'/operations/tasks?layout=board')
+})
+
+test('project-only operations hides task and timer controls',async t=>{
+  const page=await signIn(t,email)
+  await page.goto(base+'/operations')
+  const main=page.locator('#workspace-main')
+  await main.getByRole('link',{name:/Projects/}).waitFor()
+  assert.equal(await main.getByRole('link',{name:/Task board|Time tracker|Fortnight review/}).count(),0)
+  assert.equal(await main.getByRole('form',{name:'Task progress dates'}).count(),0)
+})
+
+test('task filters and the board status picker work from the keyboard',async t=>{
+  const page=await signIn(t,platformEmail)
+  const warnings=[]
+  page.on('console',message=>{
+    if(/unique.*key|child in a list|same key|hydration failed/i.test(message.text())) warnings.push(message.text())
+  })
+  await page.setViewportSize({width:390,height:780})
+  await page.goto(base+'/operations/tasks')
+  const list=page.getByRole('table',{name:'Task list'})
+  await list.getByRole('button',{name:'Move task Fixture task',exact:true}).waitFor()
+  await list.getByRole('button',{name:'Assignee Unassigned for Fixture task',exact:true}).waitFor()
+  const filters=page.getByRole('region',{name:'Task logged time'})
+  assert.equal(await filters.getByRole('combobox',{name:'Duration',exact:true}).count(),0)
+  const summary=filters.locator('summary')
+  await summary.press('Enter')
+  await filters.getByRole('combobox',{name:'Duration',exact:true}).waitFor()
+  await summary.press('Enter')
+  await page.getByRole('link',{name:'Board',exact:true}).click()
+  const board=page.getByRole('region',{name:'Task board',exact:true})
+  await board.getByText('Fixture task',{exact:true}).waitFor()
+  await board.getByRole('button',{name:'Move task Fixture task',exact:true}).waitFor()
+  const jump=page.getByRole('combobox',{name:'Jump to task status'})
+  await jump.press('Enter')
+  await page.getByRole('option',{name:/Completed/}).waitFor()
+  // Wait for keyboard focus in the popup before sending the next key.
+  await page.locator('[role="option"][data-highlighted]:focus').waitFor()
+  await page.keyboard.press('End')
+  await page.getByRole('option',{name:/Cancelled/}).and(page.locator('[data-highlighted]')).waitFor()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(el=>el.scrollLeft>0,await board.elementHandle())
+  const last=board.getByRole('heading',{name:'Cancelled',exact:true})
+  await page.waitForFunction(()=>document.activeElement.closest('[data-status]')?.dataset.status==='cancelled')
+  const box=await last.boundingBox()
+  assert.ok(box && box.x>=0 && box.x+box.width<=390)
+  await page.getByRole('link',{name:'List',exact:true}).click()
+  await page.getByRole('table',{name:'Task list'}).waitFor()
+  assert.deepEqual(warnings,[])
+})
+
+test('time report links reach readable hours and return to the time log',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto(base+'/operations/time')
+  const nav=page.getByRole('navigation',{name:'Time reports'})
+  const hours=page.locator('main section#working-hours')
+  await hours.waitFor({state:'attached'})
+  assert.equal(await hours.isVisible(),true)
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:780})
+    await nav.getByRole('link',{name:'Working hours'}).press('Enter')
+    await page.waitForFunction(()=>document.activeElement.id==='working-hours')
+    await hours.getByRole('rowheader',{name:'Fixture teammate'}).waitFor()
+    const region=hours.getByRole('region',{name:'Working hours by member'})
+    assert.equal(await region.evaluate(node=>node.scrollWidth-node.clientWidth),0)
+    await region.getByText('50%',{exact:true}).waitFor()
+    if(width<=390)await region.locator('tbody').getByText('Target days',{exact:true}).waitFor()
+    await nav.getByRole('link',{name:'Time log'}).press('Enter')
+    await page.waitForFunction(()=>document.activeElement.id==='time-log-title')
+  }
+})
+
+test('company portfolio compares saved observations per provider on mobile and desktop',async t=>{
+  const page=await signIn(t,platformEmail)
+  for (const [i,network] of ['Facebook','Instagram','TikTok','Meta ads'].entries()) {
+    await page.goto('/w/'+largeWorkspace+'/portfolio?days=7&asOf=2026-01-14&account=c7a30000-0000-4000-8000-00000000000'+i)
+    await page.getByRole('heading',{name:new RegExp('Company '+i)}).waitFor()
+    await page.getByRole('link',{name:network,exact:true}).waitFor()
+    await page.getByText('+7 vs previous',{exact:true}).first().waitFor()
+    await page.getByRole('rowheader',{name:/Launch/}).waitFor()
+    const measure=['Views','Reach','Likes','Rolling 30-day Clicks'][i]
+    await page.getByRole('combobox',{name:'Trend measure'}).click()
+    await page.getByRole('option',{name:measure,exact:true}).click()
+    const graph=page.getByRole('region',{name:measure+' by observation day',exact:true})
+    await graph.locator('svg.recharts-surface').waitFor()
+    await graph.getByText('Daily values',{exact:true}).click()
+    await graph.locator('dd').getByText('0',{exact:true}).waitFor()
+    assert.equal(await graph.locator('dd').getByText('Unavailable',{exact:true}).count(),6)
+    if(i<3) await page.getByRole('heading',{name:/by period end \(UTC\)|by publication day \(Cairo\)/}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Disconnect'}).count(),0)
+    for (const width of [320,768,1440]) {
+      await page.setViewportSize({width,height:800})
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+    }
+  }
+})
+
+test('Lyra layout keeps the Google plot above its data disclosure and breakdown',async t=>{
+  const page=await signIn(t,platformEmail)
+  if(output) await mkdir(output,{recursive:true})
+  await page.evaluate(()=>localStorage.setItem('jupiter-theme','dark'))
+  await page.goto('/w/'+largeWorkspace+'/listening/google?source=ads&mapping='+googleMappings[0].id+'&from=2026-01-08&to=2026-01-14')
+  const failures=[]
+  const trend=page.locator('section').filter({has:page.getByRole('heading',{name:'Daily trend',exact:true})}).last()
+  const plot=trend.locator('svg.recharts-surface')
+  const disclosure=trend.getByText('View daily values')
+  const breakdown=page.getByRole('heading',{name:'Source breakdown',exact:true})
+  const metrics=page.getByRole('region',{name:'Headline metrics'})
+  for(const width of [1920,1440,1200,1024,768,390,320]){
+    await page.setViewportSize({width,height:900})
+    await plot.evaluate(node=>document.fonts.ready.then(()=>new Promise(resolve=>{
+      requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(node.clientHeight)))
+    })))
+    const [chart,details,table]=await Promise.all([plot.boundingBox(),disclosure.boundingBox(),breakdown.boundingBox()])
+    const trendWidth=(await trend.boundingBox()).width
+    if(!chart || !details || !table || chart.height<180 || chart.width<trendWidth*.85 || details.y>=(await metrics.boundingBox()).y || chart.y+chart.height>details.y || details.y>table.y){
+      failures.push({width,chart,details,table})
+    }
+    const wrapped=await metrics.locator('button > span[dir=ltr]').evaluateAll(nodes=>nodes
+      .filter(node=>node.clientHeight>parseFloat(getComputedStyle(node).lineHeight)+1 || node.scrollWidth>node.clientWidth)
+      .map(node=>node.textContent))
+    if(wrapped.length) failures.push({width,wrapped})
+    if(output && [1440,390].includes(width)) await metrics.screenshot({path:output+'/google-metrics-'+width+'.png'})
+    if(output && [1920,390].includes(width)) await trend.screenshot({path:output+'/google-trend-'+width+'.png'})
+  }
+  assert.deepEqual(failures,[])
+  assert.equal(await trend.locator('[data-slot="chart"]').evaluate(node=>getComputedStyle(node).aspectRatio),'auto')
+  await disclosure.click()
+  await page.getByRole('region',{name:'Daily trend values'}).getByRole('table').waitFor()
+})
+
+test('Lyra dropdowns fit short screens and preserve keyboard selection and filter values',async t=>{
+  const page=await signIn(t,platformEmail)
+  if(output) await mkdir(output,{recursive:true})
+  for(const [theme,width] of [['dark',390],['light',1280]]){
+    await page.setViewportSize({width,height:width===390?490:900})
+    await page.evaluate(theme=>localStorage.setItem('jupiter-theme',theme),theme)
+    await page.goto(base+'/operations/time')
+    const log=page.getByRole('region',{name:'Time log',exact:true})
+    await log.getByRole('figure',{name:'Approved share of logged time'}).getByText('100%').waitFor()
+    const period=log.getByRole('combobox',{name:'Period',exact:true})
+    const [unit,reportLink]=await Promise.all([
+      log.getByRole('combobox',{name:'Display time in'}).boundingBox(),
+      log.getByRole('link',{name:'View task time'}).boundingBox(),
+    ])
+    assert.ok(unit && reportLink && Math.abs(unit.y+unit.height-reportLink.y-reportLink.height)<=1)
+    await period.scrollIntoViewIfNeeded()
+    if(output) await page.screenshot({path:output+'/time-'+theme+'.png'})
+    await period.focus()
+    await page.keyboard.press('Enter')
+    const list=page.getByRole('listbox')
+    await list.waitFor()
+    assert.equal(await list.getByRole('option',{selected:true}).count(),1)
+    const box=await list.boundingBox()
+    assert.ok(box.x>=0 && box.x+box.width<=width+1 && box.y>=0
+      && box.y+box.height<=page.viewportSize().height+1,JSON.stringify(box))
+    if(output) await page.screenshot({path:output+'/time-menu-'+theme+'.png'})
+    await page.keyboard.press('Escape')
+    await list.waitFor({state:'hidden'})
+    assert.ok(await period.evaluate(node=>node===document.activeElement))
+    await period.press('Enter')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await log.getByRole('button',{name:'Apply filters'}).click()
+    await page.waitForURL(url=>url.searchParams.has('period') && url.searchParams.get('period')!=='all')
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+  }
+  await page.goto('/notifications')
+  await page.getByRole('combobox',{name:'Date',exact:true}).click()
+  await page.getByRole('option',{name:'Last 7 days',exact:true}).click()
+  await page.getByRole('button',{name:'Apply filters'}).click()
+  await page.waitForURL(url=>url.searchParams.get('range')==='7')
+})
+
+test('a member without account and portfolio access cannot open provider data or start authorization',async t=>{
+  const page=await signIn(t,email)
+  const params=new URLSearchParams({workspace:largeWorkspace,client:googleClient,mapping:googleMappings[0].id,
+    source:'ads',from:'2026-01-08',to:'2026-01-14'})
+  assert.equal((await page.request.get('/api/google/export?'+params)).status(),404)
+  assert.equal((await page.request.get('/api/auth/tiktok/login?workspace='+largeWorkspace)).status(),404)
+  await page.goto('/w/'+largeWorkspace+'/portfolio')
+  await page.getByRole('heading',{name:'Page unavailable'}).waitFor()
+  assert.equal(await page.getByRole('rowheader',{name:/Launch/}).count(),0)
+})
+
+test('a stale company account link never substitutes another account’s observations',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto('/w/'+largeWorkspace+'/portfolio?days=7&asOf=2026-01-14&account='+workspace)
+  assert.equal(await page.getByRole('heading',{name:/Company 0/}).count(),0)
+  await page.getByText('Company account unavailable',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'View available accounts'}).click()
+  await page.getByRole('heading',{name:/Company 0/}).waitFor()
+  await page.getByText('2 of 7 days observed',{exact:true}).waitFor()
+  await page.getByText('1 of 7 days observed in the previous period.',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'Instagram',exact:true}).click()
+  await page.getByRole('heading',{name:/Company 1/}).waitFor()
+  const params=new URL(page.url()).searchParams
+  assert.equal(params.get('days'),'7')
+  assert.equal(params.get('asOf'),'2026-01-14')
+  await page.getByRole('link',{name:'Connections',exact:true}).press('Enter')
+  await page.waitForFunction(()=>document.activeElement.id==='portfolio-connection')
+})
+
+test('search payload opens with a full page of administrator shortcuts',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto('/w/'+largeWorkspace+'/settings/integrations')
+  const first=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/search')
+  await page.getByRole('button',{name:'Search',exact:true}).click()
+  const response=await first
+  assert.equal(response.status(),200)
+  assert.match(response.headers()['cache-control'],/private, no-store/)
+  const bytes=await response.body()
+  assert.ok(bytes.length>=2048,'Exercise the large JSON response in Chromium')
+  const {results}=JSON.parse(bytes.toString())
+  assert.equal(results.length,20)
+  const dialog=page.getByRole('dialog',{name:'Search Marketing Portal'})
+  await dialog.getByRole('status').filter({hasText:'20 results'}).waitFor()
+  assert.equal(await dialog.getByRole('option').count(),results.length)
+})
+
+test('Integration settings separate demos from usable connections and show missing TikTok setup',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto('/w/'+largeWorkspace+'/settings/integrations')
+  const social=page.getByRole('region',{name:'Social accounts',exact:true})
+  await social.waitFor()
+  await social.getByText('Facebook', {exact:true}).waitFor()
+  await social.getByText('Instagram', {exact:true}).waitFor()
+  await social.getByText('TikTok', {exact:true}).waitFor()
+  await social.getByText(/TikTok Login Kit/).waitFor()
+  assert.equal(await social.getByRole('link',{name:'Connect TikTok'}).count(),0)
+  assert.equal(await social.getByText(/Company [0-9]|Connected/).count(),0)
+  assert.equal(await social.getByText('Not connected',{exact:true}).count(),3)
+  for (const width of [320,768,1440]) {
+    await page.setViewportSize({width,height:800})
+    assert.ok(await social.evaluate(el=>el.scrollWidth<=el.clientWidth))
+    if (output) await social.screenshot({path:resolve(output,'social-settings-'+width+'.png')})
+  }
+  for (const [name,key,secret,network] of [['Meta','Meta app ID','Meta app secret','meta'],['TikTok','TikTok client key','TikTok client secret','tiktok']]) {
+    await social.getByText(name+' API credentials',{exact:true}).click()
+    await social.getByLabel(key,{exact:true}).fill(network==='meta'?'123456':'fixture-key')
+    const input=social.getByLabel(secret,{exact:true})
+    assert.equal(await input.getAttribute('type'),'password')
+    await input.fill('fixture-only-secret')
+    await social.getByRole('checkbox',{name:'Set '+name+' app credentials for all workspaces'}).check()
+    await social.getByRole('button',{name:'Save '+name+' credentials'}).click()
+    await page.waitForURL(url=>url.searchParams.get('social')===network)
+    await social.getByRole('status').filter({hasText:name+' app credentials saved'}).waitFor()
+    await page.reload()
+    await social.getByRole('checkbox',{name:'Replace '+name+' app credentials for all workspaces',includeHidden:true}).waitFor({state:'attached'})
+    assert.ok(!page.url().includes('fixture-only-secret'))
+    assert.ok(!(await page.content()).includes('fixture-only-secret'))
+  }
+  await social.getByRole('link',{name:'Connect with Facebook'}).waitFor()
+  const login=await page.request.get('/api/auth/meta/login?workspace='+largeWorkspace,{maxRedirects:0})
+  assert.equal(login.status(),307)
+  const target=new URL(login.headers().location)
+  assert.equal(target.hostname,'www.facebook.com')
+  assert.equal(target.searchParams.get('client_id'),'123456')
+  assert.equal(target.searchParams.has('client_secret'),false)
+  const redirect='http://localhost:3000/api/auth/meta/callback'
+  assert.equal(target.searchParams.get('redirect_uri'),redirect)
+  assert.ok(await social.getByText(redirect,{exact:true}).isVisible())
+  assert.equal(await social.getByRole('link',{name:'Meta app 123456'}).getAttribute('href'),'https://developers.facebook.com/apps/123456/')
+  const callback='/api/auth/meta/callback?error=access_denied&state='+target.searchParams.get('state')
+  const denied=await page.request.get(callback,{maxRedirects:0})
+  assert.equal(new URL(denied.headers().location).searchParams.get('meta'),'cancelled')
+  assert.equal((await page.request.get(callback,{maxRedirects:0})).status(),400)
+  await social.getByRole('link',{name:'Open Company Portfolio'}).click()
+  await page.waitForURL('/w/'+largeWorkspace+'/portfolio')
+})
+
+test('project directory keeps mobile actions visible and searches beyond the first page',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.setViewportSize({width:320,height:700})
+  const path='/w/'+largeWorkspace+'/operations/projects'
+  await page.goto(path)
+  const edit=page.getByRole('button',{name:'Edit project Project 001',exact:true})
+  const box=await edit.boundingBox()
+  assert.ok(box && box.x>=0 && box.x+box.width<=320)
+  await edit.press('Enter')
+  await page.getByRole('dialog').getByLabel('Project name').waitFor()
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Edit project Project 001')
+  const search=page.getByRole('searchbox',{name:'Project name'})
+  await search.fill('101')
+  await search.press('Enter')
+  await page.getByText('Project 101',{exact:true}).waitFor()
+  assert.equal(await page.getByText('Project 001',{exact:true}).count(),0)
+  await page.getByRole('link',{name:'Project 101',exact:true}).click()
+  await page.getByRole('heading',{name:'Project 101',exact:true}).waitFor()
+  await page.getByRole('link',{name:'Back to projects'}).click()
+  assert.equal(await search.inputValue(),'101')
+  await search.fill('no match')
+  await search.press('Enter')
+  await page.getByText('No matching projects').waitFor()
+  await page.getByRole('link',{name:'Clear filters'}).click()
+  await page.getByText('Project 001',{exact:true}).waitFor()
+})
+
+test('campaign directory recovers stale pages and filters before pagination',async t=>{
+  const page=await signIn(t,platformEmail)
+  const path='/w/'+largeWorkspace+'/operations/campaigns'
+  await page.goto(path+'?page=99')
+  await page.getByText('Launch 1',{exact:true}).waitFor()
+  await page.getByRole('combobox',{name:'Campaign status'}).click()
+  await page.getByRole('option',{name:'Active',exact:true}).click()
+  await page.getByRole('button',{name:'Apply filters'}).click()
+  await page.waitForURL(url=>url.searchParams.get('status')==='active'&&!url.searchParams.has('page'))
+  await page.getByRole('navigation',{name:'Campaign pages'}).getByRole('link',{name:'Next'}).click()
+  await page.getByText('Launch 19',{exact:true}).waitFor()
+  assert.equal(await page.getByText('Launch 20',{exact:true}).count(),0)
+  assert.equal(new URL(page.url()).searchParams.get('status'),'active')
+  await page.getByRole('button',{name:'Edit campaign Launch 19',exact:true}).click()
+  assert.equal(await page.getByRole('dialog').getByLabel('Campaign name').inputValue(),'Launch 19')
+  await page.keyboard.press('Escape')
+})
+
+test('client directory keeps assignment context and hides assignment actions on archived accounts',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.setViewportSize({width:320,height:740})
+  await page.goto('/w/'+largeWorkspace+'/operations/accounts')
+  const search=page.getByRole('searchbox',{name:'Account name'})
+  await search.fill('West')
+  await search.press('Enter')
+  await page.waitForURL(url=>url.searchParams.get('q')==='West')
+  await page.getByRole('link',{name:/assignments for West studio/i}).click()
+  await page.getByText('assigned@example.test',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'Back to accounts'}).click()
+  assert.equal(await search.inputValue(),'West')
+  await page.getByRole('link',{name:'Clear filters'}).click()
+  const archive=page.getByRole('row').filter({hasText:'East studio'})
+  await archive.getByText('Archived',{exact:true}).waitFor()
+  assert.equal(await archive.getByRole('link',{name:/assignments/i}).count(),0)
+  await archive.getByRole('button',{name:'Edit account East studio'}).click()
+  await page.getByRole('dialog').getByRole('button',{name:'Restore account'}).waitFor()
+})
+
+test('task progress is visible and an empty duration range keeps creation closed',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto(base+'/operations/tasks?duration=atLeast&unit=hours&minimum=5')
+  await page.getByText('No matching tasks',{exact:true}).waitFor()
+  assert.equal(await page.locator('#new-task').evaluate(node=>node.open),false)
+  await page.getByRole('link',{name:'Clear filters',exact:true}).click()
+  await page.getByRole('table',{name:'Task list'}).waitFor()
+  const progress=page.getByRole('region',{name:'Team task progress'})
+  await progress.getByLabel('Task status counts and shares').waitFor()
+  await progress.getByLabel('Task stages').waitFor()
+})
+
+async function checkOverviewSections(page,expected) {
+  const sections=page.locator('[data-dashboard-section]')
+  await sections.first().waitFor()
+  await page.waitForFunction(count=>document.querySelectorAll("[data-dashboard-section]").length===count,expected.length)
+  assert.deepEqual((await sections.evaluateAll(nodes=>nodes.map(node=>node.dataset.dashboardSection))).sort(),[...expected].sort())
+  const trigger=page.getByRole('button',{name:'Sections',exact:true})
+  if (expected.length<2) {
+    assert.equal(await trigger.count(),0)
+    return
+  }
+  for (const [index,section] of [...expected,expected[0],expected.at(-1),expected.at(-1)].entries()) {
+    await trigger.click()
+    const menu=page.getByRole('menu')
+    await menu.waitFor()
+    assert.deepEqual((await menu.locator('a').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href')))).sort(),expected.map(value=>'#dashboard-'+value).sort())
+    const item=menu.locator('a[href="#dashboard-'+section+'"]')
+    if (index%2) await item.press('Enter')
+    else await item.click()
+    await menu.waitFor({state:'hidden'})
+    await page.waitForURL(url=>url.hash==='#dashboard-'+section)
+    await page.locator('#dashboard-'+section+':focus').waitFor()
+    assert.ok(await page.locator('#dashboard-'+section).evaluate(node=>{const rect=node.getBoundingClientRect();return rect.top<innerHeight && rect.bottom>0}))
+  }
+}
+
+const overviewOperators=['owner','admin','md','head','manager','lead']
+for (const role of roleCases.filter(value=>!['pending','disabled'].includes(value))) {
+  test('overview sections respect restricted features for '+role,async t=>{
+    const page=await signIn(t,role+'@roles.test')
+    await checkOverviewSections(page,overviewOperators.includes(role) ? ['team-totals','assigned-projects'] : ['personal-totals'])
+  })
+}
+
+test('personal overview can revisit different sections',async t=>{
+  const page=await signIn(t,email)
+  await checkOverviewSections(page,['listening-activity','personal-totals'])
+})
+
+test('full management overview visits every section and revisits selections',async t=>{
+  const page=await signIn(t,platformEmail)
+  await checkOverviewSections(page,['member-progress','team-totals','team-performance','task-analytics','management-advisor','client-accounts','assigned-projects','listening-analytics'])
+})
+
+test('advisor settings save per workspace and reopen from the keyboard',async t=>{
+  const page=await signIn(t,platformEmail)
+  const toggle=page.getByRole('button',{name:'Advisor settings'})
+  await toggle.press('Enter')
+  const prompt=page.getByLabel('System prompt')
+  const criteria=page.getByLabel('Decision criteria')
+  await prompt.fill('Prefer one clear action per risk.')
+  await criteria.fill('Resolve blocked reviews first.')
+  await page.getByRole('button',{name:'Save instructions'}).click()
+  await page.getByText('Instructions saved for this workspace.').waitFor()
+  await page.reload()
+  await toggle.press('Enter')
+  await prompt.waitFor()
+  assert.equal(await prompt.inputValue(),'Prefer one clear action per risk.')
+  assert.equal(await criteria.inputValue(),'Resolve blocked reviews first.')
+  await toggle.press('Space')
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false')
+})
+
+function sidebarSection(page, name) {
+  return page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name,exact:true})
+}
+
+for (const [account, title] of [['member', 'Today'], ['manager', 'Team Today'], ['analyst', 'Sales reports'], ['admin', 'Team Today'], ['owner', 'Page unavailable']]) {
+  test('CRM workspace access and preview for ' + account, async t => {
+    const page = await signIn(t, account + '@roles.test')
+    const result = await page.request.get('/api/search', {params:{workspace,q:'CRM',kind:'feature'}})
+    assert.equal(result.status(), 200)
+    const matches = (await result.json()).results.filter(row => row.id === 'crm')
+    assert.equal(matches.length, account === 'owner' ? 0 : 1)
+    const link = page.getByRole('link', { name: title, exact: true })
+    if (account === 'owner') {
+      assert.equal(await page.locator('nav a[href*="/crm/"]').count(), 0)
+      await page.goto(base + '/crm')
+    } else {
+      if (account !== 'analyst') await sidebarSection(page,'Sales').click()
+      await link.click()
+    }
+    await page.getByRole('heading', { name: title, exact: true, level: 1 }).waitFor()
+    if (!['member', 'manager'].includes(account)) {
+      assert.equal(await page.getByText('Ahmed Mostafa').count(), 0)
+      return
+    }
+    if (output) await mkdir(output, { recursive: true })
+    await page.getByText('View sample worklist').click()
+    const agent = account === 'member'
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme })
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 })
+        await page.evaluate(() => document.fonts.ready)
+        if (output) await page.screenshot({path:resolve(output, 'crm-'+account+'-'+colorScheme+'-'+width+'.png'), animations:'disabled'})
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+        const filter = page.getByRole('group',{name:'Filter work'}).getByRole('button',{name: agent ? /New leads/ : /Approvals/})
+        await filter.click()
+        const row = page.getByRole('button',{name: agent ? /منى خالد/ : /Transfer request/})
+        await row.focus()
+        await page.keyboard.press('Enter')
+        const detail = page.getByRole('dialog')
+        await detail.waitFor()
+        assert.match(await detail.innerText(), agent ? /preferred area/ : /3 pm callback/)
+        await page.keyboard.press('Escape')
+        await detail.waitFor({state:'hidden'})
+        assert.equal(await filter.getAttribute('aria-pressed'),'true')
+        assert.equal(await row.evaluate(node => node === document.activeElement),true)
+        await page.getByRole('button',{name:/^All 4/}).click()
+      }
+    }
+    await page.getByRole('button',{name:'Hide sample data'}).click()
+    await page.getByText(/No live data connected/).waitFor()
+    await page.goto('/w/'+largeWorkspace+'/crm')
+    await page.getByRole('heading', {name:'Page unavailable'}).waitFor()
+  })
+}
+
+test('CRM workspace lookup failure leaves the portal usable and hides the preview', async t => {
+  const page = await signIn(t, 'viewer@roles.test')
+  assert.equal(await page.locator('nav a[href*="/crm/"]').count(), 0)
+  await page.goto(base + '/crm')
+  await page.getByText(/CRM access could not be checked/).waitFor()
+  assert.equal(await page.getByText('Ahmed Mostafa').count(), 0)
+  await page.goto(base + '/operations/projects')
+  await page.getByText('Launch project', { exact: true }).waitFor()
+})
+
+test('CRM workspace role builder previews permissions and saves an aggregate role', async t => {
+  const page = await signIn(t, 'admin@roles.test')
+  await page.goto(base + '/crm')
+  await sidebarSection(page,'CRM settings').click()
+  await page.getByRole('link',{name:'CRM access',exact:true}).click()
+  await page.getByRole('heading', {name:'Member access'}).waitFor()
+  await page.getByRole('link',{name:'Agent visibility'}).click()
+  await page.getByRole('button',{name:/Shared queue/}).click()
+  await page.getByRole('link',{name:'CRM roles',exact:true}).click()
+  await page.getByLabel('Start from').selectOption('sales_agent')
+  assert.ok(await page.getByLabel('Open WhatsApp').isChecked())
+  await page.getByLabel('View contact details').uncheck()
+  assert.ok(await page.getByLabel('Open WhatsApp').isDisabled())
+  await page.getByLabel('Start from').selectOption('marketing')
+  await page.getByLabel('Role name',{exact:true}).fill('Campaign analyst')
+  assert.ok(await page.getByLabel('View aggregate reports').isChecked())
+  assert.ok(await page.getByLabel('Export records').isDisabled())
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:960})
+    await page.evaluate(() => document.fonts.ready)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false)
+    if (output) {
+      await mkdir(output,{recursive:true})
+      await page.screenshot({path:resolve(output,'roles-'+width+'.png'),animations:'disabled',fullPage:true})
+    }
+  }
+  await page.getByRole('button',{name:'Create role',exact:true}).click()
+  await page.getByText('Saved to this workspace.').waitFor()
+  await page.getByLabel('Start from').selectOption({label:'Edit Campaign analyst'})
+  assert.equal(await page.getByLabel('Role name',{exact:true}).inputValue(),'Campaign analyst')
+})
+
+test('CRM workspace saved lead links recheck access for each viewer', async t => {
+  const page = await signIn(t,'member@roles.test')
+  await page.goto(base + '/crm?lead=' + workspace)
+  await page.getByRole('dialog').getByText('010-000').waitFor()
+  await page.goto(base + '/crm?lead=' + largeWorkspace)
+  await page.getByRole('heading',{name:'Page unavailable'}).waitFor()
+  const reports = await signIn(t,'analyst@roles.test')
+  await reports.goto(base + '/crm?lead=' + workspace)
+  await reports.getByRole('heading',{name:'Page unavailable'}).waitFor()
+  assert.equal(await reports.getByText('010-000').count(),0)
+})
+
+test('CRM workspace admin completes a manual lead journey in PostgreSQL',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  await page.goto(base+'/crm')
+  await page.getByRole('button',{name:'New lead'}).click()
+  const panel=page.getByRole('dialog')
+  await panel.getByLabel('Contact name').fill('Test contact')
+  await panel.getByLabel('Phone number').fill('+201000000000')
+  await panel.getByLabel('Interest').fill('Service inquiry')
+  await panel.getByRole('button',{name:'Create lead'}).click()
+  await panel.getByRole('heading',{name:'Test contact'}).waitFor()
+  assert.equal(await panel.getByRole('link',{name:'Call'}).getAttribute('href'),'tel:+201000000000')
+  await panel.getByLabel('Call outcome').selectOption('Connected')
+  await panel.getByLabel('Follow-up time').fill('2028-05-06T11:30')
+  await panel.getByRole('button',{name:'Save activity'}).click()
+  await panel.getByRole('button',{name:'Complete',exact:true}).waitFor()
+  await panel.getByRole('button',{name:'Progress'}).click()
+  await panel.getByRole('button',{name:'Qualify lead'}).click()
+  await panel.getByLabel('Deal value').fill('1500')
+  await panel.getByRole('button',{name:'Mark won'}).click()
+  await panel.getByText(/Closed · won/).waitFor()
+  await panel.getByRole('button',{name:'Timeline'}).click()
+  await panel.getByText('qualified',{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  await panel.waitFor({state:'hidden'})
+  await page.getByRole('link',{name:'Customers',exact:true}).click()
+  await page.getByText('Test contact',{exact:true}).click()
+  await panel.getByText(/Customer since/).waitFor()
+  await page.keyboard.press('Escape')
+  await panel.waitFor({state:'hidden'})
+  for(const scheme of ['light','dark']) for(const width of [1440,390,320]) {
+    await page.emulateMedia({colorScheme:scheme})
+    await page.setViewportSize({width,height:900})
+    for (const [view,slug,name] of [['Today','team-today','Team Today'],['Workflow','fields','Profile fields']]) {
+      await page.goto(base+'/crm/'+slug)
+      await page.getByRole('heading',{level:1,name,exact:true}).waitFor()
+      await page.evaluate(()=>document.fonts.ready)
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+      if(output) await page.screenshot({path:resolve(output,'journey-'+view+'-'+scheme+'-'+width+'.png')})
+    }
+  }
+})
+
+test('CRM Phase 06 links a call to one appointment, feedback, reports and automation',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const panel=page.getByRole('dialog')
+  const check=async name=>{
+    for(const [width,colorScheme] of [[320,'dark'],[1440,'light']]) {
+      await page.setViewportSize({width,height:900})
+      await page.emulateMedia({colorScheme})
+      await page.evaluate(()=>document.fonts.ready)
+      if(output) await page.screenshot({path:resolve(output,'phase6-'+name+'-'+width+'.png')})
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,name)
+    }
+  }
+  await page.goto(base+'/crm/today')
+  await button('New lead').click()
+  await panel.getByLabel('Contact name').fill('Visit example')
+  await panel.getByLabel('Phone number').fill('+12025550167')
+  await panel.getByLabel('Interest').fill('Consultation')
+  await button('Create lead').click()
+  await panel.getByLabel('Call outcome').selectOption('Meeting scheduled')
+  await panel.getByLabel('Meeting time').fill('2026-01-20T14:00')
+  await panel.getByLabel('End time').fill('2026-01-20T15:00')
+  await panel.getByLabel('Location').fill('Main office')
+  await button('Save activity').click()
+  await panel.getByLabel('Who attended').waitFor()
+  await page.goto(base+'/crm/calendar')
+  await button('Next month').click()
+  await button('Today').click()
+  await button('All dates').click()
+  const visit=page.getByRole('region',{name:'Agenda'}).getByRole('button',{name:/Visit example.*Consultation/})
+  await visit.first().waitFor()
+  assert.equal(await visit.count(),1)
+  await check('calendar')
+  await visit.click()
+  await panel.getByLabel('Who attended').fill('Visitor and sales agent')
+  await button('Attended').click()
+  await button('Save feedback').click()
+  await panel.getByText('Answer this question before submitting.').waitFor()
+  await panel.getByLabel('Summary').fill('Requested a call')
+  await button('Save draft').click()
+  await panel.getByText(/Draft saved/).waitFor()
+  await page.goto(base+'/crm/team-today')
+  await page.getByRole('button',{name:/1\s*Feedback$/}).click()
+  await check('today')
+  await page.getByRole('button',{name:/^Notifications(,|$)/}).first().click()
+  await page.getByRole('link',{name:/CRM reminders · [1-9]/}).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:/Feedback due.*Visit example/}).click()
+  assert.equal(await panel.getByLabel('Summary').inputValue(),'Requested a call')
+  await button('Save feedback').click()
+  await panel.getByText('Submitted feedback').waitFor()
+  await page.goto(base+'/crm/reports')
+  await page.getByRole('heading',{name:'Agent contributions'}).waitFor()
+  await check('reports')
+  await page.getByLabel('Month',{exact:true}).fill('2026-01')
+  await button('Apply').click()
+  await page.getByText(/2026-01 · /).waitFor()
+  const row=page.getByRole('table',{name:'Meetings by appointment date'}).locator('tbody td')
+  assert.deepEqual(await row.allTextContents(),['0','0','1','1','0','0','0'])
+  const file=page.waitForEvent('download')
+  await button('Export CSV').click()
+  assert.equal((await file).suggestedFilename(),'sales-2026-01.csv')
+  await page.goto(base+'/crm/leads')
+  await page.getByRole('searchbox').fill('Visit example')
+  const inquiries=page.waitForEvent('download')
+  await button('Export 1 inquiry').click()
+  const exported=await (await inquiries).createReadStream()
+  let csv=''
+  for await (const part of exported) csv+=part.toString()
+  assert.match(csv,/Visit example/)
+  assert.doesNotMatch(csv,/Test contact|Requested a call/)
+  await page.goto(base+'/crm/automation')
+  await page.getByLabel('Enable sequence').check()
+  await button('Preview sequence').click()
+  await page.getByRole('heading',{name:'Sequence preview'}).waitFor()
+  await check('automation')
+  await button('Save sequence').click()
+  await page.getByText('Sequence enabled.').waitFor()
+  await page.reload()
+  assert.equal(await page.getByLabel('Enable sequence').isChecked(),true)
+})
+
+test('CRM Phase 07 reviews all tools without live providers or automatic actions',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  await page.goto(base+'/crm/assistant')
+  await page.getByText(/assistant is off for this workspace/).waitFor()
+  await page.goto(base+'/crm/ai-settings')
+  await page.getByLabel('Processing').selectOption('local')
+  await button('Save AI settings').click()
+  await page.getByText('Saved.',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'Open assistant'}).click()
+  await page.getByLabel('Search in English or Arabic').fill('عملاء اليوم')
+  await button('Preview filters').click()
+  await page.getByRole('heading',{name:'Review filters'}).waitFor()
+  assert.equal(await page.getByRole('combobox',{name:'Received',exact:true}).inputValue(),'Today')
+  await button('Apply filters').click()
+  await page.getByRole('heading',{name:/matching inquiries/}).waitFor()
+  for (const feature of ['summary','qualification','next','draft','duplicates','manager','campaign']) {
+    await page.getByLabel('Assistant tool').selectOption(feature)
+    if (feature==='summary') await page.getByRole('combobox',{name:'Inquiry',exact:true}).selectOption({label:'Visit example · Consultation'})
+    await button('Get suggestion').click()
+    await page.getByRole('heading',{name:'Supporting records'}).waitFor()
+    assert.equal(await button('Confirm qualification').count(),0)
+    if (feature==='draft') {
+      await page.getByLabel('Review and edit').fill('Draft only')
+      await page.evaluate(()=>{
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+          writeText:async text=>{document.body.dataset.copied=text},
+        }})
+      })
+      const before=page.context().pages().length
+      await button('Copy draft').click()
+      await page.locator('[data-sonner-toast]').getByText('Copied. Nothing was sent.').waitFor()
+      assert.equal(await page.locator('body').getAttribute('data-copied'),'Draft only')
+      assert.equal(page.context().pages().length,before)
+      await page.evaluate(()=>{delete navigator.clipboard;delete document.body.dataset.copied})
+    }
+    await button(feature==='draft'?'Mark reviewed':'Dismiss').click()
+    await page.getByText(feature==='draft'?'Review recorded.':'Suggestion dismissed.').waitFor()
+  }
+  for (const slug of ['ai-settings','assistant','team-today','sources','social']) {
+    await page.setViewportSize({width:390,height:900})
+    await page.goto(base+'/crm/'+slug)
+    if (slug==='team-today') {
+      const chart=page.getByRole('region',{name:'Inquiry trends'})
+      await chart.locator('.recharts-line-curve').first().waitFor()
+      assert.equal(await chart.locator('.recharts-line-curve').count(),3)
+      await chart.locator('.recharts-pie-sector').first().waitFor()
+      await chart.getByRole('button',{name:'30 days'}).click()
+      const received=chart.getByRole('button',{name:/^Inquiries/}).locator('strong')
+      const donut=chart.locator('figure tspan').first()
+      assert.equal(await donut.textContent(),await received.textContent())
+      if (output) {
+        await chart.screenshot({path:resolve(output,'phase8-trend-mobile.png')})
+        await page.setViewportSize({width:1440,height:1024})
+        await page.emulateMedia({colorScheme:'dark'})
+        await chart.screenshot({path:resolve(output,'phase8-trend-desktop.png')})
+        await page.setViewportSize({width:390,height:900})
+      }
+    }
+    if (slug==='social') {
+      await page.locator('summary:visible').filter({hasText:'Connect a Facebook Page'}).click()
+      await page.getByRole('checkbox',{name:'Send conversion events to Meta'}).check()
+      await page.getByRole('textbox',{name:'Dataset ID',exact:true}).waitFor()
+      await page.getByRole('textbox',{name:'Instagram professional account ID'}).fill('123456')
+      for (const title of ['a WhatsApp number','Google Ads','TikTok']) {
+        await page.locator('summary:visible').filter({hasText:'Connect '+title}).click()
+      }
+      await page.getByRole('textbox',{name:'Phone number ID',exact:true}).fill('7001')
+      await page.getByRole('combobox',{name:'Associated Facebook Page'}).waitFor()
+      await page.locator('code:visible').filter({hasText:'/api/crm/social/google'}).waitFor()
+    }
+    await page.evaluate(()=>document.fonts.ready)
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,slug)
+    if (output) await page.screenshot({path:resolve(output,'phase7-'+slug+'.png'),fullPage:true})
+  }
+})
+
+test('CRM staff access and workspace roles share the same sales assignment',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const settings='/w/'+groupWorkspace+'/settings/'
+  await page.goto(settings+'team')
+  await page.getByRole('link',{name:'CRM access for Test administrator'}).click()
+  await page.getByRole('heading',{name:'CRM role and visibility'}).waitFor()
+  await page.getByRole('combobox',{name:'CRM role'}).selectOption('sales_agent')
+  await page.getByLabel('CRM groups / teams').fill('Sales')
+  await page.getByRole('button',{name:'Save access'}).click()
+  const saved=page.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Saved to this workspace.'})
+  await saved.waitFor()
+  await saved.getByRole('button',{name:'Dismiss notification'}).click()
+  await saved.waitFor({state:'hidden'})
+  await page.goto(settings+'roles')
+  const roles=page.getByRole('region',{name:'CRM roles and visibility'})
+  const visibility=roles.locator('summary').filter({hasText:'Agent visibility'})
+  await visibility.locator('[data-slot="disclosure-chevron"]').waitFor()
+  await visibility.press('Enter')
+  await roles.locator('details[open] > summary').filter({hasText:'Agent visibility'}).waitFor()
+  await visibility.press('Space')
+  await page.setViewportSize({width:360,height:850})
+  assert.equal(await roles.evaluate(el=>el.scrollWidth>el.clientWidth),false)
+  if (output) await roles.screenshot({path:resolve(output,'phase8-role-actions.png')})
+  await roles.locator('summary').filter({hasText:'CRM role builder'}).click()
+  await roles.getByText('1 assigned',{exact:true}).waitFor()
+  await page.goto(settings+'team')
+  await page.getByRole('link',{name:'CRM access for Test administrator'}).getByText('Sales',{exact:true}).waitFor()
+  await page.getByText('All workspace leads',{exact:true}).filter({visible:true}).waitFor()
+})
+
+test('CRM workspace publishes fields, keeps operational assignments and moves a lead by keyboard',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  await page.goto(base+'/crm')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  await sidebarSection(page,'CRM settings').click()
+  await page.getByRole('link',{name:'CRM access',exact:true}).click()
+  await page.getByRole('combobox',{name:'CRM role'}).selectOption('sales_agent')
+  await page.getByLabel('CRM groups / teams').fill('East, North')
+  await button('Save access').click()
+  await page.getByText('Saved to this workspace.').waitFor()
+  await sidebarSection(page,'Workflow').click()
+  await page.getByRole('link',{name:'Profile fields',exact:true}).click()
+  await button('Add section').click()
+  await page.getByLabel('Section 1 name').fill('Needs')
+  await page.getByLabel('Label',{exact:true}).fill('Budget')
+  await page.getByLabel('Field type').selectOption('number')
+  await page.getByLabel('Required',{exact:true}).check()
+  await button('Preview as sales agent').click()
+  await page.getByLabel(/Budget/).waitFor()
+  await button('Publish changes').click()
+  await page.getByText('Workflow published.').waitFor()
+  await sidebarSection(page,'Sales').click()
+  await page.getByRole('link',{name:'Team Today',exact:true}).click()
+  await button('New lead').click()
+  const panel=page.getByRole('dialog')
+  await panel.getByLabel('Contact name').fill('Second test')
+  await panel.getByLabel('Phone number').fill('+201000000001')
+  await panel.getByLabel('Interest').fill('New inquiry')
+  await panel.getByRole('button',{name:'Create lead'}).click()
+  await panel.getByRole('heading',{name:'Second test'}).waitFor()
+  await panel.getByRole('button',{name:'Progress'}).click()
+  assert.equal(await panel.getByRole('button',{name:'Qualify lead'}).isDisabled(),true)
+  await panel.getByRole('button',{name:'Profile'}).click()
+  await panel.getByLabel(/Budget/).fill('1200')
+  await panel.getByRole('button',{name:'Save profile'}).click()
+  await panel.getByRole('button',{name:'Progress'}).click()
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.innerText==='Qualify lead' && !b.matches(':disabled')))
+  await page.keyboard.press('Escape')
+  await panel.waitFor({state:'hidden'})
+  await page.getByRole('link',{name:'Pipeline',exact:true}).click()
+  const move=page.getByLabel('Move to').first()
+  await move.focus()
+  await move.selectOption('working')
+  await button('Move').first().focus()
+  await page.keyboard.press('Enter')
+  await page.locator('section').filter({has:page.getByRole('heading',{name:/In progress · 1/})}).last().waitFor()
+  await page.getByRole('searchbox').fill('Second test')
+  await page.getByText('Second test',{exact:true}).click()
+  await panel.getByRole('button',{name:'Profile'}).click()
+  assert.equal(await panel.getByLabel(/Budget/).inputValue(),'1200')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({state:'hidden'})
+  assert.equal(await page.getByRole('searchbox').inputValue(),'Second test')
+})
+
+
+test('CRM workspace sidebar pages open directly with the active link and correct permissions',async t=>{
+  const admin=await signIn(t,'admin@roles.test')
+  const nav=admin.getByRole('navigation',{name:'Workspace navigation'})
+  await nav.getByText('CRM',{exact:true}).waitFor()
+  await nav.getByText('CRM settings',{exact:true}).waitFor()
+  const links=await nav.locator('a[href*="/crm/"]').evaluateAll(nodes=>nodes.map(a=>[a.href,a.getAttribute('aria-label')]))
+  assert.equal(links.length,32)
+  for (const [url,name] of links) {
+    await admin.goto(url)
+    await admin.getByRole('heading',{name,exact:true,level:1}).waitFor()
+    assert.equal(await nav.getByRole('link',{name,exact:true}).getAttribute('aria-current'),'page')
+    assert.equal(await nav.locator('[aria-expanded=true]').count(),1)
+  }
+  const agent=await signIn(t,'member@roles.test')
+  assert.equal(await agent.locator('nav a[href$="/crm/roles"]').count(),0)
+  for (const slug of ['roles','access','team-today','fields','automation','deleted']) {
+    await agent.goto(base+'/crm/'+slug)
+    await agent.getByRole('heading',{name:'Page unavailable'}).waitFor()
+  }
+})
+
+test('CRM sidebar keeps one group open with keyboard, icon rail and mobile navigation',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const nav=page.getByRole('navigation',{name:'Workspace navigation'})
+  const sales=sidebarSection(page,'Sales')
+  const channels=sidebarSection(page,'Channels')
+  await sales.waitFor()
+  assert.equal(await nav.locator('a[href*="/crm/"]:visible').count(),0)
+  await sales.press('Enter')
+  await nav.getByRole('link',{name:'Team Today'}).waitFor()
+  await channels.press('Space')
+  assert.equal(await sales.getAttribute('aria-expanded'),'false')
+  await nav.getByRole('link',{name:'Social sources'}).waitFor()
+  await page.getByRole('button',{name:'Close workspace navigation'}).click()
+  await sales.press('Enter')
+  await nav.getByRole('link',{name:'Leads',exact:true}).press('Enter')
+  await page.waitForURL(base+'/crm/leads')
+  await page.setViewportSize({width:320,height:650})
+  await nav.waitFor({state:'hidden'})
+  await page.getByRole('button',{name:'Open workspace navigation'}).click()
+  await nav.getByRole('link',{name:'Leads',exact:true}).waitFor()
+  await channels.click()
+  await nav.getByRole('link',{name:'Staff alerts'}).click()
+  await nav.waitFor({state:'hidden'})
+  await page.waitForURL(base+'/crm/alerts')
+})
+
+test('CRM workspace call deadlines and meeting feedback persist independently on mobile',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  await page.setViewportSize({width:320,height:844})
+  const publish=async()=>{
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    await page.getByRole('button',{name:'Publish changes'}).click()
+    await page.getByText('Workflow published.').waitFor()
+  }
+  await page.goto(base+'/crm/call-settings')
+  const attempt=page.getByRole('spinbutton',{name:'First attempt (minutes)'})
+  await attempt.fill('20')
+  await publish()
+  await page.goto(base+'/crm/meeting-feedback')
+  const questions=page.getByRole('textbox',{name:'Required questions, one per line'})
+  await questions.fill('Who attended?\nWhat is the next step?')
+  await publish()
+  await page.reload()
+  assert.equal(await questions.inputValue(),'Who attended?\nWhat is the next step?')
+  await page.goto(base+'/crm/call-settings')
+  assert.equal(await attempt.inputValue(),'20')
+})
+
+test('CRM workspace imports simulated records, holds matches and offers sales roles',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  await page.goto(base+'/crm/access')
+  const rolePicker=page.getByRole('combobox',{name:'CRM role'})
+  await rolePicker.waitFor()
+  const roles=await rolePicker.locator('option').allTextContents()
+  for (const name of ['Telesales','Sales','Team Leader','Manager']) assert.ok(roles.includes(name))
+  await page.goto(base+'/crm/imports')
+  await button('Read-only API').click()
+  await button('Fetch records').click()
+  await button('Preview import').click()
+  await page.getByText('Import preview',{exact:true}).waitFor()
+  await button('Confirm import').click()
+  await page.getByText('Batch report',{exact:true}).waitFor()
+  assert.equal(await page.getByText('inserted',{exact:true}).count(),2)
+  await page.goto(base+'/crm/imports')
+  await page.getByLabel('Source system').fill('Website')
+  await page.getByLabel('Source account').fill('Sales forms')
+  await page.getByLabel('CSV or Excel workbook').setInputFiles({name:'data.csv',mimeType:'text/csv',
+    buffer:Buffer.from('ref,name,phone,interest\nA,Repeat,+12025550101,Test drive\nB,Pending,+12025550133,Quotes\nC,Invalid,invalid,Quotes')})
+  await page.getByLabel('Import mode').selectOption('live')
+  await button('Map columns').click()
+  await button('Preview import').click()
+  await button('Confirm import').click()
+  await page.getByText('Batch report',{exact:true}).waitFor()
+  assert.equal(await button('Correct and retry').count(),1)
+  for (const slug of ['approvals','duplicates','imports','batches','routing','matching','sources']) {
+    await page.goto(base+'/crm/'+slug)
+    await page.getByRole('heading',{level:1}).waitFor()
+    for (const [width,colorScheme] of [[1440,'light'],[320,'dark']]) {
+      await page.setViewportSize({width,height:900})
+      await page.emulateMedia({colorScheme})
+      await page.evaluate(()=>document.fonts.ready)
+      if (output) await page.screenshot({path:resolve(output,'intake-'+slug+'-'+width+'.png')})
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,slug)
+    }
+  }
+  await page.goto(base+'/crm/duplicates')
+  await button('Create separate contact').click()
+  await page.getByText('No matches waiting for review.').waitFor()
+  await page.goto(base+'/crm/approvals')
+  await page.getByRole('heading',{name:'Waiting for a decision (2)'}).waitFor()
+  assert.equal(await button('Confirm assignment').count(),2)
+  await page.getByRole('combobox',{name:'New owner'}).first().click()
+  await page.getByRole('option',{name:/Test administrator/}).click()
+  await page.getByRole('combobox',{name:'Team',exact:true}).first().click()
+  await page.getByRole('option').first().click()
+  await page.getByLabel('Decision reason').first().fill('Handle this demonstration inquiry')
+  await button('Confirm assignment').first().click()
+  await page.getByRole('heading',{name:'Waiting for a decision (1)'}).waitFor()
+  await page.goto(base+'/crm/routing')
+  const fallback=page.getByRole('combobox',{name:'Fallback team'})
+  await fallback.fill('General')
+  await button('Save routing settings').click()
+  await page.getByText('Routing settings saved.').waitFor()
+  await page.reload()
+  assert.equal(await fallback.inputValue(),'General')
+  assert.equal(await page.request.post('/api/crm/intake',{data:{ref:'ignored'}}).then(r=>r.status()),401)
+})
+
+test('CRM workspace social settings, staff alerts and WhatsApp handoff stay inside the active company',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  for (const slug of ['social','review','alerts','whatsapp']) {
+    await page.goto(base+'/crm/'+slug)
+    await page.getByRole('heading',{level:1}).waitFor()
+    for (const [width,colorScheme] of [[1440,'light'],[320,'dark']]) {
+      await page.setViewportSize({width,height:900})
+      await page.emulateMedia({colorScheme})
+      await page.evaluate(()=>document.fonts.ready)
+      if(output) await page.screenshot({path:resolve(output,'social-'+slug+'-'+width+'.png')})
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,slug)
+    }
+  }
+  await page.getByRole('combobox',{name:'Tracking mode'}).selectOption('required')
+  await button('Save tracking settings').click()
+  await page.getByText('Saved.',{exact:true}).waitFor()
+  await page.goto(base+'/crm/alerts')
+  const email=page.getByRole('checkbox',{name:'New assignment · Email'})
+  await email.last().check()
+  await button('Save workspace channels').click()
+  await email.first().check()
+  await button('Save preferences').click()
+  await page.getByText('Saved.',{exact:true}).first().waitFor()
+  await page.reload()
+  assert.equal(await email.first().isChecked(),true)
+  await page.goto(base+'/crm/today')
+  await button('New lead').click()
+  const panel=page.getByRole('dialog')
+  await panel.getByLabel('Contact name').fill('Example WhatsApp')
+  await panel.getByLabel('Phone number').fill('+12025550161')
+  await panel.getByLabel('Interest').fill('Pricing')
+  await panel.getByRole('combobox',{name:'Owner',exact:true}).selectOption({label:'Test administrator'})
+  await panel.getByRole('button',{name:'Create lead'}).click()
+  await panel.getByRole('heading',{name:'Example WhatsApp'}).waitFor()
+  const context=page.context()
+  await context.route('https://wa.me/**',route=>route.fulfill({body:'Simulated handoff'}))
+  const popup=page.waitForEvent('popup')
+  await button('Open WhatsApp').click()
+  const handoff=await popup
+  await handoff.waitForURL('https://wa.me/12025550161')
+  await handoff.close()
+  await panel.getByLabel('WhatsApp outcome').selectOption('Sent')
+  assert.equal(await panel.locator('textarea[required]').evaluate(e=>e.checkValidity()),false)
+  await button('Dismiss without sending').click()
+  await panel.getByText(/Outcome missing/).waitFor({state:'hidden'})
+  await page.goto(base+'/crm/whatsapp')
+  await page.getByRole('combobox',{name:'Tracking mode'}).selectOption('manual')
+  await button('Save tracking settings').click()
+  await page.getByText('Saved.',{exact:true}).waitFor()
+  await page.goto(base+'/crm/leads')
+  await page.getByText('Example WhatsApp',{exact:true}).first().click()
+  await button('WhatsApp').click()
+  await button('Message sent').click()
+  await page.getByText('Saved.',{exact:true}).first().waitFor()
+  for (const provider of ['meta','tiktok','google']) {
+    const r=await page.request.post('/api/crm/social/'+provider,{data:{wrong:true}})
+    assert.equal(r.status(),403)
+  }
+})
+
+test('CRM dropdowns use the portal palette and keep keyboard selection on mobile and desktop',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  await page.goto(base+'/crm/whatsapp')
+  const menu=page.getByRole('combobox',{name:'Tracking mode'})
+  for (const [width,colorScheme] of [[320,'dark'],[1440,'light']]) {
+    await page.setViewportSize({width,height:800})
+    await page.emulateMedia({colorScheme})
+    await menu.focus()
+    if (await page.evaluate(()=>CSS.supports('appearance','base-select'))) {
+      await menu.press('Space')
+      await page.waitForFunction(()=>!!document.querySelector('select:open'))
+      const colors=await menu.evaluate(el=>{
+        const style=getComputedStyle(el,'::picker(select)')
+        return [style.color,style.backgroundColor,style.borderRadius,style.appearance]
+      })
+      assert.notEqual(colors[0],colors[1])
+      assert.equal(colors[2],'0px')
+      assert.equal(colors[3],'base-select')
+      if(output) await page.screenshot({path:resolve(output,'lyra-menu-'+width+'.png')})
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(()=>!document.querySelector('select:open'))
+    }
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+  }
+})
+
+test('CRM Phase 08 registers a webhook through the portal, pauses capture and deduplicates replay',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  await page.goto(base+'/crm/social')
+  const setup=page.locator('summary:visible').filter({hasText:'Server setup required'})
+  await setup.locator('[data-slot="disclosure-chevron"]').waitFor()
+  await setup.press('Enter')
+  await page.getByText(/public HTTPS portal address/).first().waitFor()
+  await setup.press('Space')
+  const editor=page.locator('details:visible').filter({has:page.locator('summary').filter({hasText:'Connect Google Ads'})})
+  await editor.locator('summary').click()
+  const key='synthetic-portal-test-key-08'
+  await editor.getByLabel('Customer ID').fill('810001')
+  await editor.getByLabel('Account name').fill('Test acquisition')
+  await editor.getByLabel('Approved lead form IDs').fill('invalid')
+  await editor.getByLabel('Webhook key').fill(key)
+  await editor.getByRole('button',{name:'Save webhook'}).click()
+  await editor.getByRole('alert').waitFor()
+  await page.locator('[data-sonner-toast][data-type="error"]').filter({hasText:'numeric lead form IDs'}).waitFor()
+  assert.equal(await editor.getByLabel('Account name').inputValue(),'Test acquisition')
+  await editor.getByLabel('Approved lead form IDs').fill('810002')
+  await editor.getByRole('button',{name:'Save webhook'}).click()
+  const rule=page.locator('form:visible').filter({hasText:'Test acquisition'}).filter({hasText:'Capture rule'})
+  await rule.waitFor()
+  await page.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Google Ads saved.'}).waitFor()
+  assert.equal(await rule.getByLabel('Capture rule').inputValue(),'off')
+  async function setMode(mode) {
+    await rule.getByLabel('Capture rule').selectOption(mode)
+    await rule.getByRole('button',{name:'Save rule'}).click()
+    await rule.getByText(mode==='off'?/· Off/:/· Review/).waitFor()
+  }
+  const send=async (google_key,lead_id)=>page.request.post('/api/crm/social/google',{data:{
+    google_key,form_id:'810002',lead_id,user_column_data:[{column_id:'FULL_NAME',string_value:'Sample sender'}],
+  }})
+  await setMode('review')
+  assert.equal((await send('wrong','ignored')).status(),403)
+  assert.equal((await send(key,'sample-08')).status(),200)
+  await setMode('off')
+  assert.equal((await send(key,'disabled-08')).status(),200)
+  await setMode('review')
+  assert.equal((await send(key,'sample-08')).status(),200)
+  await page.reload()
+  assert.equal((await page.content()).includes(key),false)
+  await rule.getByText(/1 waiting/).waitFor()
+  await page.goto(base+'/crm/review')
+  await page.getByText('sample-08',{exact:true}).waitFor()
+  assert.equal(await page.getByText('disabled-08',{exact:true}).count(),0)
+})
+
+test('CRM admin can cancel deletion, review deleted leads and restore their history',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  await page.goto('/w/'+groupWorkspace+'/crm/leads')
+  await button('New lead').click()
+  const panel=page.getByRole('dialog')
+  await panel.getByLabel('Contact name').fill('Recovery example')
+  await panel.getByLabel('Phone number').fill('+12025550196')
+  await panel.getByLabel('Interest').fill('Test drive')
+  await button('Create lead').click()
+  await panel.getByLabel('Call outcome').waitFor()
+  await page.goto('/w/'+groupWorkspace+'/crm/leads')
+  const trigger=button('Delete lead Recovery example')
+  await trigger.waitFor()
+  await page.setViewportSize({width:320,height:860})
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+  if(output) await page.screenshot({path:resolve(output,'active-320.png')})
+  await page.setViewportSize({width:1440,height:860})
+  await trigger.click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('alertdialog').waitFor({state:'hidden'})
+  await trigger.click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Delete lead'}).click()
+  const toast=page.locator('[data-sonner-toast]').filter({hasText:'Lead deleted'})
+  await toast.waitFor()
+  await trigger.waitFor({state:'detached'})
+  if(output) await toast.screenshot({path:resolve(output,'lead-toast.png')})
+  await toast.getByRole('button',{name:'Dismiss notification'}).click()
+  await page.locator('main').getByRole('link',{name:'Deleted leads',exact:true}).click()
+  const restore=button('Restore lead Recovery example')
+  await restore.waitFor()
+  await page.getByRole('searchbox',{name:'Search deleted leads'}).fill('Recovery example')
+  await page.getByRole('searchbox',{name:'Search deleted leads'}).press('Enter')
+  await page.getByRole('link',{name:'Clear search'}).waitFor()
+  await restore.waitFor()
+  for (const [width,colorScheme] of [[1440,'light'],[320,'dark']]) {
+    await page.setViewportSize({width,height:860})
+    await page.emulateMedia({colorScheme})
+    await page.evaluate(()=>document.fonts.ready)
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    if(output) await page.screenshot({path:resolve(output,'recovery-'+width+'.png')})
+  }
+  await restore.click()
+  const restored=page.locator('[data-sonner-toast]').filter({hasText:'Lead restored'})
+  await restored.waitFor()
+  await restore.waitFor({state:'detached'})
+  if(output) await restored.screenshot({path:resolve(output,'restore-toast.png')})
+  await page.getByRole('link',{name:'Back to leads'}).click()
+  await trigger.waitFor()
+})

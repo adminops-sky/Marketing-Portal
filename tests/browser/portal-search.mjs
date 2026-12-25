@@ -51,3 +51,30 @@ test('workspace search opens on mobile, supports Escape and arrows, and opens th
     await browser.close()
   }
 })
+
+test('search pages after a tied title, falls back only on missing RPC and rejects stale offsets',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const page=await browser.newPage()
+    await page.goto(new URL('/login',origin).href)
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password',{exact:true}).fill(password)
+    await page.getByRole('button',{name:'Sign in',exact:true}).click()
+    await page.waitForURL(url=>url.pathname==='/w/'+workspace)
+    const read=(q,cursor)=>page.request.get(new URL('/api/search',origin).href,{
+      params:{workspace,q,limit:1,kind:'project',...(cursor?{cursor}:{})},
+    })
+    for(const q of ['Launch p','legacy']){
+      const first=await (await read(q)).json()
+      assert.equal(first.results[0].id,project)
+      assert.ok(first.nextCursor)
+      const second=await (await read(q,first.nextCursor)).json()
+      assert.equal(second.results.length,1)
+      assert.notEqual(second.results[0].id,project)
+      assert.equal(second.nextCursor,undefined)
+    }
+    const legacy=Buffer.from(JSON.stringify([workspace,'Launch p','project',1,1])).toString('base64url')
+    assert.equal((await read('Launch p',legacy)).status(),400)
+    assert.equal((await read('denied')).status(),503)
+  } finally {await browser.close()}
+})

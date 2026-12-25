@@ -1,20 +1,21 @@
 'use server'
 
+import { socialApps } from '@/modules/meta/app-config'
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { listMetaCampaigns, metaAdAccountId, MetaGraphError, metaUserToken } from '@/modules/meta/graph'
-import { getMetaConfig, metaGraphVersion } from '@/modules/meta/oauth'
+import { metaGraphVersion } from '@/modules/meta/oauth'
 import { metaDatabase } from '@/modules/meta/server'
 import { campaignDetails, campaignManagers, sourceAdmins } from './contracts'
 import { workspaceViewPath } from './navigation'
 import { requireWorkspaceFeature } from './session'
 
-export async function changeCampaign(wid:string,cid:string,page:number,form:FormData) {
+export async function changeCampaign(wid:string,cid:string,filters:Record<string,string>,form:FormData) {
   const {db,role} = await requireWorkspaceFeature(wid,'campaigns','editor')
   if (!campaignManagers.includes(role)) notFound()
   const path = workspaceViewPath(wid,'campaigns')
-  const finish = (notice:string): never => redirect(path+'?'+new URLSearchParams({notice,page:String(page)})+'#campaign-'+cid)
+  const finish = (notice:string): never => redirect(path+'?'+new URLSearchParams({...filters,notice})+'#campaign-'+cid)
   const step = z.enum(['edit','start','stop']).safeParse(form.get('operation'))
   if (!step.success || !z.uuid().safeParse(cid).success) return finish('invalid')
   const values = campaignDetails.safeParse(Object.fromEntries(form))
@@ -44,7 +45,7 @@ export async function importCampaignsFromMeta(wid:string,form:FormData) {
   if (budget.error || !budget.data) return finish(budget.error?'metaAdsUnavailable':'rate')
 
   let token = input.data.token
-  const oauth = !token ? getMetaConfig(process.env) : null
+  const oauth = !token ? (await socialApps()).meta : null
   if (!token) {
     if (!oauth) return finish('metaAdsToken')
     const authorization = await admin.rpc('get_meta_graph_token',{wid,actor_id:ctx.user})

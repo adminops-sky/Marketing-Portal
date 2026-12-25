@@ -10,13 +10,36 @@
 .reviewChoices button[aria-pressed=true] { background:var(--tint); border-color:var(--primary); color:var(--text); }
 .reviewDecision :global(.notice) { margin:0; }
 .fieldHelp { margin-block-start:-.5rem; color:var(--muted-text); font-size:.78rem; }
-.progress { margin-block:.75rem; }
-.progress summary { padding:.75rem 1rem; font-size:.8125rem; font-weight:600; }
-.totals { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; margin:0; padding:.75rem 1rem; font-size:.8125rem; }
-.totals div { display:flex; align-items:baseline; gap:.375rem; }
-.totals dt { color:var(--muted-text); }
-.totals dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums; }
-.progress details { border-block-start:1px solid var(--line); }
+.timeTools {
+  display:flex; align-items:end; flex-wrap:wrap; gap:.75rem; margin-block:.75rem;
+}
+.timeTools > :global(.field) { flex:0 1 11rem; min-inline-size:0; }
+.timeTools details { min-inline-size:0; max-inline-size:100%; }
+.timeTools details[open] { flex:1 1 100%; }
+.timeTools summary {
+  display:flex; align-items:center; gap:.5rem; inline-size:fit-content;
+  min-block-size:var(--control-height); padding:.375rem .625rem; border:1px solid var(--line);
+  font-size:.8125rem; font-weight:550;
+}
+.timeTools summary:hover { background:var(--tint); }
+.timeTools details[open] summary svg:last-child { rotate:180deg; }
+.timeTools form,.filterActions { display:flex; align-items:end; flex-wrap:wrap; gap:.75rem; }
+.timeTools form { margin-block-start:.625rem; }
+.timeTools form > div:not(.filterActions) { min-inline-size:0; flex:1 1 9rem; }
+.filterActions { gap:.375rem; }
+@media (max-width:36rem) {
+  .timeTools > :global(.field) { flex:1 1 7.5rem; }
+  .timeTools summary { min-block-size:2.75rem; }
+  .timeTools form > div:not(.filterActions) { flex-basis:100%; }
+}
+.progress { margin-block:.75rem; container-type:inline-size; }
+.progress .summary { border-block-start:0; }
+.assignmentSummary {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:.375rem 1rem;
+  padding:1rem 1rem 0; color:var(--muted-text); font-size:.8125rem;
+}
+.assignmentSummary p { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin:0; }
+.creation[open] > summary svg:last-child { rotate:180deg; }
 .progress table :is(th,td) { padding:.625rem .75rem; font-variant-numeric:tabular-nums; }
 .progress table small { display:block; margin-block-start:.25rem; }
 .member { display:inline-flex; align-items:center; gap:.5rem; max-inline-size:100%; }
@@ -28,10 +51,6 @@
 .filtered { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-block:.75rem; font-size:.875rem; }
 .filtered > span:first-child { color:var(--muted-text); }
 .filtered > a { margin-inline-start:.5rem; }
-.breakdown > summary { display:flex; justify-content:space-between; align-items:center; min-height:2.5rem; }
-.breakdown > summary small { color:var(--muted-text); margin-inline-start:.375rem; font-variant-numeric:tabular-nums; }
-.breakdown > summary:hover { background:var(--tint); }
-.breakdown[open] > summary svg { rotate:180deg; }
 .assignment { min-inline-size:0; }
 .assignment .assignmentTrigger {
   display:flex; justify-content:space-between; gap:.5rem; inline-size:100%;
@@ -137,8 +156,6 @@
 }
 
 @media (max-width: 680px) {
-  .totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .totals div { display:grid; gap:.25rem; }
 }
 
 .assigneeChart { container:assignees / inline-size; padding:0 1rem .875rem; }
@@ -205,12 +222,26 @@
 }
 .missionStatusCounts strong,.missionStatusCounts small { text-align:end; font-variant-numeric:tabular-nums; }
 .missionStatusCounts small { color:var(--muted-text); }
-.missionTrend { padding-block-start:1rem; border-block-start:1px solid var(--line); }
+.summary { border-block-start:1px solid var(--line); }
+.summary > p { margin:0; padding:1rem 1rem 0; }
+.summary .missionStatusCounts small { font-size:.75rem; }
+.summary .missionDistribution .taskDistribution { block-size:.5rem; }
+@container (min-width:46rem) {
+  .summary .missionDistribution { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(0,4fr); align-items:center; gap:1rem; }
+  .summary .missionTotal { margin:0; }
+  .summary .taskDistribution { grid-row:2; grid-column:1/-1; }
+  .summary .missionStatusCounts { margin:0; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .summary .missionStatusCounts li {
+    display:flex; flex-wrap:wrap; align-items:center; gap:.125rem .375rem; padding-block:0;
+    padding-inline:1rem 0; border-inline-start:1px solid var(--line);
+  }
+  .summary .missionStatusCounts li > span:nth-child(2) { flex:1 1 calc(100% - 1rem); }
+  .summary .missionStatusCounts strong { font-size:1.375rem; margin-inline-end:.25rem; }
+}
+.missionTrend { padding-block-start:1rem; }
 .missionTrend h3 { font-size:.875rem; font-weight:600; }
-.missionChart { aspect-ratio:auto; min-inline-size:0; inline-size:100%; block-size:clamp(14rem,30vw,19rem); }
+.missionChart { aspect-ratio:auto; min-inline-size:0; inline-size:100%; block-size:var(--dashboard-plot-height); }
 .missionChart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }
-.trendLegend { display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin-block-start:.5rem; color:var(--muted-text); font-size:.75rem; }
-.trendLegend li { display:flex; align-items:center; gap:.5rem; }
 .missionNote { margin-block:.25rem .625rem; color:var(--muted-text); font-size:.8125rem; }
 .missionTrendDetails { margin-block-start:.625rem; }
 .missionTableScroll { max-inline-size:100%; overflow-x:auto; overscroll-behavior-inline:contain; }

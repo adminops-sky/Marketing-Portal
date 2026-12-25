@@ -1,0 +1,19 @@
+.layout {display:grid;grid-template-columns:minmax(19rem,2fr) minmax(0,3fr);align-items:start;gap:1rem}
+.bar {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;padding:.85rem 1rem;border-bottom:1px solid var(--line)}
+.bar h2 {font:600 1rem var(--font-heading)}
+.month {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:.5rem}
+.month small {padding:.65rem 0;text-align:center}
+.month button {display:flex;flex-direction:column;align-items:center;padding:.3rem 0;min-height:3.4rem;font-size:.875rem;border:1px solid transparent}
+.month button[aria-current] {font-weight:700;border-color:var(--primary)}
+.month button[aria-pressed=true] {background:var(--menu-selection);box-shadow:inset 0 -2px var(--primary);font-weight:700}
+.month button span {font-size:.7rem;line-height:1rem;min-width:1rem;padding-inline:.2rem;background:var(--primary);color:var(--primary-foreground);border-radius:var(--radius)}
+.month button:hover,.entry:hover {background:var(--muted)}
+.entry {display:grid;width:100%;padding:1rem;grid-template-columns:minmax(8rem,1fr) 2fr auto;align-items:center;gap:1rem;text-align:start;font-size:.9rem}
+.entry + .entry {border-top:1px solid var(--line)}
+.entry small {display:block;margin-top:.2rem}
+@container (max-width:52rem){.layout{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:26rem){
+  .month{padding:.25rem}
+  .entry{padding:.75rem;gap:.5rem;font-size:.82rem}
+  .bar{padding:.75rem}
+}

@@ -11,7 +11,7 @@ import type { ApplicationDatabase } from '@/lib/database'
 type Update = { ids: ReadonlySet<string>; runChanged: boolean }
 const empty: Update = { ids: new Set(), runChanged: false }
 
-function useSignalsRealtime(workspace: string) {
+function useSignalsRealtime(workspace: string, watchSignals: boolean) {
   const [updates, setUpdates] = useState<Record<string, Update>>({})
   useEffect(() => {
     const config = supabaseConfig()
@@ -22,7 +22,8 @@ function useSignalsRealtime(workspace: string) {
       ...current, [workspace]: { ids: current[workspace]?.ids ?? empty.ids, runChanged: true },
     }))
     const channel = db.channel('listening:' + workspace + ':' + crypto.randomUUID())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'signals', filter }, ({ new: row }) => {
+    if (watchSignals) {
+      channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'signals', filter }, ({ new: row }) => {
         if (row.workspace_id !== workspace || typeof row.id !== 'string') return
         const id = row.id
         setUpdates(current => {
@@ -31,11 +32,13 @@ function useSignalsRealtime(workspace: string) {
           return { ...current, [workspace]: { ...previous, ids: new Set([...previous.ids, id]) } }
         })
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sync_runs', filter }, runChanged)
+    } else {
+      channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sync_runs', filter }, runChanged)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sync_runs', filter }, runChanged)
-      .subscribe()
+    }
+    channel.subscribe()
     return () => { void db.removeChannel(channel) }
-  }, [workspace])
+  }, [workspace,watchSignals])
 
   const current = updates[workspace] ?? empty
   return {
@@ -46,7 +49,7 @@ function useSignalsRealtime(workspace: string) {
 }
 
 export function SignalsLiveBanner({ workspace, destination, refreshWhileCollecting = false }: { workspace: string; destination?: string; refreshWhileCollecting?: boolean }) {
-  const { newSignals, runChanged, acknowledge } = useSignalsRealtime(workspace)
+  const { newSignals, runChanged, acknowledge } = useSignalsRealtime(workspace,Boolean(destination))
   const router = useRouter()
   useEffect(() => {
     if (!refreshWhileCollecting) return

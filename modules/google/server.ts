@@ -2,15 +2,16 @@ import 'server-only'
 
 import { createHash } from 'node:crypto'
 import { cache } from 'react'
+import { cachedAnalytics } from './report-cache'
 import { z } from 'zod'
 import { serviceDatabase } from '@/lib/supabase'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import {
   googleHistoryDays, googlePrioritiesLimit, googleRefreshHours, googleSources, type GoogleClient, type GoogleDateRange,
   type GoogleMapping, type GoogleMappingInput, type GoogleReport, type GoogleReportPeriod,
-  type GoogleSettings, type GoogleSource, type GoogleTagComparison, type GoogleTagItem,
+  type GoogleSettings, type GoogleSource,
 } from './contracts'
-import { decryptGoogleCredential, encryptGoogleCredential, getGoogleConfig, GoogleError, googleOAuthSetup, googleSyncSecret, refreshGoogleAccess, type GoogleConfig } from './oauth'
+import { decryptGoogleCredential, encryptGoogleCredential, getGoogleConfig, GoogleError, googleOAuthSetup, googleSyncSecret, googleSyncDiagnostic, refreshGoogleAccess, type GoogleConfig } from './oauth'
 import { googleGaPeriod, googleGaPeriodDetails, googleResourceId, listGoogleResources, normalizeGoogleManager, verifyGoogleResource } from './providers'
 import { addGoogleDays, comparisonRange, googleRangeLength, presentMetrics, sumMetrics } from './report-math'
 
@@ -19,7 +20,8 @@ type Service = NonNullable<ReturnType<typeof serviceDatabase>>
 
 const grantSchema = z.object({ciphertext:z.string(),revision:z.uuid()})
 const mappingStatuses = z.enum(['pending','unverified','ready','permission','delayed','failed','disconnected'])
-const columns = 'id,client_id,source,resource_id,resource_name,manager_id,timezone,currency,history_days,refresh_hours,priorities,sync_enabled,status,last_success_at'
+const baseColumns = 'id,client_id,source,resource_id,resource_name,manager_id,timezone,currency,history_days,refresh_hours,priorities,sync_enabled,status,last_success_at'
+const columns = `${baseColumns},last_error_code,last_request_id` as const
 
 const enabledWorkspace = cache(async (ctx:GoogleContext) => {
   return ctx.db.from('google_report_settings').select('enabled').eq('workspace_id',ctx.workspace.id)
@@ -66,27 +68,47 @@ export const getGoogleClients = cache(async (ctx:GoogleContext):Promise<GoogleCl
   if (!ctx.features.includes('accounts')) return []
   const clients:GoogleClient[] = []
   const limit = 500
-  for (let from=0; ; from+=limit) {
-    const {data,error} = await ctx.db.from('time_accounts').select('id,name').eq('workspace_id',ctx.workspace.id)
-      .is('archived_at',null).order('name').order('id').range(from,from+limit-1).abortSignal(AbortSignal.timeout(8000))
+  for (;;) {
+    const query = ctx.db.from('time_accounts').select('id,name').eq('workspace_id',ctx.workspace.id)
+      .is('archived_at',null).order('id').limit(limit)
+    const last=clients.at(-1)
+    if(last) query.gt('id',last.id)
+    const {data,error}=await query.abortSignal(AbortSignal.timeout(8000))
     if (error) throw new GoogleError('unavailable')
     clients.push(...data)
-    if (data.length<limit) return clients
+    if (data.length<limit) return clients.sort((a,b)=>a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
   }
 })
 
 type MappingRecord = {
   id:string;client_id:string;source:string;resource_id:string;resource_name:string;manager_id:string|null;timezone:string|null;
-  currency:string|null;history_days:number;refresh_hours:number;priorities:string;sync_enabled:boolean;status:string;last_success_at:string|null
+  currency:string|null;history_days:number;refresh_hours:number;priorities:string;sync_enabled:boolean;status:string;last_success_at:string|null;last_error_code?:string|null;last_request_id?:string|null
 }
 
 function toMapping(row:MappingRecord):GoogleMapping {
   return {
+    diagnostic:googleSyncDiagnostic(row.last_error_code) ?? null,requestId:row.last_request_id ?? null,
     id:row.id,clientId:row.client_id,source:z.enum(googleSources).parse(row.source),
     resourceId:row.resource_id,resourceName:row.resource_name,managerId:row.manager_id,timezone:row.timezone,
     currency:row.currency,historyDays:row.history_days,refreshHours:row.refresh_hours,priorities:row.priorities,
     syncEnabled:row.sync_enabled,status:row.sync_enabled?mappingStatuses.parse(row.status):'paused',lastSuccessAt:row.last_success_at,
   }
+}
+
+// Old mappings have no sync diagnostics. Both projections use the same RLS client and filters.
+async function readMappings(ctx:GoogleContext, scope:{after?:string;limit:number}|{client:string;source:GoogleSource}) {
+  const read=<T extends typeof columns|typeof baseColumns>(fields:T)=>{
+    const query=ctx.db.from('google_report_mappings').select(fields).eq('workspace_id',ctx.workspace.id)
+    const filtered='client' in scope
+      ? query.eq('client_id',scope.client).eq('source',scope.source).order('resource_name').order('id')
+      : query.in('source',[...googleSources]).order('id').limit(scope.limit)
+    if ('after' in scope && scope.after) filtered.gt('id',scope.after)
+    return filtered.abortSignal(AbortSignal.timeout(8000))
+  }
+  const current=await read(columns)
+  const response=current.error && ['42703','PGRST204'].includes(current.error.code) ? await read(baseColumns) : current
+  if (response.error) throw mappingError(response.error.code)
+  return response.data.map(toMapping)
 }
 
 export async function getGoogleSettings(ctx:GoogleContext):Promise<GoogleSettings> {
@@ -102,15 +124,15 @@ export async function getGoogleSettings(ctx:GoogleContext):Promise<GoogleSetting
     }).abortSignal(AbortSignal.timeout(4000)) : null,
   ])
   if (settings.error || grants.error) throw new GoogleError('unavailable')
-  const statuses = z.partialRecord(z.enum(googleSources),z.enum(['connected','permission','disconnected'])).parse(grants.data)
+  // Earlier servers can also return archived provider grants. Only active providers are displayed.
+  const grantStatus=z.enum(['connected','permission','disconnected']).optional()
+  const statuses=z.object({ads:grantStatus,ga4:grantStatus,search_console:grantStatus}).parse(grants.data)
   const setup = { ...googleOAuthSetup(), mappingStorage: Boolean(service), workerSecret: Boolean(secret), vaultReady:worker?.data ?? null }
   const mappings:GoogleMapping[] = []
   const limit = 500
-  for (let from=0; clients.length; from+=limit) {
-    const {data,error} = await ctx.db.from('google_report_mappings').select(columns)
-      .eq('workspace_id',wid).order('id').range(from,from+limit-1).abortSignal(AbortSignal.timeout(8000))
-    if (error) throw new GoogleError('unavailable')
-    mappings.push(...data.map(toMapping))
+  while (clients.length) {
+    const data=await readMappings(ctx,{after:mappings.at(-1)?.id,limit})
+    mappings.push(...data)
     if (data.length<limit) break
   }
   return { enabled: settings.data?.enabled === true, setup, clients, mappings,
@@ -223,43 +245,29 @@ export async function saveGoogleMapping(ctx:GoogleContext,input:GoogleMappingInp
 
 const metric = z.number().finite().optional()
 const storedMetrics = z.object({spend:metric,impressions:metric,clicks:metric,conversions:metric,users:metric,
-  sessions:metric,engagedSessions:metric,keyEvents:metric,positionWeight:metric})
+  sessions:metric,engagedSessions:metric,keyEvents:metric,positionWeight:metric,interactions:metric,conversionValue:metric,
+  dailyBudget:metric,activeUsers:metric,newUsers:metric,engagementSeconds:metric,keySessions:metric,revenue:metric})
 const dimension = z.object({key:z.string(),id:z.string(),label:z.string()})
-const tagItem = z.object({id:z.string(),name:z.string(),type:z.string(),kind:z.enum(['tag','trigger','variable']),fingerprint:z.string().optional()})
-const tagVersion = z.object({id:z.string(),name:z.string(),items:z.array(tagItem)})
 const rollup = z.object({
   days:z.array(z.object({date:z.iso.date(),metrics:storedMetrics,limited:z.boolean()})),
-  rows:z.array(z.object({id:z.string(),grain:z.enum(['campaign','ad_group','detail']),dimensions:z.array(dimension),metrics:storedMetrics})),
+  rows:z.array(z.object({id:z.string(),grain:z.enum(['campaign','ad_group','detail']),dimensions:z.array(dimension),metrics:storedMetrics,previous:storedMetrics.nullish()})),
   detailLimited:z.boolean(),
-  tags:z.object({observed_at:z.string(),live_version:tagVersion.nullable(),previous_version:tagVersion.nullable(),
-    latest_saved_version:tagVersion.nullable()}).nullable(),
 })
 
-type Version = z.infer<typeof tagVersion>
-function diffTags(previous:Version|null,current:Version|null) {
-  if (!previous || !current) return null
-  const map = (items:Version['items']) => new Map(items.map(item=>[item.kind+':'+item.id,item]))
-  const old = map(previous.items)
-  const next = map(current.items)
-  const result:{added:GoogleTagItem[];removed:GoogleTagItem[];changed:GoogleTagItem[]} = {added:[],removed:[],changed:[]}
-  const safe = ({id,name,type,kind}:GoogleTagItem) => ({id,name,type,kind})
-  for (const [key,item] of next) {
-    const prior = old.get(key)
-    if (!prior) result.added.push(safe(item))
-    else if (item.name!==prior.name || item.type!==prior.type || item.fingerprint!==prior.fingerprint) result.changed.push(safe(item))
-  }
-  for (const [key,item] of old) if (!next.has(key)) result.removed.push(safe(item))
-  return result
+export async function getDefaultGoogleClientId(ctx:GoogleContext,source:GoogleSource,mappingId?:string):Promise<string|null> {
+  if (await getGoogleReportState(ctx)!=='enabled') return null
+  const query=ctx.db.from('google_report_mappings').select('client_id')
+    .eq('workspace_id',ctx.workspace.id).eq('source',source)
+    .order('last_success_at',{ascending:false,nullsFirst:false}).order('id').limit(1)
+  if (mappingId) query.eq('id',mappingId)
+  const {data}=await query.abortSignal(AbortSignal.timeout(5000))
+  return data?.[0]?.client_id ?? null
 }
 
-function compareTags(tags:z.infer<typeof rollup>['tags']):GoogleTagComparison|null {
-  if (!tags) return null
-  const {live_version:current,previous_version:previous,latest_saved_version:latestSaved} = tags
-  const safe = (version:Version|null) => version && ({id:version.id,name:version.name,
-    items:version.items.map(({id,name,type,kind})=>({id,name,type,kind}))})
-  return {observedAt:tags.observed_at,current:safe(current),previous:safe(previous),latestSaved:safe(latestSaved),
-    publishedChanges:diffTags(previous,current),latestSavedChanges:diffTags(current,latestSaved)}
-}
+export const getGoogleMappings = cache(async (ctx:GoogleContext, clientId:string, source:GoogleSource) => {
+  if (await getGoogleReportState(ctx)!=='enabled') return []
+  return readMappings(ctx,{client:clientId,source})
+})
 
 function period(source:GoogleSource,range:GoogleDateRange,days:z.infer<typeof rollup>['days']):GoogleReportPeriod {
   const selected = days.filter(day=>day.date>=range.from && day.date<=range.to)
@@ -276,18 +284,17 @@ function period(source:GoogleSource,range:GoogleDateRange,days:z.infer<typeof ro
   }
 }
 
-export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & {clientId:string;source:GoogleSource}):Promise<GoogleReport|null> {
+export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & {clientId:string;source:GoogleSource;mappingId?:string}):Promise<GoogleReport|null> {
   if (await getGoogleReportState(ctx)!=='enabled') return null
   const client = (await getGoogleClients(ctx)).find(entry=>entry.id===input.clientId)
   if (!client) return null
   const {source,from,to} = input
   const wid = ctx.workspace.id
-  const found = await ctx.db.from('google_report_mappings').select(columns).eq('workspace_id',wid)
-    .eq('client_id',client.id).eq('source',source).maybeSingle()
-  if (found.error) throw new GoogleError('unavailable')
-  const mapping = found.data ? toMapping(found.data) : null
-  const base:GoogleReport = {source,client,mapping,status:mapping?.status ?? 'unmapped',current:null,previous:null,
-    rows:[],detailLimited:false,tagComparison:null}
+  const mappings = await getGoogleMappings(ctx,client.id,source)
+  const mapping = input.mappingId ? mappings.find(item=>item.id===input.mappingId) : mappings[0]
+  if (!mapping && input.mappingId) return null
+  const base:GoogleReport = {source,client,mapping:mapping ?? null,status:mapping?.status ?? 'unmapped',current:null,previous:null,
+    rows:[],detailLimited:false}
   if (!mapping) return base
   if (!mapping.lastSuccessAt && mapping.syncEnabled && (!getGoogleConfig() || !serviceDatabase())) base.status = 'unavailable'
   const currentRange = {from,to}
@@ -296,11 +303,11 @@ export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & 
   if (error) throw new GoogleError('unavailable')
   if (data===null) return null
   const stored = rollup.parse(data)
-  if (source==='tag_manager') return {...base,tagComparison:compareTags(stored.tags)}
   const current = period(source,currentRange,stored.days)
   const previous = period(source,previousRange,stored.days)
-  let rows = stored.rows.map(row=>({...row,metrics:presentMetrics(source,row.metrics)}))
-  let detailLimited = stored.detailLimited || stored.days.some(day=>day.limited && day.date>=from)
+  let rows = stored.rows.map(row=>({...row,metrics:presentMetrics(source,row.metrics),
+    previous:row.previous ? presentMetrics(source,row.previous) : undefined}))
+  let detailLimited = stored.detailLimited || stored.days.some(day=>day.limited)
   if (source==='ga4' && (current.complete || previous.complete) && mapping.status==='ready') {
     const config = getGoogleConfig()
     const db = serviceDatabase()
@@ -309,21 +316,28 @@ export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & 
         const signal = AbortSignal.timeout(9000)
         const grant = await readGrant(db,wid,source)
         if (grant) {
-          const connection = await grantConnection(db,config,wid,source,grant,signal)
-          const [now,prior,details] = await Promise.all([
-            current.complete ? googleGaPeriod(connection,mapping.resourceId,currentRange) : null,
-            previous.complete ? googleGaPeriod(connection,mapping.resourceId,previousRange) : null,
-            current.complete ? googleGaPeriodDetails(connection,mapping.resourceId,currentRange).catch(()=>null) : null,
-          ])
+          const live = await cachedAnalytics(config.key,[
+            config.origin,wid,mapping.id,mapping.resourceId,mapping.lastSuccessAt,grant.revision,
+            from,to,current.complete,previous.complete,
+          ],async()=>{
+            const connection = await grantConnection(db,config,wid,source,grant,signal)
+            return Promise.all([
+              current.complete ? googleGaPeriod(connection,mapping.resourceId,currentRange) : null,
+              previous.complete ? googleGaPeriod(connection,mapping.resourceId,previousRange) : null,
+              current.complete ? googleGaPeriodDetails(connection,mapping.resourceId,currentRange).catch(()=>null) : null,
+            ] as const)
+          })
+          const [now,prior,details] = live ?? [null,null,null]
           for (const [result,target] of [[now,current],[prior,previous]] as const) {
             if (!result || !target.totals) continue
-            target.totals = result.limited ? {...target.totals,users:null} : presentMetrics('ga4', result.metrics)
+            target.totals = result.limited ? {...target.totals,users:null,newUsers:null,activeUsers:null} : presentMetrics('ga4', result.metrics)
             target.complete &&= !result.limited
           }
           if (details) {
+            const previousRows = new Map(rows.map(row=>[JSON.stringify(row.dimensions),row.previous]))
             rows = details.rows.map((row,index)=>({id:String(index),grain:'detail',dimensions:row.dimensions,
-              metrics:presentMetrics(source,row.metrics)}))
-            detailLimited = details.limited
+              previous:previousRows.get(JSON.stringify(row.dimensions)),metrics:presentMetrics(source,row.metrics)}))
+            detailLimited ||= details.limited
           }
         }
       } catch (problem) {

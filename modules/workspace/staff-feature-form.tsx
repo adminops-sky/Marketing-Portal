@@ -1,13 +1,13 @@
 'use client'
 
-import { ChevronDown, LockKeyhole } from 'lucide-react'
-import { FormSelect } from '@/components/ui/filter-select'
+import { ChevronDown } from 'lucide-react'
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { workspaceFeatures, type WorkspaceFeature } from './features'
 import type { WorkspaceAccessLevel } from './session'
 import { updateMemberFeatures } from './staff-actions'
+import { SectionAccessRow } from './section-access-row'
 import styles from './staff.module.css'
 
 type MemberFeatureAccess = {
@@ -51,39 +51,28 @@ export function StaffFeatureForm({ workspace, member, staffRole, canSetLevels, r
       <div><h2>Section access</h2><p>Set which sections this member can open and what they can do in each one.</p></div>
     </header>
     {rows.map(row => {
-      const { label, description } = workspaceFeatures[row.feature]
+      const { label } = workspaceFeatures[row.feature]
       const choice = choices[row.feature] ?? toChoice(row.override)
-      const fieldId = 'permission-'+row.feature
       const blocked = choice === 'block' || (choice === 'default' && row.override === null && !row.allowed)
       const controls = functions.filter(fn => fn.section === row.feature)
       const actionAllowed = (target:typeof controls[number],op:typeof operations[number][0]) =>
         !(actionChanges[target.target+'.'+op] ?? target.blocked.includes(op))
       const allowedActions = controls.reduce((count,fn)=>count+operations.filter(([op])=>actionAllowed(fn,op)).length,0)
-      return <section key={row.feature} className={styles.permissionSection} aria-labelledby={fieldId+'-heading'}>
-        <div className={styles.permissionRow}>
-        <div className={styles.permissionSectionTitle}>
-          <h3 id={fieldId+'-heading'}>{label}</h3>
-          <p id={fieldId+'-description'}>{description}</p>
-        </div>
-        <FormSelect id={fieldId} label="Visibility" aria-label={label+' visibility'} name={row.feature} value={choice} aria-describedby={fieldId+'-description'}
-          onValueChange={value=>setChoices(previous=>({...previous,[row.feature]:value as Choice}))}
-          options={[
+      return <SectionAccessRow key={row.feature} feature={row.feature} blocked={blocked} readout={levels[row.access_level]}
+        visibility={{
+          name:row.feature,value:choice,onValueChange:value=>setChoices(previous=>({...previous,[row.feature]:value as Choice})),
+          options:[
             {value:'default',label:row.override===null ? (row.allowed ? 'Role default (allowed)' : 'Role default (blocked)') : 'Role default'},
             {value:'allow',label:'Allow access',disabled:row.feature==='staff' && !staffRole},
             {value:'block',label:'Block access'},
-          ]}/>
-        {canSetLevels && blocked ? <div className="field"><span>Access level</span>
-          <span className={styles.permissionReadout}><LockKeyhole size={14} aria-hidden="true"/>Blocked</span>
-          <input type="hidden" name={row.feature+'-level'} value={sectionLevels[row.feature] ?? row.level_override ?? 'default'}/>
-        </div> : canSetLevels ? <FormSelect label="Access level" aria-label={label+' access level'} name={row.feature+'-level'}
-          value={sectionLevels[row.feature] ?? row.level_override ?? 'default'}
-          onValueChange={value=>setSectionLevels(previous=>({...previous,[row.feature]:value}))}
-          options={[{value:'default',label:'Default ('+levels[row.default_level]+')'},
-            ...Object.entries(levels).map(([value,label])=>({value,label}))]}/>
-          : <div className="field"><span>Access level</span><span className={styles.permissionReadout}>
-            {blocked ? <><LockKeyhole size={14} aria-hidden="true"/>Blocked</> : levels[row.access_level]}
-          </span></div>}
-      </div>
+          ],
+        }}
+        level={canSetLevels ? {
+          name:row.feature+'-level',value:sectionLevels[row.feature] ?? row.level_override ?? 'default',
+          onValueChange:value=>setSectionLevels(previous=>({...previous,[row.feature]:value})),
+          options:[{value:'default',label:'Default ('+levels[row.default_level]+')'},
+            ...Object.entries(levels).map(([value,label])=>({value,label}))],
+        } : undefined}>
         {canSetLevels && controls.length > 0 && !blocked && <details className={styles.permissionActions}>
           <summary>
             <span>Function access</span>
@@ -106,7 +95,7 @@ export function StaffFeatureForm({ workspace, member, staffRole, canSetLevels, r
             </fieldset>)}
           </div>
         </details>}
-      </section>
+      </SectionAccessRow>
     })}
     {functions.flatMap(fn=>operations.flatMap(([op])=>{
       const key = fn.target+'.'+op

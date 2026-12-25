@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -114,7 +116,8 @@ export function CommandCenterCharts({
             <ChartTooltip content={<ChartTooltipContent />} />
             <Line
               dataKey="total"
-              type="monotone"
+              type="linear"
+              connectNulls={false}
               stroke={trendColor}
               strokeWidth={2.5}
               dot={points.length <= 12 ? { r: 3, fill: trendColor } : false}
@@ -130,7 +133,7 @@ export function CommandCenterCharts({
           ))}
         </ul>
       </figure>
-      <figure>
+      <figure className="border-t pt-4">
         <figcaption>{distribution}</figcaption>
         {total > 0 ? (
           <div className={styles.distribution}>
@@ -181,4 +184,52 @@ export function CommandCenterCharts({
       </figure>
     </div>
   );
+}
+
+export function TaskProgressBars({label, data, limited}: {
+  label: string;
+  data: { name:string; finished:number; remaining:number }[];
+  limited: boolean;
+}) {
+  const maximum = Math.max(...data.map(row => row.finished + row.remaining));
+  function axisLabel(name: string) {
+    const chars = Array.from(name);
+    if (chars.length <= 12) return name;
+    const prefix = chars.slice(0, 11).join("");
+    // Client branches often share a brand prefix. Keep the distinguishing end.
+    if (data.some(row => row.name !== name && row.name.startsWith(prefix))) {
+      const branch = name.split(" · ").at(-1)?.trim();
+      if (branch && branch.length <= 12 && !data.some(row => row.name !== name && row.name.endsWith(branch))) {
+        return branch;
+      }
+      return "…" + chars.slice(-11).join("").trimStart();
+    }
+    return prefix + "…";
+  }
+
+  return <figure className={styles.taskBars}>
+    <figcaption>
+      <span>Finished</span>
+      <span>Remaining</span>
+      {limited && "Top 6 by assigned tasks"}
+    </figcaption>
+    <ChartContainer
+      aria-label={label}
+      className="aspect-auto w-full"
+      style={{height: data.length * 36 + 44}}
+      config={{finished:{label:"Finished"}, remaining:{label:"Remaining"}}}
+    >
+      <BarChart accessibilityLayer layout="vertical" data={data}
+        margin={{top:8,right:12,left:0,bottom:0}} barSize={16}>
+        <CartesianGrid horizontal={false} stroke="var(--line)" strokeDasharray="3 4"/>
+        <XAxis type="number" axisLine={false} tickLine={false} allowDecimals={false}
+          tickCount={Math.min(5, maximum + 1)} tickFormatter={n=>compact.format(n)}/>
+        <YAxis type="category" dataKey="name" interval={0} width={100}
+          tickLine={false} axisLine={false} tickFormatter={axisLabel}/>
+        <ChartTooltip content={<ChartTooltipContent/>} isAnimationActive={false}/>
+        <Bar stackId="tasks" dataKey="finished" fill="var(--task-chart-finished)" isAnimationActive={false}/>
+        <Bar stackId="tasks" dataKey="remaining" fill="var(--muted-foreground)" isAnimationActive={false}/>
+      </BarChart>
+    </ChartContainer>
+  </figure>
 }

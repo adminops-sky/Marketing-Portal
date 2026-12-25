@@ -1,0 +1,580 @@
+path	kind	entry exports	inline server actions	direct named RPC calls
+.env.example	reference	-	-	-
+.fallowrc.json	reference	-	-	-
+.gitignore	reference	-	-	-
+AGENTS.md	reference	-	-	-
+DESIGN.MD	reference	-	-	-
+IMPLEMENTATION_PROGRESS.md	reference	-	-	-
+PRODUCT.md	reference	-	-	-
+README.md	reference	-	-	-
+app/.well-known/oauth-protected-resource/api/mcp/route.ts	handler	GET	-	-
+app/api/auth/google/callback/route.ts	handler	GET	-	-
+app/api/auth/google/start/route.ts	handler	GET	-	take_workspace_budget
+app/api/auth/meta/callback/route.ts	handler	GET	-	take_meta_oauth_budget, set_meta_graph_token
+app/api/auth/meta/login/route.ts	handler	GET	-	take_meta_oauth_budget
+app/api/internal/delivery/route.ts	handler	POST	-	-
+app/api/internal/google/sync/route.ts	handler	POST	-	-
+app/api/internal/meta/snapshots/route.ts	handler	POST	-	pending_meta_snapshots
+app/api/mcp/route.ts	handler	POST, GET	-	read_agent_signal_topics, read_agent_workspace, agent_workspace_operation, agent_competitor_classifications, save_agent_competitor_classification
+app/api/me/avatar/route.ts	handler	GET	-	-
+app/api/notifications/device/route.ts	handler	POST	-	portal_push_device
+app/api/notifications/route.ts	handler	GET, POST	-	set_portal_notification_state
+app/api/search/route.ts	handler	GET	-	portal_search_entities
+app/api/workspace-avatar/route.ts	handler	GET	-	workspace_avatar_photos
+app/auth/actions.ts	server actions	signIn, signUp, signOut, confirmEmail, switchInviteAccount, createWorkspace	-	can_administer_accounts, create_workspace
+app/auth/callback/route.ts	handler	GET	-	-
+app/auth/confirm-email/page.tsx	page	metadata, ConfirmEmail	-	-
+app/auth/forgot-password/page.tsx	page	metadata, ForgotPassword	sendRecoveryEmail	-
+app/auth/reset-password/actions.ts	server actions	resetPassword	-	-
+app/auth/reset-password/page.tsx	page	metadata, ResetPassword	-	-
+app/auth/reset-password/password-form.tsx	UI	PasswordForm	-	-
+app/auth/staff-invitation/actions.ts	server actions	verifyStaffInvitation, setStaffPassword	-	-
+app/auth/staff-invitation/loading.tsx	UI	EntrySkeleton as default	-	-
+app/auth/staff-invitation/page.tsx	page	metadata, StaffInvitation	-	-
+app/auth/staff-invitation/setup.ts	source	-	-	-
+app/auth/staff-invitation/staff-invitation-redirect.tsx	UI	StaffInvitationRedirect	-	-
+app/error.tsx	UI	ErrorScreen	-	-
+app/favicon.ico	reference	-	-	-
+app/fonts/Oxanium-OFL.txt	reference	-	-	-
+app/fonts/oxanium-latin.woff2	reference	-	-	-
+app/global-error.tsx	UI	GlobalError	-	-
+app/globals.css	style	-	-	-
+app/join/loading.tsx	UI	EntrySkeleton as default	-	-
+app/join/page.tsx	page	metadata, JoinWorkspace	-	-
+app/layout.tsx	UI	metadata, RootLayout	-	-
+app/login/auth-layout.tsx	UI	AuthLayout	-	-
+app/login/auth-screen.tsx	UI	AuthScreen	-	-
+app/login/loading.tsx	UI	AuthLoading	-	-
+app/login/login.module.css	style	-	-	-
+app/login/page.tsx	page	metadata, Page	-	-
+app/login/password-input.tsx	UI	PasswordInput	-	-
+app/not-found.tsx	UI	NotFound	-	-
+app/notifications/page.tsx	page	metadata, Notifications	updatePreferences	notification_channel_preferences, notification_preferences
+app/oauth/consent/actions.ts	server actions	consentToConnector	-	grant_agent_workspace_access, revoke_agent_workspace
+app/oauth/consent/consent.module.css	style	-	-	-
+app/oauth/consent/loading.tsx	UI	EntrySkeleton as default	-	-
+app/oauth/consent/page.tsx	page	ConnectorConsent	-	-
+app/page.tsx	page	Home	-	-
+app/pending-approval/page.tsx	page	metadata, PendingApproval	-	-
+app/platform/approval-actions.ts	server actions	approveAccount	-	approve_workspace_account
+app/platform/approve-account-form.tsx	UI	ApproveAccountForm	-	-
+app/platform/layout.tsx	UI	PlatformLayout	-	-
+app/platform/logs/actions.ts	server actions	removeUserLogs, restoreUserLog	-	set_platform_user_log_visibility
+app/platform/logs/loading.tsx	UI	LoadingUserLogs	-	-
+app/platform/logs/page.tsx	page	metadata, PlatformLogsPage	-	platform_user_log_page, platform_user_log_view, platform_user_events
+app/platform/page.tsx	page	metadata, PlatformPage	-	pending_account_approvals, pending_account_workspace_options
+app/platform/platform.module.css	style	-	-	-
+app/platform/users/account-role-fields.tsx	UI	AccountRoleFields	-	-
+app/platform/users/actions.ts	server actions	createPlatformUser, savePlatformUser, removePlatformWorkspaceMember, removePlatformUser, removeUnfinishedInvitationAccount, revokeSuperAdmin	-	prepare_platform_user_creation, finish_workspace_user_creation, cancel_platform_user_creation, edit_platform_user, remove_workspace_access, delete_platform_user, remove_unfinished_invitation_account, revoke_platform_administrator
+app/platform/users/invite-form.tsx	UI	PlatformInviteForm	-	-
+app/platform/users/page.tsx	page	metadata, PlatformUsers	-	platform_user_accounts, platform_invitation_workspaces, platform_recoverable_accounts, platform_unfinished_invitation_accounts
+app/register/loading.tsx	UI	default	-	-
+app/register/page.tsx	page	metadata, Page	-	-
+app/robots.txt	reference	-	-	-
+app/settings/account/delete/page.tsx	page	metadata, DeleteAccountPage	-	-
+app/settings/account/password/actions.ts	server actions	changePassword	-	-
+app/settings/account/password/page.tsx	page	metadata, ChangePasswordPage	-	-
+app/settings/account/password/password-form.tsx	UI	ChangePasswordForm	-	-
+app/settings/demo/actions.ts	server actions	openDemoWorkspace, deleteDemoWorkspace	-	create_demo_workspace, remove_demo_workspace
+app/settings/demo/demo.module.css	style	-	-	-
+app/settings/demo/page.tsx	page	metadata, DemoPage	-	my_demo_workspace
+app/w/[workspace]/(portal)/[[...view]]/page.tsx	page	maxDuration, generateMetadata, Workspace	-	-
+app/w/[workspace]/(portal)/layout.tsx	UI	PortalLayout	-	workspace_member_custom_roles, my_demo_workspace
+app/w/[workspace]/(portal)/settings/notifications/page.tsx	page	metadata, NotificationSettingsPage	-	portal_notification_topic_settings
+app/w/[workspace]/admin/page.tsx	page	AdminShortcut	-	-
+app/w/[workspace]/assets/[asset]/download/route.ts	handler	GET	-	take_workspace_budget
+app/w/[workspace]/operations/time/export/route.ts	handler	GET	-	take_workspace_budget
+app/w/[workspace]/reports/[report]/export/route.ts	handler	GET	-	take_workspace_budget
+app/w/[workspace]/reports/[report]/page.tsx	page	SavedReport	-	saved_report_review
+app/w/[workspace]/reports/[report]/report.module.css	style	-	-	-
+app/w/[workspace]/settings/account/delete/page.tsx	page	metadata, DeleteAccountPage	-	-
+app/w/[workspace]/settings/delete/page.tsx	page	metadata, DeleteWorkspacePage	-	-
+app/workspace-access/page.tsx	page	metadata, AccessStatus	-	-
+app/workspace-creation-form.tsx	UI	WorkspaceCreationForm	-	-
+app/workspace-creation.module.css	style	-	-	-
+components.json	reference	-	-	-
+components/brand.module.css	style	-	-	-
+components/brand.tsx	UI	Brand	-	-
+components/entry-skeleton.tsx	UI	EntrySkeleton	-	-
+components/fields.tsx	UI	Field, Empty, Notice	-	-
+components/invite-form.tsx	UI	InviteForm	-	-
+components/live-time.tsx	UI	LiveTime	-	-
+components/page-heading.tsx	UI	PageHeading	-	-
+components/pagination.tsx	UI	Pagination	-	-
+components/star-rating.module.css	style	-	-	-
+components/star-rating.tsx	UI	StarRatingInput, StarRating	-	-
+components/submit.tsx	UI	Submit	-	-
+components/theme-preference.tsx	UI	ThemePreference	-	-
+components/ui/button.tsx	UI	Button, buttonVariants	-	-
+components/ui/chart.tsx	UI	ChartContainer, ChartTooltip, ChartTooltipContent	-	-
+components/ui/date-picker.module.css	style	-	-	-
+components/ui/date-picker.tsx	UI	formatPickerDate, DatePicker, DatePickerField	-	-
+components/ui/dropdown-menu.tsx	UI	DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuContent	-	-
+components/ui/filter-select.module.css	style	-	-	-
+components/ui/filter-select.tsx	UI	FormSelect, FilterSelect	-	-
+components/ui/input.tsx	UI	Input	-	-
+components/ui/sheet.tsx	UI	Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription	-	-
+components/ui/sidebar.tsx	UI	Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar	-	-
+components/ui/skeleton.tsx	UI	Skeleton	-	-
+components/ui/tooltip.tsx	UI	Tooltip, TooltipTrigger, TooltipContent	-	-
+components/workspace-shell.tsx	UI	WorkspaceShell	-	-
+components/workspace-skeleton.tsx	UI	WorkspaceSkeleton	-	-
+docs/api.md	reference	-	-	-
+docs/architecture.md	reference	-	-	-
+docs/connectors.md	reference	-	-	-
+docs/dashboard-validation.md	reference	-	-	-
+docs/deployment.md	reference	-	-	-
+docs/integrations-setup.md	reference	-	-	-
+docs/portal-remediation/api-audit.md	reference	-	-	-
+docs/portal-remediation/baseline.md	reference	-	-	-
+docs/portal-remediation/implementation-report.md	reference	-	-	-
+docs/portal-remediation/regression-matrix.md	reference	-	-	-
+docs/portal-remediation/release-runbook.md	reference	-	-	-
+docs/portal-remediation/security-audit.md	reference	-	-	-
+docs/portal-remediation/skill-usage.md	reference	-	-	-
+docs/portal-roadmap-validation.md	reference	-	-	-
+docs/release-memo-2026-12-06.md	reference	-	-	-
+docs/superpowers/plans/2026-12-05-portal-roadmap.md	reference	-	-	-
+docs/superpowers/plans/2026-12-06-dashboard-charts-and-performance.md	reference	-	-	-
+docs/superpowers/plans/2026-12-07-access-and-notifications.md	reference	-	-	-
+eslint.config.mjs	source	-	-	-
+hooks/use-mobile.ts	source	-	-	-
+jupiter-social-listening.md	reference	-	-	-
+lib/browser-security.ts	source	-	-	-
+lib/config.ts	source	-	-	-
+lib/database.ts	source	-	-	-
+lib/database.types.ts	source	-	-	-
+lib/email-link.ts	source	-	-	-
+lib/http-errors.ts	source	-	-	-
+lib/invite-continuation.ts	source	-	-	-
+lib/password-budget.ts	source	-	-	take_password_budget
+lib/password-recovery-auth.ts	source	-	-	-
+lib/password-recovery.ts	source	-	-	-
+lib/portal-time.ts	source	-	-	-
+lib/signup.ts	source	-	-	-
+lib/supabase.ts	source	-	-	my_account_approval
+lib/theme.ts	source	-	-	-
+lib/utils.ts	source	-	-	-
+modules/administration/custom-role-actions.ts	server actions	saveCustomRole, deleteCustomRole, renameBuiltinRole, setBuiltinRoleArchived, saveBuiltinRolePermissions	-	save_workspace_custom_role, delete_workspace_custom_role, save_workspace_builtin_role, save_workspace_builtin_permissions
+modules/administration/custom-role-form.tsx	UI	CustomRoleForm, BuiltinRoleForm, BuiltinRolePermissions	-	-
+modules/administration/custom-role-permissions.ts	source	-	-	-
+modules/administration/custom-roles-view.tsx	UI	CustomRoles	-	workspace_custom_roles, read_workspace_builtin_permissions
+modules/google/contracts.ts	source	-	-	-
+modules/google/google.module.css	style	-	-	-
+modules/google/oauth-route.ts	source	-	-	-
+modules/google/oauth.ts	source	-	-	-
+modules/google/providers.test.mjs	unit test	-	-	-
+modules/google/providers.ts	source	-	-	-
+modules/google/report-date-fields.tsx	UI	ReportDateField	-	-
+modules/google/report-details.tsx	UI	MetricReading, GoogleReportDetails	-	-
+modules/google/report-math.test.mjs	unit test	-	-	-
+modules/google/report-math.ts	source	-	-	-
+modules/google/report-presentation.test.ts	unit test	-	-	-
+modules/google/report-presentation.ts	source	-	-	-
+modules/google/report-tags.tsx	UI	GoogleTagReport	-	-
+modules/google/report-trend.tsx	UI	GoogleReportTrend	-	-
+modules/google/report-view.tsx	UI	GoogleReports	-	-
+modules/google/server.ts	source	-	-	google_grant_statuses, google_worker_configured, google_read_grant, google_mark_grant_permission, google_write_grant, google_set_enabled, google_set_mapping_sync, google_claim_client_sync, take_workspace_budget, google_save_mapping, google_report_rollup
+modules/google/settings-actions.ts	server actions	editGoogleMapping, updateGoogleIntegration	-	-
+modules/google/settings-forms.tsx	UI	GoogleMappingForm	-	-
+modules/google/settings-view.tsx	UI	GoogleIntegrationSettings	-	-
+modules/google/sync.ts	source	-	-	google_finish_sync, google_prepare_sync, google_claim_sync
+modules/integrations/actions.ts	server actions	selectSignalProvider, runSignalClassification, credentialAction, revokeConnector, setConnectorManagement, updateCreditLimit	-	set_signal_ai_provider, remove_workspace_credential, signal_ai_provider, save_workspace_credential, revoke_agent_workspace, set_agent_workspace_management, take_workspace_budget, set_collection_credit_limit, set_collection_monthly_quota
+modules/integrations/agent-prompts.tsx	UI	AgentPrompts	-	-
+modules/integrations/assets-actions.ts	server actions	storeAsset, replaceAsset, deleteAsset	-	workspace_asset_cleanup, take_workspace_budget, reserve_workspace_asset, finish_workspace_asset, reserve_workspace_asset_replacement, finish_workspace_asset_replacement, remove_workspace_asset
+modules/integrations/assets-view.tsx	UI	Assets	-	-
+modules/integrations/assets.module.css	style	-	-	-
+modules/integrations/cloudinary-avatar.ts	source	-	-	-
+modules/integrations/cloudinary.ts	source	-	-	-
+modules/integrations/file-format.ts	source	-	-	-
+modules/integrations/mcp-tools.ts	source	-	-	-
+modules/integrations/mcp-workspace-operations.ts	source	-	-	-
+modules/integrations/settings-view.tsx	UI	IntegrationSettings	-	integration_settings, agent_workspace_access, collection_credit_limits, collection_monthly_usage, signal_ai_provider
+modules/integrations/settings.module.css	style	-	-	-
+modules/integrations/urls.ts	source	-	-	-
+modules/listening/activity-chart.tsx	UI	ActivityChart	-	-
+modules/listening/category-settings.tsx	UI	CategorySettings, SentimentSettings	remove, remove	-
+modules/listening/classification-actions.ts	server actions	changeSignalTopicKeyword, addSignalTopic, changeCompetitorCategory, changeSignalSentiment	-	save_signal_topic_keywords, signal_keyword_rules, add_signal_topic, change_competitor_category, change_signal_sentiment
+modules/listening/classification-backlog.ts	source	-	-	pending_signal_classification, save_signal_classifications
+modules/listening/classifier-data.ts	source	-	-	worker_signal_classification_with_topics, worker_signal_classification
+modules/listening/classify.ts	source	-	-	-
+modules/listening/collection-providers.ts	source	-	-	-
+modules/listening/collection-usage.tsx	UI	collectionBudgetStatus, CollectionUsage	-	-
+modules/listening/competitor-watch.module.css	style	-	-	-
+modules/listening/competitor-watch.tsx	UI	CompetitorWatch	-	read_competitor_classifications, facebook_voice, signal_sentiment_catalog
+modules/listening/creatorcrawl.ts	source	-	-	-
+modules/listening/keyword-settings.tsx	UI	KeywordSettings	-	-
+modules/listening/marketing-advice-action.ts	server actions	generateMarketingAdvice	-	listening_breakdown, worker_signal_classification, signal_sentiment_catalog, take_workspace_budget
+modules/listening/marketing-advice-card.tsx	UI	MarketingAdviceCard	-	-
+modules/listening/marketing-advice.ts	source	-	-	-
+modules/listening/print-report.tsx	UI	PrintReport	-	-
+modules/listening/process-collection.ts	source	-	-	finish_rate_limited_collection_page, finish_collection_page, read_collection_classifications, worker_competitor_posts
+modules/listening/realtime.tsx	UI	SignalsLiveBanner, CopySignalSummary	-	-
+modules/listening/removal-actions.ts	server actions	removeCollectionHistory, removeListeningRecord	-	remove_collection_history, dismiss_crisis_alert, dismiss_listening_evidence
+modules/listening/report-snapshot.ts	source	-	-	-
+modules/listening/review-report.ts	server actions	reviewReport, assignReportReviewer	-	review_report_draft, assign_saved_report_reviewer
+modules/listening/scrapecreators.ts	source	-	-	-
+modules/listening/signal-sentiment.ts	source	-	-	-
+modules/listening/signals.module.css	style	-	-	-
+modules/listening/source-eligibility-action.ts	server actions	saveSourceEligibility	-	save_source_review
+modules/listening/source-eligibility.tsx	UI	SourceEligibility	-	-
+modules/listening/source-schedule.tsx	UI	SourceSchedule	-	-
+modules/listening/views.tsx	UI	Sources, Signals, MarketIntelligence, CrisisWatch, Reports	-	collection_daily_usage, listening_flags, signal_keyword_rules, read_competitor_classifications, signal_sentiment_catalog, workspace_signal_topic_types, listening_breakdown, listening_activity
+modules/listening/web-collection.ts	source	-	-	claim_web_collection_page
+modules/listening/work-classification-actions.ts	server actions	classifyWorkRecord	-	begin_ai_category_classification, worker_signal_classification, finish_ai_category_classification
+modules/listening/work-classification.ts	source	-	-	-
+modules/meta/account-directory.tsx	UI	MetaAccountDirectory	-	-
+modules/meta/actions.ts	server actions	connectMetaPageToken, connectMetaToken, refreshPortfolio, selectPortfolioPage, disconnectPortfolio	-	take_meta_oauth_budget, connect_meta_page_credential, set_meta_graph_token, take_meta_page_budget, get_meta_graph_token, select_meta_page, disconnect_meta_portfolio
+modules/meta/graph.ts	source	-	-	-
+modules/meta/oauth.ts	source	-	-	-
+modules/meta/portfolio-view.tsx	UI	Portfolio	-	get_meta_graph_token, take_meta_page_budget
+modules/meta/portfolio.module.css	style	-	-	-
+modules/meta/server.ts	source	-	-	claim_meta_refresh, meta_refresh_credentials, get_meta_page_tokens, finish_meta_portfolio_refresh
+modules/notifications/channel-worker.ts	source	-	-	claim_notification_deliveries, complete_notification_delivery
+modules/notifications/contracts.ts	source	-	-	-
+modules/notifications/delivery-config.ts	source	-	-	-
+modules/notifications/delivery-policy.test.ts	unit test	-	-	-
+modules/notifications/delivery-policy.ts	source	-	-	-
+modules/notifications/feed.ts	source	-	-	portal_notification_feed
+modules/notifications/notification-center.tsx	UI	NotificationCenter	-	-
+modules/notifications/notification-email.test.ts	unit test	-	-	-
+modules/notifications/notification-email.ts	source	-	-	-
+modules/notifications/notification-history.tsx	UI	NotificationHistory	-	-
+modules/notifications/notification-item.tsx	UI	NotificationItem, notificationStateEvent, notificationEndpoint, saveNotificationState	-	-
+modules/notifications/notification-realtime.ts	source	-	-	-
+modules/notifications/notification-refresh.test.ts	unit test	-	-	-
+modules/notifications/notification-refresh.ts	source	-	-	-
+modules/notifications/notifications.module.css	style	-	-	-
+modules/notifications/push-device-settings.tsx	UI	PushDeviceSettings	-	-
+modules/notifications/topic-actions.ts	server actions	saveTopic, archiveTopic, toggleNotificationTopics	-	preview_portal_notification_topic, change_portal_notification_topic
+modules/notifications/topic-admin.ts	source	-	-	-
+modules/notifications/topic-data.ts	source	-	-	-
+modules/notifications/topic-editor.tsx	UI	TopicEditor	-	-
+modules/notifications/topics.module.css	style	-	-	-
+modules/notifications/web-push.test.ts	unit test	-	-	-
+modules/notifications/web-push.ts	source	-	-	-
+modules/search/contracts.ts	source	-	-	-
+modules/search/search-palette.module.css	style	-	-	-
+modules/search/search-palette.tsx	UI	SearchPalette	-	-
+modules/workspace/account-actions.ts	server actions	accountAction, saveAccountGroup, deleteDirectoryRecord	-	save_time_account, set_time_account_assignment, save_time_account_group, delete_time_account_group, delete_time_account
+modules/workspace/actions.ts	server actions	moveWorkspaceTask, workspaceAction	-	take_workspace_budget, move_task, queue_web_collection, save_source_collection_schedule, review_signal, create_report
+modules/workspace/assignee-picker.tsx	UI	AssigneePicker	-	-
+modules/workspace/assignee-progress-chart.tsx	UI	AssigneeProgressDetails	-	-
+modules/workspace/campaign-actions.ts	server actions	changeCampaign, importCampaignsFromMeta	-	change_campaign, take_meta_page_budget, get_meta_graph_token, import_meta_campaigns
+modules/workspace/campaign-view.tsx	UI	Campaigns	-	-
+modules/workspace/command-center-charts.tsx	UI	CommandCenterCharts	-	-
+modules/workspace/command-center-data.ts	source	-	-	command_center_range_analytics, command_center_period_analytics, command_center_analytics, dashboard_listening_activity, overview
+modules/workspace/command-center-period.ts	source	-	-	-
+modules/workspace/command-center.module.css	style	-	-	-
+modules/workspace/contracts.ts	source	-	-	-
+modules/workspace/csv.ts	source	-	-	-
+modules/workspace/dashboard-counts.test.ts	unit test	-	-	-
+modules/workspace/dashboard-counts.ts	source	-	-	-
+modules/workspace/dashboard-navigation.tsx	UI	DashboardLink, DashboardFilterForm	-	-
+modules/workspace/dashboard-range-region.tsx	UI	DashboardRangeRegion	-	-
+modules/workspace/dashboard-range-slot.tsx	UI	DashboardRangeSlot	-	-
+modules/workspace/dashboard-range.ts	source	-	-	-
+modules/workspace/dashboard-section-action.tsx	server actions	changeDashboardRange	-	-
+modules/workspace/data.ts	source	-	-	tasks_with_logged_time, department_tasks, source_collection_status, overview, collection_provider_status
+modules/workspace/delete-account-action.ts	server actions	deleteOwnAccount	-	delete_my_account
+modules/workspace/delete-account-form.tsx	UI	DeleteAccountForm	-	-
+modules/workspace/delete-account-view.tsx	UI	DeleteAccountView	-	-
+modules/workspace/delete-action.ts	server actions	deleteWorkspace	-	delete_workspace
+modules/workspace/delete-form.tsx	UI	DeleteWorkspaceForm	-	-
+modules/workspace/department-actions.ts	server actions	updateDepartment, createDepartment	-	set_member_department
+modules/workspace/detail-sheet.tsx	UI	DetailSheet	-	-
+modules/workspace/duration-fields.tsx	UI	DurationFields	-	-
+modules/workspace/duration-filter.ts	source	-	-	-
+modules/workspace/duration-reports.ts	source	-	-	task_time_duration, time_log_duration
+modules/workspace/features.ts	source	-	-	-
+modules/workspace/invitation-cancel-control.tsx	UI	InvitationCancelControl	-	-
+modules/workspace/invitation-resend-control.tsx	UI	InvitationResendControl	-	-
+modules/workspace/invitations.ts	server actions	redeemInvite, updateMemberRole	-	redeem_workspace_invite, update_staff_access, update_workspace_member_role
+modules/workspace/logged-time-control.tsx	UI	LoggedTimeControl	-	-
+modules/workspace/logged-time-value.tsx	UI	LoggedTime	-	-
+modules/workspace/logged-time.ts	source	-	-	-
+modules/workspace/management-advice-action.ts	server actions	changeManagementKpiPilot, generateManagementAdvice	-	management_advisor_pilot, management_advisor_period, worker_signal_classification, take_workspace_budget
+modules/workspace/management-advice.ts	source	-	-	-
+modules/workspace/management-advisor.tsx	UI	ManagementAdvisor	-	-
+modules/workspace/management-evidence.ts	source	-	-	-
+modules/workspace/manager-overview.tsx	UI	managerSections, ManagerOverview, ManagerSection	-	management_advisor_pilot, signal_sentiment_catalog
+modules/workspace/member-lifecycle-controls.tsx	UI	MemberLifecycleControls, WorkspaceRemovalControl	-	-
+modules/workspace/member-profiles.ts	source	-	-	workspace_member_profiles
+modules/workspace/member-progress-chart.module.css	style	-	-	-
+modules/workspace/member-progress-chart.tsx	UI	MemberProgressChart	-	-
+modules/workspace/mission-control-data.ts	source	-	-	mission_control_period
+modules/workspace/navigation.ts	source	-	-	-
+modules/workspace/operations-view.tsx	UI	Operations, ClientAccounts	-	time_account_options, time_account_registry, time_account_group_catalog, time_account_members
+modules/workspace/operations.module.css	style	-	-	-
+modules/workspace/overview.tsx	UI	personalSections, Overview, PersonalSection	-	-
+modules/workspace/owner-staff-actions.ts	server actions	saveOwnerDepartment, deleteDepartment, saveOwnerStaffDetails, saveStaffSupervisor	-	save_workspace_department, delete_workspace_department, save_owner_staff_details, set_staff_supervisor
+modules/workspace/owner-staff-view.tsx	UI	ownerStaffWorkload, DepartmentManager, OwnerStaffDetails	-	owner_staff_workload, staff_directory, staff_reporting_options
+modules/workspace/prepare-profile-photo.ts	source	-	-	-
+modules/workspace/profile-actions.ts	server actions	updateProfile, updateProfilePhoto	-	take_workspace_budget
+modules/workspace/profile-avatar-image.tsx	UI	ProfileAvatar	-	-
+modules/workspace/profile-avatar.ts	source	-	-	-
+modules/workspace/profile-photo-form.tsx	UI	ProfilePhotoEditor	-	-
+modules/workspace/profile-photo-response.ts	source	-	-	-
+modules/workspace/profile-photo.module.css	style	-	-	-
+modules/workspace/profile-view.tsx	UI	Profile	-	workspace_member_progress, workspace_member_monthly_hours, workspace_member_custom_roles
+modules/workspace/profile.module.css	style	-	-	-
+modules/workspace/record-actions.ts	server actions	editWorkspaceProject, editListeningSource, deleteWorkspaceRecord	-	update_workspace_project, update_listening_source, delete_workspace_project, delete_listening_source, delete_workspace_report
+modules/workspace/record-controls.tsx	UI	RecordEditForm, DeleteRecordDialog, RecordRemovalDialog	-	-
+modules/workspace/refresh-access.tsx	UI	RefreshAccess	-	-
+modules/workspace/session.ts	source	-	-	can_administer_accounts, is_platform_admin, portal_entry_workspace, my_demo_workspace, workspace_feature_access, workspace_builtin_roles, current_account_display_name
+modules/workspace/staff-actions.ts	server actions	inviteStaff, resendStaffInvitation, saveInvitationSupervisor, sendStaffPasswordReset, updateMemberRole, updateMemberFeatures, removeStaffMember, transferAndRemoveStaff, deleteStaffAccount, moveStaffMember, inviteFromPlatform, cancelStaffInvitation, hideStaffInvitation	-	issue_staff_invitation, enqueue_staff_invitation_delivery, reserve_staff_invitation_delivery, finish_staff_invitation_delivery, rotate_staff_setup_invitation, set_invitation_supervisor, workspace_member_profiles, assign_workspace_custom_role, update_staff_access, save_staff_function_access, save_staff_section_access, remove_workspace_staff, remove_workspace_access, delete_staff_account, move_workspace_member, cancel_staff_invitation, hide_staff_invitation
+modules/workspace/staff-delivery-worker.ts	source	-	-	claim_staff_invitation_deliveries, complete_staff_invitation_delivery
+modules/workspace/staff-dialogs.tsx	UI	StaffInviteDialog, StaffAccessDialog, StaffPasswordResetDialog	-	-
+modules/workspace/staff-email.ts	source	-	-	staff_invitation_link_status, staff_invitation_active, staff_invitation_recipient, can_accept_workspace_invite, staff_invitation_delivery_lifecycle, staff_invitation_lifecycle
+modules/workspace/staff-feature-form.tsx	UI	StaffFeatureForm	-	-
+modules/workspace/staff-invitation-refresh.tsx	UI	RefreshInvitationsAtExpiry	-	-
+modules/workspace/staff-invitation.ts	source	-	-	-
+modules/workspace/staff-manager-options.ts	source	-	-	staff_manager_choices, staff_directory
+modules/workspace/staff-row-actions.tsx	UI	StaffRowActions	-	-
+modules/workspace/staff-supervisor-field.tsx	UI	StaffSupervisorField	-	-
+modules/workspace/staff-view.tsx	UI	StaffManagement	-	staff_directory, staff_section_access, workspace_member_custom_roles, staff_function_access, staff_roster, member_move_destinations, workspace_custom_roles, staff_invitation_details, staff_reporting_options, staff_reporting_lines, platform_user_accounts
+modules/workspace/staff.module.css	style	-	-	-
+modules/workspace/task-actions.ts	server actions	createTask, assignTask, deleteTask, reviewTask	-	take_workspace_budget, assign_workspace_task, delete_workspace_task, review_workspace_task
+modules/workspace/task-analytics.tsx	UI	analyticsFilters, currentAssignments, TaskAnalytics	-	command_center_search_tasks, command_center_duration_tasks, command_center_period_tasks
+modules/workspace/task-assignee.tsx	UI	TaskAssignee	-	-
+modules/workspace/task-board.module.css	style	-	-	-
+modules/workspace/task-board.tsx	UI	TaskBoard	-	-
+modules/workspace/task-chart-statuses.tsx	UI	taskChartStatuses, taskStatusSeries, TaskStatusLegend	-	-
+modules/workspace/task-chart-tooltip.module.css	style	-	-	-
+modules/workspace/task-chart-tooltip.tsx	UI	mergeTaskChartTitles, TaskChartTooltip	-	-
+modules/workspace/task-controls.tsx	UI	moveErrors, TaskCreationForm, TaskDestination, TaskMoveMenu, TaskStatusControl, TaskDepartmentFilter	-	-
+modules/workspace/task-mutation-form.tsx	UI	TaskMutationForm	-	-
+modules/workspace/task-progress.tsx	UI	TaskProgress	-	-
+modules/workspace/task-rating-chart.tsx	UI	TaskRatingChart	-	-
+modules/workspace/task-review-summary.tsx	UI	TaskDistribution, TaskReviewSummary	-	-
+modules/workspace/task-review.module.css	style	-	-	-
+modules/workspace/task-review.tsx	UI	TaskReview	-	-
+modules/workspace/task-status-trend.tsx	UI	TaskStatusTrend	-	-
+modules/workspace/task-status.tsx	UI	TaskStatus	-	-
+modules/workspace/task-time-report.tsx	UI	TaskTimeReport	-	-
+modules/workspace/task-workspace.ts	source	-	-	workspace_people, task_progress_details
+modules/workspace/team-performance.tsx	UI	TeamPerformance	-	-
+modules/workspace/team-view.tsx	UI	Team	-	workspace_member_custom_roles, member_move_destinations
+modules/workspace/time-actions.ts	server actions	changeLiveTimer, deleteTimeLogEntry, timeAction	-	change_live_timer, delete_own_time_entry, log_account_cairo_time, review_time_entry, approve_time_entries, add_time_note
+modules/workspace/time-bulk-review.tsx	UI	TimeBulkReview	-	-
+modules/workspace/time-destination-fields.tsx	UI	TimeDestinationFields	-	-
+modules/workspace/time-log.ts	source	-	-	-
+modules/workspace/time-management.test.ts	unit test	-	-	-
+modules/workspace/time-management.ts	source	-	-	-
+modules/workspace/time-report-controls.tsx	UI	TimeReportControls	-	-
+modules/workspace/time-view.tsx	UI	TimeTracker	-	time_log, time_insights, time_account_options
+modules/workspace/work-timer.tsx	UI	WorkTimer	-	-
+modules/workspace/work-views.tsx	UI	ProjectField, Projects, Tasks	-	-
+modules/workspace/working-hours.tsx	UI	WorkingHours	saveHours	set_weekly_hours, working_hours
+modules/workspace/workspace-avatar-photos.ts	source	-	-	workspace_avatar_photos
+next.config.ts	source	-	-	-
+package-lock.json	reference	-	-	-
+package.json	reference	-	-	-
+postcss.config.mjs	source	-	-	-
+proxy.ts	source	-	-	-
+public/logo-email.png	public asset	-	-	-
+public/logo.svg	public asset	-	-	-
+public/portal-push.js	public asset	-	-	-
+supabase/.gitignore	reference	-	-	-
+supabase/config.toml	reference	-	-	-
+supabase/functions/collection-scheduler/deno.json	edge	-	-	-
+supabase/functions/collection-scheduler/index.ts	edge	-	-	renew_collection_provider_lease, worker_collection_provider_key, enqueue_due_collections, claim_hosted_collection_page, authorize_collection_scheduler, hosted_collection_workspaces
+supabase/migrations/20261125212729_workspace_core.sql	migration	-	-	-
+supabase/migrations/20261125212742_processing.sql	migration	-	-	-
+supabase/migrations/20261125212746_manual_time.sql	migration	-	-	-
+supabase/migrations/20261125212824_workspace_invitations.sql	migration	-	-	-
+supabase/migrations/20261125212843_collection_checkpoints.sql	migration	-	-	-
+supabase/migrations/20261125213448_hosted_roles_integrations_mcp.sql	migration	-	-	-
+supabase/migrations/20261125214256_workspace_role_management.sql	migration	-	-	-
+supabase/migrations/20261126063342_task_assignment.sql	migration	-	-	-
+supabase/migrations/20261126063347_time_management.sql	migration	-	-	-
+supabase/migrations/20261126063352_digital_listening.sql	migration	-	-	-
+supabase/migrations/20261126063356_listening_access_boundaries.sql	migration	-	-	-
+supabase/migrations/20261126115953_time_client_accounts.sql	migration	-	-	-
+supabase/migrations/20261126120112_time_role_reporting.sql	migration	-	-	-
+supabase/migrations/20261126120122_personnel_and_team_assignment.sql	migration	-	-	-
+supabase/migrations/20261126131756_creatorcrawl_collection.sql	migration	-	-	-
+supabase/migrations/20261126131806_workspace_departments.sql	migration	-	-	-
+supabase/migrations/20261127001141_listening_collection_schedules.sql	migration	-	-	-
+supabase/migrations/20261127001147_listening_intelligence.sql	migration	-	-	-
+supabase/migrations/20261127001152_frozen_agent_report_drafts.sql	migration	-	-	-
+supabase/migrations/20261127001156_collection_schedule_policy.sql	migration	-	-	-
+supabase/migrations/20261127001202_meta_portfolio.sql	migration	-	-	-
+supabase/migrations/20261127001206_connector_resource_audience.sql	migration	-	-	-
+supabase/migrations/20261127001209_brand_analysis_and_watch_categories.sql	migration	-	-	-
+supabase/migrations/20261127001212_collection_claim_revalidation.sql	migration	-	-	-
+supabase/migrations/20261128101252_meta_oauth_and_owned_comments.sql	migration	-	-	-
+supabase/migrations/20261128101255_collection_monthly_quota_and_classification.sql	migration	-	-	-
+supabase/migrations/20261128101303_workspace_hub_boundaries.sql	migration	-	-	-
+supabase/migrations/20261128101307_staff_management.sql	migration	-	-	-
+supabase/migrations/20261128101312_workspace_feature_access.sql	migration	-	-	-
+supabase/migrations/20261128101316_independent_workspace_sections.sql	migration	-	-	-
+supabase/migrations/20261128101442_delete_workspace.sql	migration	-	-	-
+supabase/migrations/20261128101936_collection_daily_usage.sql	migration	-	-	-
+supabase/migrations/20261128102406_department_directory_permission.sql	migration	-	-	-
+supabase/migrations/20261129150926_marketing_portal_workflows.sql	migration	-	-	-
+supabase/migrations/20261129151048_campaign_meta_and_ai_integrations.sql	migration	-	-	-
+supabase/migrations/20261129151052_workspace_avatars.sql	migration	-	-	-
+supabase/migrations/20261129151057_task_team_reviews.sql	migration	-	-	-
+supabase/migrations/20261129151100_owner_staff_controls.sql	migration	-	-	-
+supabase/migrations/20261129151104_client_account_groups.sql	migration	-	-	-
+supabase/migrations/20261129151110_workspace_access_levels.sql	migration	-	-	-
+supabase/migrations/20261129151114_live_timer_commands.sql	migration	-	-	-
+supabase/migrations/20261129151138_project_report_management.sql	migration	-	-	-
+supabase/migrations/20261129151336_ai_work_classification.sql	migration	-	-	-
+supabase/migrations/20261129151739_source_management.sql	migration	-	-	-
+supabase/migrations/20261130063125_workspace_file_and_account_management.sql	migration	-	-	-
+supabase/migrations/20261130063147_scoped_team_profiles.sql	migration	-	-	-
+supabase/migrations/20261130063153_listening_evidence_removal.sql	migration	-	-	-
+supabase/migrations/20261130063209_staff_lifecycle_management.sql	migration	-	-	-
+supabase/migrations/20261130114021_platform_administration.sql	migration	-	-	-
+supabase/migrations/20261130114127_workspace_custom_roles.sql	migration	-	-	-
+supabase/migrations/20261130114554_workspace_profile_progress_and_scope.sql	migration	-	-	-
+supabase/migrations/20261130114656_platform_integration_access.sql	migration	-	-	-
+supabase/migrations/20261130174200_workspace_demo_data.sql	migration	-	-	-
+supabase/migrations/20261130192238_signal_classification_backlog.sql	migration	-	-	-
+supabase/migrations/20261130192245_portal_on_demand_collection.sql	migration	-	-	-
+supabase/migrations/20261130201351_platform_account_approval_and_deletion.sql	migration	-	-	-
+supabase/migrations/20261130201400_market_intelligence_activity.sql	migration	-	-	-
+supabase/migrations/20261130201418_hosted_collection_schedules.sql	migration	-	-	-
+supabase/migrations/20261130201427_hosted_collection_dispatch.sql	migration	-	-	-
+supabase/migrations/20261130201712_workspace_role_options.sql	migration	-	-	-
+supabase/migrations/20261130201742_account_gate_service_roles.sql	migration	-	-	-
+supabase/migrations/20261130211717_workspace_task_deletion.sql	migration	-	-	-
+supabase/migrations/20261130211726_collection_quota_for_new_signals.sql	migration	-	-	-
+supabase/migrations/20261201020833_portal_local_calendar.sql	migration	-	-	-
+supabase/migrations/20261201022251_optional_collection_rights_note.sql	migration	-	-	-
+supabase/migrations/20261201023100_collect_after_source_approval.sql	migration	-	-	-
+supabase/migrations/20261201035646_listening_routing_categories_and_history.sql	migration	-	-	-
+supabase/migrations/20261201035736_role_permissions_and_task_time.sql	migration	-	-	-
+supabase/migrations/20261201035749_mission_control_review_analytics.sql	migration	-	-	-
+supabase/migrations/20261201040322_remove_duplicate_collection_index.sql	migration	-	-	-
+supabase/migrations/20261201103427_timer_command_authorization_and_read_policy.sql	migration	-	-	-
+supabase/migrations/20261201114434_super_admin_user_logs_and_account_names.sql	migration	-	-	-
+supabase/migrations/20261201155444_agent_workspace_management_consent.sql	migration	-	-	-
+supabase/migrations/20261201155451_competitor_service_classification_catalog.sql	migration	-	-	-
+supabase/migrations/20261201155851_agent_workspace_operations.sql	migration	-	-	-
+supabase/migrations/20261201170709_platform_account_management.sql	migration	-	-	-
+supabase/migrations/20261201170714_workspace_member_join_order.sql	migration	-	-	-
+supabase/migrations/20261201172624_workspace_admin_platform_controls.sql	migration	-	-	-
+supabase/migrations/20261204175944_member_section_levels.sql	migration	-	-	-
+supabase/migrations/20261204180602_account_lifecycle.sql	migration	-	-	-
+supabase/migrations/20261204180609_command_center_analytics.sql	migration	-	-	-
+supabase/migrations/20261204215437_command_center_periods.sql	migration	-	-	-
+supabase/migrations/20261204215622_workspace_activity_retention.sql	migration	-	-	-
+supabase/migrations/20261204215628_workspace_segmentation_controls.sql	migration	-	-	-
+supabase/migrations/20261204215853_member_function_access.sql	migration	-	-	-
+supabase/migrations/20261205025910_command_center_member_progress.sql	migration	-	-	-
+supabase/migrations/20261205094226_parallel_task_timers.sql	migration	-	-	-
+supabase/migrations/20261205094232_mission_team_tasks.sql	migration	-	-	-
+supabase/migrations/20261205094237_staff_reporting_lines.sql	migration	-	-	-
+supabase/migrations/20261205104111_restore_previous_mission_controls.sql	migration	-	-	-
+supabase/migrations/20261205132704_workspace_task_analytics_and_controls.sql	migration	-	-	-
+supabase/migrations/20261205154752_resume_task_timers_and_task_chart_statuses.sql	migration	-	-	-
+supabase/migrations/20261205155002_align_task_chart_scope_with_workspace_roles.sql	migration	-	-	-
+supabase/migrations/20261205164745_task_chart_hover_titles.sql	migration	-	-	-
+supabase/migrations/20261205165020_record_task_chart_status_events.sql	migration	-	-	-
+supabase/migrations/20261205182035_mission_control_chart_summary.sql	migration	-	-	-
+supabase/migrations/20261205182050_portal_notification_inbox.sql	migration	-	-	-
+supabase/migrations/20261205202445_portal_notification_topics.sql	migration	-	-	-
+supabase/migrations/20261205202745_portal_notification_lookup.sql	migration	-	-	-
+supabase/migrations/20261205221826_google_marketing_reports.sql	migration	-	-	-
+supabase/migrations/20261205221847_google_report_schedule.sql	migration	-	-	-
+supabase/migrations/20261205222014_custom_signal_topic_types.sql	migration	-	-	-
+supabase/migrations/20261205222023_management_advisor_evidence.sql	migration	-	-	-
+supabase/migrations/20261205222030_workspace_leadership_and_timer_visibility.sql	migration	-	-	-
+supabase/migrations/20261206113500_mission_control_visible_task_scan.sql	migration	-	-	-
+supabase/migrations/20261206142433_command_center_activity_range.sql	migration	-	-	-
+supabase/migrations/20261206191746_platform_user_log_visibility.sql	migration	-	-	-
+supabase/migrations/20261206191807_google_on_demand_sync.sql	migration	-	-	-
+supabase/migrations/20261206203500_task_client_accounts.sql	migration	-	-	-
+supabase/migrations/20261206212500_task_time_destination.sql	migration	-	-	-
+supabase/migrations/20261207103000_workspace_invitation_access.sql	migration	-	-	-
+supabase/migrations/20261207103500_staff_and_report_assignments.sql	migration	-	-	-
+supabase/migrations/20261207104000_notification_history.sql	migration	-	-	-
+supabase/migrations/20261207104500_portal_rollout_compatibility.sql	migration	-	-	-
+supabase/migrations/20261207105000_staff_lifecycle_and_invitation_recovery.sql	migration	-	-	-
+supabase/migrations/20261207160239_fix_workspace_owner_reporting_scope.sql	migration	-	-	-
+supabase/migrations/20261207171412_role_position_shared_access.sql	migration	-	-	-
+supabase/migrations/20261213092704_invited_password.sql	migration	-	-	-
+supabase/migrations/20261213093044_super_admin_roles.sql	migration	-	-	-
+supabase/migrations/20261213093247_hide_invitation_history.sql	migration	-	-	-
+supabase/migrations/20261213093253_dashboard_access.sql	migration	-	-	-
+supabase/migrations/20261213093306_workspace_member_authority.sql	migration	-	-	-
+supabase/migrations/20261213093315_dashboard_period.sql	migration	-	-	-
+supabase/migrations/20261213093325_advisor_period.sql	migration	-	-	-
+supabase/migrations/20261213093330_weekly_hours.sql	migration	-	-	-
+supabase/migrations/20261213093336_google_worker.sql	migration	-	-	-
+supabase/migrations/20261213093341_inbox_alerts.sql	migration	-	-	-
+supabase/migrations/20261214164259_task_analytics_duration_filter.sql	migration	-	-	-
+supabase/migrations/20261214171949_super_admin_private_invitations.sql	migration	-	-	-
+supabase/migrations/20261214205301_workspace_admin_peer_deletion.sql	migration	-	-	-
+supabase/migrations/20261214205302_privileged_role_invariants.sql	migration	-	-	-
+supabase/migrations/20261214205303_team_roster_boundary.sql	migration	-	-	-
+supabase/migrations/20261214205304_scoped_staff_delivery.sql	migration	-	-	-
+supabase/migrations/20261214205305_workspace_approval_boundary.sql	migration	-	-	-
+supabase/migrations/20261214205306_individual_notification_recipients.sql	migration	-	-	-
+supabase/migrations/20261214205307_scoped_time_duration.sql	migration	-	-	-
+supabase/migrations/20261214205308_portal_permission_search.sql	migration	-	-	-
+supabase/migrations/20261214205309_pause_google_permission_retries.sql	migration	-	-	-
+supabase/migrations/20261214205310_automatic_staff_invitation_delivery.sql	migration	-	-	-
+supabase/migrations/20261214205311_personal_notification_realtime.sql	migration	-	-	-
+supabase/migrations/20261214205312_notification_external_channels.sql	migration	-	-	-
+supabase/migrations/20261214205313_platform_log_query_and_audit.sql	migration	-	-	-
+supabase/migrations/20261214205314_scoped_task_board_duration.sql	migration	-	-	-
+supabase/migrations/20261214205315_personal_dashboard_listening_range.sql	migration	-	-	-
+supabase/migrations/20261214205316_task_analytics_title_search.sql	migration	-	-	-
+supabase/migrations/20261214205317_email_invited_account_cleanup.sql	migration	-	-	-
+supabase/supabase.lock	reference	-	-	-
+supabase/templates/password-recovery.html	reference	-	-	-
+supabase/templates/signup-confirmation.html	reference	-	-	-
+supabase/templates/staff-invite.html	reference	-	-	-
+supabase/templates/staff-magic-link.html	reference	-	-	-
+tests/access-notifications.sql	SQL test	-	-	-
+tests/auth-origins.test.ts	unit test	-	-	-
+tests/browser/api-contracts.mjs	browser or HTTP test	-	-	-
+tests/browser/auth-callback.mjs	browser or HTTP test	-	-	-
+tests/browser/invitation-entry.mjs	browser or HTTP test	-	-	-
+tests/browser/notification-delivery.mjs	browser or HTTP test	-	-	-
+tests/browser/portal-search.mjs	browser or HTTP test	-	-	-
+tests/browser/portal-v5-regression.mjs	browser or HTTP test	-	-	-
+tests/browser/responsive-smoke.mjs	browser or HTTP test	-	-	-
+tests/browser/supabase-fixture.mjs	browser fixture	-	-	-
+tests/browser/theme.mjs	browser or HTTP test	-	-	-
+tests/dashboard-range.test.ts	unit test	-	-	-
+tests/dashboard-scope.sql	SQL test	-	-	-
+tests/duration-filter.test.ts	unit test	-	-	-
+tests/email-invited-account-cleanup.sql	SQL test	-	-	-
+tests/google-providers.test.ts	unit test	-	-	-
+tests/google-report-scope.sql	SQL test	-	-	-
+tests/individual-notifications.sql	SQL test	-	-	-
+tests/invitation-delivery.test.ts	unit test	-	-	-
+tests/invitation-list.test.ts	unit test	-	-	-
+tests/invited-password.sql	SQL test	-	-	-
+tests/logged-time.test.ts	unit test	-	-	-
+tests/management-advisor-scope.sql	SQL test	-	-	-
+tests/management-advisor.test.ts	unit test	-	-	-
+tests/notification-external-channels.sql	SQL test	-	-	-
+tests/notification-topics-scope.sql	SQL test	-	-	-
+tests/onboarding-state.test.ts	unit test	-	-	-
+tests/platform-log-page.sql	SQL test	-	-	-
+tests/platform-user-log-visibility.sql	SQL test	-	-	-
+tests/portal-followup.sql	SQL test	-	-	-
+tests/portal-search.test.ts	unit test	-	-	-
+tests/privileged-role-invariants.sql	SQL test	-	-	-
+tests/push-worker.test.mjs	unit test	-	-	-
+tests/role-position-scope.sql	SQL test	-	-	-
+tests/scoped-staff-delivery.sql	SQL test	-	-	-
+tests/search-scope.sql	SQL test	-	-	-
+tests/signal-topics.test.ts	unit test	-	-	-
+tests/sql/run-pglite.mjs	SQL runner	-	-	-
+tests/staff-invitation-lifecycle.sql	SQL test	-	-	-
+tests/super-admin-roles.sql	SQL test	-	-	-
+tests/team-roster-boundary.sql	SQL test	-	-	-
+tests/time-duration-report.sql	SQL test	-	-	-
+tests/weekly-hours.sql	SQL test	-	-	-
+tests/workspace-admin-peer-deletion.sql	SQL test	-	-	-
+tests/workspace-approval-boundary.sql	SQL test	-	-	-
+tests/workspace-member-authority.sql	SQL test	-	-	-
+tsconfig.json	reference	-	-	-
+vercel.json	reference	-	-	-

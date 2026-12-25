@@ -2,7 +2,7 @@
 
 import { Popover } from '@base-ui/react/popover'
 import { Check, ChevronDown, UserRoundPlus } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { AssigneePicker, type AssigneeOption } from './assignee-picker'
 import { ProfileAvatar } from './profile-avatar-image'
@@ -14,7 +14,6 @@ export function TaskAssignee({ title, assignee, label, photoUrl, options, action
   options:AssigneeOption[]; action:(form:FormData)=>Promise<string>
 }) {
   const popover = useRef<Popover.Root.Actions>(null)
-  const currentId = useId()
   const [saved,setSaved] = useState(false)
 
   function finishAssignment() {
@@ -23,10 +22,9 @@ export function TaskAssignee({ title, assignee, label, photoUrl, options, action
   }
 
   return <div className={styles.assignment}>
-    <span id={currentId} className="sr-only">Current assignee {label}</span>
     <Popover.Root actionsRef={popover} onOpenChange={open=>{if (open) setSaved(false)}}>
       <Popover.Trigger render={<Button type="button" variant="ghost" className={styles.assignmentTrigger}
-        aria-label={'Assign '+title} aria-describedby={currentId}/>}>
+        aria-label={'Assignee '+label+' for '+title}/>}>
         <span className={styles.member}>
           {assignee ? <ProfileAvatar photoUrl={photoUrl} initial={label} size={24}/>
             : <UserRoundPlus size={16} aria-hidden="true"/>}

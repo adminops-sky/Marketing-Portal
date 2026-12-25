@@ -10,7 +10,7 @@ import { NotificationItem, notificationStateEvent, saveNotificationState } from 
 import { inboxRefreshInterval } from './notification-refresh'
 import styles from './notifications.module.css'
 
-export function NotificationHistory({page,filter}:{page:NotificationPage;filter:'all'|'read'|'unread'}) {
+export function NotificationHistory({page,filter,filtered}:{page:NotificationPage;filtered:boolean;filter:'all'|'read'|'unread'}) {
   const [optimistic,setOptimistic]=useState<{source:NotificationPage;page:NotificationPage}>()
   const [saving,setSaving]=useState(false)
   const [failed,setFailed]=useState(false)
@@ -71,6 +71,6 @@ export function NotificationHistory({page,filter}:{page:NotificationPage;filter:
           <NotificationItem item={item} saving={busy} onState={(id,read)=>void save(id,read)}/>
         </Fragment>
       })}
-    </ul> : <p className={styles.feedback}>{filter==='unread'?'No unread notifications match these filters.':'No notifications match these filters.'}</p>}
+    </ul> : <p className={styles.feedback}>{!filtered && filter==='all'?'No notifications in the last 30 days.':filter==='unread'?'No unread notifications match these filters.':'No notifications match these filters.'}</p>}
   </>
 }

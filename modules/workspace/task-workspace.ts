@@ -5,7 +5,7 @@ import { canAssignTaskTo, isPersonalTaskRole, taskOperators, type Role } from '.
 import { durationQueryParams } from './duration-filter'
 import { loggedUnit } from './logged-time'
 import type { TimeQuery } from './time-management'
-import { projects, signalForTask, tasks } from './data'
+import { projectNames, projects, signalForTask, tasks } from './data'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { workspaceViewPath } from './navigation'
 import type { requireWorkspace } from './session'
@@ -49,14 +49,13 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
   const assignable = members.filter(canAssign)
   const progressRows = (progress.data ?? []).filter(row=>!person || row.assignee===person)
   const progressIds = mine ? [] : progressRows.flatMap(row=>row.assignee ? [row.assignee] : [])
-  const [photos, profiles] = await Promise.all([workspaceAvatarPhotos(ctx,[
+  const [projectName,photos, profiles] = await Promise.all([projectNames(ctx,items.map(item=>item.project_id),projectRows),workspaceAvatarPhotos(ctx,[
     ...assignable.map(member=>member.member_id),
     ...items.flatMap(task=>task.assignee ? [task.assignee] : []),
     ...progressIds,
   ]), memberProfiles(ctx,progressIds)])
   const path = workspaceViewPath(wid,'tasks')
   const signalPath = workspaceViewPath(wid,'signals')
-  const projectName = new Map(projectRows.map(p=>[p.id,p.name]))
   const clientRows = clients?.data ?? []
   if (clients?.error) console.warn('Task client accounts unavailable',{code:clients.error.code})
   const clientName = new Map(clientRows.map(client=>[client.id,client.name]))

@@ -1,3 +1,4 @@
+import type { TimeCapabilities } from '../../lib/access-contracts.ts'
 import { z } from "zod";
 
 export const periods = {
@@ -41,7 +42,8 @@ export const canManageAccounts = (role: string) =>
 export const scopes = {
   mine: "My entries",
   review: "My review queue",
-  visible: "All visible entries",
+  visible: "Authorized team or department",
+  direct: "Direct reports",
 } as const;
 export const kinds = { task: "Task", meeting: "Meeting" } as const;
 export const reviewStates = {
@@ -130,4 +132,14 @@ export function compactDuration(seconds: number) {
       .filter(Boolean)
       .join(" ") || "0 s"
   );
+}
+
+// Before the capability RPC existed, workspace_feature_access and the mutation
+// RPCs enforced access. Never fall back on denial, an empty result or a timeout.
+export function timeCapabilities(result:{data:TimeCapabilities|null;error:{code:string}|null},
+  eligible:boolean, review:boolean, writable:boolean):TimeCapabilities|null {
+  if (!result.error) return result.data
+  if (!['PGRST202','42883'].includes(result.error.code)) return null
+  const log=writable && eligible
+  return { start:log, update:log, remove:log, note:writable && (eligible || review), review:writable && review }
 }

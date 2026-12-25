@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { Field } from '@/components/fields'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { ConfirmAction } from './record-controls'
+import { buttonVariants } from '@/components/ui/button'
 import { deleteWorkspace } from './delete-action'
 
 export function DeleteWorkspaceForm({ workspace }: { workspace: { id: string; name: string } }) {
@@ -18,9 +19,8 @@ export function DeleteWorkspaceForm({ workspace }: { workspace: { id: string; na
     {error && <p role="alert" className="notice warning">{error}</p>}
     <div className="form-actions">
       <Link className={buttonVariants({ variant:'outline', size:'lg' })} href={'/w/'+workspace.id}>Cancel</Link>
-      <Button type="submit" variant="destructive" size="lg" disabled={pending || confirmation !== workspace.name}>
-        {pending ? 'Deleting…' : 'Delete workspace'}
-      </Button>
+      <ConfirmAction label="Delete workspace" disabled={pending || confirmation!==workspace.name}
+        description={<>Permanently delete <strong><bdi>{workspace.name}</bdi></strong> and its records? Everyone will lose access. This cannot be undone.</>}/>
     </div>
   </form>
 }

@@ -1,3 +1,6 @@
+import { Suspense } from 'react'
+import { WorkspaceCrmRoles } from '@/modules/workspace/staff-crm'
+import { PermissionGroups } from '@/modules/workspace/permission-groups'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Plus, ShieldCheck } from 'lucide-react'
@@ -12,7 +15,7 @@ import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { deleteCustomRole, setBuiltinRoleArchived } from './custom-role-actions'
 import { BuiltinRoleForm, BuiltinRolePermissions, CustomRoleForm } from './custom-role-form'
-import { customRoleAccessLabels } from './custom-role-permissions'
+import { builtinRoleEditor, customRoleAccessLabels, customRoleEditor } from './custom-role-permissions'
 
 const roleDescriptions: Record<Role,string> = {
   owner: 'Manages workspace settings, staff access, and custom roles.',
@@ -25,9 +28,8 @@ const roleDescriptions: Record<Role,string> = {
   analyst: 'Works on assigned tasks and reviews market signals when permitted.',
   viewer: 'Reads permitted workspace sections without making changes.',
 }
-const builtinPermissions = z.object({sections:z.record(z.string(),z.boolean()),readOnly:z.boolean()})
 
-function BuiltInRoles({ workspace, roles, editable }: { workspace:string; roles:BuiltinRoleOption[]; editable:boolean }) {
+function BuiltInRoles({ workspace, roles, editable, protectAdmin=false }: { workspace:string; roles:BuiltinRoleOption[]; editable:boolean; protectAdmin?:boolean }) {
   const path = workspaceViewPath(workspace,'roles')
   return <section className="panel" aria-labelledby="built-in-roles">
     <header className="panel-header">
@@ -48,12 +50,12 @@ function BuiltInRoles({ workspace, roles, editable }: { workspace:string; roles:
         <div className="min-w-0 flex-[1_1_16rem]">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold wrap-anywhere"><bdi>{role.name}</bdi></h3>
-            {role.code==='owner' && <span className="badge">Protected</span>}
+            {(role.code==='owner' || (protectAdmin && role.code==='admin')) && <span className="badge">Protected</span>}
             {role.archived && <span className="badge">Archived</span>}
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">{roleDescriptions[role.code]}</p>
         </div>
-        {editable && role.code!=='owner' && <div className="flex flex-wrap gap-2">
+        {editable && role.code!=='owner' && !(protectAdmin && role.code==='admin') && <div className="flex flex-wrap gap-2">
           <Link className={buttonVariants({variant:'outline',size:'sm'})} href={path+'?role='+role.code}
             aria-label={'Edit '+role.name}>Edit role</Link>
           {!role.archived && <RecordRemovalDialog label="Archive role" accessibleLabel={'Archive '+role.name}
@@ -66,7 +68,9 @@ function BuiltInRoles({ workspace, roles, editable }: { workspace:string; roles:
 }
 
 export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<typeof requireWorkspace>>; editing: unknown }) {
-  if (ctx.role !== 'owner') notFound()
+  if (!['admin','owner'].includes(ctx.role) || !ctx.features.includes('staff')) notFound()
+  const editable = ctx.sectionLevels.staff==='full'
+  const canConfigure = ctx.platformAdmin || ctx.role==='admin'
   const wid = ctx.workspace.id
   const path = workspaceViewPath(wid,'roles')
   const { data:roles,error } = await ctx.db.rpc('workspace_custom_roles',{wid})
@@ -79,30 +83,38 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
   if (error) throw new Error('Workspace roles are unavailable')
 
   if (editing !== undefined) {
+    if (!editable) notFound()
     const back = <Link className={buttonVariants({variant:'outline',size:'lg'})} href={path}>
       <ArrowLeft aria-hidden="true"/> Back to roles
     </Link>
-    const builtin = ctx.roleSettingsAvailable && ctx.builtinRoles.find(option=>option.code===editing && option.code!=='owner')
+    const builtin = ctx.roleSettingsAvailable && ctx.builtinRoles.find(option=>option.code===editing && option.code!=='owner' && !(ctx.role==='admin' && option.code==='admin'))
     if (builtin) {
-      const result = ctx.platformAdmin ? await ctx.db.rpc('read_workspace_builtin_permissions',{wid,builtin_role:builtin.code}) : null
-      const permissions = builtinPermissions.safeParse(result?.data).data
+      const result = canConfigure ? await ctx.db.rpc('read_workspace_builtin_permissions',{wid,builtin_role:builtin.code}) : null
+      const permissions = builtinRoleEditor.safeParse(result?.data).data
       return <>
         <PageHeading title={'Edit '+builtin.name}
-          description={ctx.platformAdmin ? 'Manage this built-in role in the current workspace.' : 'Rename this role throughout the workspace.'} action={back}/>
+          description={canConfigure ? 'Manage this built-in role in the current workspace.' : 'Rename this role throughout the workspace.'} action={back}/>
         <div className="grid max-w-5xl gap-4">
           <BuiltinRoleForm workspace={wid} role={builtin}/>
-          {permissions && <BuiltinRolePermissions workspace={wid} role={builtin} {...permissions}/>}
-          {result?.error && <p role="status" className="notice warning">Role permissions are unavailable.</p>}
+          {permissions && <BuiltinRolePermissions workspace={wid} role={builtin} policy={permissions}/>}
+          {result && !permissions && <p role="status" className="notice warning">
+            {result.data && !result.error ? 'Apply the role section access database update to edit permissions.' : 'Role permissions could not load. Reload to try again.'}
+          </p>}
+          {!result && <p className="text-sm text-muted-foreground">Section access is managed by administrators.</p>}
         </div>
       </>
     }
     const role = roles.find(item=>item.role_id===editing)
     if (editing !== 'new' && (!z.uuid().safeParse(editing).success || !role)) notFound()
+    const result = await ctx.db.rpc('read_workspace_custom_role_editor',{wid,role_id:role?.role_id??'00000000-0000-0000-0000-000000000000'})
+    const policy = role ? customRoleEditor.safeParse(result.data).data : undefined
     return <>
       <PageHeading title={role ? 'Edit '+role.name : 'Create custom role'}
         description={role ? 'Changes apply to every member assigned this role.' : 'Choose the sections members can open with this role.'}
         action={back}/>
-      <CustomRoleForm workspace={wid} role={role}/>
+      {result.error || (role && !policy) ? <p role="status" className="notice warning">
+        {['PGRST202','42883'].includes(result.error?.code??'') ? 'Apply the role section access database update to edit permissions.' : 'Role permissions could not load. Reload to try again.'}
+      </p> : <CustomRoleForm workspace={wid} roleId={role?.role_id} role={policy}/>}
     </>
   }
 
@@ -110,7 +122,7 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
     <PageHeading title="Workspace roles" description="Browse built-in roles and create reusable access settings for your staff."
       action={<div className="flex flex-wrap gap-2">
         <Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(wid,'staff')}>Open Staff management</Link>
-        <Link className={buttonVariants({size:'lg'})} href={path+'?role=new'}><Plus aria-hidden="true"/> Create role</Link>
+        {editable && <Link className={buttonVariants({size:'lg'})} href={path+'?role=new'}><Plus aria-hidden="true"/> Create role</Link>}
       </div>}/>
     <div className="grid gap-4">
       <section className="panel" aria-labelledby="custom-roles">
@@ -125,17 +137,21 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
                 {role.features.filter(isWorkspaceFeature).map(feature=><span className="badge" key={feature}>{workspaceFeatures[feature].label}</span>)}
               </div>}
             </div>
-            <div className="flex flex-wrap gap-2">
+            {editable && <div className="flex flex-wrap gap-2">
               <Link className={buttonVariants({variant:'outline',size:'sm'})} href={path+'?role='+role.role_id} aria-label={'Edit '+role.name}>Edit role</Link>
               {role.member_count===0 ? <RecordRemovalDialog label="Delete role" accessibleLabel={'Delete '+role.name}
                 size="sm" pendingLabel="Deleting…" action={deleteCustomRole.bind(null,wid,role.role_id)}
                 description={<>Permanently delete <strong className="wrap-anywhere">{role.name}</strong>?</>}/>
                 : <small className="self-center text-muted-foreground">Reassign members to delete</small>}
-            </div>
+            </div>}
           </li>)}
         </ul> : <Empty title="No custom roles">Create a role to choose which sections members can open.</Empty>}
       </section>
-      <BuiltInRoles workspace={wid} roles={ctx.builtinRoles} editable={ctx.roleSettingsAvailable}/>
+      <Suspense fallback={<p role="status">Loading CRM permissions…</p>}>
+        <WorkspaceCrmRoles ctx={ctx}/>
+      </Suspense>
+      <PermissionGroups ctx={ctx} roles={roles}/>
+      <BuiltInRoles workspace={wid} roles={ctx.builtinRoles} editable={editable && ctx.roleSettingsAvailable} protectAdmin={ctx.role==='admin'}/>
     </div>
   </>
 }

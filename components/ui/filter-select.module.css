@@ -26,9 +26,9 @@
 }
 
 .popup[class] {
-  min-inline-size: min(12rem, var(--available-width, 100vw));
-  max-inline-size: var(--available-width, 100vw);
-  padding: .25rem;
+  inline-size: max-content;
+  min-inline-size: min(max(12rem, var(--anchor-width, 0px)), var(--available-width, 100vw));
+  max-inline-size: min(max(24rem, var(--anchor-width, 0px)), var(--available-width, 100vw));
 }
 
 .popup .item {
@@ -36,11 +36,6 @@
   grid-template-columns: minmax(0, 1fr) 1rem;
   gap: .75rem;
   align-items: center;
-}
-
-.popup .item[data-selected] { font-weight:550; }
-.popup .item[data-selected]:not([data-highlighted],:hover) {
-  background:color-mix(in oklab,var(--primary) 9%,var(--popover));
 }
 
 .option {
@@ -51,16 +46,11 @@
 .detail {
   display: block;
   margin-block-start: .125rem;
+  color:var(--muted-text);
 }
 
 .indicator {
   display: inline-flex;
   justify-content: center;
   color: var(--primary);
-}
-
-@media (pointer: coarse) {
-  .control .trigger, .popup .item {
-    min-block-size: 2.75rem;
-  }
 }

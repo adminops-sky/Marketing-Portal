@@ -1,5 +1,7 @@
 'use client'
 
+import type { PermissionGroup } from '@/lib/access-contracts'
+import { GroupChoices } from './permission-group-controls'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Dialog } from '@base-ui/react/dialog'
 import { KeyRound, UserCog, UserPlus, X } from 'lucide-react'
@@ -62,8 +64,9 @@ function StaffAccessFields({ role, roles, customRoles = [], departments, departm
   </>
 }
 
-export function StaffInviteDialog({ workspace, roles, departments, managers, allowSuperAdmin }: {
-  workspace: string; roles: BuiltinRoleOption[]; departments: Department[]; managers:(AssigneeOption & {role:string})[]; allowSuperAdmin:boolean
+export function StaffInviteDialog({ workspace, roles, departments, managers, allowSuperAdmin, groups=[], groupNotice, owner=false }: {
+  groups?:PermissionGroup[]; groupNotice?:ReactNode; owner?:boolean
+  workspace: string; roles: BuiltinRoleOption[]; departments: Department[]; managers:(AssigneeOption & {role:string;department?:string|null})[]; allowSuperAdmin:boolean
 }) {
   const [state, action] = useActionState(inviteStaff.bind(null,workspace),{})
   const [email, setEmail] = useState('')
@@ -74,7 +77,8 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   const [department, setDepartment] = useState('')
   const choices = allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles
   const eligibleManagers = role==='super_admin' ? managers.filter(manager=>manager.role==='super_admin')
-    : role==='md' ? managers.filter(manager=>['owner','admin'].includes(manager.role)) : managers
+    : role==='md' ? managers.filter(manager=>['owner','admin'].includes(manager.role)) : managers.filter(manager=>
+      ['owner','admin','md','super_admin'].includes(manager.role) || (owner && manager.role==='head') || (manager.department ?? '')===department)
   const [copied, setCopied] = useState<string>()
   const linkInput = useRef<HTMLInputElement>(null)
 
@@ -102,8 +106,10 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
         <div className="col-span-full"><Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field></div>
         <StaffAccessFields role={role} roles={choices} department={department} departments={departments}
           changeRole={setRole} changeDepartment={setDepartment}/>
-        <div className="col-span-full"><AssigneePicker key={role} label="Reports to" name="supervisor" options={eligibleManagers}
+        <div className="col-span-full"><AssigneePicker key={role+department} label="Reports to" name="supervisor" options={eligibleManagers}
           emptyLabel="No manager" placeholder="Search managers" triggerLabel="Show reporting managers"/></div>
+        {role!=='super_admin' && (groupNotice ? <div className="col-span-full">{groupNotice}</div>
+          : <GroupChoices groups={groups.filter(group=>!group.archived)}/>)}
         {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
         {state.link && <div className="col-span-full flex flex-col gap-2">
           {state.code && <Field label="Private invitation code · 48 hours">

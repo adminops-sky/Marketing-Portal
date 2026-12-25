@@ -55,14 +55,13 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
     </div>
     <fieldset className={styles.mappingSchedule}>
       <legend>Sync schedule</legend>
-      {source !== 'tag_manager' && <div>
+      <div>
         <Field label="History (days)">
           <Input name="history" type="number" inputMode="numeric" value={history} onChange={event => setHistory(event.target.value)}
             min={googleHistoryDays.min} max={googleHistoryDays.max} required {...invalidField('history')}/>
         </Field>
         {fieldError('history')}
-      </div>}
-      {source === 'tag_manager' && <input type="hidden" name="history" value={history}/>}
+      </div>
       <div>
         <Field label="Refresh interval (hours)">
           <Input name="refresh" type="number" inputMode="numeric" value={refresh} onChange={event => setRefresh(event.target.value)}
@@ -80,6 +79,7 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
       {fieldError('priorities')}
     </div>
     <div className={styles.actions}>
+      {mapping && resource.trim() !== mapping.resourceId && <p>Saving a different resource keeps the existing mapping and its history.</p>}
       <Submit name="intent" value="save">Save {mapping ? 'mapping' : 'client resource'}</Submit>
       {state.error && <p className={styles.warning} role="alert">{state.error}</p>}
       {state.saved && <p role="status">{state.saved === 'verified'

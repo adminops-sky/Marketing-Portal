@@ -13,3 +13,10 @@ test('ratios use components and preserve a zero denominator as unknown', () => {
   assert.equal(presentMetrics('search_console', { impressions: 4, clicks: 1, positionWeight: 10 }).position, 2.5)
   assert.equal(presentMetrics('search_console', { impressions: 0, clicks: 0, positionWeight: 0 }).ctr, null)
 })
+
+test('Ads uses provider interactions and reporting currency, leaving missing value and ROAS unavailable', () => {
+  const metrics = presentMetrics('ads', {spend: 300, clicks: 60, impressions: 1000, conversions: 5, interactions:100, conversionValue:600})
+  assert.deepEqual([metrics.cpc, metrics.cpm, metrics.ctr, metrics.conversionRate, metrics.roas], [5,300,6,5,2])
+  assert.equal(presentMetrics('ads',{spend:300}).roas, null)
+  assert.equal(presentMetrics('ads',{spend:0,conversionValue:0}).roas, null)
+})

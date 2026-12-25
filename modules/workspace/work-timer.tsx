@@ -89,9 +89,9 @@ export function WorkTimer({ wid, current, children }: {
     void command('start',null,form)
   }
 
-  return <section className="panel" aria-labelledby="work-timers">
-    <header className="panel-header"><div><h2 id="work-timers">Task timers</h2>
-      <p>{timers.length ? timers.length + (timers.length === 1 ? ' active timer' : ' active timers') : 'Choose a task to start or resume its timer.'}</p>
+  return <section className="panel" aria-label="Task timers">
+    <header className="panel-header"><div><h2>Task timers</h2>
+      {timers.length>0 && <p>{timers.length} active {timers.length===1 ? 'timer' : 'timers'}</p>}
     </div></header>
     {timers.length > 0 && <ul className={styles.activeTimers}>
       {timers.map(timer => <li key={timer.id} aria-busy={pending?.id === timer.id}>
@@ -110,9 +110,9 @@ export function WorkTimer({ wid, current, children }: {
         </div>
       </li>)}
     </ul>}
-    {children && <form ref={setupForm} className="form-grid" method="post" onSubmit={start} aria-label="Start a task timer">
-      <Fragment key={formVersion}>{children}</Fragment>
-      <div className="form-actions"><Button type="submit" size="lg" disabled={!!pending}><Play aria-hidden="true"/>Start or resume timer</Button></div>
+    {children && <form ref={setupForm} className={styles.timerForm} method="post" onSubmit={start} aria-label="Start a task timer">
+        <Fragment key={formVersion}>{children}</Fragment>
+        <div><Button type="submit" size="lg" disabled={!!pending}><Play aria-hidden="true"/>Start or resume timer</Button></div>
     </form>}
     {error && <p className={styles.timerFeedback + ' px-4 pb-3'} role="alert"><CircleAlert size={16} aria-hidden="true"/>{error}</p>}
     <p className={notice ? styles.timerFeedback + ' px-4 pb-3' : 'sr-only'} role="status">{pending ? pendingLabels[pending.command] : notice}</p>

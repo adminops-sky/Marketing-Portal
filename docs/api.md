@@ -12,11 +12,15 @@ Every workspace page and action verifies the Supabase session and current worksp
 | Campaigns | Create, edit, start, or stop a campaign | Owner, admin or manager. Meta campaign imports require an owner or admin and use ad-account read access. |
 | Sources | Register, approve, collect now, or schedule | Analysts and managers can register. Owners and admins approve sources and control collection. Manual collection requires a saved key and available budget. Supabase handles scheduled collection. Continuations use a private cursor. |
 | Signals | Search, review, and configure automatic topic rules | New evidence is matched against workspace keyword phrases. The worker uses the selected Gemini, GPT, or Claude provider for unmatched text when configured. |
+| Owned accounts | `GET /api/auth/tiktok/login?workspace=<uuid>` and `GET /api/auth/tiktok/callback` | Full portfolio access with owner or admin privileges. Confirm the returned profile in Brand Portfolio. |
+| Company snapshots | `POST /api/internal/meta/snapshots` | Server scheduler with the configured bearer secret. Handles legacy Meta and selected company accounts. |
+| Google reporting | `POST /api/internal/google/sync` | Server scheduler with the Google worker secret. Claims up to three active resources. |
+| Google CSV | `GET /api/google/export` with `workspace`, `client`, `mapping`, `source`, `from` and `to` | Full account access and visible resource. Supply IDs, an active source and an inclusive ISO date range of 1–92 days. |
 | Meta Graph | Authorize managed Pages through OAuth, a User token, or a Page token | Owners and admins with the relevant features can connect. A submitted Page token is matched to the supplied Page ID and stored in Vault. |
 | MCP | Read workspace summaries and manage approved workspace records and competitor classifications | An OAuth grant and current feature access are required. Writes also require an explicit management grant from a workspace Owner or Admin with Full access. |
-| Time | Start, pause, resume, stop and record a completed window | Own time only. One active entry regardless of workspace. Manual overlap checks hold the same user lock. |
+| Time | Start, pause, resume, stop and record a completed window | Own time only. The live timer requires a task. One active entry per user, workspace and task. Timers on different tasks can run concurrently. Manual overlap checks hold the same user lock. |
 | Reports | Generate a fixed snapshot | Analyst or manager. New reports use local calendar days and freeze their exact observation window and source set. |
-| GET `/w/{workspace}/reports/{report}/export` | Download CSV | Analyst or manager. Scope checked again at download. |
+| GET `/w/{workspace}/reports/{report}/export` | Download CSV | Owner, Admin, Head, Manager, Analyst or MD with Reports access. Scope checked again at download. |
 | Collector | Claim and finish an operation | Portal server and Supabase Edge Function with service-role access. Validates rights and writes idempotently. |
 
 Current pages use framework Server Actions. The future versioned REST surface in the audit remains a design reference.

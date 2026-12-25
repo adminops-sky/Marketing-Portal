@@ -10,6 +10,6 @@ export function DashboardRangeRegion({ctx,section,query,render}:{
   const {period,selection}=initialSectionPeriod(section,query)
   return <DashboardRangeSlot key={ctx.workspace.id+':'+ctx.user+':'+section+':'+selection}
     workspace={ctx.workspace.id} viewer={ctx.user} section={section} selection={selection} period={period}>
-    <Suspense fallback={<p className="p-4 text-sm" role="status">Loading section…</p>}>{render(period)}</Suspense>
+    <Suspense fallback={<p data-dashboard-loading="" className="p-4 text-sm" role="status">Loading section…</p>}>{render(period)}</Suspense>
   </DashboardRangeSlot>
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { ConfirmAction } from '@/modules/workspace/record-controls'
 import Image from 'next/image'
 import { ImagePlus } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -44,7 +45,7 @@ function PhotoFields({ replacing }: { replacing: boolean }) {
             setError(selected && !valid ? 'Choose a JPG, PNG or WebP image no larger than 3 MB.' : null)
           }}/>
       </label>
-      {replacing && !photo && <Button name="intent" value="remove" type="submit" variant="ghost" size="lg">Remove photo</Button>}
+      {replacing && !photo && <ConfirmAction name="intent" value="remove" label="Remove photo" variant="ghost" description="Remove your profile photo? Your initials will appear instead."/>}
       <small id={hintId}>JPG, PNG or WebP, up to 3 MB</small>
     </div>
     {error && <p className={styles.photoError} role="alert">{error}</p>}

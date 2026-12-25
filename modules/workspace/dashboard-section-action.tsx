@@ -6,7 +6,7 @@ import { requireWorkspace } from './session'
 import { canOpenWorkspaceView } from './navigation'
 import { taskOperators } from './contracts'
 import { ManagerSection, managerSections } from './manager-overview'
-import { PersonalSection, personalSections } from './overview'
+import { PersonalSection, personalSections } from './personal-section'
 
 export async function changeDashboardRange(workspace:string,viewer:string,section:DashboardSection,selection:string,search:string) {
   if (!z.uuid().safeParse(workspace).success || !Object.hasOwn(dashboardSections,section) ||

@@ -35,3 +35,23 @@ test('public setup resend shows administrator instructions and no delivery form'
     await browser.close()
   }
 })
+
+test('default recovery email session stays private and can reset via the isolated client',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const page=await browser.newPage()
+    page.setDefaultTimeout(5000)
+    const path='/auth/reset-password'
+    await page.goto(new URL(path+'#type=invite&refresh_token=fixture-recovery-only',origin).href)
+    assert.equal(await page.locator('form').count(),0)
+    await page.goto('about:blank')
+    await page.goto(new URL(path+'#type=recovery&refresh_token=fixture-recovery-only',origin).href)
+    await page.locator('#reset-email').fill('portal-search@fixture.test')
+    await page.locator('#new-password').fill('fixture-new-password')
+    await page.locator('#confirm-password').fill('fixture-new-password')
+    assert.equal(new URL(page.url()).hash,'')
+    await page.getByRole('button',{name:'Set new password'}).click()
+    await page.waitForURL(url=>url.search==='?notice=updated')
+    assert.ok(!(await page.context().cookies()).some(c=>c.name.startsWith('sb-')))
+  } finally {await browser.close()}
+})

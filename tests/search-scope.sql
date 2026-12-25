@@ -36,4 +36,32 @@ begin
   if (select title from public.portal_search_entities(wid,'c7500000-0000-4000-8000-000000000001','task',20,0))<>'Launch'
     then raise exception 'An authorized exact task ID was not resolved'; end if;
 end $$;
+-- A new earlier result cannot shift an existing page. Equal labels are ordered
+-- by type, then ID, even if the previous page's row has since been removed.
+reset role;
+insert into public.tasks(id,workspace_id,project_id,created_by,assignee,title,status)
+select ('c7500000-0000-4000-8000-00000000000'||n)::uuid,workspace_id,project_id,created_by,assignee,
+  case n when 4 then 'Launch' when 5 then 'Launch plan' else 'Q4 launch' end,'todo'
+from public.tasks cross join generate_series(4,6) n where id='c7500000-0000-4000-8000-000000000001';
+set local role authenticated;
+do $$
+declare
+ wid uuid:='c7300000-0000-4000-8000-000000000001';
+ first_id uuid:='c7500000-0000-4000-8000-000000000001';
+begin
+ if (select entity_id from public.portal_search_page(wid,'launch','all',1,null,null,null,null)) is distinct from first_id
+    then raise exception 'Exact match order changed'; end if;
+ if (select array_agg(right(entity_id::text,1)) from public.portal_search_page(wid,'launch','task',20,0,'Launch','task',first_id))
+   is distinct from array['4','5','6'] then raise exception 'Task page skipped a tie or included forbidden tasks'; end if;
+ if (select array_agg(match_rank) from public.portal_search_page(wid,'launch','all',20,1,'Launch plan','project','c7400000-0000-4000-8000-000000000001'))
+   is distinct from array[1,2] then raise exception 'Cross-kind ordering failed'; end if;
+ if exists(select from public.portal_search_page('c7300000-0000-4000-8000-000000000002','launch','all',20,null,null,null,null))
+    then raise exception 'Search leaked another workspace'; end if;
+ if exists(select from public.portal_search_page(wid,'%%','all',20,null,null,null,null))
+    then raise exception 'Search accepted wildcards'; end if;
+ begin
+   perform public.portal_search_page(wid,'launch','task',20,1,null,'task',first_id);
+   raise exception 'Incomplete cursor accepted';
+ exception when invalid_parameter_value then null; end;
+end $$;
 rollback;

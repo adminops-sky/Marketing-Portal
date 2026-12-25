@@ -178,14 +178,17 @@ export default async function PlatformUsers({searchParams}:{
               {(row.editable || scopedRemoval || (row.deletable && row.email)) && <div className={styles.userActions}>
                 {row.editable && <Link href={path({edit:row.member_id})} className={buttonVariants({variant:'outline',size:'sm'})}
                   aria-label={'Edit '+name}><Pencil aria-hidden="true"/>Edit</Link>}
+                {scopedRemoval && actualRoles.get(row.member_id)!=='owner' && row.member_role!=='super_admin' &&
+                  <Link href={'/w/'+wid+'/settings/team?access='+row.member_id} className={buttonVariants({variant:'outline',size:'sm'})}
+                    aria-label={'Permission groups for '+name}>Permission groups</Link>}
                 {scopedRemoval && <StaffRowActions name={name} removalActions={scopedRemoval}>{null}</StaffRowActions>}
-                {row.deletable && row.email && (ctx ? <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete '+name}
+                {row.deletable && row.email && (ctx ? <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete account for '+name}
                   size="sm" pendingLabel="Deleting…" confirmationEmail={row.email} action={removePlatformUser.bind(null,wid,row.member_id)}
                   description={<>Permanently delete the sign-in and profile for <strong><bdi>{name}</bdi></strong>? Shared work is kept, but personal time entries and completion history are removed. Transfer sole ownership before deletion.</>}/>
                   : <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
                     size="sm" pendingLabel="Revoking…" confirmationEmail={row.email} action={revokeSuperAdmin.bind(null,row.member_id)}
                     description={<><bdi>{name}</bdi> will lose platform-wide access. They’ll become a Member in each workspace. Ownership and sign-in stay intact.</>}/>)}
-                {!ctx && row.deletable && row.email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Permanently delete '+name}
+                {!ctx && row.deletable && row.email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Permanently delete account for '+name}
                   size="sm" triggerVariant="ghost" confirmationEmail={row.email} pendingLabel="Deleting…"
                   action={removePlatformUser.bind(null,null,row.member_id)}
                   description={<>Permanently delete <bdi>{name}</bdi>’s sign-in and personal account, including personal time entries and completion history? Transfer any sole ownership before deleting.</>}/>}

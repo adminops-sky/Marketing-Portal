@@ -1,7 +1,8 @@
+import { socialApps } from '@/modules/meta/app-config'
 import { redirect } from 'next/navigation'
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { getMetaConfig, metaCallbackPath, metaLoginUrl, metaPortfolioPath, metaStateSeconds, sealMetaState } from '@/modules/meta/oauth'
+import { metaCallbackPath, metaLoginUrl, metaPortfolioPath, metaStateSeconds, sealMetaState } from '@/modules/meta/oauth'
 import { metaDatabase } from '@/modules/meta/server'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
@@ -12,7 +13,7 @@ export async function GET(request: NextRequest) {
   const workspace = input.data
   const ctx = await requireWorkspaceFeature(workspace,'portfolio','full')
   if (!sourceAdmins.includes(ctx.role)) return new Response('Workspace unavailable', { status: 404 })
-  const config = getMetaConfig(process.env)
+  const config = (await socialApps()).meta
   if (!config || !metaDatabase()) redirect(metaPortfolioPath(workspace, 'setup'))
 
   const session = z.uuid().safeParse(ctx.sessionId)

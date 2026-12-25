@@ -1,3 +1,4 @@
+import type { Settings as CrmSettings, Viewer as CrmViewer, Change as CrmChange } from '../modules/crm/roles'
 import type { Database, Json } from './database.types'
 
 type Functions = Database['public']['Functions']
@@ -5,7 +6,7 @@ type ClassifierProvider = 'gemini' | 'openai' | 'anthropic'
 type GoogleMappingRow = {
   id:string; workspace_id:string; client_id:string; source:string; resource_id:string; resource_name:string;
   manager_id:string|null; timezone:string|null; currency:string|null; history_days:number; refresh_hours:number;
-  priorities:string; sync_enabled:boolean; status:string; last_success_at:string|null
+  priorities:string; sync_enabled:boolean; status:string; last_success_at:string|null; last_error_code:string|null; last_request_id:string|null
 }
 type StaffInvitationLifecycle = {
   workspace_id:string;workspace_name:string;email:string;display_name:string;member_role:string;department_code:string|null;
@@ -23,6 +24,9 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
   public: Omit<Database['public'], 'Functions' | 'Tables'> & {
     Tables: Omit<Database['public']['Tables'], 'campaigns' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
       portal_notification_wakeups: { Row:{viewer:string;changed_at:string}; Insert:never; Update:never; Relationships:[] }
+      crm_leads: { Row:{workspace_id:string;id:string;source:string;interest:string|null;received_at:string;
+        owner_id:string|null;team:string;pending:boolean;released:boolean}; Insert:never; Update:never; Relationships:[] }
+      crm_workspace_access: { Row:{workspace_id:string;user_id:string;role_code:string}; Insert:never; Update:never; Relationships:[] }
       google_report_settings: { Row:{workspace_id:string;enabled:boolean}; Insert:never; Update:never; Relationships:[] }
       google_report_mappings: { Row:GoogleMappingRow; Insert:never; Update:never; Relationships:[] }
       sync_runs: Database['public']['Tables']['sync_runs'] & {
@@ -52,9 +56,58 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       | 'read_agent_workspace' | 'assign_workspace_task' | 'set_member_department' | 'log_cairo_time'
       | 'start_time_entry' | 'review_time_entry' | 'save_time_account' | 'start_account_time_entry'
       | 'log_account_cairo_time' | 'time_insights' | 'finish_rate_limited_collection_page'
-      | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & {
+      | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & import('./portal-admin-types').PortalAdminFunctions & import('./access-contracts').AccessFunctions & import('../modules/meta/social-contracts').SocialFunctions & {
+      process_crm_automation: {Args:Record<never,never>;Returns:number}
+      crm_automation: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/automation-form').AutomationState}
+      crm_export_leads: {Args:{wid:string;ids:string[]};Returns:import('../modules/crm/report-data').ExportRow[]}
+      crm_meta_status: {Args:{wid:string}; Returns:import('../modules/crm/meta-types').MetaStatus}
+      crm_meta_manage: {Args:{wid:string;actor:string;cmd:Record<string,unknown>};Returns:boolean}
+      crm_channel_bindings:{Args:{accounts:string[];verifier:string|null};Returns:import('../modules/crm/meta-types').ChannelBinding[]}
+      crm_meta_bindings: {Args:{accounts:string[]};Returns:import('../modules/crm/meta-types').StoredPage[]}
+      claim_crm_conversion: {Args:Record<never,never>;Returns:import('../modules/crm/meta-types').ConversionJob|null}
+      complete_crm_conversion: {Args:{job:string;lease:string;result:string};Returns:boolean}
+      crm_reports: {Args:{wid:string;month?:string;download?:boolean};Returns:import('../modules/crm/report-data').ReportData}
+      process_crm_deadlines: {Args:Record<never,never>;Returns:number}
+      crm_social: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/social-types').SocialData }
+      crm_social_receive: { Args:{wid:string;kind:string;acct:string;payload:Record<string,unknown>};Returns:{status:string} }
+      crm_wa: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/whatsapp-settings').WhatsAppData }
+      crm_wa_event: { Args:{wid:string;number_id:string;payload:Record<string,unknown>};Returns:{status:string} }
+      crm_staff_alerts: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/staff-alerts-types').AlertSettings}
+      claim_crm_staff_alert: {Args:{bindings:Record<string,string[]>};Returns:import('../modules/crm/staff-alerts-types').StaffJob|null}
+      complete_crm_staff_alert: {Args:{job:string;result:string};Returns:boolean}
+      crm_staff_push_target: {Args:{actor:string;address:string};Returns:string|null}
+      crm_intake: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/intake-types').IntakeData | import('../modules/crm/intake-types').IntakeResult }
+      crm_receive: { Args:{secret:string;payload:Record<string,unknown>}; Returns:{status:string} }
+      crm_recycle: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/recycle').RecoveryPage | {id:string} }
+      crm_context: { Args:{wid:string}; Returns:CrmViewer | null }
+      crm_settings: { Args:{wid:string}; Returns:CrmSettings }
+      crm_update: { Args:{wid:string;expected:string;change:CrmChange}; Returns:undefined }
+      crm_ai: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/assistant').Settings | import('../modules/crm/assistant').Run | {run:string}}
+      crm_workflow_options: { Args:{wid:string}; Returns:Pick<import('../modules/crm/journey').Desk,'config'|'roles'> }
+      crm_list_desk: { Args:{wid:string;section:string;term:string;group_name:string;page_index:number}; Returns:import('../modules/crm/journey').Desk }
+      crm_desk: { Args:{wid:string}; Returns:import('../modules/crm/journey').Desk }
+      crm_command: { Args:{wid:string;token:string;cmd:import('../modules/crm/journey').Command}; Returns:{id?:string} }
+      crm_record: { Args:{wid:string;lead:string;purpose:'read'}; Returns:import('../modules/crm/journey').Lead | null }
+      crm_queue: { Args:{wid:string}; Returns:{id:string;source:string;interest:string|null;received_at:string}[] }
+      crm_queue_action: { Args:{wid:string;lead:string;action:'claim'|'release'}; Returns:boolean }
       pending_account_workspace_options: { Args:{requested_members:string[]}; Returns:{member_id:string;workspace_id:string;workspace_name:string}[] }
       approve_workspace_account: { Args:{wid:string;member:string}; Returns:undefined }
+      portal_search_page: { Args:{wid:string;query_text:string;search_kind:string;result_limit:number;
+        after_rank:number|null;after_title:string|null;after_kind:string|null;after_id:string|null};
+        Returns:{entity_kind:'task'|'project'|'client';entity_id:string;title:string;match_rank:number}[] }
+      personal_dashboard_totals: { Args:{wid:string;show_listening:boolean;show_projects:boolean}; Returns:{
+        projects:number|null;sources:number|null;signals?:number;negative?:number;review_queue?:number
+      }|null }
+      can_delete_workspace: { Args:{wid:string}; Returns:boolean }
+      portal_shell_context: { Args:{wid:string}; Returns:{
+        workspaces:{id:string;name:string}[]; custom_role:string|null; demo:boolean; can_create:boolean; can_delete?:boolean
+      }|null }
+      portal_workspace_context: { Args:{wid:string}; Returns:{
+        workspace:{id:string;name:string}; platform:boolean; display_name:string|null
+        membership:{role:string;department_code:string|null}|null
+        features:{feature:string;allowed:boolean;access_level:'view'|'editor'|'full'}[]
+        roles:{role_code:string;name:string;archived:boolean}[]
+      }|null }
       portal_search_entities: { Args:{wid:string;query_text:string;search_kind:string;result_limit:number;result_offset:number};
         Returns:{entity_kind:string;entity_id:string;title:string}[] }
       time_log_duration: { Args:{wid:string;period_code:string;scope_code:string;kind_filter:string;status_filter:string;
@@ -71,6 +124,12 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       complete_staff_invitation_delivery: { Args:{job:string;claim:string;result:string;delay_seconds:number|null}; Returns:boolean }
       reserve_staff_invitation_delivery: { Args:{wid:string;invite_code:string}; Returns:{delivery_id:string;recipient:string}[] }
       finish_staff_invitation_delivery: { Args:{delivery:string;result:string}; Returns:undefined }
+      platform_pending_invitations: { Args:{wid:string|null;stage:string;search_text:string;page_number:number}; Returns:{
+        invitation_id:string; workspace_id:string; workspace_name:string; email:string; member_role:string
+        invited_at:string|null; expires_at:string; onboarding:string; delivery:string; can_resend:boolean
+      }[] }
+      cancel_pending_invitations: { Args:{requested:{wid:string;target:string;expiry:string}[]}; Returns:number }
+      manage_pending_invitation: { Args:{wid:string;target:string;expected_expiry:string;operation:'cancel'|'resend'}; Returns:string }
       rotate_staff_setup_invitation: { Args:{wid:string;target:string}; Returns:string }
       command_center_period_analytics: { Args: { wid:string; period_unit:string; anchor_day:string }; Returns:Json }
       dashboard_listening_activity: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
@@ -90,6 +149,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         delivery_status:string|null;can_resend:boolean
       })[]}
       staff_invitation_lifecycle: {Args:{wid:string|null};Returns:StaffInvitationLifecycle[]}
+      search_invitation_workspaces: {Args:{term:string;after_id:string|null};Returns:{id:string;name:string}[]}
       platform_invitation_workspaces: {Args:Record<PropertyKey,never>;Returns:{id:string;name:string}[]}
       platform_unfinished_invitation_accounts: {Args:Record<PropertyKey,never>;Returns:{
         invitation_id:string;workspace_id:string;workspace_name:string;member_id:string;email:string;created_at:string
@@ -165,6 +225,9 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       change_signal_sentiment: { Args: { wid:string;operation:string;sentiment_code:string;expected_name:string;sentiment_name:string }; Returns:undefined }
       command_center_analytics: { Args: { wid:string }; Returns:Json }
       management_advisor_kpis: { Args: { wid:string }; Returns:Json }
+      management_advisor_settings: { Args:{
+        wid:string;next_instructions:string|null;next_criteria:string|null;next_priority:string|null
+      }; Returns:Json }
       management_advisor_pilot: { Args: { wid:string; next_enabled:boolean|null }; Returns:boolean }
       can_administer_accounts: { Args: Record<PropertyKey, never>; Returns: boolean }
       delete_my_account: { Args: { confirmation:string }; Returns: undefined }
@@ -275,8 +338,17 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       staff_function_access: { Args:{wid:string;member:string}; Returns:{section:string;target:string;label:string;blocked:string[]}[] }
       save_staff_function_access: { Args:{wid:string;member:string;overrides:Json;levels:Json;changes:Json}; Returns:undefined }
       save_staff_section_access: { Args:{wid:string;member:string;overrides:Json;levels?:Json}; Returns:undefined }
-      workspace_feature_access: { Args:{wid:string}; Returns:{feature:string;allowed:boolean;access_level?:'view'|'editor'|'full'}[] }
+      workspace_feature_access: { Args:{wid:string}; Returns:{feature:string;allowed:boolean;access_level:'view'|'editor'|'full'}[] }
       read_workspace_builtin_permissions: { Args:{wid:string;builtin_role:string}; Returns:Json }
+      save_workspace_builtin_section_access: {
+        Args:{wid:string;builtin_role:string;sections:Json;restrict_writes:boolean;levels:Json;expected:Json}
+        Returns:undefined
+      }
+      read_workspace_custom_role_editor: { Args:{wid:string;role_id:string}; Returns:Json }
+      save_workspace_custom_section_access: {
+        Args:{wid:string;role_id:string|null;role_name:string;role_access:'view'|'editor'|'full';allowed_features:string[];levels:Json;expected:Json}
+        Returns:string
+      }
       save_workspace_builtin_permissions: { Args:{wid:string;builtin_role:string;sections:Json;restrict_writes:boolean}; Returns:undefined }
       save_workspace_builtin_role: {
         Args: { wid: string; builtin_role: string; role_name: string | null; archive_role: boolean | null }

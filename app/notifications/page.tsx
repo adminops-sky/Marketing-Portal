@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { z } from 'zod'
 import { Brand } from '@/components/brand'
-import { Field } from '@/components/fields'
+import { FormSelect } from '@/components/ui/filter-select'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { authenticatedSession } from '@/lib/supabase'
 import { notificationAreaLabels, notificationAreas } from '@/modules/notifications/contracts'
@@ -101,7 +101,7 @@ export default async function Notifications({searchParams}:{searchParams:Promise
       <h1>Notifications</h1>
       {query.preferences==='failed' && <p role="alert">Could not save preferences. Try again.</p>}
       {query.preferences==='saved' && <p role="status">Preferences saved.</p>}
-      <p>Notifications are kept for 30 days after they’re created.</p>
+      <p>Kept for 30 days</p>
     </div>
     <section className="panel" aria-label="Notification history">
       <div className={styles.historyTools}>
@@ -114,19 +114,17 @@ export default async function Notifications({searchParams}:{searchParams:Promise
         </nav>
         <form action="/notifications" method="get" className={styles.historyFilters}>
           <input type="hidden" name="state" value={filter}/>
-          <Field label="Type"><select name="type" defaultValue={area ?? ''} key={area ?? ''}>
-            <option value="">All types</option>
-            {notificationAreas.map(type=><option key={type} value={type}>{notificationAreaLabels[type]}</option>)}
-          </select></Field>
-          <Field label="Date"><select name="range" defaultValue={range} key={range}>
-            <option value="30">Last 30 days</option>
-            <option value="7">Last 7 days</option>
-            <option value="1">Last 24 hours</option>
-          </select></Field>
+          <FormSelect label="Type" name="type" defaultValue={area ?? ''} options={[
+            {value:'',label:'All types'},
+            ...notificationAreas.map(type=>({value:type,label:notificationAreaLabels[type]})),
+          ]}/>
+          <FormSelect label="Date" name="range" defaultValue={range} options={[
+            {value:'30',label:'Last 30 days'},{value:'7',label:'Last 7 days'},{value:'1',label:'Last 24 hours'},
+          ]}/>
           <Button variant="outline" type="submit">Apply filters</Button>
         </form>
       </div>
-      {page ? <NotificationHistory key={path(filter,before)} page={page} filter={filter}/> :
+      {page ? <NotificationHistory key={path(filter,before)} page={page} filter={filter} filtered={!!area || range!=='30' || !!before}/> :
         <p className={styles.feedback} role="alert">Notifications could not be loaded. <Link className="quiet-link" href={path(filter,before)}>Try again</Link></p>}
       {(before || page?.next) && <nav className={styles.historyPagination} aria-label="Notification pages">
         {before && <Link className={buttonVariants({variant:'outline'})} href={path()}>Newest notifications</Link>}

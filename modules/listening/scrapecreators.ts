@@ -141,7 +141,13 @@ export function providerRetrySeconds(value: string | null) {
   return Number.isFinite(seconds) ? Math.min(3600, Math.max(0, seconds)) : 0
 }
 
-export async function collectPage(platform: Platform, rawReference: string, key: string, request: typeof fetch = fetch, cursor: string | null = null, parentUrl?: string): Promise<CollectionResult> {
+export function collectionDeadline(signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(20_000)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+export async function collectPage(platform: Platform, rawReference: string, key: string, request: typeof fetch = fetch,
+  cursor: string | null = null, parentUrl?: string, signal?: AbortSignal): Promise<CollectionResult> {
   if (platform === 'tiktok') throw new Error('TikTok sources use CreatorCrawl.')
   const reference = validateReference(platform, rawReference)
   const commentUrl = parentUrl ? safeLink(parentUrl) : null
@@ -153,12 +159,12 @@ export async function collectPage(platform: Platform, rawReference: string, key:
     if (platform !== 'instagram') url.searchParams.set('sort', 'all')
   } else url.searchParams.set(parameter, platform === 'facebook_page' ? 'https://www.facebook.com/' + reference : reference)
   if (cursor) url.searchParams.set(platform === 'instagram' && !commentUrl ? 'next_max_id' : 'cursor', cursor)
-  const response = await request(url, { headers: { 'x-api-key': key }, signal: AbortSignal.timeout(20_000), redirect: 'error' })
+  const response = await request(url, { headers: { 'x-api-key': key }, signal: collectionDeadline(signal), redirect: 'error' })
   const payload = providerEnvelope.safeParse(await response.json().catch(() => undefined))
   const data = payload.data
   const empty = (coverage: Coverage): CollectionResult => ({ coverage, credits: data?.credits_charged ?? null, items: [], cursor: null })
   if (response.status === 402) return empty('credits_exhausted')
-  if (response.status === 403 || data?.errorStatus === 403) return empty('restricted')
+  if (response.status === 401 || response.status === 403 || data?.errorStatus === 401 || data?.errorStatus === 403) return empty('restricted')
   if (response.status === 404 || data?.errorStatus === 404) return empty('unavailable')
   if (response.status === 429 || data?.errorStatus === 429) return { ...empty('failed'), retryAfter: providerRetrySeconds(response.headers.get('Retry-After')) || 30 }
   if (!response.ok || !data || data.success === false || data.error) return empty('failed')

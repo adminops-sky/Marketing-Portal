@@ -1,3 +1,5 @@
+import { ReportsTo } from './reporting-lines'
+import { PermissionGroups } from './permission-groups'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
@@ -26,7 +28,8 @@ export async function ownerStaffWorkload(ctx: Context, members: string[]) {
 }
 
 export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<string,string|string[]|undefined>}) {
-  if (ctx.role!=='owner' || !ctx.features.includes('staff')) notFound()
+  if (!['owner','admin'].includes(ctx.role) || !ctx.features.includes('staff')) notFound()
+  const editable = ctx.role==='owner'
   const wid = ctx.workspace.id
   const filters = new URLSearchParams()
   if (typeof query.department==='string' && /^[A-Z][A-Z0-9]{1,7}$/.test(query.department)) filters.set('department',query.department)
@@ -36,12 +39,12 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
   const departments = await ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid)
     .order('is_core',{ascending:false}).order('name')
   return <>
-    <PageHeading title="Departments" description="Manage the departments used in staff, tasks, and account assignments."
+    <PageHeading title="Departments" description="Departments used in staff, tasks, and account assignments."
       action={<div className={styles.departmentActions}>
         <Link className={buttonVariants({variant:'outline',size:'lg'})} href={rosterPath}>
           <ArrowLeft aria-hidden="true"/>Back to staff
         </Link>
-        {!departments.error && <DetailSheet key={departments.data.map(({code})=>code).join(',')} primary
+        {editable && !departments.error && <DetailSheet key={departments.data.map(({code})=>code).join(',')} primary
           title="Add department" description="Give the department a name and a short code."
           label={<><Plus aria-hidden="true"/>Add department</>}>
           <RecordEditForm action={saveOwnerDepartment.bind(null,wid,true,rosterQuery)} kind="department" submitLabel="Add department">
@@ -59,7 +62,7 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
           <span className="badge">{department.code}</span>
           <strong dir="auto">{department.name}</strong>
         </div>
-        <div className={styles.departmentActions}>
+        {editable && <div className={styles.departmentActions}>
           <DetailSheet key={department.name} title="Edit department" description={department.name}
             label={<><Pencil aria-hidden="true"/>Edit</>} accessibleLabel={'Edit department '+department.name} triggerSize="sm">
             <RecordEditForm action={saveOwnerDepartment.bind(null,wid,false,rosterQuery)} kind="department" submitLabel="Save changes">
@@ -69,7 +72,7 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
           </DetailSheet>
           <DeleteRecordDialog kind="department" name={department.name} size="sm" action={deleteDepartment.bind(null,wid,department.code,rosterQuery)}
             description="Departments with assigned members or pending invitations must be cleared first."/>
-        </div>
+        </div>}
       </li>)}
       </ul>}
     </section>
@@ -104,9 +107,11 @@ export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Cont
   const candidates = (await staffManagerOptions(ctx,departmentNames) ?? []).filter(manager=>eligible.has(manager.id))
   const stats = workload.data[0]
   if (stats?.reports_to && !eligible.has(stats.reports_to)) {
-    candidates.push({id:stats.reports_to,name:stats.supervisor_name || 'Current manager',role:'',detail:''})
+    candidates.push({id:stats.reports_to,department:null,name:stats.supervisor_name || 'Current manager',role:'',detail:''})
   }
   return <>{heading}
+    <ReportsTo ctx={ctx} member={member}/>
+    {member!==ctx.user && person.member_role!=='owner' && person.member_role!=='super_admin' && <PermissionGroups ctx={ctx} member={member}/>}
     <section className="panel">
       <header className="panel-header"><h2>Profile and workload</h2></header>
       <form action={saveOwnerStaffDetails.bind(null,wid,member,returnQuery)} className="form-grid">

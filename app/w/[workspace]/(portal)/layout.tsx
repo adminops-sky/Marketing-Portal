@@ -1,30 +1,26 @@
+import { Toaster } from '@/components/ui/sonner'
+import { crmAccess } from '@/modules/crm/access'
 import { cookies } from 'next/headers'
 import type { ReactNode } from 'react'
 import { RefreshAccess } from '@/modules/workspace/refresh-access'
 import { WorkspaceShell } from '@/components/workspace-shell'
 import { getGoogleReportAccess } from '@/modules/google/server'
-import { workspaceList } from '@/modules/workspace/data'
-import { canAdministerAccounts, requireWorkspace } from '@/modules/workspace/session'
+import { workspaceShellContext } from '@/modules/workspace/data'
+import { requireWorkspace } from '@/modules/workspace/session'
 
 export default async function PortalLayout({children,params}: {
   children:ReactNode; params:Promise<{workspace:string}>
 }) {
   const { workspace } = await params
   const ctx = await requireWorkspace(workspace)
-  const [workspaces,jar,customRole,demoWorkspace,googleReports,canCreate] = await Promise.all([
-    workspaceList(ctx),
-    cookies(),
-    ctx.platformAdmin ? null : ctx.db.rpc('workspace_member_custom_roles',{wid:workspace,member_ids:[ctx.user]}),
-    ctx.db.rpc('my_demo_workspace'),
-    getGoogleReportAccess(ctx),
-    canAdministerAccounts(),
-  ])
-  return <WorkspaceShell canCreate={canCreate} workspace={ctx.workspace} workspaces={workspaces} features={ctx.features}
+  const [shell,jar,googleReports,crm] = await Promise.all([workspaceShellContext(ctx),cookies(),getGoogleReportAccess(ctx),crmAccess(ctx)])
+  return <WorkspaceShell canDelete={shell.can_delete ?? ctx.role==='owner'} canCreate={shell.can_create} workspace={ctx.workspace} workspaces={shell.workspaces} features={ctx.features}
     initialOpen={jar.get('sidebar_state')?.value!=='false'} role={ctx.role} email={ctx.email} displayName={ctx.displayName}
-    avatarRevision={ctx.avatarRevision} viewerId={ctx.user} platformAdmin={ctx.platformAdmin} demo={demoWorkspace.data===workspace} googleReports={googleReports}
+    avatarRevision={ctx.avatarRevision} viewerId={ctx.user} platformAdmin={ctx.platformAdmin} demo={shell.demo} googleReports={googleReports} crm={crm.pages}
     canManageTopics={(ctx.role==='owner' || ctx.role==='admin') && ctx.features.includes('staff') && ctx.sectionLevels.staff==='full'}
-    workspaceRoleName={customRole?.data?.[0]?.name ?? ctx.roleNames[ctx.role]}>
+    workspaceRoleName={shell.custom_role ?? ctx.roleNames[ctx.role]}>
     <RefreshAccess/>
+    <Toaster/>
     {children}
   </WorkspaceShell>
 }

@@ -112,6 +112,7 @@ export async function updateGoogleIntegration(workspace: string, form: FormData)
   const query = new URLSearchParams({ google: outcome })
   if (syncDiagnostic) query.set('googleIssue', syncDiagnostic)
   if (source) query.set('googleSource', source)
+  if (sync.success) query.set('googleMapping',sync.data)
   if (client.success) query.set('googleClient', client.data)
   redirect(workspaceViewPath(workspace, 'integrations') + '?' + query.toString() + '#google')
 }

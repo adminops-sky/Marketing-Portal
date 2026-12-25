@@ -123,8 +123,9 @@ export function SearchPalette({ workspace }: { workspace?:string }) {
   }
 
   return <Dialog.Root open={open} onOpenChange={setVisible}>
-    <Dialog.Trigger render={<Button ref={trigger} type="button" variant="outline" className={styles.trigger} aria-label="Search"/>}>
+    <Dialog.Trigger render={<Button ref={trigger} type="button" variant="outline" className={styles.trigger} aria-label="Search" aria-keyshortcuts="Control+k Meta+k"/>}>
       <Search aria-hidden="true"/><span className={styles.triggerLabel}>Search</span>
+      <kbd className={styles.shortcut} aria-hidden="true" data-shortcut="Ctrl / ⌘ K"/>
     </Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>

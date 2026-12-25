@@ -1,16 +1,22 @@
 import { z } from 'zod'
 import type { Role } from '../workspace/contracts.ts'
 import type { WorkspaceFeature } from '../workspace/features.ts'
+import type { CrmPage } from '../crm/pages.ts'
 import { canOpenWorkspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type WorkspaceView } from '../workspace/navigation.ts'
 
 export const searchKinds = ['feature','task','client','project'] as const
 export type SearchKind = typeof searchKinds[number]
 export type SearchResult = { kind:SearchKind;id:string;title:string;href:string;subtitle?:string }
 export type SearchPage = { results:SearchResult[];nextCursor?:string;partial?:boolean }
-export type SearchRequest = { term:string;kind:SearchKind|'all';workspace?:string;limit:number;offset:number }
+export type SearchRequest = { term:string;kind:SearchKind|'all';workspace?:string;limit:number;after?:SearchAnchor|number }
 
 const kindField = z.enum(['all',...searchKinds])
-const maxOffset = 1000
+const maxOffset = 1000 // Legacy servers only.
+const searchAnchor = z.strictObject({
+  rank:z.number().int().min(0).max(2),title:z.string().min(1).max(320).refine(value=>!value.includes('\0')),
+  kind:z.enum(['task','client','project']),id:z.uuid(),
+})
+type SearchAnchor=z.infer<typeof searchAnchor>
 export function searchRequest(input: URLSearchParams): SearchRequest|null {
   if (['q','workspace','kind','limit','cursor'].some(key=>input.getAll(key).length>1)) return null
   const raw = input.get('q') ?? ''
@@ -22,24 +28,26 @@ export function searchRequest(input: URLSearchParams): SearchRequest|null {
   if (term.length>120) return null
   const details = {term,workspace:workspace.data,kind:kind.data,limit:limit.data}
   const cursor = input.get('cursor')
-  if (!cursor) return { ...details,offset:0 }
-  if (!/^[A-Za-z0-9_-]{1,750}$/.test(cursor)) return null
+  if (!cursor) return details
+  if (!/^[A-Za-z0-9_-]{1,2400}$/.test(cursor)) return null
   try {
-    const parsed = z.tuple([z.string(),z.string(),kindField,z.number().int(),z.number().int().min(1).max(maxOffset)])
+    const parsed = z.tuple([z.string(),z.string(),kindField,z.number().int(),z.union([searchAnchor,z.number().int().min(1).max(maxOffset)])])
       .safeParse(JSON.parse(Buffer.from(cursor,'base64url').toString('utf8')))
     if (!parsed.success) return null
-    const [boundWorkspace,boundTerm,boundKind,boundLimit,offset] = parsed.data
+    const [boundWorkspace,boundTerm,boundKind,boundLimit,after] = parsed.data
     if (boundWorkspace!==(details.workspace ?? '') || boundTerm!==term || boundKind!==details.kind || boundLimit!==details.limit) return null
-    return { ...details,offset }
+    if (!details.workspace || term.length<2 || details.kind==='feature') return null
+    if (typeof after!=='number' && details.kind!=='all' && details.kind!==after.kind) return null
+    return { ...details,after }
   } catch {
     return null
   }
 }
 
-export function searchCursor(request: SearchRequest, nextOffset:number) {
-  return nextOffset<=maxOffset ? Buffer.from(JSON.stringify([
-    request.workspace ?? '',request.term,request.kind,request.limit,nextOffset,
-  ])).toString('base64url') : undefined
+export function searchCursor(request: SearchRequest, after:SearchAnchor|number) {
+  return typeof after==='number' && after>maxOffset ? undefined : Buffer.from(JSON.stringify([
+    request.workspace ?? '',request.term,request.kind,request.limit,after,
+  ])).toString('base64url')
 }
 
 const entityViews = {
@@ -56,13 +64,15 @@ export function entityResultPath(workspace:string,kind:Exclude<SearchKind,'featu
 const aliases:Partial<Record<WorkspaceView,readonly string[]>> = {
   overview:['Home','Dashboard','Command center'],
   operations:['Mission Control'],
+  portfolio:['Brand Portfolio'],
   time:['Log time','Task time','Working hours','Time tracker'],
   tasks:['Task analytics','Member progress','Assignments'],
   listening:['Market intelligence','Social listening'],
   staff:['Staff','Users','Invitations','Create user'],
+  roles:['Permission groups','Role permissions','Administrator assignments'],
   accounts:['Customers','Client accounts'],
 }
-type WorkspaceSearch = { workspace:string;role:Role;features:readonly WorkspaceFeature[];googleReports:boolean }
+type WorkspaceSearch = { workspace:string;role:Role;features:readonly WorkspaceFeature[];googleReports:boolean;crm?:readonly CrmPage[] }
 const staticFeatures = [
   {id:'notifications',title:'Notifications',href:'/notifications'},
   {id:'password',title:'Change password',href:'/settings/account/password'},
@@ -81,9 +91,9 @@ export function featureSearchResults(term:string,context?:WorkspaceSearch,platfo
   ]
   if (context) {
     const {workspace,role,features,googleReports} = context
-    for (const view of [...workspaceSections.flatMap(group=>group.items),'profile','departments'] as const) {
+    for (const view of [...workspaceSections.flatMap(group=>group.items),'crm','profile','departments'] as const) {
       if (view==='team' && canOpenWorkspaceView('staff',role,features)) continue
-      if (!canOpenWorkspaceView(view,role,features,googleReports)) continue
+      if (!canOpenWorkspaceView(view,role,features,googleReports,context.crm)) continue
       entries.push({id:view,title:workspaceViewName(view,role,features),href:workspaceViewPath(workspace,view),labels:aliases[view]})
     }
   }

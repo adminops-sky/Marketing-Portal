@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { classifySignals, type Classification } from './classify.ts'
-import { collectPage, normalizeEvidence, providerEnvelope, providerRetrySeconds, safeLink, validateReference,
+import { collectPage, collectionDeadline, normalizeEvidence, providerEnvelope, providerRetrySeconds, safeLink, validateReference,
   type CollectionResult, type EvidenceItem, type Platform } from './scrapecreators.ts'
 
 export const collectionProviders = ['creatorcrawl', 'scrapecreators'] as const
@@ -25,7 +25,7 @@ const creatorEnvelope = providerEnvelope.extend({
   meta: providerEnvelope.optional(),
 })
 
-type PageRequest = { platform: Platform; reference: string; cursor: string | null; parentUrl?: string }
+type PageRequest = { platform: Platform; reference: string; cursor: string | null; parentUrl?: string; signal?: AbortSignal }
 type ClassificationOptions = Parameters<typeof classifySignals>[1]
 type ClassifiedItem = EvidenceItem & Partial<Classification> & { alert_type?: 'possible emergency' | 'complaint' }
 
@@ -42,7 +42,7 @@ export async function classifyCollectionPage(items: EvidenceItem[], options?: Cl
   return items.map(item => normalizeItem(item, classifications))
 }
 
-async function collectCreatorCrawl({ platform, reference: rawReference, cursor, parentUrl }: PageRequest, key: string, request: typeof fetch): Promise<CollectionResult> {
+async function collectCreatorCrawl({ platform, reference: rawReference, cursor, parentUrl, signal }: PageRequest, key: string, request: typeof fetch): Promise<CollectionResult> {
   const reference = validateReference(platform, rawReference)
   const parent = safeLink(parentUrl)
   if (parentUrl && !parent) throw new Error('Invalid post URL')
@@ -53,7 +53,7 @@ async function collectCreatorCrawl({ platform, reference: rawReference, cursor, 
   else url.searchParams.set(platform === 'facebook_group' ? 'group_id' : 'handle', reference)
   if (cursor) url.searchParams.set(platform === 'instagram' && !parent ? 'next_max_id' : 'cursor', cursor)
 
-  const response = await request(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20_000), redirect: 'error' })
+  const response = await request(url, { headers: { Authorization: `Bearer ${key}` }, signal: collectionDeadline(signal), redirect: 'error' })
   const payload = creatorEnvelope.safeParse(await response.json().catch(() => undefined)).data
   const detail = Array.isArray(payload?.data) ? undefined : payload?.data
   const chargeHeader = response.headers.get('x-credits-charged')
@@ -62,7 +62,7 @@ async function collectCreatorCrawl({ platform, reference: rawReference, cursor, 
   const empty = (coverage: CollectionResult['coverage']): CollectionResult => ({ coverage, credits: charged, items: [], cursor: null })
   const status = payload?.errorStatus ?? detail?.errorStatus ?? response.status
   if (status === 402) return empty('credits_exhausted')
-  if (status === 403) return empty('restricted')
+  if (status === 401 || status === 403 || response.status === 401 || response.status === 403) return empty('restricted')
   if (status === 404) return empty('unavailable')
   if (status === 429) return { ...empty('failed'), retryAfter: providerRetrySeconds(response.headers.get('Retry-After')) || 30 }
   if (!response.ok || !payload || payload.success === false || payload.error || detail?.success === false || detail?.error) return empty('failed')
@@ -90,5 +90,5 @@ async function collectCreatorCrawl({ platform, reference: rawReference, cursor, 
 
 export function collectProviderPage(provider: CollectionProvider, input: PageRequest, key: string, request: typeof fetch = fetch): Promise<CollectionResult> {
   return provider === 'creatorcrawl' ? collectCreatorCrawl(input, key, request)
-    : collectPage(input.platform, input.reference, key, request, input.cursor, input.parentUrl)
+    : collectPage(input.platform, input.reference, key, request, input.cursor, input.parentUrl, input.signal)
 }

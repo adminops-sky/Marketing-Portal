@@ -70,4 +70,48 @@ begin
    or (select logged_seconds from public.tasks_with_logged_time(wid,null,null,overnight,'all','all',null,null,false)) is distinct from 1800
    then raise exception 'Overnight entry did not use its original Cairo start date'; end if;
 end $$;
+
+-- Repeated starts reuse the current task timer. A different task can run in parallel.
+do $$
+declare
+  wid uuid := 'b6300000-0000-4000-8000-000000000001';
+  task_id_b uuid := 'b6500000-0000-4000-8000-000000000002';
+  task_id_c uuid := 'b6500000-0000-4000-8000-000000000003';
+  active_id uuid;
+  second_id uuid;
+  paused jsonb;
+begin
+  select id into strict active_id from public.time_entries where task_id=task_id_b and state='running';
+  if (public.change_live_timer(wid,'start',null,task_id_b,'','task',null)->>'id')::uuid
+      is distinct from active_id then raise exception 'Repeated start replaced the active timer'; end if;
+  second_id := (public.change_live_timer(wid,'start',null,task_id_c,'','meeting',null)->>'id')::uuid;
+  if second_id is null or second_id=active_id
+      or (select count(*) from public.time_entries where workspace_id=wid and state='running')<>2 then
+    raise exception 'Starting another task disturbed the first timer';
+  end if;
+  paused := public.change_live_timer(wid,'pause',active_id,null,'','task',null);
+  if paused->>'state' is distinct from 'paused' or (paused->>'elapsed_seconds')::integer<120 then
+    raise exception 'Pause lost the server-recorded duration';
+  end if;
+  begin
+    perform public.change_live_timer(wid,'pause',active_id,null,'','task',null);
+    raise exception 'Stale pause was accepted';
+  exception when sqlstate 'PT409' then null; end;
+  perform public.change_live_timer(wid,'resume',active_id,null,'','task',null);
+  perform public.change_live_timer(wid,'stop',active_id,null,'','task',null);
+  if not exists(select 1 from public.time_entries where id=active_id and state='stopped'
+      and ended_at is not null and elapsed_seconds>=(paused->>'elapsed_seconds')::integer)
+      or not exists(select 1 from public.time_entries where id=second_id and state='running') then
+    raise exception 'Stopping the first timer lost time or affected the other task';
+  end if;
+  begin
+    perform public.change_live_timer(wid,'stop',active_id,null,'','task',null);
+    raise exception 'Stale stop was accepted';
+  exception when sqlstate 'PT409' then null; end;
+  perform set_config('request.jwt.claim.sub','b6100000-0000-4000-8000-000000000002',true);
+  begin
+    perform public.change_live_timer(wid,'stop',second_id,null,'','task',null);
+    raise exception 'A nonmember stopped another user’s timer';
+  exception when insufficient_privilege then null; end;
+end $$;
 rollback;

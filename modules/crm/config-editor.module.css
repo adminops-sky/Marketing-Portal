@@ -1,0 +1,76 @@
+.editor {
+  container-type: inline-size;
+  min-width: 0;
+  padding: clamp(.75rem, 2vw, 1.5rem);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: .875rem;
+  border-radius: var(--panel-radius);
+  overflow-wrap: anywhere;
+}
+.editor :is(fieldset, label, input, textarea, select, .stack > *, .grid > *) { min-width: 0; }
+.editor :is(input, textarea, select) { font-weight: 400; }
+.editor :is(input:not([type=checkbox]), textarea, select):disabled { color: var(--muted-text); background-color: var(--muted); }
+.editor button { max-width: 100%; white-space: normal; height: auto; min-height: 2rem; }
+.editor :is(button, input, textarea, select):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.editor :is(p, small) { color: var(--muted-text); font-size: .8125rem; font-weight: 400; }
+.editor h3 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.02em; }
+.editor legend { font-weight: 600; }
+.editor label { display: grid; gap: .375rem; font-weight: 500; font-size: .8125rem; }
+.editor .check { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; font-weight: 400; }
+.stack, .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .625rem 1rem; align-items: end; }
+.grid > button { justify-self: start; }
+.row, .footer, .heading, .order { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.row, .footer { justify-content: space-between; }
+.group { border: 1px solid var(--line); }
+.heading { padding: .75rem; background: var(--muted); align-items: end; }
+.heading > :is(input, label), .row > input:not([type=color]), .expand { flex: 1 1 9rem; min-width: 0; }
+.heading input { font-weight: 600; }
+.order { gap: 0; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .625rem .75rem; }
+.item + .item, .block, .footer { border-top: 1px solid var(--line); }
+.item > .stack { padding-block: .5rem; }
+.block legend { padding-inline-end: .75rem; }
+.editor input[type=color] { width: 2.25rem; padding: .125rem; cursor: pointer; }
+.expand { display: flex; align-items: center; text-align: start; gap: .5rem; font-weight: 500; }
+.expand small { display: block; }
+.expand svg { flex: none; }
+.expand[aria-expanded=true] svg { rotate: 180deg; }
+.access p { margin-block: .375rem; }
+.expand:hover { background: var(--muted); }
+.footer { padding-top: 1rem; }
+.footer > :first-child { flex: 1 1 14rem; }
+.footer strong { color: var(--destructive); }
+@container (max-width: 28rem) {
+  .editor button, .editor .check { min-height: 2.75rem; }
+  .order button { width: 2.75rem; }
+  .item, .heading { padding: .5rem; }
+  .footer button { width: 100%; }
+}
+
+.connection { display:grid; grid-template-columns:minmax(0,6fr) minmax(0,5fr); gap:1.5rem; align-items:start; }
+.connection aside { padding-inline-start:1.5rem; border-inline-start:1px solid var(--line); }
+.connection h2 { margin-block-end:.25rem; }
+.endpoint { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+.endpoint code { flex:1 1 16rem; min-width:0; }
+.connection code { font-size:.8rem; user-select:all; overflow-wrap:anywhere; }
+.snippet { display:block; white-space:pre-wrap; padding:.75rem; background:var(--muted); margin:.5rem 0; }
+.disclosure { border-top:1px solid var(--line); }
+.mapping { display:grid; gap:.5rem; }
+.mapping label { grid-template-columns:minmax(6rem,2fr) minmax(0,3fr); align-items:center; }
+@container (max-width:49rem){
+  .connection { grid-template-columns:minmax(0,1fr); }
+  .connection aside { padding:1rem 0 0; border-inline-start:none; border-block-start:1px solid var(--line); }
+}
+.mode { display:grid; grid-template-columns:minmax(13rem,1fr) 2fr; gap:1rem; align-items:end; border-top:1px solid var(--line); padding-block-start:1rem; }
+.mode p { max-width:52ch; }
+@container (max-width:32rem) {
+  .mode {grid-template-columns:minmax(0,1fr); gap:.5rem;}
+}
+details.access.item { display: block; padding: 0; }
+.access.item > form { padding: 1rem; border-top: 1px solid var(--line); }
+.setup { border: 1px solid var(--line); }
+.setup p { margin: .625rem .875rem; }
+.disclosure[open] > .stack { padding: .875rem; }

@@ -1,3 +1,4 @@
+import { ConfirmAction } from '@/modules/workspace/record-controls'
 import 'server-only'
 
 import Form from 'next/form'
@@ -107,7 +108,8 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
       </Form> : <Empty title="No client accounts available">Add a client account in Mission Control to save its source mappings.</Empty>}
       <div className={styles.settingsSources}>
         {settings.sources.map(({ source, status }) => {
-          const mapping = settings.mappings.find(item => item.source === source && item.clientId === selected?.id)
+          const mappings = settings.mappings.filter(item => item.source === source && item.clientId === selected?.id)
+          const mapping = mappings.find(item=>item.id === query.googleMapping) ?? mappings[0]
           const sourceLabel = googleSourceLabels[source]
           const connect = new URLSearchParams({ workspace: wid, source })
           if (selected) connect.set('client', selected.id)
@@ -132,14 +134,26 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
                     <input type="hidden" name="operation" value="disconnect"/>
                     <input type="hidden" name="source" value={source}/>
                     {selected && <input type="hidden" name="client" value={selected.id}/>}
-                    <Submit secondary>Confirm disconnect</Submit>
+                    <ConfirmAction label="Confirm disconnect"
+                      description={'Disconnect '+sourceLabel+' and pause syncs for all clients using this source?'}/>
                   </form>
                 </details>}
               </div>}
+              <p className={styles.resourceName}>{source==='ads' ? 'Google Ads API · adwords · Production accounts require Explorer access or higher for this Cloud project.'
+                : source==='ga4' ? 'Analytics Admin and Analytics Data APIs · analytics.readonly · Grant property read access.'
+                : 'Search Console API · webmasters.readonly · Grant access to the exact property.'}</p>
               {selected && <>
+                {mappings.length > 1 && <nav className={styles.actions} aria-label={sourceLabel + ' mapped resources'}>
+                  {mappings.map(item=><Link key={item.id} aria-current={item===mapping ? 'page' : undefined}
+                    className="quiet-link" href={settingsPath+'?'+new URLSearchParams({googleMapping:item.id,googleClient:selected.id,googleSource:source})+'#google'}>
+                    <bdi>{item.resourceName} ({item.resourceId})</bdi> · {googleMappingLabels[item.status]}
+                  </Link>)}
+                </nav>}
                 {!mapping && status==='connected' && <p>Choose a resource for this client to start collecting reports.</p>}
                 {mapping && <div className={styles.mappingStatus}>
                   <div><span className={'badge ' + styles.sourceStatus} data-status={mapping.status}>{googleMappingLabels[mapping.status]}</span>
+                    {mapping.diagnostic && <span>{mapping.diagnostic}</span>}
+                    {mapping.requestId && <span>Request ID <code>{mapping.requestId}</code></span>}
                     {mapping.syncEnabled && mapping.lastSuccessAt && now-Date.parse(mapping.lastSuccessAt)>mapping.refreshHours*3600000 &&
                       <span>Past the refresh interval. Sync now and check the worker schedule.</span>}
                     <span>{mapping.lastSuccessAt ? <>Last successful sync <time dateTime={mapping.lastSuccessAt}>{formatPortalTime(mapping.lastSuccessAt)}</time></>
@@ -152,7 +166,7 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
                     <Submit secondary name="operation" value={mapping.syncEnabled ? 'pause' : 'resume'}>{mapping.syncEnabled ? 'Pause sync' : 'Resume sync'}</Submit>
                   </form>
                 </div>}
-                <GoogleMappingForm source={source} mapping={mapping} canDiscover={canDiscover}
+                <GoogleMappingForm key={mapping?.id ?? 'new'} source={source} mapping={mapping} canDiscover={canDiscover}
                   action={editGoogleMapping.bind(null, wid, selected.id, source)}/>
               </>}
             </div>

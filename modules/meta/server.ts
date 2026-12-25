@@ -1,12 +1,16 @@
 import 'server-only'
 import type { ApplicationDatabase } from '@/lib/database'
 import { serviceDatabase as metaDatabase } from '@/lib/supabase'
-import { fetchMetaPortfolio } from './graph'
-import { getMetaConfig, metaPageGraphConfig } from './oauth'
+import { z } from 'zod'
+import { syncTikTokReport, tiktokCredential, TikTokFailure } from './tiktok'
+import type { SocialClaim } from './social-contracts'
+import { readOwnedMeta } from './meta-insights'
+import { fetchMetaPortfolio, MetaGraphError } from './graph'
+import { socialApps } from './app-config'
 
 export { metaDatabase }
 
-export async function refreshMetaPortfolio(db: NonNullable<ReturnType<typeof metaDatabase>>, workspace: string) {
+export async function refreshMetaPortfolio(db: NonNullable<ReturnType<typeof metaDatabase>>, workspace: string, loadApps=socialApps) {
   const claimed = await db.rpc('claim_meta_refresh', { wid: workspace })
   if (claimed.error) {
     console.error('Meta refresh claim failed', { code: claimed.error.code })
@@ -29,7 +33,8 @@ export async function refreshMetaPortfolio(db: NonNullable<ReturnType<typeof met
   let snapshot
   try {
     const direct = 'page_only' in credentials && credentials.page_only===true
-    const config = (!direct && getMetaConfig(process.env)) || metaPageGraphConfig(process.env)
+    const apps=await loadApps()
+    const config = (!direct && apps.meta) || apps.page
     snapshot = await fetchMetaPortfolio(config, {
       pageId: claim.page_id, pageToken: credentials.page_token, userToken: credentials.user_token,
       instagramId: credentials.instagram_id, instagramName: credentials.instagram_name,
@@ -44,4 +49,48 @@ export async function refreshMetaPortfolio(db: NonNullable<ReturnType<typeof met
   })
   if (error) console.error('Meta refresh persistence failed', { code: error.code })
   return !error && (snapshot.fbFollowers !== null || snapshot.igFollowers !== null || snapshot.igMedia !== null)
+}
+
+type Worker = NonNullable<ReturnType<typeof metaDatabase>>
+
+async function runSocialJob(db:Worker,job:SocialClaim,apps:Awaited<ReturnType<typeof socialApps>>) {
+  const {account,lease,provider,external_id:id}=job
+  const args={account,lease}
+  let result
+  try {
+    if (provider==='tiktok') {
+      const config=apps.tiktok
+      const grant=tiktokCredential.safeParse(job.credential).data
+      if (!config) throw new Error('Provider configuration unavailable')
+      if (!grant || grant.open_id!==id) throw new TikTokFailure('access')
+      result=await syncTikTokReport(config,grant,async credential=>{
+        const rotated=await db.rpc('rotate_social_token',{...args,credential})
+        return rotated.data===true
+      })
+      if (!result) return false
+    } else {
+      const config=apps.meta
+      const grant=z.object({access_token:z.string(),expires_at:z.string().nullable()}).safeParse(job.credential).data
+      if (!config) throw new Error('Provider configuration unavailable')
+      if (!grant || (grant.expires_at && Date.parse(grant.expires_at)<=Date.now())) throw new MetaGraphError('expired')
+      result=await readOwnedMeta(config,provider,id,grant.access_token)
+    }
+  } catch (error) {
+    const reason=error instanceof MetaGraphError || error instanceof TikTokFailure ? error.reason : 'unavailable'
+    await db.rpc('finish_social_job',{...args,counts:{},posts:[],
+      outcome:reason==='rate'||reason==='unavailable'?reason:'access'})
+    return false
+  }
+  const saved=await db.rpc('finish_social_job',{...args,counts:result.metrics,posts:result.posts,
+    outcome:result.partial?'partial':'current'})
+  return saved.data===true
+}
+
+export async function runSocialJobs(db:Worker,loadApps=socialApps) {
+  const jobs=await db.rpc('claim_social_jobs',{})
+  if (jobs.error) throw new Error('Social job claim failed')
+  if (!jobs.data?.length) return {attempted:0,captured:0}
+  const apps=await loadApps()
+  const results=await Promise.allSettled(jobs.data.map(job=>runSocialJob(db,job,apps)))
+  return {attempted:results.length,captured:results.filter(result=>result.status==='fulfilled'&&result.value).length}
 }

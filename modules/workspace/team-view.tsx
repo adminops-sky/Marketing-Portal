@@ -1,3 +1,4 @@
+import { reportingLines } from './reporting-lines'
 import { staffInvitationHistory } from '@/modules/workspace/staff-email'
 import { invitationRowKey, recentInvitationRows } from './staff-invitation'
 import { FormSelect } from '@/components/ui/filter-select'
@@ -50,7 +51,8 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const term = typeof query.member === 'string' ? query.member.trim().slice(0,120) : ''
   const roleFilter = z.union([z.enum(workspaceRoles),z.uuid(),z.literal('super_admin')]).safeParse(query.role).data
   const termLower = term.toLowerCase()
-  const profiles = await memberProfiles(ctx, members.map(member => member.member_id))
+  const ids = members.map(member => member.member_id)
+  const [profiles,lines] = await Promise.all([memberProfiles(ctx,ids),reportingLines(ctx,ids)])
   const filtered = members.filter(member => {
     const profile = profiles.get(member.member_id)
     const customRole = customRoles.get(member.member_id)
@@ -136,6 +138,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
                   : <>{name}</>}
                   {profile?.job_title && <small>{profile.job_title}</small>}
                   {email!==name && <small>{email}</small>}
+                  <small>Reports to <bdi>{lines?.get(member.member_id) ?? 'Unavailable'}</bdi></small>
                   <small className={styles.onMobile}>{role} · {departmentLabel}</small>
                 </div>
               </div></th>
