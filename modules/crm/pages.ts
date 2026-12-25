@@ -9,6 +9,7 @@ export const crmViews = {
   crmDeleted: { path:'crm/deleted', label:'Deleted leads', description:'Review removed inquiries and restore them with their original history.' },
   crmCustomers: { path: 'crm/customers', label: 'Customers', description: 'Review customer history and open previous inquiries.' },
   crmPipeline: { path: 'crm/pipeline', label: 'Pipeline', description: 'Track open inquiries by stage and move deals forward.' },
+  crmDeals: { path: 'crm/deals', label: 'Deals', description: 'Review open deal values, expected closing dates and won or lost outcomes.' },
   crmCalendar: { path: 'crm/calendar', label: 'Calendar', description: 'Review contact deadlines, follow-ups and meetings in workspace time.' },
   crmFollowUps: { path: 'crm/follow-ups', label: 'Follow-ups', description: 'Open a lead to complete or reschedule the next contact.' },
   crmMeetings: { path: 'crm/meetings', label: 'Meetings', description: 'Track scheduled meetings and record feedback after attendance.' },
@@ -36,7 +37,7 @@ export const crmViews = {
 } as const
 
 export type CrmPage = keyof typeof crmViews
-export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmPipeline','crmCalendar','crmFollowUps','crmMeetings','crmReports','crmAssistant'] as const
+export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmPipeline','crmDeals','crmCalendar','crmFollowUps','crmMeetings','crmReports','crmAssistant'] as const
 export const crmIntakePages = ['crmReview','crmApprovals','crmDuplicates','crmImports','crmBatches'] as const
 export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp','crmAlerts'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
@@ -54,6 +55,7 @@ export function pagesFor(viewer: Viewer | null): CrmPage[] {
   return [...crmSalesPages, ...crmIntakePages, ...crmSettingsPages, ...crmWorkflowPages, ...crmChannelPages].filter(page => {
     switch (page) {
       case 'crmTeamToday': return viewer.scope === 'team' || viewer.scope === 'workspace'
+      case 'crmDeals': return viewer.scope !== 'none' && (can('revenue') || can('edit'))
       case 'crmDeleted': return viewer.code==='crm_admin' || can('delete')
       case 'crmLeads': return viewer.scope!=='none' || viewer.code==='crm_admin'
       case 'crmCustomers': return viewer.scope !== 'none' && can('contacts')

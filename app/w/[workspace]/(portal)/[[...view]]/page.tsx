@@ -7,6 +7,7 @@ import { CustomRoles } from '@/modules/administration/custom-roles-view'
 import { GoogleReports } from '@/modules/google/report-view'
 import { isCrmPage } from '@/modules/crm/pages'
 import { crmAccess } from '@/modules/crm/access'
+import { readFilter } from '@/modules/crm/filters'
 import { CrmHome } from '@/modules/crm/home'
 import { getGoogleReportAccess } from '@/modules/google/server'
 import { Assets } from '@/modules/integrations/assets-view'
@@ -61,9 +62,8 @@ export default async function Workspace({ params,searchParams }: {
     }
     return <Suspense key={ctx.workspace.id + viewer.code + view} fallback={<WorkspaceSkeleton view={view} role={ctx.role}/>}>
       <CrmHome page={view} viewer={viewer} ctx={ctx} lead={query.lead}
-        term={typeof query.q==='string'?query.q.slice(0,120):''}
-        index={typeof query.p==='string' && /^[0-9]{1,6}$/.test(query.p)?Number(query.p):0}
-        team={typeof query.team==='string' ? query.team : undefined}/>
+        filter={readFilter(query)}
+        index={typeof query.p==='string' && /^[0-9]{1,6}$/.test(query.p)?Number(query.p):0}/>
     </Suspense>
   }
   if (!canOpenWorkspaceView(view,ctx.role,ctx.features,googleReports)) notFound()

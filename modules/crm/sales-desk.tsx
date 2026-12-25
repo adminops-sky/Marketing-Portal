@@ -9,6 +9,11 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Plus } from 'lucide-react'
+import { Pagination } from '@/components/pagination'
+import { FilterBar } from './filter-bar'
+import { filterQuery, type Filter, type View } from './filters'
+import { StageShortcuts, ViewTabs, ViewTiles } from './lead-views'
+import { DealsList } from './deals'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { downloadCsv, leadCsv } from './report-data'
@@ -41,21 +46,11 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
   const agenda=page==='crmCalendar' || page==='crmFollowUps' || page==='crmMeetings'
   const {notice,setNotice,pending,start,save}=useJourney(wid)
   const {listing}=desk
-  function locationFor(pageNumber:number,id?:string) {
-    const params=new URLSearchParams()
-    if (listing?.term) params.set('q',listing.term)
-    if (listing?.group) params.set('team',listing.group)
-    if (pageNumber>0) params.set('p',String(pageNumber))
-    if (id) params.set('lead',id)
-    return path+(params.size?'?'+params:'')
-  }
-  const go=(id?:string)=>router.replace(locationFor(listing?.page??0,id),{scroll:false})
+  const {filter}=listing
+  const go=(id?:string)=>router.replace(path+filterQuery(filter,listing.page,id),{scroll:false})
+  const change=(next:Filter)=>start(()=>router.push(path+filterQuery({...filter,...next}),{scroll:false}))
   const [recordTab,setRecordTab]=useState<{id:string;tab?:string}>()
   const open=(id:string,tab?:string)=>{setNotice('');setRecordTab({id,tab});go(id)}
-  const [filter,setFilter]=useState('All')
-  const [term,setTerm]=useState('')
-  const [localTeam,setTeam]=useState('')
-  const team=listing?.group??localTeam
   const [creating,setCreating]=useState(false)
   function queueChange(lead:string,action:'claim'|'release') {
     setNotice('')
@@ -68,18 +63,14 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
     })
   }
   const {config}=desk
-  const [pipelineId,setPipeline]=useState('')
-  const pipeline=config.pipelines.find(p=>p.id===pipelineId) ?? config.pipelines[0]
+  const pipeline=config.pipelines.find(p=>p.id===filter.pipeline) ?? config.pipelines[0]
   const zone=desk.zone ?? 'Africa/Cairo'
   const time=(value:string|number)=>displayTime(value,zone)
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:zone})
   const today=day.format(now)
-  const query=term.trim().toLowerCase()
   const names=new Map(desk.staff.map(m=>[m.id,m.name]))
-  const teams=[...new Set(desk.leads.map(l=>l.team))]
-  const leads=desk.leads.filter(l=>(page!=='crmToday' || l.owner_id===user) && (!team || l.team===team) &&
-    (!query || [l.interest,l.contact?.name,l.contact?.phone,l.source,l.team,l.owner_id && names.get(l.owner_id),
-      ...Object.values(l.fields ?? {}).map(String)].some(value=>value?.toLowerCase().includes(query))))
+  const byId=new Map(desk.leads.map(l=>[l.id,l]))
+  const leads=listing.order.flatMap(id=>byId.get(id) ?? [])
   const rows=leads.map(lead=>{
     const due=lead.closed || lead.contact?.optOut ? {attempt:null,contact:null} : deadlines(lead,config)
     const scheduled=lead.tasks?.filter(t=>t.state==='scheduled' && (t.kind==='meeting' || (!lead.closed && !lead.contact?.optOut))) ?? []
@@ -95,51 +86,42 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
     const label=decision ? 'Qualification review' : feedback ? 'Feedback due' : attendance ? 'Confirm attendance' : nextFirst ? (next.kind==='meeting' ? 'Meeting' : 'Follow-up')
       : lead.closed ?? (lead.pending ? 'Needs approval' : lead.historical ? 'Historical' : lead.review==='returned' ? 'Review returned' : !lead.attempt ? 'First attempt' : !lead.connected ? 'Successful contact' :
         config.pipelines.find(p=>p.id===lead.pipeline)?.stages.find(st=>st.id===lead.stage)?.name)
-    return {lead,due,decision,incomplete,dueAt,label}
-  }).sort((a,b)=>Number(b.decision)-Number(a.decision) || (a.dueAt ?? Infinity)-(b.dueAt ?? Infinity))
-  const teamLeads=new Set(desk.leads.filter(lead=>!team || lead.team===team).map(l=>l.id))
-  const reviews=routing?.reviews.filter(r=>!team || teamLeads.has(r.lead)) ?? []
+    return {lead,due,incomplete,dueAt,label}
+  })
+  const reviews=routing?.reviews ?? []
   const assignments=new Map(desk.leads.filter(l=>l.owner_id===user && !l.closed && !l.historical)
     .map(l=>[l.id,Math.max(l.attempt?Date.parse(l.attempt):0,l.connected?Date.parse(l.connected):0)]))
-  const alerts=routing?.alerts.filter(a=>teamLeads.has(a.lead) &&
+  const alerts=routing?.alerts.filter(a=>byId.has(a.lead) &&
     (a.kind!=='assigned' || (assignments.get(a.lead) ?? Infinity)<Date.parse(a.at))) ?? []
-  const approvals='/w/'+wid+'/crm/approvals'+(team?'?team='+encodeURIComponent(team):'')
+  const approvals='/w/'+wid+'/crm/approvals'+filterQuery({team:filter.team})
   const openEvent=(id:string,review?:string)=>review ? router.push(approvals+'#'+review) : open(id)
   const events=isToday || agenda ? schedule(rows,now,zone,reviews) : []
-  type Row=typeof rows[number]
-  const filters:Record<string,(row:Row)=>boolean>={
-    All:()=>true,
-    ...(page==='crmTeamToday' ? {
-      'Unassigned':(r:Row)=>!r.lead.owner_id && !r.lead.closed,
-      'Transfers':(r:Row)=>!!r.lead.owner_id && r.lead.pending,
-      'Qualification reviews':(r:Row)=>r.decision,
-    } : {}),
-    'New today':r=>day.format(Date.parse(r.lead.received_at))===today,
-    'First attempt':r=>!!r.due.attempt,
-    'Successful contact':r=>!!r.due.contact,
-    'Missing info':r=>r.incomplete && !r.lead.closed,
-    'WhatsApp pending':r=>!!r.lead.whatsapp_pending_at && !r.lead.closed,
+  // These views list tasks; the others list leads.
+  const tasks:Partial<Record<string,(item:AgendaItem)=>boolean>>={
+    overdue:e=>e.late,
+    followups:e=>e.label==='Follow-up' && e.day===today,
+    meetings:e=>e.task?.kind==='meeting' && e.day===today,
+    attendance:e=>e.label==='Confirm attendance',
+    feedback:e=>e.label==='Feedback due',
   }
-  const tasks:Record<string,(item:AgendaItem)=>boolean>={
-    'Overdue':e=>e.late,
-    'Follow-ups':e=>e.label==='Follow-up' && e.day===today,
-    'Meetings':e=>e.task?.kind==='meeting' && e.day===today,
-    'Attendance':e=>e.label==='Confirm attendance',
-    'Feedback':e=>e.label==='Feedback due',
-  }
-  const selected=isToday ? tasks[filter] : undefined
-  const visible=rows.filter(row=>isToday ? (filters[filter]?.(row) ?? true)
-    : page==='crmCustomers' ? !!row.lead.customerSince && !!row.lead.person : true)
-  const appointments=selected ? events.filter(selected) : events.filter(e=>
-    e.task?.kind===(page==='crmMeetings' ? 'meeting' : 'followup'))
+  const selected=isToday && filter.view ? tasks[filter.view] : undefined
+  const appointments=events.filter(selected ?? (e=>e.task?.kind===(page==='crmMeetings' ? 'meeting' : 'followup')))
+  const team=page==='crmTeamToday'
+  const priorities:View[]=team ? ['overdue','unassigned','new','followups','meetings'] : ['overdue','new','followups','meetings']
+  const views:View[]=isToday
+    ? ['all',...(team ? ['transfers','reviews'] as const : []),'attempt','contact','no_next','missing','whatsapp','attendance','feedback']
+    : ['all','untouched','untouched_me','no_next','overdue',...(viewer.scope==='assigned' ? [] : ['unassigned'] as const),'missing','whatsapp']
+  const filtered=Object.keys(filter).some(key=>!['pipeline','month'].includes(key))
+  const paged=page!=='crmPipeline' && page!=='crmCalendar'
+  const noun=page==='crmCustomers' ? 'customers' : page==='crmDeals' ? 'deals' : 'leads'
   const customers=new Map<string,Lead[]>()
-  if (page==='crmCustomers') for (const {lead} of visible) {
+  if (page==='crmCustomers') for (const lead of leads) {
     if (lead.person) customers.set(lead.person,[...(customers.get(lead.person) ?? []),lead])
   }
   function download() {
     setNotice('')
     start(async()=>{
-      const data=await exportInquiries(wid,visible.map(row=>row.lead.id)).catch(()=>null)
+      const data=await exportInquiries(wid,leads.map(lead=>lead.id)).catch(()=>null)
       if (!data) return setNotice('The list or your access changed. Refresh before exporting.')
       downloadCsv('inquiries.csv',leadCsv(data))
       saved('Inquiry export prepared.')
@@ -151,11 +133,6 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
       <Button onClick={()=>{setNotice('');setCreating(true)}}><Plus/>New lead</Button>}/>
     <section className={s.desk}>
       {!creating && !detail && status}
-      {isToday && <div className={s.actions}>
-        {(['crmLeads','crmCustomers','crmCalendar','crmPipeline'] as const).map(key=>
-          (key!=='crmCustomers' || can('contacts')) && <Link className="quiet-link" key={key} aria-label={'Open '+crmViews[key].label} href={'/w/'+wid+'/'+crmViews[key].path}>
-            {crmViews[key].label}</Link>)}
-      </div>}
       {isToday && (reviews.length>0 || alerts.length>0) && <aside className="panel flex flex-wrap items-center gap-3 p-3 text-sm">
         {reviews.length>0 && <Link className="font-semibold underline underline-offset-4" href={approvals}>
           Needs approval ({reviews.length})</Link>}
@@ -166,60 +143,40 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
             Assigned · {desk.leads.find(l=>l.id===a.lead)?.interest ?? time(a.at)}
           </button>)}
       </aside>}
-      <div className={s.toolbar}>
-        {listing ? <form key={listing.term+'/'+listing.group} className={s.actions} action={path} role="search">
-          <input name="q" type="search" aria-label="Search visible leads" placeholder={can('contacts')?'Name, phone, interest or source':'Interest or source'} defaultValue={listing.term} maxLength={120}/>
-          <select name="team" aria-label="Filter by group" defaultValue={listing.group}>
-            <option value="">All groups</option>{listing.teams.map(t=><option key={t}>{t}</option>)}
-          </select>
-          <Button type="submit" variant="outline">Search</Button>
-          {(listing.term || listing.group) && <Link className="underline" href={path}>Clear filters</Link>}
-        </form> : <>
-        <input type="search" aria-label="Search visible leads" placeholder="Search leads and contacts" value={term} onChange={e=>setTerm(e.target.value)}/>
-        {teams.length>0 && <select aria-label="Filter by group" value={team} onChange={e=>setTeam(e.target.value)}>
-          <option value="">All groups</option>{teams.map(t=><option key={t}>{t}</option>)}
+      <FilterBar {...{wid,page,path,desk}} contacts={can('contacts')} wide={viewer.scope!=='assigned' && !isToday}>
+        {page==='crmPipeline' && config.pipelines.length>1 && <select aria-label="Pipeline" value={pipeline.id} disabled={pending}
+          onChange={e=>change({pipeline:e.target.value,stage:undefined})}>
+          {config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select>}
-        </>}
         {(page==='crmLeads' || page==='crmCustomers') && can('export') &&
-          <Button variant="outline" onClick={download} disabled={!visible.length || pending}>
-            Export {visible.length} {visible.length===1?'inquiry':'inquiries'}
+          <Button variant="outline" onClick={download} disabled={!leads.length || pending}>
+            Export {leads.length} {leads.length===1?'inquiry':'inquiries'}
           </Button>}
         {page==='crmLeads' && (viewer.administrator || can('delete')) && <RecoveryLink wid={wid}/>}
-        {page==='crmPipeline' ? <>
-          {config.pipelines.length>1 && <select aria-label="Pipeline" value={pipeline.id} onChange={e=>setPipeline(e.target.value)}>
-            {config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>}
-          {(term || team) && <Button variant="ghost" onClick={()=>{setTerm('');setTeam('')}}>Clear filters</Button>}
-        </> : <small>Times in {zone}</small>}
-      </div>
-      {isToday && (listing || desk.leads.length>0) && <InquiryTrend leads={leads} zone={zone}
-        now={listing?Date.parse(listing.asOf):now} activity={listing?.activity}/>}
+        {page!=='crmPipeline' && <small>Times in {zone}</small>}
+      </FilterBar>
+      {isToday && <ViewTiles {...{path,listing}} views={priorities}/>}
+      {page==='crmLeads' && <StageShortcuts {...{path,listing,config}}/>}
+      {(isToday || page==='crmLeads') && <ViewTabs {...{path,listing,views}}/>}
       {isToday && queue.length>0 && <section><h2>Shared queue</h2>
         {queue.map(q=><div key={q.id} className={s.task}>{q.source} · {q.interest} · {Math.max(0,Math.floor((now-Date.parse(q.received_at))/60000))} min waiting
           <Button disabled={pending} onClick={()=>queueChange(q.id,'claim')}>Claim lead</Button></div>)}</section>}
-      {listing && <nav className={s.actions} aria-label="Lead pages">
-        <strong>{listing.total.toLocaleString('en-GB')} matching inquiries</strong>
-        {listing.page>0 && <Link className="underline" href={locationFor(listing.page-1)}>Previous</Link>}
-        <span>Page {listing.page+1} of {Math.max(1,Math.ceil(listing.total/50))}</span>
-        {(listing.page+1)*50<listing.total && <Link className="underline" href={locationFor(listing.page+1)}>Next</Link>}
-        {isToday && <small>Trends cover all matches. Workload filters below count this page only.</small>}
-      </nav>}
-      {isToday && <div className={s.filters}>{Object.entries(filters).map(([key,accept])=>
-        <button key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}><strong>{rows.filter(accept).length}</strong>{key}</button>)}
-        {Object.entries(tasks).map(([key,accept])=>
-          <button key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}><strong>{events.filter(accept).length}</strong>{key}</button>)}
-      </div>}
-      {page==='crmCalendar' ? <Calendar items={events} {...{today,zone}} open={openEvent}/> :
+      {page==='crmCalendar' && listing.total>leads.length && <p className="panel p-3 text-sm" role="status">
+        Showing the first {leads.length} of {listing.total.toLocaleString('en-GB')} leads this month. Add a filter to narrow the calendar.</p>}
+      <div className={isToday ? s.split : undefined}><div className="grid min-w-0 content-start gap-4">
+      {page==='crmCalendar' ? <Calendar key={filter.month} items={events} month={filter.month!} {...{today,zone}} go={month=>change({month})} open={openEvent}/> :
         agenda || selected ? <div className={s.list}><Agenda items={appointments} zone={zone} open={openEvent}/></div> :
-        page==='crmPipeline' ? <PipelineBoard key={pipeline.id} {...{rows,config,pipeline,user,names,save,open,pending,now,zone}}
-          permissions={viewer.permissions} filtered={!!(term || team)}/> : <div className={s.list}>
+        page==='crmPipeline' ? <PipelineBoard key={pipeline.id} {...{rows,listing,config,pipeline,user,names,save,open,pending,now,zone}}
+          permissions={viewer.permissions} leadsPath={'/w/'+wid+'/'+crmViews.crmLeads.path}/> :
+        page==='crmDeals' ? <DealsList {...{desk,path,leads,zone,open}}
+          owner={lead=>lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) ?? 'Assigned' : 'Unassigned'}/> : <div className={s.list}>
         {page==='crmCustomers' ? [...customers].map(([person,inquiries])=>
           <article className={s.customer} key={person}><div>
             <button onClick={()=>open(inquiries[0].id)}><strong>{inquiries[0].contact?.name}</strong></button>
             <small>{inquiries[0].contact?.phone}</small>
           </div><div className={s.actions}>{inquiries.map(l=>
             <Button key={l.id} variant="outline" onClick={()=>open(l.id)}>{l.interest} · {l.closed ?? 'Open'}</Button>)}</div></article>)
-          : visible.map(({lead,due,dueAt,label,incomplete})=><div key={lead.id} className={s.leadRow}>
+          : rows.map(({lead,due,dueAt,label,incomplete})=><div key={lead.id} className={s.leadRow}>
           <button className={s.row} onClick={()=>open(lead.id)}>
             <strong className={s.time} data-late={!!dueAt && dueAt<now}>{dueAt ? time(dueAt) : '—'}</strong>
             <span><bdi>{lead.contact?.name ?? lead.source}</bdi><small>{lead.interest} · {lead.source}</small></span>
@@ -234,11 +191,17 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now}:P
             <Button disabled={pending} onClick={()=>queueChange(lead.id,'release')}>Release to queue</Button>}
         </div>)}
         {page==='crmCustomers' && !customers.size ? <div className={s.empty}><h2>No matching customers</h2>
-            <p>Converted customers and their inquiries will appear here.</p></div> : !visible.length && <div className={s.empty}><h2>{listing || desk.leads.length ? 'No matching records' : 'No leads yet'}</h2>
-          <p>{listing || desk.leads.length ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}
+            <p>Converted customers and their inquiries will appear here.</p></div> : !rows.length && <div className={s.empty}><h2>{filtered ? 'No matching records' : 'No leads yet'}</h2>
+          <p>{filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}
       </div>}
+      {paged && <Pagination label="Lead pages" page={listing.page+1} total={listing.total} size={listing.size}
+        noun={noun} href={n=>path+filterQuery(filter,n-1)}/>}
+      </div>
+      {isToday && (filtered || listing.views.all>0) && <InquiryTrend leads={leads} zone={zone}
+        now={Date.parse(listing.asOf)} activity={listing.activity}/>}
+      </div>
       {page==='crmTeamToday' && !!desk.leads.length && can('reports') && <SalesResults totals={desk.totals} pipelines={config.pipelines}/>}
-      {isToday && !listing && !desk.leads.length && !viewer.administrator && viewer.builtin && <details>
+      {isToday && !filtered && !listing.views.all && !viewer.administrator && viewer.builtin && <details>
         <CrmSummary>View sample worklist</CrmSummary><Worklist team={page==='crmTeamToday'}/></details>}
       <Sheet open={creating || !!detail} onOpenChange={open=>{if(!open){setNotice('');if (creating) setCreating(false);else go()}}}>
         <SheetContent className={s.sheet}>

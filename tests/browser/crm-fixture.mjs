@@ -27,7 +27,7 @@ export async function crmFixture(name,body,actor) {
     ['crm_recycle',['cmd']],['crm_meta_status',[]],['crm_ai',['cmd']],
     ['crm_export_leads',['ids']],['crm_reports',['month','download']],['crm_automation',['cmd']],
     ['crm_social',['cmd']],['crm_wa',['cmd']],['crm_staff_alerts',['cmd']],
-    ['crm_intake',['cmd']],['crm_context',[]],['crm_settings',[]],['crm_list_desk',['section','term','group_name','page_index']],['crm_workflow_options',[]],['crm_desk',[]],['crm_queue',[]],
+    ['crm_intake',['cmd']],['crm_context',[]],['crm_settings',[]],['crm_find',['section','filter','page_index']],['crm_saved',['cmd']],['crm_workflow_options',[]],['crm_queue',[]],
     ['crm_record',['lead','purpose']],['crm_command',['token','cmd']],['crm_update',['expected','change']],
   ]).get(name)
   if (!args) throw Error('Unsupported CRM fixture operation')

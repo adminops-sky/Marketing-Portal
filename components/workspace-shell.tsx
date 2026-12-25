@@ -10,7 +10,7 @@ import {
   Sparkles, BellRing, Inbox, MessagesSquare, Radio, ScanSearch, Settings, Share2, Target, Telescope, Workflow,
   FileUp, GitBranch, ListFilterPlus, CopyCheck, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
   Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, LogOut, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
-  CalendarCheck, ClipboardCheck, ListChecks, Columns3, FileChartColumn, UsersRound, Shield, Eye, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, ContactRound, Trash2, UserRound, Users, type LucideIcon,
+  CalendarCheck, ClipboardCheck, ListChecks, Columns3, Handshake, FileChartColumn, UsersRound, Shield, Eye, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, ContactRound, Trash2, UserRound, Users, type LucideIcon,
 } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
@@ -35,7 +35,7 @@ const icons: Record<Exclude<WorkspaceView, 'profile' | 'departments'>, LucideIco
   crmApprovals: UserCheck, crmDuplicates: CopyCheck, crmImports: FileUp, crmBatches: ListRestart,
   crmAssistant: Sparkles, crmAiSettings: SlidersHorizontal, crmAutomation: Workflow, crmRouting: GitBranch, crmSources: Webhook, crmMatching: ListFilterPlus,
   crm: ContactRound, crmTeamToday: UsersRound, crmToday: Sun, crmLeads: ContactRound, crmCustomers: Users,
-  crmCalendar: CalendarDays, crmFollowUps: ListChecks, crmMeetings: CalendarCheck, crmPipeline: Columns3, crmReports: FileChartColumn,
+  crmCalendar: CalendarDays, crmFollowUps: ListChecks, crmMeetings: CalendarCheck, crmPipeline: Columns3, crmDeals: Handshake, crmReports: FileChartColumn,
   crmAccess: Shield, crmRoles: ShieldCheck, crmVisibility: Eye, crmHistory: History, crmDeleted: Trash2, crmFields: ListFilter,
   crmPipelines: SlidersHorizontal, crmCalls: PhoneCall, crmFeedback: ClipboardCheck,
   overview: LayoutDashboard, team: Users, staff: Settings2, roles: ShieldCheck, assets: Files, integrations: Plug,

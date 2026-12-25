@@ -84,8 +84,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_update: { Args:{wid:string;expected:string;change:CrmChange}; Returns:undefined }
       crm_ai: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/assistant').Settings | import('../modules/crm/assistant').Run | {run:string}}
       crm_workflow_options: { Args:{wid:string}; Returns:Pick<import('../modules/crm/journey').Desk,'config'|'roles'> }
-      crm_list_desk: { Args:{wid:string;section:string;term:string;group_name:string;page_index:number}; Returns:import('../modules/crm/journey').Desk }
-      crm_desk: { Args:{wid:string}; Returns:import('../modules/crm/journey').Desk }
+      crm_find: { Args:{wid:string;section:string;filter:import('../modules/crm/filters').Filter;page_index:number}; Returns:import('../modules/crm/journey').Desk }
+      crm_saved: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:undefined }
       crm_command: { Args:{wid:string;token:string;cmd:import('../modules/crm/journey').Command}; Returns:{id?:string} }
       crm_record: { Args:{wid:string;lead:string;purpose:'read'}; Returns:import('../modules/crm/journey').Lead | null }
       crm_queue: { Args:{wid:string}; Returns:{id:string;source:string;interest:string|null;received_at:string}[] }

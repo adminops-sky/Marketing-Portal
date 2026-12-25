@@ -26,7 +26,7 @@ export function RecoveryLink({wid}:{wid:string}) {
 
 export function DeleteLead({wid,id,name,interest}:{wid:string;id:string;name:string;interest:string|null}) {
   return <RecordRemovalDialog label="Delete lead" accessibleLabel={'Delete lead '+name} pendingLabel="Deleting…"
-    size="default" description={<>Move <strong className="wrap-anywhere"><bdi>{name}</bdi>{interest && ' · '+interest}</strong> to Deleted leads?
+    size="default" triggerVariant="ghost" description={<>Move <strong className="wrap-anywhere"><bdi>{name}</bdi>{interest && ' · '+interest}</strong> to Deleted leads?
       This removes the inquiry from active lists and reports. You can restore its history and follow-ups later.</>}
     action={async()=>{
       const error=await changeLeadState(wid,id,null).catch(()=>'Connection lost. Refresh to check the lead.')

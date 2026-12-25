@@ -1,3 +1,5 @@
+import type { Filter, View } from './filters'
+
 export type Field = {
   id:string; section:string; label:string; type:'text'|'number'|'date'|'checkbox'|'select'|'multi'
   target:'contact'|'lead'; required?:boolean; choices?:string[]; archived?:boolean; readonly?:boolean
@@ -35,12 +37,17 @@ export type Lead = {
   contact?:{name:string;phone:string;optOut:boolean}; fields?:Answers
   whatsapp_pending_at?:string|null
   attempt_due?:string; contact_due?:string; historical?:boolean; assigned_at:string|null; received_at:string; attempt?:string; connected?:string; review?:string; submitted_by?:string
-  qualified_at?:string; handoff_at?:string; closed?:string; deal?:{value:number;currency:string;expected:string;actual:string}
+  qualified_at?:string; handoff_at?:string; closed?:string; deal?:{value?:number;currency?:string;expected?:string;actual?:string;reason?:string}
   tasks:Reminder[]; timeline?:{at:string;author:string;kind:string;related:boolean;event:Record<string,unknown>;fields?:Answers}[]
 }
 export type DailyCount={day:string;measure:'inquiries'|'qualifications'|'handoffs';source:string|null;count:number}
 export type Desk = {
-  listing?:{total:number;teams:string[];term:string;group:string;page:number;activity:DailyCount[];asOf:string}
+  listing:{
+    total:number;page:number;size:number;order:string[];teams:string[];sources:string[];activity:DailyCount[];asOf:string
+    views:Record<View,number>;stages:{pipeline:string;stage:string;count:number}[]
+    deals:{state:string;currency:string|null;count:number;amount:number|null}[]|null
+    filter:Filter;saved:{id:string;name:string;filter:Filter}[]
+  }
   zone?:string
   whatsapp?:{mode:'manual'|'required'|'automatic';sent:boolean;reply:boolean}
   config:Config; staff:{id:string;name:string;teams:string[]}[];roles:{code:string;name:string}[]

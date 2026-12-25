@@ -15,6 +15,6 @@ export async function intakeAction(wid:string,cmd:Record<string,unknown>):Promis
     if (error.code==='23514' && !error.message.includes('constraint') && error.message!=='check_violation') return {error:error.message}
     return {error:'Could not save. Check the details and try again.'}
   }
-  if (cmd.kind!=='preview') revalidatePath('/w/'+wid,'layout')
+  if (cmd.kind!=='preview' && !cmd.more) revalidatePath('/w/'+wid,'layout')
   return {result:data as IntakeResult}
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { crmAccess } from './access'
 import type { Change } from './roles'
+import type { Filter } from './filters'
 
 export async function saveAccess(wid: string, expected: string, change: Change) {
   const ctx = await requireWorkspace(wid)
@@ -67,6 +68,14 @@ export async function changeLeadState(wid:string,id:string,deletedAt:string|null
     if (error?.code==='42501') return 'You no longer have access to this lead.'
     return 'Could not update this lead. Refresh and try again.'
   }
+  revalidatePath('/w/'+wid,'layout')
+  return ''
+}
+
+export async function saveFilter(wid:string,cmd:{kind:'save';page:string;name:string;filter:Filter}|{kind:'delete';id:string}) {
+  const {db}=await requireWorkspace(wid)
+  const {error}=await db.rpc('crm_saved',{wid,cmd})
+  if (error) return error.message.startsWith('Delete a saved filter') ? error.message : 'Could not save this filter. Check the name and try again.'
   revalidatePath('/w/'+wid,'layout')
   return ''
 }

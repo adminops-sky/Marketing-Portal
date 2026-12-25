@@ -54,7 +54,7 @@ export function InquiryTrend({
       <header className="panel-header flex-wrap">
         <div>
           <h2>Inquiry trends</h2>
-          <p>{shortDate.formatRange(new Date(daily[0].day),new Date(daily[days-1].day))} · {zone}</p>
+          <p>{tick(daily[0].day)} – {tick(daily[days-1].day)} · {zone}</p>
         </div>
         <div className="segmented" role="group" aria-label="Trend period">
           {([7, 30] as const).map((n) => (

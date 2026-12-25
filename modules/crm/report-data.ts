@@ -49,21 +49,25 @@ function quote(value:string|number) {
 
 export function reportCsv(data:ReportData,search:string) {
   const t = data.totals
-  return [
+  return toCsv([
     ['Period',data.month || 'All months',data.zone],
     ['Overall inquiries','Qualified','Accepted handoffs','Won'],
     [t.inquiries,t.qualified,t.handoffs,t.won],
     ...reportTables(data,search).flatMap(table=>[[],[table.title],table.headers,...table.rows]),
-  ].map(row=>row.map(quote).join(',')).join('\r\n')
+  ])
+}
+
+export function toCsv(rows:(string|number)[][]) {
+  return rows.map(row=>row.map(quote).join(',')).join('\r\n')
 }
 
 export type ExportRow = Record<'name'|'phone'|'interest'|'source'|'team'|'stage'|'received',string|null>
 
 export function leadCsv(rows:ExportRow[]) {
-  return [
+  return toCsv([
     ['Contact','Phone','Interest','Source','Group','Stage','Received'],
-    ...rows.map(r=>[r.name,r.phone,r.interest,r.source,r.team,r.stage,r.received]),
-  ].map(row=>row.map(cell=>quote(cell ?? '')).join(',')).join('\r\n')
+    ...rows.map(r=>[r.name,r.phone,r.interest,r.source,r.team,r.stage,r.received].map(cell=>cell ?? '')),
+  ])
 }
 
 export function downloadCsv(filename:string,csv:string) {

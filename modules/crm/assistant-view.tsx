@@ -2,6 +2,7 @@
 
 import { saved } from './feedback'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { features, featureKeys, needsLead, filterKeys, options, type Feature, type Filters, type Policy, type Settings } from './assistant'
@@ -76,7 +77,7 @@ export function AiSettings({wid,state,minimum,canUse}:Base & {minimum?:number;ca
 }
 
 type Inquiry={id:string;label:string;editable:boolean;draft:boolean;qualify:boolean}
-export function Assistant({wid,state,viewer,leads,lead}:Base & {viewer:Viewer;leads:Inquiry[];lead?:string}) {
+export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {viewer:Viewer;leads:Inquiry[];lead?:string;term?:string;total:number}) {
   const {policy}=state
   const can=(p:string)=>viewer.permissions.includes(p)
   const tools=featureKeys.filter(f=>policy.features.includes(f) && (
@@ -93,6 +94,7 @@ export function Assistant({wid,state,viewer,leads,lead}:Base & {viewer:Viewer;le
   const [results,list]=useState<Awaited<ReturnType<typeof searchResults>>>()
   const {notice,setNotice,pending,start,save}=useJourney(wid)
   const base='/w/'+wid+'/crm/'
+  const router=useRouter()
   const record=(id:string)=>base+'leads?lead='+id
   const available=leads.filter(l=>feature==='draft'?l.draft:feature==='qualification'?l.qualify:true)
   const selected=available.find(l=>l.id===id)
@@ -132,6 +134,13 @@ export function Assistant({wid,state,viewer,leads,lead}:Base & {viewer:Viewer;le
         </select></label>}
       </div>
       {needsLead(feature) && <>
+        {(total>leads.length || term) && <label>Find an inquiry<input type="search" defaultValue={term} maxLength={120} placeholder="Name, phone or interest"
+          onKeyDown={e=>{
+            if (e.key!=='Enter') return
+            e.preventDefault()
+            const value=e.currentTarget.value.trim()
+            router.push(base+'assistant'+(value ? '?q='+encodeURIComponent(value) : ''))
+          }}/><small>Press Enter. The list shows the latest {leads.length} matches.</small></label>}
         <label>Inquiry<select value={selected?.id??''} onChange={e=>{clear();select(e.target.value)}}>
           <option value="">Choose an inquiry</option>
           {available.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}

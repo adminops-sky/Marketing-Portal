@@ -20,8 +20,8 @@ const normalize = (s:string) => s.toLowerCase().replace(/[\s_-]+/g,'')
 const cell = (value:unknown) => value instanceof Date ? value.toISOString() : String(value ?? '').trim()
 
 export async function readImport(file:File):Promise<ImportSheet[]> {
-  if (file.size > 5_000_000) throw Error('Choose a file up to 5 MB.')
   if (/\.xlsx$/i.test(file.name)) {
+    if (file.size > 5_000_000) throw Error('Save workbooks over 5 MB as CSV first.')
     const [{default:read},{unzipSync},buffer] = await Promise.all([
       import('read-excel-file/browser'),import('fflate'),file.arrayBuffer(),
     ])
@@ -37,16 +37,19 @@ export async function readImport(file:File):Promise<ImportSheet[]> {
     return sheets
   }
   if (!/\.csv$/i.test(file.name)) throw Error('Choose a CSV or XLSX file.')
+  if (file.size > 100_000_000) throw Error('Choose a CSV file up to 100 MB.')
   const {default:csv} = await import('papaparse')
-  const parsed = csv.parse<string[]>(await file.text(),{skipEmptyLines:'greedy',preview:102})
+  const parsed = csv.parse<string[]>(await file.text(),{skipEmptyLines:'greedy'})
   if (parsed.errors.length) throw Error('Check the CSV delimiter and quotation marks.')
   return [{sheet:file.name,data:parsed.data}]
 }
 
-export function tableFor(data:unknown[][]):Table {
+export const batchSize = 100
+
+export function tableFor(data:unknown[][], limit=200_000):Table {
   const [headers,...rows] = data.map(row=>Array.from(row,cell)).filter(row=>row.some(Boolean))
   if (!headers || !rows.length) throw Error('Select a sheet with column headings and records.')
-  if (rows.length > 100) throw Error('Split this sheet into batches of up to 100 rows.')
+  if (rows.length > limit) throw Error('Choose a selection of up to '+limit.toLocaleString('en-GB')+' rows.')
   if (headers.length > 100 || headers.some(h=>!h || h.length > 150) || new Set(headers).size !== headers.length)
     throw Error('Use up to 100 distinct column headings of 1–150 characters each.')
   if (rows.some(row => row.length !== headers.length)) throw Error('Check for rows with missing or extra columns.')
@@ -95,6 +98,11 @@ function answer(field:Field, value:string) {
   if (field.type === 'date') return value.replace(/T00:00:00\.000Z$/,'')
   if (field.type === 'multi') return value.split('|').map(v=>v.trim())
   return value
+}
+
+// Batch IDs repeat for the same run and position, so a retried batch returns its first result.
+export function batchId(run:string,index:number) {
+  return run.slice(0,24)+String(index).padStart(12,'0')
 }
 
 export function mapRows(table:Table, mapping:Mapping, overrides:Mapping, custom:Field[]) {

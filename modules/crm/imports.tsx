@@ -2,7 +2,7 @@
 
 import { saved as confirmSaved, useActionError } from './feedback'
 import { CrmSummary } from './disclosure'
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Database, FileSpreadsheet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,8 @@ import type { ImportBatch, IntakeData, RowResult } from './intake-types'
 import type { Config } from './journey'
 import { importConnection } from './import-connections'
 import type { ImportFilters } from './import-api'
-import { mapRows, matchColumns, objectSheet, readImport, tableFor, targets,
+import { ImportRun } from './import-run'
+import { batchSize, mapRows, matchColumns, objectSheet, readImport, tableFor, targets,
   type ImportRow, type ImportSheet, type Mapping, type Table } from './import-data'
 import s from './config-editor.module.css'
 import desk from './sales.module.css'
@@ -59,7 +60,10 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
         sheet = objectSheet(response.rows)
       }
       if (!sheet) throw Error('Choose a CSV or Excel file.')
-      open({...origin,historical:get('mode')==='historical',table:tableFor(sheet.data),mapping:{}})
+      const historical = get('mode')==='historical'
+      const table = tableFor(sheet.data,api ? batchSize : undefined)
+      if (!historical && table.rows.length>batchSize) throw Error('Import new inquiries in files of up to '+batchSize+' rows. Use Historical for larger files.')
+      open({...origin,historical,table,mapping:{}})
     })
   }}>
     <fieldset disabled={pending} className={s.stack}>
@@ -106,17 +110,19 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
       <p id="intake-mode-help">Only new inquiries start routing and response timers. Historical follow-ups need your approval.</p>
       </div>
       <div className={s.footer}>
-        <p>Up to 100 rows per batch{!api && ' · 5 MB per file'}</p>
+        <p>{api ? 'Up to 100 records' : 'Historical CSV up to 200,000 rows · Excel up to 5 MB · New inquiries up to 100 rows'}</p>
         <Button type="submit" disabled={pending || (api ? !accounts.length : !sheets.length)}>{pending?'Reading…':api?'Fetch records':'Map columns'}</Button>
       </div>
       {error && <strong role="alert">{error}</strong>}
-      {last && <p>Last completed batch · {last.source} / {last.account} · {last.rows.length} records · {last.created_at.slice(0,10)}</p>}
+      {last && <p>Last completed batch · {last.source} / {last.account} · {recordCount(last)} records · {last.created_at.slice(0,10)}</p>}
       <Link className="underline underline-offset-4" href={'/w/'+wid+'/crm/batches'}>Review completed batches</Link>
     </fieldset>
   </form>
 }
 
-function Report({wid,rows,historical,retry}:{wid:string; rows:RowResult[]; historical:boolean; retry?:(input:ImportRow)=>void}) {
+const recordCount=(batch:ImportBatch)=>Object.values(batch.counts).reduce((sum,n)=>sum+n,0)
+
+function Report({wid,rows,counts,historical,retry}:{wid:string; rows:RowResult[]; counts?:ImportBatch['counts']; historical:boolean; retry?:(input:ImportRow)=>void}) {
   const [filter,setFilter] = useState('all')
   const [activated,setActivated] = useState<string[]>([])
   const [pending,start] = useTransition()
@@ -137,11 +143,13 @@ function Report({wid,rows,historical,retry}:{wid:string; rows:RowResult[]; histo
     <div className={desk.filters}>
       {['all','inserted','updated','skipped','disputed','invalid'].map(status=>
         <button key={status} aria-pressed={status===filter} onClick={()=>setFilter(status)}>
-          <strong>{rows.filter(r=>status==='all'||status===r.status).length}</strong>
+          <strong>{counts ? status==='all' ? Object.values(counts).reduce((sum,n)=>sum+n,0) : counts[status as RowResult['status']] ?? 0
+            : rows.filter(r=>status==='all'||status===r.status).length}</strong>
           {status==='disputed'?'Needs review':status[0].toUpperCase()+status.slice(1)}
         </button>)}
     </div>
     {error && <p role="alert">{error}</p>}
+    {counts && <p>Showing up to 200 records that need attention. Imported records are in Leads.</p>}
     <div className="max-h-96 overflow-auto">
       {rows.map(({status,reason,input,id},i)=> (filter==='all'||filter===status) &&
         <div className={s.item} key={i}>
@@ -183,6 +191,12 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
   const [pending,start] = useTransition()
   const [error,setError] = useActionError()
   const [saved,setSaved] = useState(false)
+  const [running,setRunning] = useState(false)
+  const bulk = table.rows.length>batchSize
+  const columns = useMemo(()=>table.headers.map((_,i)=>{
+    const filled = table.rows.flatMap(row=>row[i] ? [row[i]] : [])
+    return {sample:filled.slice(0,2).join(' · ').slice(0,125),blank:table.rows.length-filled.length}
+  }),[table])
   const options = targets(config.fields)
   const [search,setSearch] = useState('')
   const query=search.trim().toLowerCase()
@@ -199,7 +213,7 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
     setError('')
     start(async()=>{
       try {
-        const rows = review?.rows ?? mapRows(table,mapping,overrides,config.fields)
+        const rows = review?.rows ?? mapRows({...table,rows:table.rows.slice(0,batchSize)},mapping,overrides,config.fields)
         if (new Blob([JSON.stringify(rows)]).size > 800_000) throw Error('Split this batch into smaller files before previewing.')
         const batch = review?.batch ?? crypto.randomUUID()
         const response = await intakeAction(wid,{kind:confirm?'import':'preview',source,account,historical,batch,rows})
@@ -209,21 +223,24 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
       } catch (e) { setError(e instanceof Error ? e.message : 'Connection interrupted. Retry this batch.') }
     })
   }
+  if (running) return <ImportRun {...{wid,source,account,table}} close={close}
+    rows={(from,to)=>mapRows({...table,rows:table.rows.slice(from,to)},mapping,overrides,config.fields)}/>
   return <section className={s.editor}>
     <fieldset className={s.stack} disabled={pending}>
       <div className={s.row}>
         <h3>{review ? review.saved ? 'Batch report' : 'Import preview' : draft.retry ? 'Correct record' : 'Map columns'}</h3>
         <Button variant="outline" onClick={close}>{review?.saved?'Done':'Cancel'}</Button>
       </div>
-      <p>{source} · {account} · {historical?'Historical':'New inquiries'} · {table.rows.length} records</p>
+      <p>{source} · {account} · {historical?'Historical':'New inquiries'} · {table.rows.length.toLocaleString('en-GB')} records</p>
       {review ? <>
         <p>{review.saved?'Batch saved.':'Check notes, dates and follow-ups before confirming. Invalid records will stay in the report for correction.'}
           {historical && ' Historical reminders stay off until activated.'}</p>
+        {bulk && <p role="status">This preview checks the first {batchSize} records. The import checks every record and lists the ones it could not add.</p>}
         {!review.saved && <Coverage rows={review.rows}/>}
         <Report key={String(review.saved)} wid={wid} historical={historical} rows={review.results} retry={review.saved?retry:undefined}/>
         {!review.saved && <div className={s.footer}>
           <Button onClick={()=>setReview(undefined)} variant="outline">Edit mapping</Button>
-          <Button disabled={pending} onClick={()=>submit(true)}>Confirm import</Button>
+          <Button disabled={pending} onClick={()=>bulk ? setRunning(true) : submit(true)}>{bulk ? 'Import '+table.rows.length.toLocaleString('en-GB')+' records' : 'Confirm import'}</Button>
         </div>}
       </> : <>
         <p>Include a name, phone and lead interest. Records without an ID or submission ID need review.
@@ -237,13 +254,12 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
         {!headers.length && <p role="status">No matching fields. Try a different search.</p>}
         <div className={draft.retry?s.grid:s.group}>
           {headers.map(({header,i})=>{
-            const values = table.rows.map(row=>row[i]).filter(Boolean)
             if (draft.retry) return <label key={header}>{options[mapping[header]] ?? header}
               <input value={table.rows[0][i]} onChange={e=>setTable({...table,rows:[table.rows[0].map((v,j)=>i===j?e.target.value:v)]})}/>
             </label>
             return <div className={s.item} key={header}>
               <div className={s.grid}>
-                <div><b>{header}</b><p>{values.slice(0,2).join(' · ').slice(0,125) || 'No values'} · {table.rows.length-values.length} blank</p></div>
+                <div><b>{header}</b><p>{columns[i].sample || 'No values'} · {columns[i].blank} blank</p></div>
                 <label>CRM field for {header}<select value={mapping[header]} onChange={e=>{
                   setMapping({...mapping,[header]:e.target.value})
                   setSaved(false)
@@ -305,9 +321,9 @@ export function Imports(props:Props) {
   return <div className={desk.desk}>
     {!data.batches.length && <div className={s.editor}>No import batches yet.</div>}
     {data.batches.map(batch=><details key={batch.id} className={s.editor}>
-      <CrmSummary>{batch.source} · {batch.account} · {batch.historical?'Historical':'New inquiries'} · {batch.rows.length} records
-        <small>{batch.created_at.slice(0,16).replace('T',' ')} · {batch.rows.filter(row=>row.status==='invalid').length} invalid</small></CrmSummary>
-      <Report wid={wid} rows={batch.rows} historical={batch.historical} retry={input=>correct(batch,input)}/>
+      <CrmSummary>{batch.source} · {batch.account} · {batch.historical?'Historical':'New inquiries'} · {recordCount(batch).toLocaleString('en-GB')} records
+        <small>{batch.created_at.slice(0,16).replace('T',' ')} · {batch.counts.invalid ?? 0} invalid</small></CrmSummary>
+      <Report wid={wid} rows={batch.rows} counts={recordCount(batch)>batch.rows.length ? batch.counts : undefined} historical={batch.historical} retry={input=>correct(batch,input)}/>
     </details>)}
   </div>
 }

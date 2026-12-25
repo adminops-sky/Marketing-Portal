@@ -28,8 +28,9 @@ export function Agenda({items,zone,open}:Props) {
 const month = new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})
 const full = new Intl.DateTimeFormat('en-GB',{dateStyle:'full',timeZone:'UTC'})
 
-export function Calendar({items,zone,open,today}:Props & {today:string}) {
-  const [selected,setSelected] = useState(today)
+// The server sends one month at a time.
+export function Calendar({items,zone,open,today,month:shown,go}:Props & {today:string;month:string;go:(month:string)=>void}) {
+  const [selected,setSelected] = useState(today.startsWith(shown) ? today : shown+'-01')
   const [all,setAll] = useState(false)
   const date = new Date(selected)
   const offset = (months:number,day:number)=>new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+months,day))
@@ -38,7 +39,8 @@ export function Calendar({items,zone,open,today}:Props & {today:string}) {
   const iso = (d:Date)=>d.toISOString().slice(0,10)
   const counts = new Map<string,number>()
   for (const item of items) counts.set(item.day,(counts.get(item.day) ?? 0)+1)
-  const visible = all ? items : items.filter(i=>i.day===selected)
+  const inMonth = items.filter(i=>i.day.startsWith(shown))
+  const visible = all ? inMonth : items.filter(i=>i.day===selected)
   function pick(day:string) {
     setSelected(day)
     setAll(false)
@@ -48,9 +50,9 @@ export function Calendar({items,zone,open,today}:Props & {today:string}) {
       <header className={c.bar}>
         <h2>{month.format(date)}</h2>
         <div className="flex items-center">
-          <Button variant="ghost" size="icon" aria-label="Previous month" onClick={()=>pick(iso(offset(-1,1)))}><ChevronLeft/></Button>
-          <Button variant="outline" size="sm" onClick={()=>pick(today)}>Today</Button>
-          <Button variant="ghost" size="icon" aria-label="Next month" onClick={()=>pick(iso(offset(1,1)))}><ChevronRight/></Button>
+          <Button variant="ghost" size="icon" aria-label="Previous month" onClick={()=>go(iso(offset(-1,1)).slice(0,7))}><ChevronLeft/></Button>
+          <Button variant="outline" size="sm" onClick={()=>today.startsWith(shown) ? pick(today) : go(today.slice(0,7))}>Today</Button>
+          <Button variant="ghost" size="icon" aria-label="Next month" onClick={()=>go(iso(offset(1,1)).slice(0,7))}><ChevronRight/></Button>
         </div>
       </header>
       <div className={c.month}>
@@ -69,8 +71,8 @@ export function Calendar({items,zone,open,today}:Props & {today:string}) {
     </section>
     <section className="panel" aria-label="Agenda">
       <header className={c.bar}>
-        <h2 aria-live="polite">{all ? 'All dates' : full.format(date)} · {visible.length}</h2>
-        <Button variant="outline" size="sm" onClick={()=>setAll(!all)}><CalendarDays/>{all?'Selected day':'All dates'}</Button>
+        <h2 aria-live="polite">{all ? 'Whole month' : full.format(date)} · {visible.length}</h2>
+        <Button variant="outline" size="sm" onClick={()=>setAll(!all)}><CalendarDays/>{all?'Selected day':'Whole month'}</Button>
       </header>
       <Agenda items={visible} zone={zone} open={open}/>
     </section>

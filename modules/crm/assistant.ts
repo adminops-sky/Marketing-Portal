@@ -1,4 +1,4 @@
-import type { Lead } from './journey'
+import type { Filter } from './filters'
 import type { ReportData } from './report-data'
 
 export const features={
@@ -44,30 +44,16 @@ export function parseFilters(text:string) {
   return Object.keys(filters).length && rest.split(' ').every(word=>!word || filler.includes(word)) ? filters : null
 }
 
-type Entry=Pick<Lead,'id'|'owner_id'|'received_at'|'source'|'stage'|'qualified_at'|'closed'>
-export function filterLeads<T extends Entry>(rows:T[],filters:Filters,now:number,zone:string) {
-  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:zone})
-  const today=Date.parse(day.format(now))
-  return rows.filter(l=>{
-    if (filters.source) {
-      const key=l.source.toLowerCase().replace(/^demo · /,'')
-      if (!(key===filters.source.toLowerCase() || (filters.source==='Website' && key==='web'))) return false
-    }
-    if (filters.period) {
-      const received=Date.parse(l.received_at)
-      if (!Number.isFinite(received) || received>now) return false
-      const age=(today-Date.parse(day.format(received)))/86400000
-      if (!(filters.period==='Today'?age===0:filters.period==='Yesterday'?age===1:age>=0 && age<7)) return false
-    }
-    switch (filters.status) {
-      case 'New':return !l.closed && l.stage==='new'
-      case 'Open':return !l.closed
-      case 'Unassigned':return !l.owner_id
-      case 'Qualified':return !!l.qualified_at
-      case 'Won':case 'Lost':return l.closed===filters.status.toLowerCase()
-      default:return true
-    }
-  })
+// The same server filter as the Leads page, so results and permissions always agree.
+export function leadFilter({period,source,status}:Filters):Filter {
+  return {
+    ...(source && {source}),
+    ...(period && {received:{Today:'today',Yesterday:'yesterday','Last 7 days':'last7'}[period]}),
+    ...{
+      New:{state:'open',stage:'new'}, Open:{state:'open'}, Unassigned:{owner:'none'},
+      Qualified:{qualified:'2000-01-01..'}, Won:{state:'won'}, Lost:{state:'lost'},
+    }[status ?? ''],
+  }
 }
 
 // Use the same order for the numeric provider projection and the evidence list.

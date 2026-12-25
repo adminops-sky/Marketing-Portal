@@ -3,6 +3,7 @@ import { Assistant, AiSettings } from './assistant-view'
 import { providerConfig } from './assistant-provider'
 import { editable } from './journey'
 import { canonicalAppOrigin } from '@/lib/config'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { PageHeading } from '@/components/page-heading'
@@ -16,15 +17,17 @@ import { Capture } from './capture'
 import type { IntakeData } from './intake-types'
 import { SalesReports } from './reports'
 import { Automation } from './automation'
+import type { Filter } from './filters'
 import { SalesDesk } from './sales-desk'
 import { SocialPage } from './social-page'
 import { WhatsappSettings } from './whatsapp-settings'
 import { StaffAlerts } from './staff-alerts'
 import { CrmSettings } from './settings'
 
-type Props = { page: CrmPage; viewer: Viewer; ctx: WorkspaceSession; term?:string; index?:number; team?:string; lead?: string | string[] }
+type Props = { page: CrmPage; viewer: Viewer; ctx: WorkspaceSession; filter?:Filter; index?:number; lead?: string | string[] }
 
-export async function CrmHome({ ctx, page, viewer, lead, team, term='', index=0 }: Props) {
+export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: Props) {
+  const { q:term='', team } = filter
   const { db, user, workspace } = ctx
   const wid = workspace.id
   const { label, description } = crmViews[page]
@@ -61,14 +64,16 @@ export async function CrmHome({ ctx, page, viewer, lead, team, term='', index=0 
     const state=settings.data
     if (page==='crmAiSettings') return <>{heading}<AiSettings key={wid} wid={wid} state={state}
       minimum={providerConfig()?.minimum} canUse={viewer.permissions.includes('ai')}/></>
-    const desk=state.policy.mode!=='off' && viewer.scope!=='none' && viewer.permissions.includes('contacts')
-      ? await db.rpc('crm_desk',{wid}):null
-    if (desk?.error) return failure
-    const leads=(desk?.data?.leads??[]).filter(l=>!l.legacy && l.contact?.optOut===false).map(l=>({
+    const [desk,linked]=state.policy.mode!=='off' && viewer.scope!=='none' && viewer.permissions.includes('contacts')
+      ? await Promise.all([db.rpc('crm_find',{wid,section:'crmLeads',filter:{q:term.slice(0,120)},page_index:0}),
+        lead ? db.rpc('crm_record',{wid,lead,purpose:'read'}) : null]) : []
+    if (desk?.error || linked?.error) return failure
+    const found=desk?.data?.leads ?? []
+    const leads=[...(linked?.data && !found.some(l=>l.id===lead) ? [linked.data] : []),...found].filter(l=>!l.legacy && l.contact?.optOut===false).map(l=>({
       id:l.id,label:[l.contact?.name,l.interest].filter(Boolean).join(' · '),
       editable:editable(l,user,viewer.permissions),draft:l.owner_id===user && !l.closed,qualify:!l.qualified_at && !l.closed,
     }))
-    return <>{heading}<Assistant key={wid+state.revision+(lead??'')} {...{wid,state,viewer,leads,lead}}/></>
+    return <>{heading}<Assistant key={wid+state.revision+(lead??'')} {...{wid,state,viewer,leads,lead,term}} total={desk?.data?.listing.total ?? 0}/></>
   }
   const workflow = page === 'crmFields' || page === 'crmPipelines' || page === 'crmCalls' || page === 'crmFeedback'
   if (lead && workflow) notFound()
@@ -78,27 +83,31 @@ export async function CrmHome({ ctx, page, viewer, lead, team, term='', index=0 
   const imports = page==='crmImports' || page==='crmBatches'
   if (lead && (capture || routing || imports)) notFound()
   const intakePage = capture || routing || imports
-  const optionsOnly=workflow || imports || page==='crmRouting' || (page==='crmApprovals' && !team)
+  const optionsOnly=workflow || imports || routing
   const [desk, detail, queue, intake, options] = await Promise.all([
-    capture || optionsOnly ? null : today || page==='crmLeads'
-      ? db.rpc('crm_list_desk',{wid,section:page,term,group_name:team?.slice(0,200)??'',page_index:index})
-      : db.rpc('crm_desk', {wid}),
+    capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page,filter,page_index:index}),
     lead ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
     today && viewer.mode==='queue' && viewer.permissions.includes('claim') ? db.rpc('crm_queue', {wid}) : null,
     intakePage || today || (!workflow && viewer.permissions.includes('assign'))
       ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary'}}) : null,
     optionsOnly ? db.rpc('crm_workflow_options',{wid}) : null,
   ])
-  const data = intake?.data as IntakeData | undefined
+  let data = intake?.data as IntakeData | undefined
+  if (team && data?.reviews.length && (today || page==='crmApprovals')) {
+    const {data:group,error}=await db.from('crm_leads').select('id').eq('workspace_id',wid).eq('team',team).eq('pending',true)
+    if (error) return failure
+    const ids=new Set(group.map(l=>l.id))
+    data={...data,reviews:data.reviews.filter(r=>ids.has(r.lead))}
+  }
   if (intakePage && (!data || intake?.error)) return failure
   if (capture && data) return <>{heading}<Capture origin={canonicalAppOrigin()} {...{wid,page,data}}/></>
+  if (desk?.error?.code==='23514') return <>{heading}<div className="panel grid gap-2 p-4" role="alert">
+    <p>One of these filters is not valid.</p><Link className="quiet-link" href={'/w/'+wid+'/'+crmViews[page].path}>Clear filters</Link></div></>
   const settings=options?.data??desk?.data
   if (!settings || options?.error || desk?.error || detail?.error || queue?.error) return failure
   if (routing && data) {
     const group=page==='crmApprovals' ? team : undefined
-    const ids=group && new Set(desk?.data?.leads.filter(l=>l.team===group).map(l=>l.id))
-    const scoped=ids ? {...data,reviews:data.reviews.filter(r=>ids.has(r.lead))} : data
-    return <>{heading}<Routing {...{wid,page,group}} data={scoped} config={settings.config}/></>
+    return <>{heading}<Routing {...{wid,page,group,data}} config={settings.config}/></>
   }
   if (routing) return failure
   if (imports) return <>{heading}<Imports key={wid+page} {...{wid,page}} data={data!} config={settings.config}/></>

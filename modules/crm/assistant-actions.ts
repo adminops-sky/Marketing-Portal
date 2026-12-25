@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireWorkspace } from '@/modules/workspace/session'
-import { rankReports, options, filterKeys, filterLeads, featureKeys, needsLead, parseFilters, suggest, type Feature, type Filters, type Policy, type Run, type Settings } from './assistant'
+import { rankReports, options, filterKeys, leadFilter, featureKeys, needsLead, parseFilters, suggest, type Feature, type Filters, type Policy, type Run, type Settings } from './assistant'
 import { providerConfig, selectFocus } from './assistant-provider'
 
 export async function savePolicy(wid:string,revision:string,policy:Policy) {
@@ -69,8 +69,8 @@ export async function searchResults(wid:string,filters:Filters) {
   if (!settings || !('policy' in settings) || settings.policy.mode==='off' || !settings.policy.features.includes('search')
     || !filters || !Object.keys(filters).length || Object.entries(filters).some(([key,value])=>
       !filterKeys.includes(key as keyof Filters) || !options(key as keyof Filters).includes(value))) return null
-  const [{data:viewer},{data:desk}]=await Promise.all([db.rpc('crm_context',{wid}),db.rpc('crm_desk',{wid})])
+  const [{data:viewer},{data:desk}]=await Promise.all([db.rpc('crm_context',{wid}),
+    db.rpc('crm_find',{wid,section:'crmLeads',filter:leadFilter(filters),page_index:0})])
   if (!viewer?.permissions.includes('ai') || !desk) return null
-  const rows=filterLeads(desk.leads,filters,Date.now(),desk.zone??'Africa/Cairo')
-  return {count:rows.length,rows:rows.slice(0,50).map(l=>({id:l.id,label:[l.contact?.name,l.interest,l.source].filter(Boolean).join(' · ')}))}
+  return {count:desk.listing.total,rows:desk.leads.map(l=>({id:l.id,label:[l.contact?.name,l.interest,l.source].filter(Boolean).join(' · ')}))}
 }

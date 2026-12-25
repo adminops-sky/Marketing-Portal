@@ -9,6 +9,7 @@ export type RowResult = {
 export type IntakeResult = {rows:RowResult[]; secret?:string}
 export type ImportBatch = {
   id:string; source:string; account:string; historical:boolean; created_at:string; rows:RowResult[]
+  counts:Partial<Record<RowResult['status'],number>>
 }
 export type Prospect = {received?:string; ref?:string; name:string; phone:string; interest:string; campaign?:string; note?:string; followup?:string}
 export type Dispute = {

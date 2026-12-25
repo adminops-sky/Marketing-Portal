@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { strToU8, zipSync } from 'fflate'
 import { accounts, readAccount } from '../modules/crm/import-api.ts'
-import { mapRows, matchColumns, objectSheet, readImport, tableFor } from '../modules/crm/import-data.ts'
+import { batchId, mapRows, matchColumns, objectSheet, readImport, tableFor } from '../modules/crm/import-data.ts'
 import type { Field } from '../modules/crm/journey.ts'
 
 test('CRM CSV handles BOM, multilingual quoted values, embedded newlines and owner/stage overrides',async()=>{
@@ -43,8 +43,11 @@ test('CRM workbook supports selecting a non-first sheet and reading platform sub
 test('CRM file parsing fails closed on oversized batches, ambiguous columns and malformed CSV',async()=>{
   assert.throws(()=>tableFor([['a','a'],['1','2']]),/distinct/)
   assert.throws(()=>tableFor([['a'],['1','2']]),/extra/)
-  const [sheet] = await readImport(new File(['id,name\n'+'1,customer\n'.repeat(102)],'export.csv'))
-  assert.throws(()=>tableFor(sheet.data),/100/)
+  const [sheet] = await readImport(new File(['id,name\n'+'1,customer\n'.repeat(250)],'export.csv'))
+  assert.equal(tableFor(sheet.data).rows.length,250)
+  assert.throws(()=>tableFor(sheet.data,100),/100/)
+  const run='0b0e7a52-6a3b-4c1d-9f00-aaaaaaaaaaaa'
+  assert.equal(batchId(run,12),'0b0e7a52-6a3b-4c1d-9f00-000000000012')
   await assert.rejects(readImport(new File(['id,name\n1,"broken'],'export.csv')),/quotation/)
 })
 
