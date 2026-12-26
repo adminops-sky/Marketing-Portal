@@ -135,6 +135,8 @@ Use this to try the portal without Supabase, Docker or any key. It holds invente
    | `team1.9@portal.example.test` | Member |
    | `team1.11@portal.example.test` | Viewer |
 
+   The CRM has its own roles. Here `team1.2`, `team1.6`, `team1.7`, `team1.8` and `team1.9` can open leads. `team1.1` and `team1.4` have the CRM role Management, which shows sales totals without customer records. `team1.5` and `team1.11` have no CRM role.
+
 5. Press **Ctrl+C** to stop. Every start applies all migrations to a new database and loads the same sample data, so your test changes are erased.
 
 Good to know:
