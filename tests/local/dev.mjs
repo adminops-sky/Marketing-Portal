@@ -48,5 +48,6 @@ function reload() {
   if (old.exitCode===null && old.signalCode===null) old.once('exit',load).kill()
   else load()
 }
-for (const path of ['supabase/migrations','tests/seed','tests/local/demo.sql'])
-  watch(path,{persistent:false},()=>{ clearTimeout(timer); timer=setTimeout(reload,1000) })
+// Watch folders only: on macOS a watched file also reports that it was read, and every load reads demo.sql.
+for (const [path,only] of [['supabase/migrations'],['tests/seed'],['tests/local','demo.sql']])
+  watch(path,{persistent:false},(_,file)=>{ if (only && file!==only) return; clearTimeout(timer); timer=setTimeout(reload,1000) })
