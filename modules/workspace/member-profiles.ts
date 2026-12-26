@@ -5,8 +5,20 @@ import type { requireWorkspace } from './session'
 
 export const teamDirectoryScopedRoles: readonly Role[] = ['md', 'head', 'manager', 'lead', 'member', 'analyst', 'viewer']
 
-export function memberProfilePath(wid: string, member: string, from: 'overview' | 'tasks' | 'team' | 'staff') {
-  return workspaceViewPath(wid, 'profile') + '?' + new URLSearchParams({ member, from })
+/** `list` is the query of the staff list, so the way back leads to the same rows. */
+export function memberProfilePath(wid: string, member: string, from: 'overview' | 'tasks' | 'team' | 'staff', list = '') {
+  return workspaceViewPath(wid, 'profile') + '?' + new URLSearchParams([...new URLSearchParams(list), ['member', member], ['from', from]])
+}
+
+/** The part of an address that says which rows the staff list shows. */
+export function staffListQuery(query: Record<string, string | string[] | undefined>) {
+  const list = new URLSearchParams()
+  if (typeof query.department === 'string' && /^[A-Z][A-Z0-9]{1,7}$/.test(query.department)) list.set('department', query.department)
+  for (const name of ['q', 'page', 'size', 'sort']) {
+    const value = query[name]
+    if (typeof value === 'string' && value) list.set(name, value.slice(0, 100))
+  }
+  return list.toString()
 }
 
 export async function memberProfiles(ctx: Awaited<ReturnType<typeof requireWorkspace>>, memberIds: string[]) {

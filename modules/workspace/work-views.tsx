@@ -1,7 +1,9 @@
 import { Suspense, type ComponentProps, type ReactNode } from 'react'
 import { BulkBar, type BulkAction } from '@/components/bulk-actions'
-import { bulkLoading, DataTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
+import { bulkLoading, DataTable, FixedTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
+import { StarRating } from '@/components/star-rating'
+import { formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import { tableState, type TableState } from '@/lib/table-state'
 import { LoggedTime } from './logged-time-value'
 import { LoggedTimeControl } from './logged-time-control'
@@ -12,7 +14,7 @@ import { z } from 'zod'
 import { buttonVariants } from '@/components/ui/button'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ChevronDown, Columns3, List, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Columns3, List, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
 import { PageHeading } from '@/components/page-heading'
 import { Empty, Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
@@ -113,7 +115,7 @@ function projectColumns(ctx:Context,table?:TableState):Column<Project>[] {
       href={table.path+'?'+new URLSearchParams({...table.params,...(table.page>1 ? {page:String(table.page)} : {}),project:id})}><bdi>{name}</bdi></Link> : <bdi>{name}</bdi>},
     {label:'Primary brand',sort:table && 'brand',cell:({brand})=><bdi>{brand||'Not set'}</bdi>},
     {label:'Description',wide:true,className:directoryStyles.description,cell:({description})=><bdi>{description||'No description'}</bdi>},
-    ...(sourceAdmins.includes(ctx.role) && level!=='view' ? [{label:'Manage',wide:true,className:directoryStyles.manage,cell:(item:Project)=>
+    ...(sourceAdmins.includes(ctx.role) && level!=='view' ? [{label:'Manage',corner:true,cell:(item:Project)=>
       <div className={directoryStyles.actions}>
         <DetailSheet title="Edit project" description={item.name} label={<><Pencil aria-hidden="true"/>Edit</>}
           triggerVariant="ghost" accessibleLabel={'Edit project '+item.name}>
@@ -126,41 +128,37 @@ function projectColumns(ctx:Context,table?:TableState):Column<Project>[] {
 
 export async function Tasks({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
   const work = await loadTaskWorkspace(ctx,query)
+  if (work.selected) return <SelectedTask work={work} ctx={ctx}/>
   const { mine, board, companyScope, personalOnly, person, canCreate, progressError, progressViewRows, sourceId, source, view, table } = work
-  const selected = work.selected && (await work.listing).rows[0]
-  if (work.selected && !selected) notFound()
   const hasTime = ctx.features.includes('time')
-  const filtered = Boolean(person || table.clear)
   const rows = <Suspense key={table.href({page:String(table.page)})} fallback={board ? <p className="p-4 text-sm" role="status">Loading tasks…</p>
     : <DataTable<TaskRow> label="Task list" table={table} columns={taskColumns({work,hasTime,actions:canCreate})}
-      bulk={canCreate && !work.selected ? bulkLoading : undefined}/>}><TaskRows work={work} ctx={ctx} filtered={filtered}/></Suspense>
-  if (selected) return <>
-    <PageHeading title={selected.title} description="Task details" action={<Link className={buttonVariants({variant:'outline'})} href={table.path}>All tasks</Link>}/>
-    <TablePanel label="Task">{rows}</TablePanel>
-  </>
+      bulk={canCreate ? bulkLoading : undefined}/>}><TaskRows work={work} ctx={ctx} filtered={Boolean(person || table.clear)}/></Suspense>
   return <>
     <PageHeading title={mine?'My tasks':'Tasks'} description={mine ? 'See your assignments, progress and review feedback.' :
       ctx.role==='md' ? 'Track each department and review work assigned to department heads.' :
       companyScope ? 'Track assignments and progress across this workspace.' :
       'Track your department’s work and review tasks assigned to your team.'}
-      action={<nav aria-label="Task layout" className="segmented task-layout">
-        <Link href={view({layout:''})} aria-current={board?undefined:'page'}><List size={15} aria-hidden="true"/>List</Link>
-        <Link href={view({layout:'board'})} aria-current={board?'page':undefined}><Columns3 size={15} aria-hidden="true"/>Board</Link>
-      </nav>}/>
-    {(!personalOnly || hasTime) && <div className="task-toolbar">
+      action={<div className={styles.actions}>
+        <nav aria-label="Task layout" className="segmented task-layout">
+          <Link href={view({layout:''})} aria-current={board?undefined:'page'}><List size={15} aria-hidden="true"/>List</Link>
+          <Link href={view({layout:'board'})} aria-current={board?'page':undefined}><Columns3 size={15} aria-hidden="true"/>Board</Link>
+        </nav>
+        {canCreate && <NewTask work={work} open={query.create==='1'}/>}
+      </div>}/>
+    <div className="task-toolbar">
       {!personalOnly && <nav aria-label="Task assignment filter" className="segmented">
         <Link href={view({mine:''})} aria-current={mine?undefined:'page'}>{companyScope ? 'Workspace tasks' : 'Department tasks'}</Link>
         <Link href={view({mine:'1',person:'',department:''})} aria-current={mine?'page':undefined}>My tasks</Link>
       </nav>}
-      {hasTime && <div className={styles.unit}><LoggedTimeControl/></div>}
-    </div>}
+      {progressError ? <p role="status">Task progress is temporarily unavailable.</p>
+        : <TaskProgress rows={progressViewRows} mine={mine} person={person}/>}
+      {hasTime && <LoggedTimeControl/>}
+    </div>
     {person && <div className={styles.filtered}><span>Assigned to</span>{displayPerson(work,person)}
       <Link className="quiet-link" href={view({person:''})}>Clear assignee</Link>
     </div>}
     {sourceId && !source && <p className="notice warning" role="status">The source signal is unavailable.</p>}
-    {canCreate && <NewTask work={work} open={query.create==='1'} suggest={!filtered && !progressError && !progressViewRows.length}/>}
-    {progressError ? <p className="notice warning" role="status">Task progress is temporarily unavailable.</p>
-      : <TaskProgress rows={progressViewRows} mine={mine} person={person}/>}
     <TablePanel fill={!board} id="task-list" label={board ? 'Tasks by status' : 'Tasks'}>
       <TableFilters label="Task filters" table={table}>
         <TableSearch label="Task title" placeholder="Search by task title" value={work.q}/>
@@ -190,39 +188,38 @@ function displayPerson({memberLabel,photos}:Pick<TaskWorkspace,'memberLabel'|'ph
   </span>
 }
 
-function NewTask({work,open,suggest}: {work:TaskWorkspace; open:boolean; suggest:boolean}) {
+function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
   const {hasProjects,hasAccounts,source,sourceId,projectRows,clientOptions,wid,person,signalPath,assignmentOptions} = work
   if (!hasProjects && !hasAccounts && !source) return null
-  const hasDestination = projectRows.length>0 || clientOptions.length>0
-  return <details className={'panel create-panel '+styles.creation} id="new-task" suppressHydrationWarning open={open || (suggest && hasDestination)}>
-    <summary><Plus size={17} aria-hidden="true"/> Add task<ChevronDown className="ms-auto" size={15} aria-hidden="true"/></summary>
-    {source || hasDestination ? <TaskCreationForm action={createTask.bind(null,wid)}>
+  return <DetailSheet key={String(open)} defaultOpen={open} primary title="Add task" description="Say what has to be done, who does it and by when."
+    label={<><Plus aria-hidden="true"/>Add task</>}>
+    {source || projectRows.length || clientOptions.length ? <TaskCreationForm action={createTask.bind(null,wid)}>
       {source && <div className="form-actions">
         <input type="hidden" name="signal_id" value={sourceId}/><input type="hidden" name="project_id" value={source.project_id}/>
         <Link className="quiet-link" href={signalPath+'?id='+source.id}>Source signal</Link>
         {source.content && <p dir="auto">{source.content.slice(0,220)}</p>}
       </div>}
       <div className={styles.creationWide}><Field label="Task title"><input name="title" maxLength={160} required/></Field></div>
+      <div className={styles.creationWide}><Field label="Description"><textarea name="description" maxLength={3000} rows={4}/></Field></div>
       {!source && <TaskDestination wid={wid} projects={projectRows} clients={clientOptions}/>}
       <FormSelect label="Priority" name="priority" defaultValue="normal"
-        options={priorities.map(value=>({value,label:value[0].toUpperCase()+value.slice(1)}))}/>
+        options={priorities.map(value=>({value,label:priorityLabel(value)}))}/>
       <DatePickerField label="Due date" name="due_on"/>
-      <AssigneePicker label="Assignee" name="assignee" options={assignmentOptions}
-        defaultValue={assignmentOptions.some(option=>option.id===person) ? person : undefined}/>
-      <div className={styles.creationWide}><Field label="Description"><textarea name="description" maxLength={3000} rows={2}/></Field></div>
-    </TaskCreationForm> : <p className="form-empty">Add a project or an active client account before creating a task.
+      <div className={styles.creationWide}><AssigneePicker label="Assignee" name="assignee" options={assignmentOptions}
+        defaultValue={assignmentOptions.some(option=>option.id===person) ? person : undefined}/></div>
+    </TaskCreationForm> : <p>Add a project or an active client account before creating a task.
       {hasProjects && <> <Link className="quiet-link" href={workspaceViewPath(wid,'projects')}>Go to projects</Link></>}
       {hasAccounts && <> <Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Go to client accounts</Link></>}
     </p>}
-  </details>
+  </DetailSheet>
 }
 
-async function TaskRows({work,ctx,filtered}: {work:TaskWorkspace; filtered:boolean; ctx:Context}) {
-  const {rows:items,total,page,projectName,photos,reviewsReady,durationError,error} = await work.listing
-  const {wid,mine,board} = work
-  const table = {...work.table,page}
-  const move = moveWorkspaceTask.bind(null,wid)
-  const rows = items.map(task=>{
+const priorityLabel = (value:string) => value.charAt(0).toUpperCase()+value.slice(1)
+
+/** What this person may see and change on each task of a page. A row has room for icons only. */
+function taskRows(work:TaskWorkspace,ctx:Context,{rows,projectName,photos,reviewsReady}:Awaited<TaskWorkspace['listing']>,icon:boolean) {
+  const {wid} = work
+  return rows.map(task=>{
     const canManage = canManageTask(work,task)
     const own = task.assignee===ctx.user
     const canMove = ctx.sectionLevels.tasks!=='view' && (canManage || (own && !['viewer','md'].includes(ctx.role)))
@@ -232,18 +229,37 @@ async function TaskRows({work,ctx,filtered}: {work:TaskWorkspace; filtered:boole
       destination:task.project_id ? projectName.get(task.project_id) ?? 'Project'
         : work.clientName.get(task.client_account_id ?? '') ?? 'Client account',
       assignee:renderAssignment({...work,photos},task,canManage),
-      due:task.due_on,
+      due:<DueDate due={task.due_on} status={task.status}/>,
       source:task.signal_id && ctx.listening ? <Link className="quiet-link task-source" href={work.signalPath+'?id='+task.signal_id}>Source signal</Link> : null,
-      canMove,
       moves:canMove ? taskMoves[task.status].filter(next=>canManage ? next!=='approved' || !own : ['todo','doing','review'].includes(next)) : [],
-      review:reviewsReady ? renderTaskReview(work,ctx,task) : null,
-      removal:ctx.sectionLevels.tasks==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size="icon"
+      review:reviewsReady ? renderTaskReview(work,ctx,task,icon) : null,
+      removal:ctx.sectionLevels.tasks==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size={icon ? 'icon' : 'default'}
         description="Saved time entries are kept." action={deleteTask.bind(null,wid,task.id)}/> : null,
     }
   })
+}
+type TaskRow = ReturnType<typeof taskRows>[number]
+
+function DueDate({due,status}:{due:string|null;status:Task['status']}) {
+  if (!due) return <span className="text-muted-foreground">No due date</span>
+  const today = portalWallTime(new Date()).day
+  const days = ['approved','done','cancelled'].includes(status) ? 0 : (Date.parse(today)-Date.parse(due))/864e5
+  return <span className={styles.due} data-late={days>0 || undefined}>
+    <time dateTime={due}>{formatPortalDate(due,due.slice(0,4)===today.slice(0,4))}</time>
+    {days>0 ? <small>{days===1 ? '1 day late' : days+' days late'}</small> : due===today && <small>Today</small>}
+  </span>
+}
+
+async function TaskRows({work,ctx,filtered}: {work:TaskWorkspace; filtered:boolean; ctx:Context}) {
+  const listing = await work.listing
+  const {total,page,durationError,error} = listing
+  const {wid,mine,board} = work
+  const table = {...work.table,page}
+  const move = moveWorkspaceTask.bind(null,wid)
+  const rows = taskRows(work,ctx,listing,!board)
   const failure = durationError ? <p className="notice warning" role="alert">{durationError}</p> : error && <LoadFailure what="Tasks" error={error} from="Tasks"/>
   const empty = <Empty title={filtered ? 'No matching tasks' : 'No tasks yet'}>{filtered ? 'Change or clear the filters.'
-    : mine ? 'New assignments will appear here.' : 'Tasks for this workspace will appear here.'}</Empty>
+    : mine ? 'New assignments will appear here.' : work.canCreate ? 'Use Add task to plan the first one.' : 'Tasks for this workspace will appear here.'}</Empty>
   if (board) return failure || (!rows.length ? <section className="panel">{empty}</section> : <>
     <TaskBoard moveAction={move} tasks={rows}/>
     {total>table.size && <Pagination label="Task pages" page={page} size={table.size} total={total} href={next=>table.href({page:String(next)})+'#task-list'}/>}
@@ -256,39 +272,106 @@ async function TaskRows({work,ctx,filtered}: {work:TaskWorkspace; filtered:boole
     ...(statuses.size ? [{label:'Move to',done:'moved',run:change('moveTasks'),options:[...statuses].map(value=>({value,label:taskStates[value]}))}] : []),
     ...(rows.some(task=>task.removal) ? [{label:'Delete',done:'deleted',run:change('deleteTasks'),confirm:'This is permanent. Saved time entries are kept.'}] : []),
   ]
-  return <DataTable label="Task list" anchor="task" table={table} rows={rows} total={work.selected ? undefined : total} failure={failure} empty={empty}
-    bulk={work.selected ? undefined : {noun:'task',bar:<BulkBar actions={actions}/>,
+  return <DataTable label="Task list" anchor="task" table={table} rows={rows} total={total} failure={failure} empty={empty}
+    bulk={{noun:'task',bar:<BulkBar actions={actions}/>,
       rows:rows.filter(task=>task.canManage || task.moves.length || task.removal).map(({id,title})=>({id,name:title}))}}
-    columns={taskColumns({work,move,hasTime:ctx.features.includes('time'),actions:rows.some(task=>task.canMove || task.review || task.removal)})}/>
+    columns={taskColumns({work,page,move,hasTime:ctx.features.includes('time'),actions:rows.some(task=>task.moves.length || task.review || task.removal)})}/>
 }
 
-type TaskRow = Omit<Task,'assignee'|'review_note'> & {loggedTime:ReactNode;destination:string;assignee:ReactNode;due:string|null;source:ReactNode
-  canMove:boolean;moves:Task['status'][];review:ReactNode;removal:ReactNode}
-
-function taskColumns({work,move,hasTime,actions}:{work:TaskWorkspace;move?:ComponentProps<typeof TaskStatusControl>['action'];hasTime:boolean;actions:boolean}):Column<TaskRow>[] {
-  const sort=(key:string)=>work.selected ? undefined : key
+function taskColumns({work:{table},page=1,move,hasTime,actions}:{work:TaskWorkspace;page?:number;move?:ComponentProps<typeof TaskStatusControl>['action'];hasTime:boolean;actions:boolean}):Column<TaskRow>[] {
   return [
-    {label:'Task',sort:sort('title'),className:styles.listTask,cell:task=><>
-      <bdi>{task.title}</bdi>
-      {task.description && <small dir="auto">{task.description}</small>}
+    {label:'Task',sort:'title',className:styles.listTask,cell:task=><>
+      <Link prefetch={false} href={table.path+'?'+new URLSearchParams({...table.params,...(page>1 ? {page:String(page)} : {}),task:task.id})}><bdi>{task.title}</bdi></Link>
       <span className={styles.listTaskMeta}>
-        <span className={styles.listPriority}><span className={'status-dot '+task.priority} aria-hidden="true"/>
-          {task.priority.charAt(0).toUpperCase()+task.priority.slice(1)} priority
-        </span>
-        {task.source}
+        <Priority value={task.priority}/><bdi>{task.destination}</bdi>{task.source}
       </span>
     </>},
-    {label:'Linked to',cell:task=><bdi>{task.destination}</bdi>},
-    {label:'Status',sort:sort('status'),cell:task=><TaskStatus status={task.status}/>},
+    {label:'Status',sort:'status',cell:task=><div className={styles.listStatus}><TaskStatus status={task.status}/>
+      {!!task.review_rating && <StarRating rating={task.review_rating}/>}</div>},
     {label:'Assignee',className:styles.listAssignee,cell:task=>task.assignee},
-    {label:'Due',sort:sort('due_on'),className:styles.listDue,cell:({due})=>due ? <time dateTime={due}>{due}</time> : 'No due date'},
-    ...(hasTime ? [{label:'Logged time',sort:sort('logged_seconds'),cell:(task:TaskRow)=>task.loggedTime}] : []),
-    ...(actions ? [{label:'Actions',wide:true,className:styles.listActions,cell:(task:TaskRow)=><div className={directoryStyles.actions}>
-      {task.canMove && move && <TaskStatusControl task={task.id} title={task.title} status={task.status} moves={task.moves} action={move}/>}
+    {label:'Due',sort:'due_on',cell:({due})=>due},
+    ...(hasTime ? [{label:'Logged time',sort:'logged_seconds',className:styles.listTime,cell:(task:TaskRow)=>task.loggedTime}] : []),
+    ...(actions ? [{label:'Actions',corner:true,cell:(task:TaskRow)=><div className={directoryStyles.actions}>
+      {move && <TaskStatusControl task={task.id} title={task.title} status={task.status} moves={task.moves} action={move} iconOnly/>}
       {task.review}
       {task.removal}
     </div>}] : []),
   ]
+}
+
+const Priority = ({value}:{value:string}) => <span className={styles.listPriority}><span className={'status-dot '+value} aria-hidden="true"/>
+  {priorityLabel(value)} priority</span>
+
+/** One task on its own page: what to do on the left, where it stands on the right. */
+async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
+  const listing = await work.listing
+  const {table,wid} = work
+  const [task] = taskRows(work,ctx,listing,false)
+  const back = <Link className={buttonVariants({variant:'outline',size:'lg'})} href={table.href(table.page>1 ? {page:String(table.page)} : {})}><ArrowLeft aria-hidden="true"/>Back to tasks</Link>
+  if (listing.error) return <><PageHeading title="Task" description="Task details" action={back}/>
+    <section className="panel"><LoadFailure what="The task" error={listing.error} from="Task"/></section></>
+  if (!task) notFound()
+  const linked = task.project_id ? ctx.features.includes('projects') && workspaceViewPath(wid,'projects')+'?project='+task.project_id
+    : ctx.features.includes('accounts') && workspaceViewPath(wid,'accounts')
+  return <>
+    <PageHeading title={task.title} description={(task.project_id ? 'Project' : 'Client account')+' · '+task.destination} action={back}/>
+    <div className={directoryStyles.record} id={'task-'+task.id}>
+      <div className={directoryStyles.recordMain}>
+        <section className="panel" aria-labelledby="task-description">
+          <header className="panel-header"><h2 id="task-description">Description</h2></header>
+          <p className={styles.recordText} dir="auto">{task.description || <span className="text-muted-foreground">No description was added.</span>}</p>
+        </section>
+        {task.review_note && <section className="panel" aria-labelledby="task-feedback">
+          <header className="panel-header"><h2 id="task-feedback">Latest feedback</h2>
+            {task.reviewed_at && <small className="text-muted-foreground"><time dateTime={task.reviewed_at}>{formatPortalTime(task.reviewed_at)}</time></small>}</header>
+          <p className={styles.recordText} dir="auto">{task.review_note}</p>
+        </section>}
+        {ctx.features.includes('time') && <Suspense fallback={<section className="panel"><p className={styles.recordText} role="status">Loading time entries…</p></section>}>
+          <TaskTime work={work} ctx={ctx} task={task.id}/>
+        </Suspense>}
+      </div>
+      <aside className={'panel '+directoryStyles.recordInfo+' '+styles.taskFacts} aria-label="Task details">
+        <div className={styles.recordStatus}><TaskStatus status={task.status}/>
+          {!!task.review_rating && !task.review && <StarRating rating={task.review_rating}/>}</div>
+        {(task.moves.length>0 || task.review) && <div className={styles.recordStatus}>
+          <TaskStatusControl task={task.id} title={task.title} status={task.status} moves={task.moves} action={moveWorkspaceTask.bind(null,wid)}/>
+          {task.review}
+        </div>}
+        <dl className={directoryStyles.facts}>
+          <div><dt>Assignee</dt><dd>{task.assignee}</dd></div>
+          <div><dt>Due</dt><dd>{task.due}</dd></div>
+          <div><dt>Priority</dt><dd><Priority value={task.priority}/></dd></div>
+          <div><dt>Linked to</dt><dd>{linked ? <Link className="quiet-link" href={linked}><bdi>{task.destination}</bdi></Link> : <bdi>{task.destination}</bdi>}</dd></div>
+          {task.loggedTime && <div><dt>Logged time</dt><dd>{task.loggedTime}</dd></div>}
+          {task.source && <div><dt>Created from</dt><dd>{task.source}</dd></div>}
+        </dl>
+        {task.removal && <div className={styles.recordRemoval}>{task.removal}</div>}
+      </aside>
+    </div>
+  </>
+}
+
+const entriesShown = 20
+async function TaskTime({work,ctx,task}:{work:TaskWorkspace;ctx:Context;task:string}) {
+  // The database shows each person the entries they may read: their own, or also those of the people they review.
+  const {data,error,count} = await ctx.db.from('time_entries').select('id,user_id,note,ended_at,elapsed_seconds,review_status,entry_kind',{count:'exact'})
+    .eq('workspace_id',work.wid).eq('task_id',task).eq('state','stopped').order('ended_at',{ascending:false}).order('id').limit(entriesShown)
+  return <section className="panel" aria-labelledby="task-time">
+    <header className="panel-header"><div><h2 id="task-time">Time entries</h2>
+      {!!count && count>entriesShown && <p>The latest {entriesShown} of {count}.</p>}</div></header>
+    {error ? <LoadFailure what="Time entries" error={error} from="Task time entries"/>
+      : !data.length ? <p className={styles.recordText}><span className="text-muted-foreground">No saved time that you can see yet.</span></p>
+      : <FixedTable label="Time entries">
+        <thead><tr><th scope="col">Work</th><th scope="col">Logged by</th><th scope="col">Duration</th><th scope="col">Review</th></tr></thead>
+        <tbody>{data.map(entry=><tr key={entry.id}>
+          <th scope="row"><bdi>{entry.note || (entry.entry_kind==='meeting' ? 'Meeting' : 'Task work')}</bdi>
+            {entry.ended_at && <small><time dateTime={entry.ended_at}>{formatPortalTime(entry.ended_at)}</time></small>}</th>
+          <td>{displayPerson(work,entry.user_id)}</td>
+          <td><LoggedTime seconds={entry.elapsed_seconds} unit={work.display}/></td>
+          <td><span className={'badge '+(entry.review_status==='approved' ? 'badge-green' : '')}>{reviewStates[entry.review_status as keyof typeof reviewStates] ?? entry.review_status}</span></td>
+        </tr>)}</tbody>
+      </FixedTable>}
+  </section>
 }
 
 function canManageTask({canCreate,membersById,canAssign}:TaskWorkspace, task:Task) {
@@ -298,12 +381,12 @@ function canManageTask({canCreate,membersById,canAssign}:TaskWorkspace, task:Tas
   return Boolean(assignee && canAssign(assignee))
 }
 
-function renderTaskReview({membersById,wid}:TaskWorkspace,ctx:Context,task:Task) {
+function renderTaskReview({membersById,wid}:TaskWorkspace,ctx:Context,task:Task,icon:boolean) {
   const member = task.assignee && membersById.get(task.assignee)
   const allowed = ctx.sectionLevels.tasks!=='view' && member && task.assignee!==ctx.user && ['review','approved','done'].includes(task.status)
     && canReviewTaskAssignee(ctx.role,ctx.department,member.member_role as Role,member.department_code)
-  if (!task.review_note && !task.review_rating && !allowed) return null
-  return <TaskReview task={task}
+  if (!task.review_note && !allowed && (icon || !task.review_rating)) return null
+  return <TaskReview task={task} icon={icon}
     rate={allowed && task.assignee ? reviewTask.bind(null,wid,task.id,task.assignee,false) : undefined}
     returnTask={allowed && task.assignee && task.status!=='done' ? reviewTask.bind(null,wid,task.id,task.assignee,true) : undefined}/>
 }

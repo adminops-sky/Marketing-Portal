@@ -14,7 +14,8 @@ const advice = {
 /** Server component. Logs the real cause and tells the person what they can do about it. */
 export function LoadFailure({ what, error, from }: { what:string; error?:LoadError; from:string }) {
   const problem=loadProblem(error)
-  console.error(from+' failed to load',{problem,code:error?.code || undefined,message:error?.message})
+  // One line of text: the error overlay and the browser log show an object as {}.
+  console.error([from+' failed to load',problem,error?.code,error?.message].filter(Boolean).join(' | '))
   return <Alert className="my-4 max-w-2xl p-4">
     <CircleAlert aria-hidden="true"/>
     <AlertTitle className="text-sm">{what} could not be loaded</AlertTitle>

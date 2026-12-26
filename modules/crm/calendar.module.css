@@ -21,7 +21,10 @@
 .chips small {padding-inline:.3125rem;color:var(--muted-text)}
 .entry:hover {background:var(--muted)}
 .entry {display:grid;width:100%;padding:.75rem 1rem;grid-template-columns:minmax(7rem,1fr) minmax(0,1.4fr) auto;align-items:center;gap:1rem;text-align:start;font-size:.9rem}
-.entry + .entry {border-top:1px solid var(--line)}
+.row {display:flex;align-items:center}
+.row + .row {border-top:1px solid var(--line)}
+.row:has(:checked) {background:var(--menu-selection)}
+.row > [data-pick] {display:grid;flex:none;width:1rem;margin-inline-start:1rem}
 .entry small {display:block;margin-top:.2rem}
 @container (max-width:62rem){.layout{grid-template-columns:minmax(0,1fr)}}
 @container (max-width:40rem){

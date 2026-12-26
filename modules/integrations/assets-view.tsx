@@ -94,7 +94,7 @@ function fileColumns({workspace,enabled,canEdit,canDelete}:Access):Column<File>[
     {label:'File',sort:'object_name',cell:({object_name:name})=><bdi>{name}</bdi>},
     {label:'Size',sort:'byte_size',cell:({byte_size:bytes})=>Math.ceil(bytes/1024).toLocaleString('en-GB')+' KB'},
     {label:'Added',sort:'created_at',cell:({created_at:at})=><time dateTime={at}>{formatPortalTime(at)}</time>},
-    ...(enabled ? [{label:'Actions',wide:true,className:directoryStyles.manage,cell:(row:File)=>{
+    ...(enabled ? [{label:'Actions',corner:true,cell:(row:File)=>{
       const revision=row.object_revision ?? row.id
       return <div className={directoryStyles.actions}>
         <a className={buttonVariants({variant:'ghost',size:'lg'})} aria-label={'Download '+row.object_name}

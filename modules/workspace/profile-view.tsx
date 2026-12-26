@@ -1,8 +1,6 @@
-import { ReportsTo } from './reporting-lines'
-import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { z } from 'zod'
 import { Field } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
@@ -11,18 +9,20 @@ import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import type { ApplicationDatabase } from '@/lib/database'
-import { taskOperators, type Role } from './contracts'
-import { memberProfiles } from './member-profiles'
-import { workspaceViewName, workspaceViewPath } from './navigation'
+import { taskOperators } from './contracts'
+import { staffListQuery } from './member-profiles'
+import { MemberRecord, RecordIdentity } from './member-record'
+import { workspaceViewPath } from './navigation'
+import { reportingLines } from './reporting-lines'
 import { updateProfile, updateProfilePhoto } from './profile-actions'
 import { profileAvatarRevision } from './profile-avatar'
 import { ProfileAvatar } from './profile-avatar-image'
 import { ProfilePhotoEditor } from './profile-photo-form'
 import { canAdministerAccounts, type requireWorkspace } from './session'
-import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 import styles from './profile.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
+type Query = Record<string, string | string[] | undefined>
 type Progress = ApplicationDatabase['public']['Functions']['workspace_member_progress']['Returns'][number]
 
 async function profileProgress(ctx: Context, member: string) {
@@ -31,29 +31,10 @@ async function profileProgress(ctx: Context, member: string) {
   return error ? null : data
 }
 
-function ProfileIdentity({ name, jobTitle, email, role, department, avatarEditor, photoUrl, own, platform, reporting }: {
-  name: string; jobTitle?: string | null; email?: string | null; role: string; department?: string | null
-  avatarEditor?: ReactNode; photoUrl?: string; own?: boolean; platform?: boolean; reporting:ReactNode
+async function ProfileProgress({ progress: loading, tasksPath, tasksLabel = 'My tasks' }: {
+  progress: ReturnType<typeof profileProgress> | Progress | null | undefined; tasksPath?: string; tasksLabel?: string
 }) {
-  const Heading = own ? 'h2' : 'h1'
-  return <section className={own ? styles.identity : `panel ${styles.identity}`} aria-labelledby="profile-name">
-    <div className={styles.person}>
-      {avatarEditor ?? <ProfileAvatar initial={name} size={72} photoUrl={photoUrl}/>}
-      <div className={styles.personText}>
-        <Heading id="profile-name"><bdi>{name}</bdi></Heading>
-        {jobTitle && <p><bdi>{jobTitle}</bdi></p>}
-        {reporting}
-        {email && email !== name && <p className={styles.email}><bdi>{email}</bdi></p>}
-      </div>
-    </div>
-    <dl className={styles.workspaceDetails}>
-      <div><dt>{platform ? 'Platform role' : 'Workspace role'}</dt><dd><bdi>{role}</bdi></dd></div>
-      <div><dt>Department</dt><dd><bdi>{department || 'Unassigned'}</bdi></dd></div>
-    </dl>
-  </section>
-}
-
-function ProfileProgress({ progress, tasksPath, tasksLabel = 'My tasks' }: { progress?: Progress | null; tasksPath?: string; tasksLabel?: string }) {
+  const progress = await loading
   if (progress === undefined) return null
   const total = progress && progress.active + progress.in_review + progress.finished
   return <section className={`panel ${styles.progress}`} aria-labelledby="profile-progress">
@@ -101,40 +82,34 @@ async function ProfileHours({ ctx, member }: { ctx: Context; member: string }) {
   </section>
 }
 
-async function TeamMemberProfile({ ctx, member, from }: { ctx: Context; member: string; from: unknown }) {
-  const data = (await memberProfiles(ctx, [member])).get(member)
-  if (!data) notFound()
-  const { member_role, display_name, email, job_title, department_name, custom_role_name } = data
-  const [photos, progress] = await Promise.all([workspaceAvatarPhotos(ctx, [member]), profileProgress(ctx, member)])
+function TeamMemberProfile({ ctx, member, query }: { ctx: Context; member: string; query: Query }) {
+  const from = query.from
   const destinations = ['team', 'tasks', 'staff'] as const
   const back = from === 'overview' ? 'overview' : destinations.find(view => view === from && ctx.features.includes(view))
     ?? destinations.find(view => ctx.features.includes(view)) ?? 'overview'
-  return <div className={styles.profile}>
-    <Link className={buttonVariants({ variant: 'ghost', size: 'lg', className: styles.back })}
-      href={workspaceViewPath(ctx.workspace.id, back)}>
-      <ArrowLeft aria-hidden="true"/> Back to {workspaceViewName(back, ctx.role, ctx.features)}
-    </Link>
-    <ProfileIdentity reporting={<ReportsTo ctx={ctx} member={member}/>} name={display_name || email || 'Workspace member'} email={email} jobTitle={job_title}
-      platform={member_role==='super_admin'} role={member_role==='super_admin' ? 'Super Admin' : custom_role_name ?? ctx.roleNames[member_role as Role] ?? member_role}
-      department={department_name} photoUrl={photos.get(member)}/>
-    <ProfileHours ctx={ctx} member={member}/>
-    <ProfileProgress progress={progress} tasksLabel="Assigned tasks" tasksPath={ctx.features.includes('tasks') && taskOperators.includes(ctx.role)
-      ? workspaceViewPath(ctx.workspace.id, 'tasks') + '?person=' + member : undefined}/>
-  </div>
+  return <>
+    <MemberRecord ctx={ctx} member={member} page="profile" from={back} list={back === 'staff' ? staffListQuery(query) : ''}/>
+    <div className={styles.pair}>
+      <ProfileHours ctx={ctx} member={member}/>
+      <ProfileProgress progress={profileProgress(ctx, member)} tasksLabel="Assigned tasks" tasksPath={ctx.features.includes('tasks') && taskOperators.includes(ctx.role)
+        ? workspaceViewPath(ctx.workspace.id, 'tasks') + '?person=' + member : undefined}/>
+    </div>
+  </>
 }
 
-export async function Profile({ ctx, member, from }: { ctx: Context; member?: unknown; from?: unknown }) {
-  if (member !== undefined && member !== ctx.user) {
-    const selected = z.uuid().safeParse(member)
+export async function Profile({ ctx, query }: { ctx: Context; query: Query }) {
+  if (query.member !== undefined && query.member !== ctx.user) {
+    const selected = z.uuid().safeParse(query.member)
     if (!selected.success) notFound()
-    return <TeamMemberProfile ctx={ctx} member={selected.data} from={from}/>
+    return <TeamMemberProfile ctx={ctx} member={selected.data} query={query}/>
   }
-  const [{ data, error }, progress, department, customRole] = await Promise.all([
+  const [{ data, error }, progress, department, customRole, lines] = await Promise.all([
     ctx.db.auth.getUser(),
     profileProgress(ctx, ctx.user),
     ctx.department ? ctx.db.from('workspace_departments').select('name')
       .eq('workspace_id', ctx.workspace.id).eq('code', ctx.department).maybeSingle() : null,
     ctx.db.rpc('workspace_member_custom_roles', { wid: ctx.workspace.id, member_ids: [ctx.user] }).maybeSingle(),
+    ctx.platformAdmin ? null : reportingLines(ctx, [ctx.user]),
   ])
   if (error || data.user?.id !== ctx.user) throw new Error('Profile unavailable')
   const { display_name, job_title } = data.user.user_metadata
@@ -151,9 +126,13 @@ export async function Profile({ ctx, member, from }: { ctx: Context; member?: un
     <PageHeading title="Profile" description="Manage your photo and personal details across workspaces."/>
     <div className={styles.profile}>
       <div className="panel">
-        <ProfileIdentity reporting={<ReportsTo ctx={ctx}/>} name={displayName.trim() || email} jobTitle={jobTitle} email={email} role={role}
-          department={department?.data?.name ?? ctx.department} own platform={ctx.platformAdmin}
-          avatarEditor={<ProfileAvatar initial={displayName || email} revision={revision} size={72}/>}/>
+        <RecordIdentity own name={displayName.trim() || email} jobTitle={jobTitle} email={email}
+          avatar={<ProfileAvatar initial={displayName || email} revision={revision} size={72}/>}
+          facts={[
+            [ctx.platformAdmin ? 'Platform role' : 'Workspace role', <bdi key="role">{role}</bdi>],
+            ['Department', <bdi key="department">{department?.data?.name ?? ctx.department ?? 'Unassigned'}</bdi>],
+            ['Reports to', <bdi key="line">{ctx.platformAdmin ? 'Platform level' : lines?.get(ctx.user) ?? 'Unavailable'}</bdi>],
+          ]}/>
         <ProfilePhotoEditor key={revision ?? 'no-photo'} action={photoAction} replacing={Boolean(revision)} available={photoAvailable}/>
       </div>
       <section className={`panel ${styles.settingsPanel}`} aria-labelledby="profile-details">

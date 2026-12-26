@@ -181,8 +181,12 @@ small { color:var(--muted-text); }
 }
 
 .workspace-content { max-width:1610px; margin:auto; padding:2rem clamp(1rem,3vw,2rem) 3rem; }
-.page-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; margin-bottom:1.5rem; }
+/* A phone held sideways: the rows and the pager need the height. */
+@media (max-height:30rem) { .workspace-content { padding-block-start:1rem; } }
+.page-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem; margin-bottom:1.5rem; }
 .page-heading>div { min-width:0; }
+/* The buttons go below the title once they would squeeze it. */
+.page-heading>div:first-child { flex:1 1 16rem; }
 h1 { font-family:var(--font-heading); font-size:2.25rem; line-height:1.12; letter-spacing:-.035em; font-weight:650; }
 h2 { font-size:1rem; font-weight:600; }
 .page-description { color:var(--muted-text); margin-top:.5rem; }
@@ -382,6 +386,7 @@ td { color:var(--muted-text); }
 @media (max-width:500px) {
   h1 { font-size:1.8rem; }
   .page-heading { align-items:flex-start; flex-direction:column; margin-bottom:1.1rem; }
+  .page-heading>div:first-child { flex:none; }
   .card-grid,.form-grid,.toolbar { grid-template-columns:minmax(0,1fr); }
   .chart-bars { gap:.24rem; }
 }

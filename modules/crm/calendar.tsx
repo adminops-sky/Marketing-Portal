@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { DayButton } from 'react-day-picker'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { BulkPick, useBulk } from '@/components/bulk-actions'
 import { Button } from '@/components/ui/button'
 import { Calendar as MonthGrid } from '@/components/ui/calendar'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -13,19 +14,22 @@ import c from './calendar.module.css'
 type Props = {items:AgendaItem[]; zone:string; open:(id:string,review?:string)=>void}
 
 export function Agenda({items,zone,open,oneDay=false}:Props & {oneDay?:boolean}) {
+  const pickable=useBulk().rows.length>0
   if (!items.length) return <div className={s.empty}>
     <h3>Nothing scheduled</h3><p>Schedule a meeting or follow-up from a lead record.</p>
   </div>
   const stamp=new Intl.DateTimeFormat('en-GB',{...(!oneDay && {year:'numeric',month:'short',day:'numeric'}),hour:'2-digit',minute:'2-digit',timeZone:zone})
   return items.map(({lead,task,at,label,late,review})=>
-    <button key={task?.id ?? lead.id+label} className={c.entry} onClick={()=>open(lead.id,review)}>
+    <div key={task?.id ?? lead.id+label} className={c.row}>
+      {pickable && <span data-pick><BulkPick id={lead.id}/></span>}
+      <button className={c.entry} onClick={()=>open(lead.id,review)}>
       <span className={s.time} data-late={late}><strong className={oneDay ? undefined : 'record-number'}>{stamp.format(at)}</strong>
         <small>{label}</small></span>
       <span><strong><bdi>{lead.contact?.name ?? lead.source}</bdi></strong>
         <small>{lead.interest}{task?.appointment?.mode==='online' ? ', online' :
           task?.appointment?.place ? ', '+task.appointment.place : task?.note ? ', '+task.note : ''}</small></span>
       <ChevronRight size={16} aria-hidden/>
-    </button>)
+    </button></div>)
 }
 
 const month = new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})

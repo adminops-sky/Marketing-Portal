@@ -60,10 +60,11 @@ export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[
   </DropdownMenu>
 }
 
-export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assign,remove,children}:{
+export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pickable,assign,remove,children}:{
   row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;time:(value:string|number)=>string;now:number
   can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;pick:(lead:Lead,stage:string)=>void
-  assign?:()=>void;remove?:boolean;children?:ReactNode
+  /** Keeps room for a checkbox, also on a lead this person cannot change, so the columns line up. */
+  pickable:boolean;assign?:()=>void;remove?:boolean;children?:ReactNode
 }) {
   const {lead,dueAt,label,incomplete}=row
   const name=lead.contact?.name || lead.source
@@ -79,7 +80,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assi
     lead.pending && label!=='Needs approval' && 'Needs approval'].filter(flag=>typeof flag==='string')
   return <article className={s.lead} aria-label={name}>
     <div className={s.leadMain}>
-      <BulkPick id={lead.id}/>
+      {pickable && <span data-pick><BulkPick id={lead.id}/></span>}
       <button type="button" className={s.leadName} onClick={()=>open(lead.id)}>
         <strong className="record-number"><bdi>{name}</bdi><ExternalLink size={14} aria-hidden/></strong>
         {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}

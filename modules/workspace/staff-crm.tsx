@@ -1,17 +1,17 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CrmSummary } from '@/modules/crm/disclosure'
-import { ArrowLeft, ArrowUpRight, Eye, ShieldCheck, UserRoundCog } from 'lucide-react'
+import { cache } from 'react'
+import { ArrowUpRight, Eye, ShieldCheck } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { LoadFailure } from '@/components/load-failure'
 import type { LoadError } from '@/lib/load-problem'
-import { PageHeading } from '@/components/page-heading'
 import { crmAccess, type WorkspaceSession } from '@/modules/crm/access'
 import { CrmSettings } from '@/modules/crm/settings'
 import { crmStaffAccess, modes, visibilityFor } from '@/modules/crm/staff-access'
 import { workspaceViewPath } from './navigation'
 
-export async function staffCrm(ctx:WorkspaceSession) {
+export const staffCrm=cache(async (ctx:WorkspaceSession)=>{
   if (ctx.sectionLevels.staff!=='full' || !ctx.features.includes('staff')) return null
   const access=await crmAccess(ctx)
   if (access.problem) return {unavailable:true,error:access.problem} as const
@@ -19,33 +19,21 @@ export async function staffCrm(ctx:WorkspaceSession) {
   const {data,error}=await ctx.db.rpc('crm_settings',{wid:ctx.workspace.id})
   if (error || !data) return {unavailable:true,error} as const
   return {unavailable:false, data, roster:crmStaffAccess(data,ctx.user)} as const
-}
+})
 
 export function CrmUnavailable({error}:{error:LoadError}) {
   return <LoadFailure what="CRM permissions" from="Staff CRM permissions" error={error}/>
 }
 
-export async function StaffCrmEditor({ctx,member,back}:{ctx:WorkspaceSession;member:string;back?:string}) {
+export async function StaffCrmEditor({ctx,member}:{ctx:WorkspaceSession;member:string}) {
   const crm=await staffCrm(ctx)
-  const backLink=back && <Link className={buttonVariants({variant:'outline',size:'lg'})} href={back}>
-    <ArrowLeft aria-hidden/> Back to staff
-  </Link>
-  if (crm?.unavailable) return <><CrmUnavailable error={crm.error}/>{backLink}</>
+  if (crm?.unavailable) return <CrmUnavailable error={crm.error}/>
   const access=crm?.roster.get(member)
-  if (!crm || !access) {
-    if (back) notFound()
-    return null
-  }
+  if (!crm || !access) notFound()
   const wid=ctx.workspace.id
-  const editor=<CrmSettings key={member} wid={wid} user={ctx.user} page="crmAccess" singleMember
-    data={{...crm.data,members:[access.member],history:[]}}/>
-  if (!back) return <details className="panel mb-4">
-    <CrmSummary icon={<UserRoundCog/>} meta={access.visibility}>CRM access · {access.role}</CrmSummary>
-    {editor}
-  </details>
   return <>
-    <PageHeading title={access.member.name} description="CRM access in this workspace" action={backLink}/>
-    {editor}
+    <CrmSettings key={member} wid={wid} user={ctx.user} page="crmAccess" singleMember
+      data={{...crm.data,members:[access.member],history:[]}}/>
     <Link href={workspaceViewPath(wid,'roles')+'#crm-roles'} className="quiet-link mt-4 inline-flex">
       Manage CRM roles and visibility
     </Link>

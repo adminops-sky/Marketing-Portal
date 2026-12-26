@@ -59,6 +59,7 @@ export const groupMember = 'c7100000-0000-4000-8000-000000000016'
 let assignedGroups={}
 const adminDuties=new Map()
 const hiddenLogs=new Set()
+const approvedEntries = new Set()
 const analyticsCalls=[]
 let analyticsFault
 let groupRetryAvailable = true
@@ -420,6 +421,14 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
         member_id:numbered('c7100000',104),display_name:'Fixture manager',member_role:'manager',department_code:'QA',
       }] : [])
     }
+    if (name==='workspace_member_profiles') {
+      const {member_ids}=await readBody(request)
+      const people=[
+        ...(platform ? [{member_id:groupMember,display_name:'Fixture reviewer',member_role:'member',custom_role_name:'Project reviewer'}] : []),
+        ...(actor==='admin' ? [{member_id:authorized.user.id,display_name:'Test administrator',member_role:'admin',custom_role_name:null}] : []),
+      ]
+      return json(response,people.filter(person=>member_ids?.includes(person.member_id)).map(person=>({job_title:null,email:null,department_name:null,...person})))
+    }
     if (platform && name==='staff_directory' && url.searchParams.get('member_id')==='eq.'+groupMember)
       return json(response,[{member_id:groupMember,display_name:'Fixture reviewer',member_role:'member'}])
     if (platform && name==='workspace_member_custom_roles') {
@@ -565,8 +574,22 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       else hiddenLogs.delete(input.target_event)
       return json(response,1)
     }
+    if (name==='approve_time_entries') {
+      const {entries,stars}=await readBody(request)
+      if (stars!==4) return json(response,{code:'22023'},400)
+      for (const id of entries) approvedEntries.add(id)
+      return response.writeHead(204).end()
+    }
     if (name==='time_log_duration') {
-      const {page_size,wid}=await readBody(request)
+      const {page_size,wid,status_filter}=await readBody(request)
+      if (status_filter==='pending' && platform) {
+        const rows=['First pending entry','Second pending entry'].map((title,i)=>({
+          id:numbered('c7a50000',i+1),mine:false,person:'teammate@roles.test',title,taskId:null,taskTitle:null,note:'',
+          accountId:null,accountName:null,kind:'meeting',source:'manual',edited:false,status:'pending',rating:null,
+          startedAt:day+'T10:00:00Z',endedAt:day+'T11:30:00Z',seconds:5400,canReview:true,notes:[],
+        })).filter(row=>!approvedEntries.has(row.id))
+        return json(response,{rows,summary:{entries:rows.length,seconds:5400*rows.length,approvedSeconds:0},capacityHours:null})
+      }
       const entries=page_size===5000 && wid===largeWorkspace ? 5001 : 1
       return json(response,{rows:[{
       id:taskId,mine:true,person:'Synthetic user',title:'Fixture time entry',taskId,taskTitle:'Fixture task',note:'',

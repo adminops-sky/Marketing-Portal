@@ -7,6 +7,7 @@ import type { TableState } from '@/lib/table-state'
 import { BulkPick, BulkPickAll, BulkRows } from './bulk-actions'
 import { KeepFocus } from './keep-focus'
 import { Pagination, type PageLink } from './pagination'
+import { RecordList } from './records'
 import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
 import { Skeleton } from './ui/skeleton'
@@ -20,6 +21,8 @@ export type Column<Row>={
   sort?:string
   /** Takes a full line, without its label, when rows turn into cards. */
   wide?:boolean
+  /** Holds only the buttons of a row: as narrow as they are, and in the corner when rows turn into cards. */
+  corner?:boolean
   className?:string
 }
 
@@ -56,6 +59,15 @@ export function FixedTable({label,className,...props}:ComponentProps<'table'> & 
     container={{className:'portal-scroll '+s.box,role:'region','aria-label':label+' table',tabIndex:0}}/>
 }
 
+/** The same frame for records drawn as blocks: `head` and `foot` (the pager and the BulkBar) stay in view and only the records scroll. */
+export function ListRows({label,head,foot,...props}:Omit<ComponentProps<typeof RecordList>,'className'> & {label:string;head?:ReactNode;foot?:ReactNode}) {
+  return <KeepFocus busy={false} className={s.frame}>
+    {head && <div className={s.head}>{head}</div>}
+    <RecordList role="region" aria-label={label} tabIndex={0} className={'portal-scroll '+s.scroll+' '+s.records} {...props}/>
+    {foot}
+  </KeepFocus>
+}
+
 export const bulkLoading={noun:'',rows:[],bar:null}
 
 /** Rows, headings and pager of a list. Without `rows` it draws the loading state. The server does the paging, sorting and filtering. */
@@ -76,17 +88,17 @@ export function DataTable<Row extends {id:string}>({label,columns,rows,total,tab
     {!rows && <p className="sr-only" role="status">Loading {label.toLowerCase()}…</p>}
     <Table role="table" aria-label={label} page={table.page} size={table.size} className={s.table+' '+s.cards}
       container={{className:'portal-scroll '+s.scroll,role:'region','aria-label':label+' table',tabIndex:0,'aria-busy':!rows}}>
-      <TableHeader role="rowgroup"><TableRow role="row">{pickable && <TableHead role="columnheader" data-pick><BulkPickAll/></TableHead>}{columns.map(({label,sort,className})=>
-        <TableHead key={label} role="columnheader" scope="col" className={className}
+      <TableHeader role="rowgroup"><TableRow role="row">{pickable && <TableHead role="columnheader" data-pick><BulkPickAll/></TableHead>}{columns.map(({label,sort,corner,className})=>
+        <TableHead key={label} role="columnheader" scope="col" data-corner={corner} className={className}
           aria-sort={!sort || table.sort.replace(/^-/,'')!==sort ? undefined : table.sort===sort ? 'ascending' : 'descending'}>
           <Heading label={label} sort={sort} table={table} linkComponent={linkComponent}/></TableHead>)}</TableRow></TableHeader>
       <TableBody role="rowgroup">{rows ? rows.map(row=>
-        <TableRow key={row.id} role="row" id={anchor && anchor+'-'+row.id}>{pickable && <TableCell role="cell" data-pick><BulkPick id={row.id}/></TableCell>}{columns.map(({label,cell,wide,className},index)=>index
-          ? <TableCell key={label} role="cell" data-wide={wide} className={className}>
-            {!wide && <span aria-hidden="true" className={s.label}>{label}</span>}{cell(row)}</TableCell>
+        <TableRow key={row.id} role="row" id={anchor && anchor+'-'+row.id}>{pickable && <TableCell role="cell" data-pick><BulkPick id={row.id}/></TableCell>}{columns.map(({label,cell,wide,corner,className},index)=>index
+          ? <TableCell key={label} role="cell" data-wide={wide} data-corner={corner} className={className}>
+            {!wide && !corner && <span aria-hidden="true" className={s.label}>{label}</span>}{cell(row)}</TableCell>
           : <th key={label} role="rowheader" scope="row" className={className}>{cell(row)}</th>)}</TableRow>)
-        : Array.from({length:Math.min(table.size,10)},(_,row)=><TableRow key={row} role="row">{pickable && <TableCell role="cell" data-pick/>}{columns.map(({label,wide})=>
-          <TableCell key={label} role="cell" data-wide={wide}><Skeleton className="h-5 w-4/5"/></TableCell>)}</TableRow>)}</TableBody>
+        : Array.from({length:Math.min(table.size,10)},(_,row)=><TableRow key={row} role="row">{pickable && <TableCell role="cell" data-pick/>}{columns.map(({label,wide,corner})=>
+          <TableCell key={label} role="cell" data-wide={wide} data-corner={corner}><Skeleton className="h-5 w-4/5"/></TableCell>)}</TableRow>)}</TableBody>
     </Table>
     <Pagination label={label+' pages'} page={table.page} size={table.size} total={rows && total} loading={!rows}
       href={page=>table.href({page:String(page)})} sizeHref={size=>table.href({size:String(size)})} linkComponent={linkComponent}/>

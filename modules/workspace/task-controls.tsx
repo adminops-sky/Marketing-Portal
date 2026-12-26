@@ -1,6 +1,7 @@
 'use client'
 
-import { ArrowRightLeft, Check, CircleAlert } from 'lucide-react'
+import { ArrowRightLeft } from 'lucide-react'
+import { toast } from 'sonner'
 import { useId, useState, useTransition, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -76,36 +77,22 @@ export function TaskMoveMenu({title,status,moves,onMove,pending=false,iconOnly=f
   </DropdownMenu>
 }
 
-export function TaskStatusControl({task,title,status,moves,action}: {
-  task:string; title:string; status:TaskState; moves:TaskState[]; action:(form:FormData)=>Promise<MoveResult>
+export function TaskStatusControl({task,title,status,moves,action,iconOnly}: {
+  task:string; title:string; status:TaskState; moves:TaskState[]; action:(form:FormData)=>Promise<MoveResult>; iconOnly?:boolean
 }) {
-  const [feedback,setFeedback] = useState<{status:TaskState; message:string; error?:boolean}>()
   const [pending,startMove] = useTransition()
-  const currentFeedback = feedback?.status===status ? feedback : undefined
+  if (!moves.length) return null
 
   function move(next: TaskState) {
-    if (pending) return
-    setFeedback(undefined)
     const data = new FormData()
     data.set('task',task)
     data.set('status',next)
     startMove(async ()=>{
-      let result: MoveResult
-      try {
-        result = await action(data)
-      } catch {
-        result = 'server'
-      }
-      setFeedback(result==='saved'
-        ? {status:next,message:'Moved to '+taskStates[next].toLowerCase()}
-        : {status,message:moveErrors[result],error:true})
+      const result = await action(data).catch(()=>'server' as const)
+      if (result==='saved') toast.success(title+' moved to '+taskStates[next].toLowerCase()+'.')
+      else toast.error(moveErrors[result])
     })
   }
 
-  return <>
-    {moves.length>0 && <TaskMoveMenu title={title} status={status} moves={moves} onMove={move} pending={pending}/>}
-    <span role="status" className={styles.moveFeedback} data-error={currentFeedback?.error || undefined}>
-      {currentFeedback && <>{currentFeedback.error ? <CircleAlert size={14} aria-hidden="true"/> : <Check size={14} aria-hidden="true"/>}{currentFeedback.message}</>}
-    </span>
-  </>
+  return <TaskMoveMenu title={title} status={status} moves={moves} onMove={move} pending={pending} iconOnly={iconOnly}/>
 }

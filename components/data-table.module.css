@@ -1,5 +1,7 @@
 .panel { container-type:inline-size; min-inline-size:0; overflow-wrap:anywhere; scroll-margin-block-start:5rem; }
 
+.head { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem .75rem; min-block-size:3.25rem; padding:.5rem 1rem; border-block-end:1px solid var(--line); color:var(--muted-text); font-size:.8125rem; }
+.records > div + div { border-block-start:1px solid var(--line); }
 .filters { display:flex; align-items:end; flex-wrap:wrap; gap:.5rem; padding:.875rem 1rem; border-block-end:1px solid var(--line); }
 .filters :global(.field) { min-inline-size:0; inline-size:10rem; }
 .search { position:relative; display:flex; align-items:center; min-inline-size:0; flex:1 1 12rem; max-inline-size:25rem; }
@@ -12,6 +14,8 @@
 .cards :is(th,td) { min-inline-size:6.75rem; }
 .cards tbody th { min-inline-size:12rem; }
 .table [data-pick] { inline-size:2.25rem; min-inline-size:0; padding-inline-end:0; }
+.table [data-corner] { inline-size:1%; min-inline-size:0; text-align:end; }
+.table [data-corner] > div { flex-wrap:nowrap; justify-content:flex-end; }
 .table tbody tr:has([data-pick] :checked) { background:var(--menu-selection); }
 /* The bar for the selected rows takes the place of the pager, so the rows do not move. */
 .frame:has([data-pick] :checked) :global(.pagination) { display:none; }
@@ -24,6 +28,9 @@
 .table tbody tr { scroll-margin-block-start:3.5rem; }
 .table tbody tr:is(:hover,:focus-within,:target) { background:var(--tint); }
 .table tbody th { color:var(--text); font-weight:650; }
+/* The name of a row opens its record. It is the only link in most rows, so it does not need a color. */
+.table tbody th a { color:var(--text); }
+.table tbody th a:hover { text-decoration:underline; text-decoration-color:var(--primary); text-underline-offset:.2em; }
 .table td > a { color:var(--text); text-decoration:underline; text-decoration-color:var(--muted-text); text-underline-offset:.2em; }
 .table td > a:hover { text-decoration-color:var(--primary); }
 .table tbody small { display:block; margin-block-start:.2rem; color:var(--muted-text); font-size:.8125rem; font-weight:400; }
@@ -41,6 +48,9 @@
 .fixed tbody th { min-inline-size:9rem; }
 
 @media (min-width:48rem) and (min-height:38rem) {
+  /* Between other sections of a page a long list scrolls in a box, so its headings stay in view. */
+  .scroll { max-block-size:min(40rem,75dvh); }
+  .fill .scroll { max-block-size:none; }
   :global(.workspace-scroll):has(.fill) { display:flex; flex-direction:column; }
   :global(.workspace-content):has(.fill) { flex:1; min-block-size:0; display:flex; flex-direction:column; margin-block:0; padding-block:1.5rem 1rem; }
   :global(.workspace-content):has(.fill) > *,:global(.workspace-content) > :has(> .fill) > * { flex:none; }
@@ -49,11 +59,20 @@
   .fill,.fill .frame { display:flex; flex-direction:column; }
   .fill .frame { flex:0 1 auto; min-block-size:0; }
   /* A longer list gives up height until a few rows are left; from there on the page scrolls. */
-  :global(.workspace-content) .fill:has(tbody tr:nth-child(6)) { flex-shrink:1; min-block-size:24rem; }
-  .fill :is(.filters,:global(.pagination)) { flex:none; }
+  :global(.workspace-content) .fill:has(tbody tr:nth-child(6),.records > :nth-child(4)) { flex-shrink:1; min-block-size:24rem; }
+  .fill :is(.filters,.head,:global(.pagination)) { flex:none; }
   .fill :is(.scroll,.message) { flex:0 1 auto; min-block-size:0; overflow:auto; overscroll-behavior:contain; }
 }
 
+@container (max-width:66rem) {
+  .cards :is(th,td) { min-inline-size:6rem; }
+  /* Buttons with words go on two lines before they push a column out of view. */
+  .table [data-corner] > div { flex-wrap:wrap; inline-size:max-content; max-inline-size:12rem; margin-inline-start:auto; }
+}
+@container (max-width:62rem) {
+  .table :is(th,td) { padding-inline:.625rem; }
+  .table thead th { white-space:normal; overflow-wrap:break-word; }
+}
 @container (max-width:50rem) {
   .cards,.cards tbody { display:block; min-inline-size:0; }
   /* The headings become one line of sort links above the cards. */
@@ -63,13 +82,15 @@
   .cards thead tr::before { content:'Sort by'; content:'Sort by' / ''; }
   .cards thead:not(:has(a,input)),.cards thead th:not(:has(a,input)) { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
   .sort { min-block-size:2.75rem; }
-  .cards tbody tr { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.625rem 1.5rem; padding:.875rem 1rem; }
+  .cards tbody tr { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.375rem 1.5rem; padding:.875rem 1rem; }
   .cards tbody tr + tr { border-block-start:1px solid var(--line); }
   .cards tbody :is(th,td),.cards tbody tr::before { inline-size:auto; min-inline-size:0; padding:0; border:0; }
-  .cards tbody th { flex-basis:100%; font-size:.9375rem; }
-  /* The number and the checkbox share the first line of a card. */
-  .cards tbody tr:has([data-pick])::before { flex-basis:auto; }
-  .cards tbody [data-pick] { flex:1 0 60%; }
+  /* The number, the checkbox, the name and the buttons share the first line of a card. The empty item after them starts the next line. */
+  .cards tbody th { flex:1 1 8rem; font-size:.9375rem; }
+  .cards tbody tr::after { content:''; order:1; flex:0 0 100%; }
+  .cards tbody td { order:2; }
+  .cards [data-corner] > div { max-inline-size:none; }
+  .cards tbody tr::before,.cards tbody :is([data-pick],[data-corner]) { order:0; flex:none; inline-size:auto; }
   .cards thead [data-pick] { order:-1; flex:1 0 100%; padding-block-start:.75rem; }
   .cards thead [data-pick] label > span { position:static; inline-size:auto; block-size:auto; clip-path:none; }
   .cards tbody [data-wide=true] { flex-basis:100%; }
@@ -78,6 +99,9 @@
   .label { display:block; margin-block-end:.2rem; font-size:.75rem; }
 }
 @container (max-width:34rem) {
+  /* There is no room for a name between the checkbox and the buttons, so it takes the second line. */
+  .cards tbody tr:has([data-corner]) th { order:1; flex-basis:100%; }
+  .cards tbody [data-corner] { margin-inline-start:auto; }
   .filters:has(:global(.field)) .search { flex-basis:100%; max-inline-size:none; }
   .filters :global(.field) { flex:1 1 8rem; }
   .filters :is(button,a),.search input { min-block-size:2.5rem; }

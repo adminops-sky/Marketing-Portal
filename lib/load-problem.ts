@@ -1,6 +1,7 @@
 export type LoadError = {code?:string|null; message?:string|null} | null | undefined
 
-const missing = new Set(['PGRST202','PGRST205','42883','42P01','42703'])
+// 23514 on a read: the database is older than the page and refuses a setting it does not know yet.
+const missing = new Set(['PGRST202','PGRST205','42883','42P01','42703','23514'])
 const denied = new Set(['42501','PT403','PT401','PGRST301'])
 
 /** Turn a failed database read into the reason a person can act on. The code itself goes to the server log. */

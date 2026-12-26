@@ -28,7 +28,7 @@ export function TaskAssignee({ title, assignee, label, photoUrl, options, action
         <span className={styles.member}>
           {assignee ? <ProfileAvatar photoUrl={photoUrl} initial={label} size={24}/>
             : <UserRoundPlus size={16} aria-hidden="true"/>}
-          <span><small>Assignee</small><bdi>{label}</bdi></span>
+          <bdi>{label}</bdi>
         </span>
         {saved ? <Check className={styles.assignmentCheck} size={16} aria-hidden="true"/>
           : <ChevronDown size={16} aria-hidden="true"/>}

@@ -5,8 +5,8 @@ import { useTransition } from 'react'
 import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
+import { ListRows, TablePanel } from '@/components/data-table'
 import { Pagination } from '@/components/pagination'
-import { RecordList } from '@/components/records'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { changeLeadState, changeLeadStates } from './actions'
@@ -66,7 +66,6 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
   const href=(p:number,size=data.size)=>path+filterQuery({q:term,size:String(size)},p-1)
   return <BulkRows noun="lead" rows={data.rows.map(row=>({id:row.id,name:(row.name || row.source)+' · '+row.id.slice(0,8),version:row.deletedAt ?? undefined}))}><section className={s.desk}>
     <div className={s.toolbar}>
-      <BulkPickAll/>
       <form key={term} action={path} role="search" className={s.recoverySearch}>
         <input type="search" name="q" maxLength={120} defaultValue={term} aria-label={deleted?'Search deleted leads':'Search leads'}
           placeholder={contacts?'Name, phone or source':'Source or reference'}/>
@@ -75,11 +74,15 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
         {term && <Link className="quiet-link" href={path+filterQuery({size:String(data.size)})}>Clear search</Link>}
       </form>
       {deleted ? <Link href={leads} className={buttonVariants({variant:'outline'})}><ArrowLeft aria-hidden/>Back to leads</Link> : <RecoveryLink wid={wid}/>}
-      <small>Times in UTC</small>
     </div>
-    <RecordList page={index+1} size={data.size} className={s.list}>
+    <TablePanel fill label="Lead list"><ListRows key={href(index+1)} label={deleted?'Deleted leads':'Leads'} page={index+1} size={data.size}
+      head={<><BulkPickAll/><small className={s.zone}>Times in UTC</small></>}
+      foot={<><Pagination label="Lead pages" page={index+1} size={data.size} total={data.total} href={href} sizeHref={n=>href(1,n)}/>
+        <BulkBar actions={[deleted ? {label:'Restore',done:'restored',run:changeLeadStates.bind(null,wid,true)}
+          : {label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,wid,false),
+            confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}]}/></>}>
       {data.rows.map(row=><div className={s.recoveryRow} key={row.id}>
-        <BulkPick id={row.id}/>
+        <span data-pick><BulkPick id={row.id}/></span>
         <div><strong className="record-number"><bdi>{row.name || row.interest || row.source}</bdi></strong>
           {row.phone && <small dir="ltr">{row.phone}</small>}
           <small>{row.source}{row.name && row.interest && ' · '+row.interest}</small>
@@ -94,10 +97,6 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
         <h2>{term?'No matching leads':deleted?'No deleted leads':'No leads yet'}</h2>
         <p>{term?'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</p>
       </div>}
-    </RecordList>
-    <Pagination label="Lead pages" page={index+1} size={data.size} total={data.total} href={href} sizeHref={n=>href(1,n)}/>
-    <BulkBar actions={[deleted ? {label:'Restore',done:'restored',run:changeLeadStates.bind(null,wid,true)}
-      : {label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,wid,false),
-        confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}]}/>
+    </ListRows></TablePanel>
   </section></BulkRows>
 }

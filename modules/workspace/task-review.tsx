@@ -1,7 +1,7 @@
 'use client'
 
 import { formatPortalTime } from '@/lib/portal-time'
-import { Check, RotateCcw } from 'lucide-react'
+import { Check, ClipboardCheck, RotateCcw } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Field } from '@/components/fields'
 import { StarRating, StarRatingInput } from '@/components/star-rating'
@@ -13,17 +13,19 @@ import type { Task } from './data'
 import styles from './task-review.module.css'
 
 
-export function TaskReview({ task, rate, returnTask }: {
+/** `icon` is for a table row, where the rating has a place of its own. */
+export function TaskReview({ task, rate, returnTask, icon }: {
   task:Task
+  icon?:boolean
   rate?: (form:FormData)=>Promise<string>
   returnTask?: (form:FormData)=>Promise<string>
 }) {
   if (!task.review_note && !task.review_rating && !rate) return null
   const label = rate ? 'Review task' : 'Review feedback'
   return <div className={styles.actions}>
-    {!!task.review_rating && <StarRating rating={task.review_rating}/>}
-    {(rate || task.review_note) && <DetailSheet title={label} description={task.title} label={label}
-      triggerSize="default" accessibleLabel={label+' for '+task.title}>
+    {!icon && !!task.review_rating && <StarRating rating={task.review_rating}/>}
+    {(rate || task.review_note) && <DetailSheet title={label} description={task.title} label={icon ? <ClipboardCheck aria-hidden="true"/> : label}
+      triggerSize={icon ? 'icon' : 'default'} triggerVariant={icon ? 'ghost' : undefined} accessibleLabel={label+' for '+task.title}>
       <div className={styles.reviewContent}>
         <div className={styles.reviewState}><span>Current status</span><TaskStatus status={task.status}/></div>
         {task.review_note && <div className={styles.feedback}>

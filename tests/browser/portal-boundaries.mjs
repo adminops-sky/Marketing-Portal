@@ -383,8 +383,10 @@ test('removing an assignment submits the named action only after confirmation',a
 test('member permission groups preserve the primary role and require a current preview',async t=>{
   const page=await signedIn(t)
   const access=wid=>'/w/'+wid+'/settings/team?access='+groupMember
+  // The record names the role under every tab.
+  const role=page.getByText('Workspace role',{exact:true}).locator('..').getByText('Project reviewer',{exact:true})
   await page.goto(access(groupWorkspace))
-  await page.getByText(/Primary role · Project reviewer/).waitFor()
+  await role.waitFor()
   const form=page.getByRole('form',{name:'Member permission groups'})
   const campaigns=form.getByRole('checkbox',{name:'Campaign reviewers'})
   const reports=form.getByRole('checkbox',{name:'Report readers'})
@@ -404,9 +406,9 @@ test('member permission groups preserve the primary role and require a current p
   await page.reload()
   await campaigns.waitFor()
   assert.ok(await campaigns.isChecked() && await reports.isChecked())
-  await page.getByText(/Primary role · Project reviewer/).waitFor()
+  await role.waitFor()
   await page.goto(access(workspace))
-  await page.getByText(/Primary role · Project reviewer/).waitFor()
+  await role.waitFor()
   assert.equal(await form.count(),0)
   const setup=page.getByRole('link',{name:'Set up permission groups'})
   assert.equal(await setup.getAttribute('href'),'/w/'+workspace+'/settings/roles#permission-groups')

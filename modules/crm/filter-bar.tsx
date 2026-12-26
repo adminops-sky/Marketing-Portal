@@ -9,16 +9,17 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { saveFilter } from './actions'
 import { saved, useActionError } from './feedback'
-import { dateRanges, dealRanges, describeRange, dueLabels, filterQuery, flagLabels, formFilter, periods, sortLabels, stateLabels, type Filter, type FilterKey } from './filters'
+import { dateRanges, dealRanges, describeRange, dueLabels, filterQuery, flagLabels, formFilter, periods, stateLabels, type Filter, type FilterKey, type View } from './filters'
 import type { Desk } from './journey'
 import type { SalesPage } from './pages'
+import { StageMenu, ViewMenu } from './lead-views'
 import { byPhase, phases, type Phase } from './stages'
 import s from './sales.module.css'
 
 const saveable:readonly SalesPage[]=['crmLeads','crmDeals']
 
-export function FilterBar({wid,page,path,desk,contacts,history,wide,children}:{
-  wid:string; page:SalesPage; path:string; desk:Desk; contacts:boolean; history:boolean; wide:boolean; children?:React.ReactNode
+export function FilterBar({wid,page,path,desk,contacts,history,wide,views,children}:{
+  wid:string; page:SalesPage; path:string; desk:Desk; contacts:boolean; history:boolean; wide:boolean; views?:View[]; children?:React.ReactNode
 }) {
   const router=useRouter()
   const {listing,config,staff}=desk
@@ -80,9 +81,9 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,children}:{
         onChange={event=>go({...filter,team:event.target.value})}>
         <option value="">All groups</option>{listing.teams.map(t=><option key={t}>{t}</option>)}
       </select>}
+      {views && <ViewMenu {...{path,listing,views}}/>}
+      {page==='crmLeads' && <StageMenu {...{path,listing,config}}/>}
       {!today && <Button variant="outline" onClick={()=>setOpen(true)}><ListFilter aria-hidden/>Filters{chips.length>0 && ' · '+chips.length}</Button>}
-      {page==='crmLeads' && <select aria-label="Sort leads" value={filter.sort ?? ''} disabled={pending} onChange={event=>go({...filter,sort:event.target.value})}>
-        {Object.entries(sortLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>}
       {children}
     </div>
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 empty:hidden">

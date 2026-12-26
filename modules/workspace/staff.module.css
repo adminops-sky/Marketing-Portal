@@ -4,16 +4,21 @@
 .identityName { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .5rem; font-size:.875rem; line-height:1.35; }
 .identityName :global(.quiet-link) { display:inline; }
 .identity .identityName small { margin:0; }
-.accessLabel { margin-block-start:.2rem; color:var(--muted-text); font-size:.8125rem; }
-.roleName { display:inline-flex; align-items:baseline; gap:.35rem; color:var(--text); font-weight:630; line-height:1.35; }
+.identity .identityMore { display:flex; flex-wrap:wrap; gap:0 .625rem; }
+.roleName { display:inline-flex; align-items:baseline; gap:.35rem; color:var(--text); font-weight:600; line-height:1.35; }
 .roleName bdi { min-inline-size:0; }
 .roleName[data-platform] { align-items:center; color:var(--primary); }
 .roleName svg { flex:none; }
-.departmentName { color:var(--text); }
-.departmentName[data-unassigned] { color:var(--muted-text); }
-.workload > span:not([aria-hidden]) { display:block; }
+/* Words keep together: a name breaks between its words only. */
+.access > span { white-space:nowrap; }
+.access { display:grid; justify-items:start; gap:.2rem; overflow-wrap:normal; }
+.access :global(.quiet-link) { display:inline; font-size:.8125rem; }
+td.managerCell { min-inline-size:11rem; }
+.workload { display:grid; gap:.25rem; min-inline-size:6rem; }
 .workload strong { color:var(--text); font-weight:600; }
-.crmLink { display:inline; }
+.workload meter { inline-size:100%; max-inline-size:9rem; block-size:.375rem; }
+.workload small { margin:0; }
+@container (max-width:50rem) { td.managerCell { flex:0 1 14rem; } }
 
 .actionPositioner { z-index:45; }
 .actionMenu {

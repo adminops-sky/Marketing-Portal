@@ -1,4 +1,6 @@
 import 'server-only'
+import { cache } from 'react'
+import type { Database } from '@/lib/supabase'
 import type { LoadError } from '@/lib/load-problem'
 import { normalizeSearch } from '@/modules/listening/scrapecreators'
 import type { ModelProvider } from '@/modules/listening/classify'
@@ -28,9 +30,12 @@ type Report = {id: string; title: string; created_at: string; period_start: stri
 type Sync = { sources: {name:string} | null; id: string; source_id: string; state: string; created_at: string; credits: number | null; rows_saved: number;
   approval_triggered: boolean; scheduled: boolean; parent_signal_id: string | null }
 
+/** Can be sent before the workspace is known. Read the answer through `workspaceShellContext`. */
+export const shellRead = cache(async (db:Database,wid:string) => db.rpc('portal_shell_context',{wid}))
+
 export async function workspaceShellContext(ctx: Context) {
   const wid = ctx.workspace.id
-  const { data, error } = await ctx.db.rpc('portal_shell_context',{wid})
+  const { data, error } = await shellRead(ctx.db,wid)
   if (data && !error) return data
   if (!error || !['PGRST202','42883'].includes(error.code)) throw new Error('Workspace menu unavailable')
 

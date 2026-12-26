@@ -123,7 +123,7 @@ function campaignColumns({canManage,wid='',names,categoriesReady,back={}}:{
       ? <Link prefetch={false} href={workspaceViewPath(wid,'projects')+'?project='+id}><bdi>{names.get(id)}</bdi></Link> : 'Unavailable'},
     {label:'Schedule',sort:'starts_on',cell:campaign=><CampaignDates {...campaign}/>},
     {label:'Status',sort:'status',cell:({status})=><span className={status==='active'?'badge badge-green':'badge'}>{labels[status] ?? status}</span>},
-    ...(canManage ? [{label:'Manage',wide:true,className:styles.manage,cell:(campaign:Campaign)=>{
+    ...(canManage ? [{label:'Manage',corner:true,cell:(campaign:Campaign)=>{
       const change=changeCampaign.bind(null,wid,campaign.id,back)
       return <div className={styles.actions}>
         <DetailSheet title="Edit campaign" description={campaign.name} label={<><Pencil aria-hidden="true"/>Edit</>} accessibleLabel={'Edit campaign '+campaign.name}>

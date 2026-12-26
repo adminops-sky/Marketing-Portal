@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { eachRecord, type BulkResult, type BulkRow } from '@/lib/bulk'
 import { signalSentiment } from '@/modules/listening/signal-sentiment'
-import { campaignManagers, listeningRoles, reviews, sourceAdmins, taskOperators, taskStatusInput, type Role } from './contracts'
+import { campaignManagers, listeningRoles, readOnlyRoles, reviews, sourceAdmins, taskOperators, taskStatusInput, type Role } from './contracts'
 import type { WorkspaceFeature } from './features'
 import { requireWorkspaceFeature, type WorkspaceAccessLevel } from './session'
 import { accountGroupCode, canManageAccounts } from './time-management'
@@ -43,6 +43,9 @@ const changes={
   deleteTasks:{feature:'tasks',level:'full',allowed:role=>taskOperators.includes(role),
     run:(db,wid,{id:tid,name:confirmation})=>db.rpc('delete_workspace_task',{wid,tid,confirmation}),
     why:{'23514':renamed,PT409:'Stop and save the active timer first.'}},
+  deleteTime:{feature:'time',level:'editor',allowed:role=>!readOnlyRoles.includes(role),
+    run:(db,wid,{id:eid})=>db.rpc('delete_own_time_entry',{wid,eid}),
+    why:{'42501':'Only your own entries that are pending or returned can be deleted.'}},
   deleteProjects:{feature:'projects',level:'full',allowed:isAdmin,
     run:(db,wid,{id:pid,name:confirmation})=>db.rpc('delete_workspace_project',{wid,pid,confirmation}),
     why:{'23514':renamed,'23503':'Move or remove its tasks, sources and campaigns first.'}},

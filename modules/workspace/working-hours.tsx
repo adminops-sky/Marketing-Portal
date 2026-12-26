@@ -61,7 +61,7 @@ export async function WorkingHours({ctx,query,today}:{
       {error ? <p role="alert" className="p-4">Working hours could not load. Refresh to retry.</p>
         : !data.length ? <p className="p-4">No members in this time report.</p> :
         <FixedTable label="Working hours by member">
-            <thead><tr><th scope="col">Member</th><th scope="col">Logged</th><th scope="col">Target days</th><th scope="col">Target</th><th scope="col">Progress</th><th scope="col">Balance</th>
+            <thead><tr><th scope="col">Member</th><th scope="col">Logged</th><th scope="col">Target</th><th scope="col">Progress</th><th scope="col">Balance</th>
               {unit==='week' && <th scope="col">Schedule</th>}</tr></thead>
             <tbody>{data.map(row=>{
               const target = row.target_hours
@@ -70,17 +70,19 @@ export async function WorkingHours({ctx,query,today}:{
               return <tr key={row.member_id}>
                 <th scope="row"><bdi>{row.member_name}</bdi></th>
                 <td>{hours(row.logged_seconds)}</td>
-                <td>{row.planned_days}</td>
-                <td>{target===null?'Unset':hourFormat.format(target)+' h'}</td>
+                <td>{target===null?'Not set':hourFormat.format(target)+' h'}
+                  <small>{row.planned_days===1 ? '1 day' : row.planned_days+' days'}</small></td>
                 <td>{percent===null?'—':<span className={styles.hoursProgress}>
                     <meter aria-hidden="true" max={100} value={Math.min(percent,100)}/>{percent}%
                   </span>}
                 </td>
-                <td>{balance===null?'—':balance===0?'Met':hours(Math.abs(balance))+(balance>0?' overtime':' remaining')}
+                <td><span className={styles.balance} data-over={!!balance && balance>0 || undefined} data-met={balance===0 || undefined}>
+                  {balance===null?'—':balance===0?'Met':hours(Math.abs(balance))+(balance>0?' overtime':' remaining')}</span>
                 </td>
-                {unit==='week' && <td>
-                  <span className="block text-xs">{row.working_days.map(day=>weekdays[day].slice(0,3)).join(', ')}</span>
+                {unit==='week' && <td><div className={styles.rowActions}>
+                  <span>{row.working_days.map(day=>weekdays[day].slice(0,3)).join(', ')}</span>
                   {row.can_plan && <DetailSheet title="Weekly target" label={target===null?'Set target':'Edit target'} triggerSize="sm"
+                    accessibleLabel={(target===null?'Set target for ':'Edit target for ')+row.member_name}
                     description={row.member_name+' · '+formatPortalDate(row.first_day)+' – '+formatPortalDate(row.last_day)}>
                     <form className="form-grid single" action={saveHours.bind(null,wid,row.member_id,row.first_day,scheduled)}>
                       <Field label="Target hours"><Input name="hours" type="number" step="0.01" min="0" max="168" defaultValue={target??''} required/></Field>
@@ -91,7 +93,7 @@ export async function WorkingHours({ctx,query,today}:{
                       <Submit>Save weekly target</Submit>
                     </form>
                   </DetailSheet>}
-                </td>}
+                </div></td>}
               </tr>
             })}</tbody>
           </FixedTable>}

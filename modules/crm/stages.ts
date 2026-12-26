@@ -23,7 +23,7 @@ export const phaseColors = Object.fromEntries(leadStages.map(stage=>[stage.phase
 export function phaseOf(stage:Stage):Phase {
   return stage.phase ?? (stage.id==='new' ? 'new' : ['qualified','won'].includes(stage.id) ? 'qualified' : 'working')
 }
-export function byPhase(stages:Stage[]) {
+export function byPhase<T extends Stage>(stages:T[]) {
   return (Object.keys(phases) as Phase[]).map(phase=>({phase,stages:stages.filter(stage=>phaseOf(stage)===phase)}))
     .filter(group=>group.stages.length>0)
 }

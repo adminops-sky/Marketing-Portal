@@ -45,7 +45,16 @@ export async function database() {
   })
 }
 
-export async function accountApproval(db: Awaited<ReturnType<typeof database>>) {
+export type Database = Awaited<ReturnType<typeof database>>
+
+/** This request's client, or null for a visitor without a session. The session is not verified yet: show nothing read with it before `authenticated` has answered. */
+export const sessionDatabase = cache(async () => {
+  const db = await database()
+  const { data } = await db.auth.getSession()
+  return data.session ? db : null
+})
+
+export async function accountApproval(db: Database) {
   const { data, error } = await db.rpc('my_account_approval')
   if (error) {
     console.error('Account approval lookup failed', { code: error.code })
@@ -55,13 +64,15 @@ export async function accountApproval(db: Awaited<ReturnType<typeof database>>) 
 }
 
 export const currentPortalSession = cache(async () => {
-  const db = await database()
-  const { data, error } = await db.auth.getClaims()
+  const db = await sessionDatabase()
+  if (!db) return null
+  // The database verifies the token itself, so the two checks need not wait for each other. Both have to pass.
+  const [{ data, error }, approval] = await Promise.all([db.auth.getClaims(), accountApproval(db)])
   const user = data?.claims.sub
   if (error || !user) return null
   const name = data.claims.user_metadata?.display_name
   const displayName = typeof name === 'string' ? name.trim().slice(0,80) : ''
-  return { db, user, approval: await accountApproval(db), sessionId: data.claims.session_id, email: data.claims.email ?? '', displayName,
+  return { db, user, approval, sessionId: data.claims.session_id, email: data.claims.email ?? '', displayName,
     avatarRevision:profileAvatarRevision(data.claims.user_metadata) }
 })
 

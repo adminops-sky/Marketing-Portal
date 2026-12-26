@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 import { z } from 'zod'
-import { authenticated } from '@/lib/supabase'
+import { authenticated, sessionDatabase, type Database } from '@/lib/supabase'
 import { canOpenListening, roleLabels, workspaceRoles } from './contracts'
 import { workspaceFeatureKeys, type WorkspaceFeature } from './features'
 
@@ -58,8 +58,10 @@ export async function workspaceEntry() {
   return { id:data?.workspace_id ?? null, error }
 }
 
-async function workspaceContext(auth:PortalSession,id:string) {
-  const {data,error}=await auth.db.rpc('portal_workspace_context',{wid:id})
+const contextRead = cache(async (db:Database,wid:string) => db.rpc('portal_workspace_context',{wid}))
+
+async function workspaceContext(auth:PortalSession,id:string,read=contextRead(auth.db,id)) {
+  const {data,error}=await read
   if (!error) {
     if (!data || data.workspace?.id!==id) notFound()
     return [
@@ -86,9 +88,12 @@ async function workspaceContext(auth:PortalSession,id:string) {
 // Route handlers can reuse their verified session without a second approval lookup.
 export const requireWorkspace = cache(async (id: string, session?:PortalSession) => {
   if (!z.uuid().safeParse(id).success) notFound()
+  // Sent together with the account check, and only used after it. The database makes its own check for this read.
+  const db = session?.db ?? await sessionDatabase()
+  const read = db ? contextRead(db,id) : undefined
   const auth = session ?? await authenticated()
   if (auth.approval!=='approved') notFound()
-  const [membership,workspace,access,platformAdmin,roleOptions,accountName] = await workspaceContext(auth,id)
+  const [membership,workspace,access,platformAdmin,roleOptions,accountName] = await workspaceContext(auth,id,read)
   const schemaError = '/workspace-access?workspace=' + id + '&reason=schema'
   if (membership.error && ['42703','PGRST204'].includes(membership.error.code)) redirect(schemaError)
   if (membership.error || workspace.error) {

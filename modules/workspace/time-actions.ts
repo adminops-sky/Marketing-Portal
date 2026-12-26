@@ -10,6 +10,7 @@ import { database } from '@/lib/supabase'
 import { requireWorkspaceFeature } from './session'
 import { workspaceViewPath } from './navigation'
 import { readOnlyRoles } from './contracts'
+import type { BulkResult, BulkRow } from '@/lib/bulk'
 
 const entryInput = z.object({
   task: z.preprocess(value => value || null, z.uuid().nullable()),
@@ -22,7 +23,7 @@ const correction = entryInput.extend({
 })
 const timerInput = entryInput.omit({account:true})
 const score = z.coerce.number().int().min(1).max(5)
-type Command = 'manual' | 'approve' | 'return' | 'bulk' | 'note'
+type Command = 'manual' | 'approve' | 'return' | 'note'
 const timerCommand = z.enum(['start','pause','resume','stop'])
 const activeTimer = z.object({
   id:z.uuid(), task_id:z.uuid().nullable(), note:z.string(), state:z.enum(['running','paused']),
@@ -81,6 +82,26 @@ export async function deleteTimeLogEntry(wid:string, entry:string) {
   return ''
 }
 
+/** The database approves up to 25 entries in one request, all of them or none. */
+export async function approveTimeEntries(wid:string, rows:BulkRow[], stars:string):Promise<BulkResult> {
+  const {db} = await requireWorkspaceFeature(wid,'time','editor')
+  const picked = z.array(z.uuid()).min(1).max(100).parse(rows.map(row=>row.id))
+  const rating = score.parse(stars)
+  const failed:string[] = []
+  let error:string|undefined
+  for (let from=0; from<picked.length; from+=25) {
+    const entries = picked.slice(from,from+25)
+    const result = await db.rpc('approve_time_entries',{wid,entries,stars:rating})
+    if (!result.error) continue
+    failed.push(...entries)
+    error ??= result.error.code==='PT429' ? 'Too many updates. Try again in a minute.'
+      : result.error.code==='42501' ? 'Choose only pending entries that you can review.'
+      : 'An entry is no longer pending. Refresh the list and check your selection.'
+  }
+  revalidatePath('/w/'+wid,'layout')
+  return {failed,error}
+}
+
 export async function timeAction(wid: string, command: Command, form: FormData) {
   const { db } = await requireWorkspaceFeature(wid,'time','editor')
   const path = workspaceViewPath(wid, 'time')
@@ -119,11 +140,6 @@ export async function timeAction(wid: string, command: Command, form: FormData) 
       const stars = command === 'approve' ? parse(score, fields.stars) : null
       const feedback = parse(command === 'return' ? z.string().trim().min(1).max(1000) : z.string().trim().max(1000), fields.feedback ?? '')
       result = await db.rpc('review_time_entry', {wid, eid, decision:command === 'approve' ? 'approved' : 'returned', stars, feedback})
-      break
-    }
-    case 'bulk': {
-      const entries = parse(z.array(z.uuid()).min(1).max(100), form.getAll('entries'))
-      result = await db.rpc('approve_time_entries',{wid,entries,stars:parse(score,fields.stars)})
       break
     }
     case 'note': {

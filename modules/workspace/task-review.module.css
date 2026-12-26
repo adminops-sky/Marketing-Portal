@@ -10,7 +10,6 @@
 .reviewChoices button[aria-pressed=true] { background:var(--tint); border-color:var(--primary); color:var(--text); }
 .reviewDecision :global(.notice) { margin:0; }
 .fieldHelp { margin-block-start:-.5rem; color:var(--muted-text); font-size:.78rem; }
-.unit { inline-size:10rem; }
 .timeFilters { min-inline-size:0; max-inline-size:100%; }
 .timeFilters[open] { order:1; flex:1 1 100%; }
 .timeFilters summary {
@@ -21,8 +20,11 @@
 .timeFilters summary:hover { background:var(--tint); }
 .timeFilters[open] summary svg:last-child,.progress details[open] > summary svg:last-child { rotate:180deg; }
 .timeFilters > div { display:flex; align-items:end; flex-wrap:wrap; gap:.75rem; margin-block-start:.625rem; }
-.progress { margin-block:.75rem; container-type:inline-size; }
-.progress details > summary { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem 1.5rem; padding:.875rem 1rem; font-weight:650; font-size:.875rem; }
+/* Closed it is one part of the toolbar; open it takes the full width below it. */
+.progress { flex:1 1 24rem; margin:0; container-type:inline-size; }
+.progress:has(details[open]) { order:1; flex-basis:100%; }
+.progress details > summary { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem 1.25rem; position:relative; min-block-size:2.375rem; padding:.375rem 2.25rem .375rem .75rem; font-weight:600; font-size:.8125rem; }
+.progress details > summary > svg { position:absolute; inset-inline-end:.75rem; }
 .progress details > summary svg { margin-inline-start:auto; }
 .progressCounts { display:flex; flex-wrap:wrap; gap:.25rem 1.25rem; color:var(--muted-text); font-size:.8125rem; font-weight:450; font-variant-numeric:tabular-nums; }
 .progressCounts strong { color:var(--text); }
@@ -31,11 +33,10 @@
   padding:1rem 1rem 0; color:var(--muted-text); font-size:.8125rem;
 }
 .assignmentSummary p { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin:0; }
-.creation[open] > summary svg:last-child { rotate:180deg; }
 .progress table :is(th,td) { padding:.625rem .75rem; font-variant-numeric:tabular-nums; }
 .progress table small { display:block; margin-block-start:.25rem; }
 .member { display:inline-flex; align-items:center; gap:.5rem; max-inline-size:100%; }
-.member bdi { overflow-wrap:anywhere; }
+.member bdi { min-inline-size:5.5rem; overflow-wrap:anywhere; }
 
 .creationFields { display:contents; }
 .creationForm { gap:1rem; }
@@ -52,7 +53,6 @@
 .assignmentTrigger:hover,.assignmentTrigger[aria-expanded=true] { border-color:var(--line); background:var(--tint); }
 .assignmentTrigger svg { flex:none; color:var(--muted-text); }
 .assignmentTrigger[aria-expanded=true] > svg { rotate:180deg; }
-.assignmentTrigger small { display:block; color:var(--muted-text); margin:0; font-size:.6875rem; }
 .assignmentTrigger .member bdi { white-space:normal; }
 .assignmentTrigger .assignmentCheck { color:var(--primary); }
 .assignmentPopup { width:min(20rem,calc(100vw - 1.5rem)); padding:1rem; }
@@ -75,26 +75,33 @@
 .moveMenu { min-inline-size:14rem; }
 .moveCaption { padding:.375rem .5rem; color:var(--muted-text); font-size:.75rem; }
 .nextStep { margin-inline-start:auto; padding-inline-start:.5rem; font-size:.6875rem; }
-.moveFeedback,.formSuccess { display:flex; align-items:center; gap:.375rem; font-size:.75rem; color:var(--muted-text); }
-.moveFeedback svg,.formSuccess svg { flex:none; color:var(--primary); }
-.moveFeedback:empty { display:none; }
-.moveFeedback[data-error],.moveFeedback[data-error] svg { color:var(--warning); }
-.moveFeedback { flex:1 0 100%; }
+.formSuccess { display:flex; align-items:center; gap:.375rem; font-size:.75rem; color:var(--muted-text); }
+.formSuccess svg { flex:none; color:var(--primary); }
 .formSuccess { grid-column:1/-1; }
 
-.listTask { inline-size:24%; }
-.listTaskMeta { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .75rem; margin-block-start:.5rem; }
-.listTaskMeta :global(.task-source) { margin:0; }
-.listPriority { display:inline-flex; align-items:center; gap:.375rem; color:var(--muted-text); font-size:.75rem; font-weight:500; }
-.listAssignee > div { min-inline-size:10rem; }
-.listAssignee .assignmentTrigger { padding-inline:.25rem; }
-.listAssignee .assignmentTrigger small { display:none; }
-.listDue time { white-space:nowrap; font-variant-numeric:tabular-nums; }
-.listActions { inline-size:1%; text-align:end; }
-.listActions > div { inline-size:9.25rem; }
-@container (max-width:50rem) { .listActions > div { inline-size:auto; } }
-.listActions .actions { justify-content:flex-end; }
-.listActions .moveFeedback { order:1; }
+.listTask { inline-size:40%; }
+.listTaskMeta { display:flex; flex-wrap:wrap; align-items:center; gap:.125rem .75rem; margin-block-start:.25rem; color:var(--muted-text); font-size:.8125rem; font-weight:400; }
+.listTaskMeta :global(.task-source) { margin:0; color:var(--primary); }
+.listPriority { display:inline-flex; align-items:center; gap:.375rem; white-space:nowrap; }
+.listStatus { display:grid; justify-items:start; gap:.25rem; }
+.listStatus :global(.badge) { white-space:normal; }
+/* The button has a padding of its own, so the cell gives up most of its. */
+td.listAssignee { min-inline-size:11rem; padding-inline:.25rem; }
+@container (max-width:62rem) { td.listAssignee { min-inline-size:9rem; } }
+td.listAssignee > .member { padding-inline-start:.5rem; }
+@container (max-width:50rem) { td.listAssignee { min-inline-size:0; padding:0; } td.listAssignee .assignmentTrigger { padding-inline:0; } }
+.due { display:inline-grid; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.due[data-late],.due[data-late] small { color:var(--warning); }
+.due small { margin:0; }
+th.listTime,td.listTime { min-inline-size:5rem; }
+@container (max-width:50rem) { .listTask { inline-size:auto; } }
+/* On a small screen the state of a task and its actions come before its text. */
+@media (max-width:63.99rem) { .taskFacts { order:-1; } }
+
+.recordText { padding:0 1rem 1rem; max-inline-size:75ch; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; }
+dd .assignmentTrigger { margin-inline-start:-.5rem; }
+.recordStatus { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.recordRemoval > button { margin-inline-start:-.625rem; }
 
 .assigneeChart { container:assignees / inline-size; padding:0 1rem .875rem; }
 .assigneeChartHeader { display:grid; justify-items:start; gap:.75rem; margin-block-end:.75rem; }

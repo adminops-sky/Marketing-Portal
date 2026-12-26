@@ -42,14 +42,20 @@ export async function loadTaskWorkspace(ctx:Context, query:TimeQuery) {
     keep:{...(board ? {layout:'board'} : {}),...(mine && !personalOnly ? {mine:'1'} : {}),...(person ? {person} : {}),...(display==='auto' ? {} : {display})}})
   const table = {...list,size:board ? 60 : list.size}
   const requested = tasks(ctx,table,{mine,department:viewDepartment,person,selected,term:q,time:query})
-  const [projectRows, clients, roster, departments, source, progress, workers] = await Promise.all([
+  // Photos and profiles need the ids of another answer. They follow that answer directly instead of waiting for all of them.
+  const rosterRead = Promise.resolve(ctx.db.rpc('workspace_people',{wid}))
+  const progressRead = Promise.resolve(selected ? {data:[],error:null} : ctx.db.rpc('task_progress_details',{wid,department:viewDepartment??null,only_mine:mine}))
+    .then(({data,error})=>({error,rows:(data ?? []).filter(row=>!person || row.assignee===person)}))
+  const [projectRows, clients, roster, departments, source, {rows:progressRows,error:progressError}, workers, photos, profiles] = await Promise.all([
     hasProjects ? projects(ctx) : [],
     hasAccounts ? ctx.db.from('time_accounts').select('id,name,archived_at').eq('workspace_id',wid).order('name').order('id') : null,
-    ctx.db.rpc('workspace_people',{wid}),
+    rosterRead,
     companyScope ? ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('name') : null,
     sourceId ? signalForTask(ctx,sourceId) : null,
-    selected ? {data:[],error:null} : ctx.db.rpc('task_progress_details',{wid,department:viewDepartment??null,only_mine:mine}),
+    progressRead,
     canCreate ? ctx.db.rpc('task_assignees',{wid}) : null,
+    rosterRead.then(({data})=>workspaceAvatarPhotos(ctx,(data ?? []).map(member=>member.member_id))),
+    progressRead.then(({rows})=>memberProfiles(ctx,mine ? [] : rows.flatMap(row=>row.assignee ? [row.assignee] : []))),
   ])
   if (roster.error || departments?.error) throw new Error('Task assignments are unavailable.')
   const members = roster.data
@@ -58,10 +64,6 @@ export async function loadTaskWorkspace(ctx:Context, query:TimeQuery) {
   // The database decides who can receive work. Before its update, only the role rule applies.
   const receives = workers?.data && new Set(workers.data)
   const assignable = members.filter(member=>canAssign(member) && (!receives || receives.has(member.member_id)))
-  const progressRows = (progress.data ?? []).filter(row=>!person || row.assignee===person)
-  const progressIds = mine ? [] : progressRows.flatMap(row=>row.assignee ? [row.assignee] : [])
-  const [photos, profiles] = await Promise.all([
-    workspaceAvatarPhotos(ctx,[...assignable.map(member=>member.member_id),...progressIds]),memberProfiles(ctx,progressIds)])
   const listing = requested.then(async page=>{
     const [projectName,faces] = await Promise.all([projectNames(ctx,page.rows.map(task=>task.project_id),projectRows),
       workspaceAvatarPhotos(ctx,page.rows.flatMap(task=>task.assignee && !photos.has(task.assignee) ? [task.assignee] : []))])
@@ -107,6 +109,6 @@ export async function loadTaskWorkspace(ctx:Context, query:TimeQuery) {
     table, listing, q, board, display, timeQuery:query, timeFiltered:Object.values(timeFilters).some(Boolean), selected, wid, signalPath, source, sourceId,
     hasProjects, hasAccounts, projectRows, personalOnly, companyScope, mine, person, clientOptions:clientRows.filter(client=>client.archived_at===null), clientName,
     viewDepartment, departments:departments?.data ?? [], canCreate, membersById, memberLabel, photos, assignmentOptions, canAssign, view,
-    progressViewRows, progressError:progress.error,
+    progressViewRows, progressError,
   }
 }

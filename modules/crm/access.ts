@@ -1,12 +1,16 @@
 import 'server-only'
 import { cache } from 'react'
+import type { Database } from '@/lib/supabase'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { pagesFor } from './pages'
 
 export type WorkspaceSession = Awaited<ReturnType<typeof requireWorkspace>>
 
+/** Can be sent before the workspace is known. Read the answer through `crmAccess`. */
+export const crmRead = cache(async (db: Database, wid: string) => db.rpc('crm_context', { wid }))
+
 export const crmAccess = cache(async (ctx: WorkspaceSession) => {
-  const { data, error } = await ctx.db.rpc('crm_context', { wid: ctx.workspace.id })
+  const { data, error } = await crmRead(ctx.db, ctx.workspace.id)
   const viewer = error ? null : data
   return { viewer, pages: pagesFor(viewer), problem: error }
 })

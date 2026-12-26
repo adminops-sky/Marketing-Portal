@@ -125,27 +125,9 @@
   text-decoration:underline;
   text-underline-offset:.2em;
 }
-.timeSummary {
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:.75rem;
-}
-.timeSummary div {
-  min-width:0;
-  padding:.7rem .8rem;
-  background:var(--canvas);
-  border-radius:var(--panel-radius);
-}
-.timeSummary dt {
-  font-size:.75rem;
-  color:var(--muted-text);
-}
-.timeSummary dd {
-  margin:.25rem 0 0;
-  font-size:.86rem;
-  font-weight:650;
-  overflow-wrap:anywhere;
-}
+.entryTotal { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; margin-block-end:.875rem; }
+.entryTotal strong { font-size:1.75rem; line-height:1.1; font-weight:650; font-variant-numeric:tabular-nums; }
+.entryReview { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .5rem; }
 .recentNotes {
   display:grid;
   gap:.6rem;
@@ -166,34 +148,28 @@
 .logHeader {
   display:flex;
   flex-wrap:wrap;
-  align-items:end;
+  align-items:center;
   justify-content:space-between;
-  gap:.75rem 1.5rem;
-  padding:1rem;
+  gap:.5rem 1.5rem;
+  padding:.75rem 1rem 0;
 }
 .logHeader > div { min-inline-size:0; }
 .logHeader h1 { font-size:1.5rem; }
 .logHeader h2 { font-size:1rem; font-weight:650; }
-.approval { display:grid; gap:.75rem; padding:.875rem 1rem; border-block-end:1px solid var(--line); }
-.approvalTrack { background:var(--border); block-size:.625rem; overflow:hidden; }
-.approvalTrack span { display:block; block-size:100%; background:var(--primary); }
-@media (min-width:640px) { .approval .logStats div:last-child { margin-inline-start:auto; } }
-.logTools { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; }
+.approval { position:relative; padding:.625rem 1rem; border-block-end:1px solid var(--line); }
+.approval::after { content:''; position:absolute; inset-inline:0; inset-block-end:-1px; block-size:3px; inline-size:var(--approved,0%); background:var(--primary); }
+.logTools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .logTools :is(a,button) { min-block-size:var(--control-height); }
+/* The label sits beside the choice, so a toolbar stays one line high. */
+div.unitField { display:flex; align-items:center; gap:.5rem; inline-size:auto; }
+.unitField label { margin:0; white-space:nowrap; color:var(--muted-text); font-weight:500; }
+.unitField button { min-inline-size:6.25rem; }
 .periodNote { margin-block-start:.25rem; font-size:.8125rem; color:var(--muted-text); }
-.timeSummary dd > span { display:flex; margin-block-start:.25rem; }
-.logStats {
-  display:flex;
-  flex-wrap:wrap;
-  gap:.5rem 1.25rem;
-  margin:0;
-}
-.logStats div {
-  display:grid;
-  gap:.125rem;
-}
-.logStats dt { font-size:.75rem; color:var(--muted-text); }
-.logStats dd { margin:0; font-size:1.125rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.logStats { display:flex; flex-wrap:wrap; gap:.25rem 1.75rem; margin:0; font-size:.8125rem; }
+.logStats div { display:flex; align-items:baseline; gap:.5rem; }
+.logStats dt { color:var(--muted-text); }
+.logStats dd { margin:0; font-size:1rem; font-weight:650; font-variant-numeric:tabular-nums; }
+@media (min-width:640px) { .approval .logStats div:last-child { margin-inline-start:auto; } }
 .timeFilters {
   display:flex;
   flex-wrap:wrap;
@@ -208,34 +184,9 @@
   .logTools :is(a,button) { min-block-size:2.75rem; }
 }
 .durationBound small { display:block; margin-block-start:.25rem; }
-.bulkBar {
-  display:flex;
-  flex-wrap:wrap;
-  align-items:end;
-  gap:.75rem;
-  border-top:1px solid var(--line);
-  padding:.7rem 1rem;
-  background:var(--tint);
-}
-.bulkBar p {
-  flex:1 1 10rem;
-  align-self:center;
-  font-size:.8rem;
-  font-weight:620;
-}
-.bulkBar > fieldset {
-  display:flex;
-  flex-wrap:wrap;
-  gap:.55rem;
-  align-items:center;
-  padding:0;
-  margin:0;
-  border:0;
-  flex:0 1 auto;
-  min-width:0;
-}
-.entryWork { display:flex; align-items:flex-start; gap:.625rem; }
-.entryWork input { margin-block-start:.2rem; }
+.entryWork { inline-size:38%; }
+td.entryDate { white-space:nowrap; }
+.entryWork small > span + span::before { content:'·'; margin-inline:.375rem; }
 .memberIdentity {
   display:flex;
   align-items:center;
@@ -286,11 +237,11 @@
 .timeNav a { border-block-end:2px solid transparent; }
 .timeNav a:hover,.timeNav a:focus-visible { border-color:var(--primary); }
 .timeStack :is(h2,[id]) { scroll-margin-block-start:6rem; }
-.recentTimers { border:1px solid var(--line); background:var(--surface); }
 .timerForm {
   display:grid; grid-template-columns:minmax(0,1fr); gap:.875rem;
-  padding:1rem; border-block-start:1px solid var(--line);
+  padding:0 1rem 1rem;
 }
+.activeTimers + .timerForm { padding-block-start:1rem; border-block-start:1px solid var(--line); }
 .activeTimers [aria-label="Elapsed time"] { font-size:1.375rem; font-weight:600; }
 @media (min-width:60rem) {
   .timerForm { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto; }
@@ -301,5 +252,7 @@
   .timerForm > div:first-child { grid-column:auto; }
   .timerForm > div:last-child { align-self:start; padding-block-start:1.55rem; }
 }
-.hoursProgress { display:flex; align-items:center; gap:.5rem; }
-.hoursProgress meter { inline-size:4rem; min-inline-size:0; }
+.hoursProgress { display:flex; align-items:center; gap:.625rem; }
+.hoursProgress meter { flex:1 1 6rem; min-inline-size:3rem; max-inline-size:12rem; }
+.balance[data-over] { color:var(--warning); }
+.balance[data-met] { color:var(--primary); }

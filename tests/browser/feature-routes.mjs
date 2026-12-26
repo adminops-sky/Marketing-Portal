@@ -394,6 +394,33 @@ test('time report links reach readable hours and return to the time log',async t
   }
 })
 
+test('pending time entries are approved together from the list',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto(base+'/operations/time?status=pending')
+  const bar=page.getByRole('group',{name:'Selected entries'})
+  await page.getByRole('checkbox',{name:'Select First pending entry'}).check()
+  await bar.getByText('1 entry selected').waitFor()
+  await page.getByRole('checkbox',{name:'Select this page'}).check()
+  await bar.getByText('2 entries selected').waitFor()
+  await bar.getByRole('button',{name:'Approve'}).click()
+  await page.getByRole('menuitem',{name:'4 stars'}).click()
+  await page.locator('[data-sonner-toast]').filter({hasText:'2 entries approved.'}).waitFor()
+  await page.getByText('No matching time entries',{exact:true}).waitFor()
+})
+
+test('a task opens as a record and the way back keeps the list',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.goto(base+'/operations/tasks?sort=title&size=30')
+  await page.getByRole('table',{name:'Task list'}).getByRole('link',{name:'Fixture task'}).click()
+  await page.getByRole('heading',{name:'Fixture task',level:1}).waitFor()
+  const facts=page.getByRole('complementary',{name:'Task details'})
+  await facts.getByText('Due',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'Back to tasks'}).click()
+  await page.waitForURL(url=>!url.searchParams.has('task'))
+  const query=new URL(page.url()).searchParams
+  assert.deepEqual([query.get('sort'),query.get('size')],['title','30'])
+})
+
 test('company portfolio compares saved observations per provider on mobile and desktop',async t=>{
   const page=await signIn(t,platformEmail)
   for (const [i,network] of ['Facebook','Instagram','TikTok','Meta ads'].entries()) {
@@ -735,7 +762,7 @@ test('task progress is visible and an empty duration range keeps creation closed
   const page=await signIn(t,platformEmail)
   await page.goto(base+'/operations/tasks?duration=atLeast&unit=hours&minimum=5')
   await page.getByText('No matching tasks',{exact:true}).waitFor()
-  assert.equal(await page.locator('#new-task').evaluate(node=>node.open),false)
+  assert.equal(await page.getByRole('dialog').count(),0)
   await page.getByRole('link',{name:'Clear filters',exact:true}).click()
   await page.getByRole('table',{name:'Task list'}).waitFor()
   const progress=page.getByRole('region',{name:'Team task progress'})
@@ -1007,7 +1034,8 @@ test('CRM Phase 06 links a call to one appointment, feedback, reports and automa
   await button('Save draft').click()
   await panel.getByText(/Draft saved/).waitFor()
   await page.goto(base+'/crm/team-today')
-  await page.getByRole('navigation',{name:'Lead views'}).getByRole('link',{name:/feedback\s*1$/i}).click()
+  await page.getByRole('button',{name:/^View/}).click()
+  await page.getByRole('menuitem',{name:/^feedback\s*1$/i}).click()
   await check('today')
   await page.getByRole('button',{name:/^Notifications(,|$)/}).first().click()
   await page.getByRole('link',{name:/CRM reminders · [1-9]/}).waitFor()
@@ -1157,8 +1185,8 @@ test('CRM staff access and workspace roles share the same sales assignment',asyn
   await roles.locator('summary').filter({hasText:'CRM role builder'}).click()
   await roles.getByText('1 assigned',{exact:true}).waitFor()
   await page.goto(settings+'team')
-  await page.getByRole('link',{name:'CRM: Sales for Test administrator',exact:true}).waitFor()
-  await page.getByText('All workspace leads',{exact:true}).filter({visible:true}).waitFor()
+  const access=page.getByRole('link',{name:'CRM: Sales for Test administrator',exact:true})
+  assert.equal(await access.getAttribute('title'),'All workspace leads')
 })
 
 test('CRM workspace publishes fields, keeps operational assignments and moves a lead by keyboard',async t=>{
@@ -1534,6 +1562,13 @@ test('CRM bulk actions change the selected leads, keep refused ones and restore 
   await page.locator('[data-sonner-toast]').filter({hasText:'2 leads restored.'}).waitFor()
   await page.goto(list)
   for (const name of ['Bulkcheck One','Bulkcheck Two']) await page.getByRole('checkbox',{name:'Select '+name}).waitFor()
+  // The day lists use the same bar.
+  await page.goto('/w/'+groupWorkspace+'/crm/team-today?q=Bulkcheck')
+  await page.getByRole('checkbox',{name:'Select this page'}).check()
+  await bar.getByText('2 leads selected').waitFor()
+  await bar.getByRole('button',{name:'Move to stage'}).click()
+  await page.getByRole('menuitem',{name:'Cold Call'}).click()
+  await page.locator('[data-sonner-toast]').filter({hasText:'2 leads moved.'}).waitFor()
 })
 
 test('CRM admin can cancel deletion, review deleted leads and restore their history',async t=>{

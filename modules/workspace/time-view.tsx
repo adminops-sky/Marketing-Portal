@@ -1,4 +1,5 @@
-import { DataTable, TablePanel, type Column } from '@/components/data-table'
+import { BulkBar, type BulkAction } from '@/components/bulk-actions'
+import { bulkLoading, DataTable, TablePanel, type Column } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
 import type { TableState } from '@/lib/table-state'
 import directoryStyles from './directory.module.css'
@@ -7,10 +8,10 @@ import { ReportsTo } from './reporting-lines'
 import { LoggedTime } from './logged-time-value'
 import { LoggedTimeControl } from './logged-time-control'
 import { loggedUnit } from './logged-time'
-import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
+import { formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { CalendarDays, Plus } from "lucide-react";
+import { CalendarDays, Clock3, Plus } from "lucide-react";
 import { Empty, Field } from "@/components/fields";
 import { PageHeading } from "@/components/page-heading";
 import { Submit } from "@/components/submit";
@@ -22,7 +23,8 @@ import { Input } from "@/components/ui/input";
 import { taskOperators } from "./contracts";
 import { taskChoicePage, timeTaskChoices } from "./data";
 import { requireWorkspace } from "./session";
-import { deleteTimeLogEntry, timeAction } from "./time-actions";
+import { changeRecords } from "./bulk-changes";
+import { approveTimeEntries, deleteTimeLogEntry, timeAction } from "./time-actions";
 import { readTimeLog } from "./time-log";
 import { durationBounds, durationQueryParams } from './duration-filter';
 import { pageNumber } from '@/lib/page-size';
@@ -47,7 +49,6 @@ import { workspaceViewPath } from "./navigation";
 import { DetailSheet } from "./detail-sheet";
 import { RecordRemovalDialog } from "./record-controls";
 import { WorkingHours } from "./working-hours";
-import { TimeBulkReview } from "./time-bulk-review";
 import { WorkTimer } from "./work-timer";
 import { TimeDestinationFields, type TimeTaskOption } from "./time-destination-fields";
 import styles from "./operations.module.css";
@@ -209,21 +210,30 @@ function ReviewControls({
   );
 }
 
-function timeRange(item: TimeEntry) {
+function EntryDay({item}: {item: TimeEntry}) {
+  return <time dateTime={item.startedAt}>{formatPortalDate(item.startedAt)}</time>;
+}
+
+function entryHours(item: TimeEntry) {
   const start = portalWallTime(item.startedAt);
   const end = portalWallTime(item.endedAt);
-  return (
-    start.day +
-    " · " +
-    start.time +
-    "–" +
-    (start.day === end.day ? end.time : end.day + " " + end.time)
-  );
+  return start.time + " – " + (start.day === end.day ? "" : formatPortalDate(item.endedAt) + ", ") + end.time;
+}
+
+const recorded = (item: TimeEntry) => (item.source === "legacy" ? "Earlier entry" : item.source === "manual" ? "Manual" : "Timer")
+  + (item.edited && item.source !== "manual" ? ", edited" : "");
+
+function EntryReview({item}: {item: TimeEntry}) {
+  return <div className={styles.entryReview}>
+    <span className={"badge " + (item.status === "approved" ? "badge-green" : "")}>{reviewStates[item.status]}</span>
+    {item.rating && <StarRating rating={item.rating}/>}
+  </div>;
 }
 
 function EntryDetails({
   wid,
   item,
+  tasksPath,
   filters,
   today,
   accounts,
@@ -234,6 +244,7 @@ function EntryDetails({
 }: {
   wid: string;
   item: TimeEntry;
+  tasksPath: string | null;
   filters: Filters;
   today: string;
   accounts: AccountOptions;
@@ -244,51 +255,31 @@ function EntryDetails({
 }) {
   return (
     <DetailSheet
-      title="Time entry details"
-      description={item.title}
-      label={item.canReview ? "Review entry" : "Entry details"}
+      title={item.title}
+      description="Time entry details"
+      label={item.canReview ? "Review" : "Details"}
+      triggerSize="default"
       accessibleLabel={
         (item.canReview ? "Review entry for " : "Entry details for ") +
         item.title
       }
     >
       <section className={styles.sheetSection}>
-        <dl className={styles.timeSummary}>
-          <div>
-            <dt>Time</dt>
-            <dd>{timeRange(item)}</dd>
-          </div>
-          <div>
-            <dt>Duration</dt>
-            <dd>{compactDuration(item.seconds)}</dd>
-          </div>
-          <div>
-            <dt>Logged by</dt>
-            <dd>{item.mine ? "You" : (item.person ?? "Workspace member")}</dd>
-          </div>
-          <div>
-            <dt>Review status</dt>
-            <dd>
-              {reviewStates[item.status]}
-              {item.rating && <StarRating rating={item.rating} />}
-            </dd>
-          </div>
+        <div className={styles.entryTotal}><strong>{compactDuration(item.seconds)}</strong><EntryReview item={item}/></div>
+        <dl className={directoryStyles.facts}>
+          <div><dt>Date</dt><dd><EntryDay item={item}/></dd></div>
+          <div><dt>Hours</dt><dd>{entryHours(item)}</dd></div>
+          <div><dt>Logged by</dt><dd><bdi>{item.mine ? "You" : (item.person ?? "Workspace member")}</bdi></dd></div>
+          <div><dt>Work type</dt><dd>{kinds[item.kind]}</dd></div>
+          {item.taskTitle && <div><dt>Task</dt><dd>{tasksPath && item.taskId
+            ? <Link className="quiet-link" href={tasksPath + "?task=" + item.taskId}><bdi>{item.taskTitle}</bdi></Link> : <bdi>{item.taskTitle}</bdi>}</dd></div>}
+          {item.accountName && <div><dt>Client account</dt><dd><bdi>{item.accountName}</bdi></dd></div>}
+          <div><dt>Entry method</dt><dd>{recorded(item)}</dd></div>
         </dl>
       </section>
       {item.canReview && (
         <ReviewControls wid={wid} item={item} filters={filters} />
       )}
-      {item.mine && item.status !== "approved" && <>
-        {canLog && <details className={styles.sheetSection}>
-          <summary>Edit entry</summary>
-          <ManualEntry wid={wid} rows={taskChoices} entry={item} filters={filters} today={today} accounts={accounts}/>
-        </details>}
-        {canRemove && <div className={styles.sheetSection}>
-          <RecordRemovalDialog label="Delete time entry" accessibleLabel={'Delete time entry for '+item.title} pendingLabel="Deleting…"
-            description={<>Delete the time logged for <strong>{item.title}</strong>? This entry will be removed from the time log and its totals.</>}
-            action={deleteTimeLogEntry.bind(null,wid,item.id)}/>
-        </div>}
-      </>}
       {item.notes.length > 0 && (
         <section className={styles.sheetSection}>
           <h3>Recent notes</h3>
@@ -296,7 +287,7 @@ function EntryDetails({
             {item.notes.map((note) => (
               <li key={note.id}>
                 <span dir="auto">{note.body}</span>
-                <small>{note.person ?? "Workspace member"}</small>
+                <small>{note.person ?? "Workspace member"} · <time dateTime={note.at}>{formatPortalTime(note.at)}</time></small>
               </li>
             ))}
           </ul>
@@ -320,6 +311,17 @@ function EntryDetails({
           </form>
         </details>
       )}
+      {item.mine && item.status !== "approved" && <>
+        {canLog && <details className={styles.sheetSection}>
+          <summary>Edit entry</summary>
+          <ManualEntry wid={wid} rows={taskChoices} entry={item} filters={filters} today={today} accounts={accounts}/>
+        </details>}
+        {canRemove && <div className={styles.sheetSection}>
+          <RecordRemovalDialog label="Delete time entry" accessibleLabel={'Delete time entry for '+item.title} pendingLabel="Deleting…"
+            description={<>Delete the time logged for <strong>{item.title}</strong>? This entry will be removed from the time log and its totals.</>}
+            action={deleteTimeLogEntry.bind(null,wid,item.id)}/>
+        </div>}
+      </>}
     </DetailSheet>
   );
 }
@@ -370,6 +372,10 @@ export async function TimeTracker({
         account_filter: null,
       })),
   );
+  // Everything below the first answers is requested now, so the page does not load in steps.
+  const reportsTo = ReportsTo({ctx});
+  const hours = WorkingHours({ctx,query,today});
+  const people = filters.scope === "mine" ? null : Promise.resolve(ctx.db.rpc("workspace_people", { wid }));
   const [activeResult, loadedTasks, options, savedTimers, capabilities] = await Promise.all([
     eligible ? ctx.db
       .from("time_entries")
@@ -449,7 +455,7 @@ export async function TimeTracker({
           <a href="#time-log-title">{isFortnight ? "Fortnight review" : "Time log"}</a>
           <a href="#working-hours">Working hours</a>
         </nav>
-        <ReportsTo ctx={ctx}/>
+        {reportsTo}
       </div>
       <div className={styles.timeStack}>
       {!access ? <p role="status" className="notice warning">Time changes are unavailable. {capabilities.error?.code==='42501'?'Ask a workspace administrator to check your access.':'Refresh to check your permissions again.'}</p>
@@ -517,14 +523,17 @@ export async function TimeTracker({
           </div>
         </header>
         <TimeReportControls table={table} role={ctx.role} query={logQuery}/>
-        <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Time entries" table={table} columns={entryColumns}/>}>
-          <TimeLog ctx={ctx} table={table} filters={filters} dashboardRequest={dashboardRequest} taskChoices={taskChoices}
+        <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Time entries" table={table} columns={entryColumns} bulk={canReview || canLog ? bulkLoading : undefined}/>}>
+          <TimeLog ctx={ctx} table={table} filters={filters} dashboardRequest={dashboardRequest} people={people} taskChoices={taskChoices}
             accounts={accounts} today={today} access={access} canLog={canLog}/>
         </Suspense>
       </TablePanel>
-      {canLog && <section className={styles.recentTimers}>
-        <h2 className="px-4 py-3 text-sm font-semibold">Recently saved task timers</h2>
-        <p className="px-4 pb-3 text-xs text-muted-foreground">Your last five task timers, across all dates.</p>
+      <Suspense fallback={<p role="status" id="working-hours">Loading working hours…</p>}>
+        {hours}
+      </Suspense>
+      {canLog && <details className="panel create-panel">
+        <summary><Clock3 size={17} aria-hidden="true"/>Recently saved task timers</summary>
+        <p className="px-4 pb-3 text-sm text-muted-foreground">Your last five task timers, across all dates.</p>
         {savedTimers?.error ? <Empty title="Saved timers could not load">Reload the page to check your saved timers.</Empty>
           : savedTimers?.data?.length ? <ul className={styles.activeTimers}>
             {savedTimers.data.map(timer=><li key={timer.id}>
@@ -535,10 +544,7 @@ export async function TimeTracker({
               {timer.ended_at && <time dateTime={timer.ended_at}>{formatPortalTime(timer.ended_at)}</time>}
             </li>)}
           </ul> : <Empty title="No saved task timers yet">Select a task and use Stop and save to log your time.</Empty>}
-      </section>}
-      <Suspense fallback={<p role="status" id="working-hours">Loading working hours…</p>}>
-        <WorkingHours ctx={ctx} query={query} today={today}/>
-      </Suspense>
+      </details>}
       </div>
     </>
   );
@@ -546,30 +552,22 @@ export async function TimeTracker({
 
 type EntryRow = TimeEntry & {logged:ReactNode;details:ReactNode};
 const entryColumns: Column<EntryRow>[] = [
-  {label:'Work',cell:item=><div className={styles.entryWork}>
-    {item.canReview && item.status==='pending' && <input form="time-bulk" type="checkbox" name="entries" value={item.id}
-      aria-label={'Select '+item.title+' for approval'}/>}
-    <div dir="auto">
-      {item.title}
-      {item.taskTitle && item.taskTitle!==item.title && <small>Task · <bdi>{item.taskTitle}</bdi></small>}
-      {item.accountName && <small>{item.accountName}</small>}
-    </div>
-  </div>},
-  {label:'Time',sort:'started',cell:item=><>{timeRange(item)}
-    <small>{kinds[item.kind]} · {item.mine ? 'You' : (item.person ?? 'Workspace member')}</small></>},
-  {label:'Duration',sort:'seconds',cell:item=><>{item.logged}
-    <small>{item.source==='legacy' ? 'Earlier entry' : item.source==='manual' ? 'Manual' : 'Timer'}{item.edited && item.source!=='manual' ? ' · Edited' : ''}</small></>},
-  {label:'Review',sort:'status',cell:item=><div className={directoryStyles.tools}>
-    <span className={'badge '+(item.status==='approved' ? 'badge-green' : '')}>{reviewStates[item.status]}</span>
-    {item.rating && <StarRating rating={item.rating}/>}</div>},
-  {label:'Details',wide:true,className:directoryStyles.manage,cell:item=><div className={directoryStyles.actions}>{item.details}</div>},
+  {label:'Work',className:styles.entryWork,cell:item=><><bdi>{item.title}</bdi>
+    <small>{[(item.kind!=='task' || !item.taskTitle) && kinds[item.kind],item.taskTitle!==item.title && item.taskTitle,item.accountName].filter(Boolean).map((part,index)=>
+      <span key={index}><bdi>{part}</bdi></span>)}</small></>},
+  {label:'Logged by',cell:item=><bdi>{item.mine ? 'You' : (item.person ?? 'Workspace member')}</bdi>},
+  {label:'Date',sort:'started',className:styles.entryDate,cell:item=><><EntryDay item={item}/><small>{entryHours(item)}</small></>},
+  {label:'Duration',sort:'seconds',cell:item=><>{item.logged}<small>{recorded(item)}</small></>},
+  {label:'Review',sort:'status',cell:item=><EntryReview item={item}/>},
+  {label:'Details',corner:true,cell:item=><div className={directoryStyles.actions}>{item.details}</div>},
 ];
 
-async function TimeLog({ctx,table,filters,dashboardRequest,taskChoices,accounts,today,access,canLog}: {
+async function TimeLog({ctx,table,filters,dashboardRequest,people:peopleRequest,taskChoices,accounts,today,access,canLog}: {
   ctx: Context;
   table: TableState;
   filters: Filters;
   dashboardRequest: ReturnType<typeof readTimeLog>;
+  people: Promise<{data: {email: string | null; display_name: string | null}[] | null}> | null;
   taskChoices: TaskChoice[];
   accounts: AccountOptions;
   today: string;
@@ -577,25 +575,36 @@ async function TimeLog({ctx,table,filters,dashboardRequest,taskChoices,accounts,
   canLog: boolean;
 }) {
   const wid = ctx.workspace.id;
-  const result = await dashboardRequest;
+  // The log names people by email. The people list has the names this person may see.
+  const [result, people] = await Promise.all([dashboardRequest, peopleRequest]);
+  const names = new Map(people?.data?.map((person) => [person.email, person.display_name]));
+  const named = (email: string | null) => (email && names.get(email)) || email;
   const dashboard = result.error ? undefined : timeDashboard.safeParse(result.data).data;
   const canReview = access?.review && ctx.sectionLevels.time !== "view";
+  const tasksPath = ctx.features.includes("tasks") ? workspaceViewPath(wid, "tasks") : null;
   const rows = (dashboard?.rows ?? []).map((row): EntryRow => {
-    const item = { ...row, canReview: !!canReview && row.canReview };
+    const item = { ...row, person: named(row.person), notes: row.notes.map((note) => ({ ...note, person: named(note.person) })),
+      canReview: !!canReview && row.canReview };
     return {...item,logged:<LoggedTime seconds={item.seconds} unit={filters.display}/>,
-      details:<EntryDetails wid={wid} item={item} filters={filters} today={today} accounts={accounts} taskChoices={taskChoices}
+      details:<EntryDetails wid={wid} item={item} tasksPath={tasksPath} filters={filters} today={today} accounts={accounts} taskChoices={taskChoices}
         canLog={canLog} canRemove={access?.remove===true}
         canNote={access?.note===true && ctx.sectionLevels.time!=="view"
           && (item.canReview || (item.mine && canLog) || ctx.role==="owner" || ctx.role==="md")}/>};
   });
-  const list = <DataTable label="Time entries" table={table} columns={entryColumns} rows={rows} total={dashboard?.summary?.entries ?? 0}
-    failure={result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
-      : !dashboard && <LoadFailure what="Time log" from="Time log" error={result.error}/>}
-    empty={<Empty title="No matching time entries">Try another duration, period or review status.</Empty>}/>;
+  const approvable = (item: EntryRow) => item.canReview && item.status === "pending";
+  const removable = (item: EntryRow) => access?.remove === true && canLog && item.mine && item.status !== "approved";
+  const actions: BulkAction[] = [
+    ...(rows.some(approvable) ? [{label:"Approve",done:"approved",run:approveTimeEntries.bind(null, wid),
+      options:[5,4,3,2,1].map((stars) => ({value:String(stars),label:stars === 1 ? "1 star" : stars + " stars"}))}] : []),
+    ...(rows.some(removable) ? [{label:"Delete",done:"deleted",run:changeRecords.bind(null, wid, "deleteTime"),
+      confirm:"They will be removed from the time log and its totals."}] : []),
+  ];
   return <>
     {dashboard?.summary && <TimeSummary summary={dashboard.summary} display={filters.display}/>}
-    {rows.some((item) => item.canReview && item.status === "pending")
-      ? <TimeBulkReview key={rows.map((item) => item.id + item.status).join()} action={timeAction.bind(null, wid, "bulk")}
-        formFields={<SavedFilters filters={filters} />}>{list}</TimeBulkReview> : list}
+    <DataTable label="Time entries" table={table} columns={entryColumns} rows={rows} total={dashboard?.summary?.entries ?? 0}
+      bulk={{noun:"entry",rows:rows.filter((item) => approvable(item) || removable(item)).map(({id,title}) => ({id,name:title})),bar:<BulkBar actions={actions}/>}}
+      failure={result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
+        : !dashboard && <LoadFailure what="Time log" from="Time log" error={result.error}/>}
+      empty={<Empty title="No matching time entries">Try another duration, period or review status.</Empty>}/>
   </>;
 }

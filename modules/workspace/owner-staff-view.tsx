@@ -1,15 +1,16 @@
-import { ReportsTo } from './reporting-lines'
-import { PermissionGroups } from './permission-groups'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
 import { Empty, Field } from '@/components/fields'
+import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { ApplicationDatabase } from '@/lib/database'
 import { z } from 'zod'
+import directoryStyles from './directory.module.css'
+import { staffListQuery } from './member-profiles'
 import { staffManagerOptions } from './staff-manager-options'
 import { AssigneePicker } from './assignee-picker'
 import { workspaceViewPath } from './navigation'
@@ -31,13 +32,7 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
   if (!['owner','admin'].includes(ctx.role) || !ctx.features.includes('staff')) notFound()
   const editable = ctx.role==='owner'
   const wid = ctx.workspace.id
-  const filters = new URLSearchParams()
-  if (typeof query.department==='string' && /^[A-Z][A-Z0-9]{1,7}$/.test(query.department)) filters.set('department',query.department)
-  for (const name of ['q','page','size','sort']) {
-    const value = query[name]
-    if (typeof value==='string' && value) filters.set(name,value.slice(0,100))
-  }
-  const rosterQuery = filters.toString()
+  const rosterQuery = staffListQuery(query)
   const rosterPath = workspaceViewPath(wid,'staff')+(rosterQuery ? '?'+rosterQuery : '')
   const departments = await ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid)
     .order('is_core',{ascending:false}).order('name')
@@ -85,40 +80,31 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
 export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Context; member:string; returnQuery:string }) {
   if (ctx.role!=='owner') notFound()
   const wid = ctx.workspace.id
-  const base = workspaceViewPath(wid,'staff')
-  const back = returnQuery ? base+'?'+returnQuery : base
-  const [details,workload,reporting,departments] = await Promise.all([
+  const [details,workload,reporting,managers] = await Promise.all([
     ctx.db.rpc('staff_directory',{wid}).eq('member_id',member).maybeSingle(),
     ownerStaffWorkload(ctx,[member]),
     ctx.db.rpc('staff_reporting_options',{wid,members:[member]}).maybeSingle(),
-    ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid),
+    staffManagerOptions(ctx,ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid)
+      .then(({data})=>new Map(data?.map(({code,name})=>[code,name])))),
   ])
-  if (details.error || reporting.error || departments.error) throw new Error('Staff details could not load.')
+  const error = details.error ?? workload.error ?? reporting.error
+  if (error) return <section className="panel"><LoadFailure what="Staff details" from="Staff details" error={error}/></section>
   if (!details.data) notFound()
   const person = details.data
-  const name = person.display_name || person.email || 'Workspace member'
-  const heading = <PageHeading title="Edit staff details" description={name}
-    action={<Link href={back} className={buttonVariants({variant:'outline',size:'lg'})}><ArrowLeft aria-hidden="true"/> Back to staff</Link>}/>
-  if (workload.error) {
-    return <>{heading}<div className="panel"><Empty title="Staff details unavailable">
-      {workload.error.code==='PGRST202' ? 'Apply the staff controls database migration to edit these details.' : 'Reload the page and try again.'}
-    </Empty></div></>
-  }
-  const departmentNames = new Map(departments.data.map(({code,name})=>[code,name]))
   const options = z.array(z.object({value:z.uuid()})).parse(reporting.data?.options ?? [])
   const eligible = new Set(options.map(option=>option.value))
-  const candidates = (await staffManagerOptions(ctx,departmentNames) ?? []).filter(manager=>eligible.has(manager.id))
-  const stats = workload.data[0]
+  const candidates = (managers ?? []).filter(manager=>eligible.has(manager.id))
+  const stats = workload.data?.[0]
   if (stats?.reports_to && !eligible.has(stats.reports_to)) {
     candidates.push({id:stats.reports_to,department:null,name:stats.supervisor_name || 'Current manager',role:'',detail:''})
   }
-  return <>{heading}
-    <ReportsTo ctx={ctx} member={member}/>
-    {member!==ctx.user && person.member_role!=='owner' && person.member_role!=='super_admin' && <PermissionGroups ctx={ctx} member={member}/>}
+  const logged = (stats?.logged_seconds ?? 0)/3600
+  const hours = (value:number) => value.toLocaleString('en',{maximumFractionDigits:1})+' h'
+  return <div className={directoryStyles.record}>
     <section className="panel">
-      <header className="panel-header"><h2>Profile and workload</h2></header>
+      <header className="panel-header"><div><h2>Personal details</h2><p>Shown across this workspace.</p></div></header>
       <form action={saveOwnerStaffDetails.bind(null,wid,member,returnQuery)} className="form-grid">
-        <Field label="Display name"><Input name="name" defaultValue={name} required maxLength={80}/></Field>
+        <Field label="Display name"><Input name="name" defaultValue={person.display_name || person.email || 'Workspace member'} required maxLength={80}/></Field>
         <Field label="Job title"><Input name="title" defaultValue={stats?.job_title ?? person.job_title} maxLength={100}/></Field>
         <AssigneePicker label="Reports to" name="supervisor" options={candidates} defaultValue={stats?.reports_to ?? ''}
           emptyLabel="No manager" placeholder="Search by name, role or department" triggerLabel="Show supervisor options"
@@ -126,12 +112,17 @@ export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Cont
           description="Choose an active manager in this workspace."/>
         <Field label="Target hours per month"><Input name="hours" type="number" min="0" max="744" step=".1"
           defaultValue={stats?.monthly_hours ?? ''}/></Field>
-        <div className="form-actions"><Submit>Save details</Submit>
-          <Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(wid,'accounts')}>
-            Manage client assignments
-          </Link>
-        </div>
+        <div className="form-actions"><Submit>Save details</Submit></div>
       </form>
     </section>
-  </>
+    {stats && <aside className={'panel '+directoryStyles.recordInfo} aria-labelledby="staff-workload">
+      <h2 id="staff-workload">Workload</h2>
+      <dl className={directoryStyles.facts}>
+        <div><dt>Last 30 days</dt><dd>{hours(logged)}</dd></div>
+        <div><dt>Monthly target</dt><dd>{stats.monthly_hours===null ? 'Not set' : hours(stats.monthly_hours)}</dd></div>
+        <div><dt>Client accounts</dt><dd>{stats.active_accounts}</dd></div>
+      </dl>
+      <div><Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Manage client assignments</Link></div>
+    </aside>}
+  </div>
 }

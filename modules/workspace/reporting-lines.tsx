@@ -10,10 +10,9 @@ export async function reportingLines(ctx:Context,members:string[]) {
     ? [row.supervisor_name,row.supervisor_role].filter(Boolean).join(' — ') : 'No supervisor assigned']))
 }
 
-export async function ReportsTo({ctx,member=ctx.user}:{ctx:Context;member?:string}) {
-  if (ctx.platformAdmin && member===ctx.user) return <p className="text-sm text-muted-foreground">Platform level</p>
-  const lines = await reportingLines(ctx,[member])
-  const supervisor=lines?.get(member)
+export async function ReportsTo({ctx}:{ctx:Context}) {
+  if (ctx.platformAdmin) return <p className="text-sm text-muted-foreground">Platform level</p>
+  const supervisor=(await reportingLines(ctx,[ctx.user]))?.get(ctx.user)
   if (!supervisor) return null
   return <p className="text-sm text-muted-foreground wrap-anywhere">
     {supervisor==='No supervisor assigned' ? supervisor : <>Reports to <bdi>{supervisor}</bdi></>}

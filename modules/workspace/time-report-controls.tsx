@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
 import { Download } from 'lucide-react'
 import { TableFilters } from '@/components/data-table'
@@ -18,7 +19,8 @@ export function TimeSummary({summary,display}:{
 }) {
   const {seconds,approvedSeconds}=summary
   const share=seconds>0 ? approvedSeconds/seconds : null
-  return <figure className={styles.approval} aria-label="Approved share of logged time" data-work-chart={share!==null || undefined}>
+  return <figure className={styles.approval} aria-label="Approved share of logged time" data-work-chart={share!==null || undefined}
+    style={{'--approved':(share ?? 0)*100+'%'} as CSSProperties}>
     <dl className={styles.logStats}>
       {'tasks' in summary
         ? <div><dt>Tasks</dt><dd>{summary.tasks.toLocaleString('en')}</dd></div>
@@ -27,9 +29,6 @@ export function TimeSummary({summary,display}:{
       <div><dt>Approved</dt><dd><LoggedTime seconds={approvedSeconds} unit={display}/></dd></div>
       {share!==null && <div><dt>Approved share</dt><dd>{share.toLocaleString('en',{style:'percent',maximumFractionDigits:1})}</dd></div>}
     </dl>
-    {share!==null && <div className={styles.approvalTrack} aria-hidden="true">
-      <span style={{width:share*100+'%'}}/>
-    </div>}
   </figure>
 }
 

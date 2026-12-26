@@ -3,6 +3,20 @@
 .actions :is(button,a) { min-block-size:var(--control-height); }
 .manage { inline-size:1%; text-align:end; }
 .manage .actions { flex-wrap:nowrap; }
+/* One record: its contents, and beside them the facts. */
+.record { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:1rem; scroll-margin-block-start:5rem; }
+.recordMain { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+.recordInfo > * { padding:.875rem 1rem; }
+.recordInfo > * + * { border-block-start:1px solid var(--line); }
+@media (min-width:64rem) {
+  .record { grid-template-columns:minmax(0,1fr) 21rem; }
+  .recordInfo { position:sticky; inset-block-start:1rem; }
+}
+/* The facts of one record: names on the left, values on the right. */
+.facts { display:grid; gap:.375rem; margin:0; font-size:.875rem; }
+.facts > div { display:grid; grid-template-columns:6.5rem minmax(0,1fr); align-items:center; gap:.75rem; min-block-size:1.75rem; }
+.facts dt { color:var(--muted-text); font-size:.8125rem; }
+.facts dd { margin:0; overflow-wrap:anywhere; }
 .description { inline-size:34%; white-space:pre-line; }
 .hours { display:grid; gap:.25rem; min-inline-size:5rem; }
 .hours > span { background:var(--line); block-size:.25rem; }

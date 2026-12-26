@@ -38,19 +38,24 @@ import styles from './operations.module.css'
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
 export async function Team({ ctx, query }: { ctx:Context; query:Record<string,string|string[]|undefined> }) {
-  const [members, membershipRows, departmentRows] = await Promise.all([
-    directory(ctx),
-    ctx.db.from('workspace_members').select('user_id,department_code').eq('workspace_id',ctx.workspace.id),
-    ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',ctx.workspace.id).order('name'),
-  ])
-  if (membershipRows.error || departmentRows.error) throw new Error('Departments are unavailable')
-  const departmentNames = new Map(departmentRows.data.map(d=>[d.code,d.name]))
-  const departments = new Map(membershipRows.data.map(member=>[member.user_id,member.department_code]))
+  const wid = ctx.workspace.id
   const isAdmin = sourceAdmins.includes(ctx.role) && ctx.features.includes('staff')
   const canManageDepartments = ctx.sectionLevels[isAdmin?'staff':'team']==='full' && (isAdmin || (ctx.role==='md' && ctx.features.includes('team')))
-  const assignments = members.length ? await ctx.db.rpc('workspace_member_custom_roles',{
-    wid:ctx.workspace.id,member_ids:members.map(member=>member.member_id),
-  }) : null
+  const inviteRoles = ctx.builtinRoles.filter(({code,archived})=>!archived && code!=='owner' && (ctx.role!=='md'||code!=='admin'))
+  const directoryRead = directory(ctx)
+  const details = directoryRead.then(rows=>memberDetails(ctx,rows.map(member=>member.member_id)))
+  const departmentRead = Promise.resolve(ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('name'))
+  const [members, membershipRows, departmentRows, assignments, destinations, managers, delegatedInvitations] = await Promise.all([
+    directoryRead,
+    ctx.db.from('workspace_members').select('user_id,department_code').eq('workspace_id',wid),
+    departmentRead,
+    directoryRead.then(rows=>rows.length ? ctx.db.rpc('workspace_member_custom_roles',{wid,member_ids:rows.map(member=>member.member_id)}) : null),
+    ctx.role==='md' && canManageDepartments ? ctx.db.rpc('member_move_destinations',{wid}) : null,
+    canManageDepartments && inviteRoles.length ? staffManagerOptions(ctx,departmentRead.then(({data})=>new Map(data?.map(d=>[d.code,d.name])))) : [],
+    ['md','head','lead'].includes(ctx.role) ? staffInvitationHistory(ctx.db,wid) : null,
+  ])
+  if (membershipRows.error || departmentRows.error) throw new Error('Departments are unavailable')
+  const departments = new Map(membershipRows.data.map(member=>[member.user_id,member.department_code]))
   if (assignments?.error && !['PGRST202','42883'].includes(assignments.error.code)) throw new Error('Team roles are unavailable')
   const customRoles = new Map(assignments?.data?.map(row=>[row.member_id,row]))
   const customRoleOptions = [...new Map(assignments?.data?.map(row=>[row.role_id,row.name]))]
@@ -59,10 +64,6 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const roleFilter = z.union([z.enum(workspaceRoles),z.uuid(),z.literal('super_admin')]).safeParse(query.role).data ?? ''
   const table=tableState(workspaceViewPath(ctx.workspace.id,'team'),query,{sorts:['name','role','department'],sort:'name',filters:{q,role:roleFilter}})
   const scoped = teamDirectoryScopedRoles.includes(ctx.role)
-  const destinations = ctx.role==='md' && canManageDepartments ? await ctx.db.rpc('member_move_destinations',{wid:ctx.workspace.id}) : null
-  const inviteRoles = ctx.builtinRoles.filter(({code,archived})=>!archived && code!=='owner' && (ctx.role!=='md'||code!=='admin'))
-  const managers = canManageDepartments && inviteRoles.length ? await staffManagerOptions(ctx,departmentNames) : []
-  const delegatedInvitations=['md','head','lead'].includes(ctx.role) ? await staffInvitationHistory(ctx.db,ctx.workspace.id) : null
   const recentInvitations = recentInvitationRows(delegatedInvitations?.data ?? [])
   return <>
     <PageHeading title={isAdmin?'User management':'Team'}
@@ -100,7 +101,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
       </TableFilters>
       {members.length===200 && <p className="notice">This list shows up to 200 members.</p>}
       <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Members" table={table} columns={memberColumns({access:canManageDepartments})}/>}>
-        <TeamRows ctx={ctx} q={q} roleFilter={roleFilter} table={table} members={members} customRoles={customRoles} isAdmin={isAdmin}
+        <TeamRows ctx={ctx} q={q} roleFilter={roleFilter} table={table} members={members} details={details} customRoles={customRoles} isAdmin={isAdmin}
           canManageDepartments={canManageDepartments} departments={departmentRows.data} departmentOf={departments} destinations={destinations?.data ?? []}/>
       </Suspense>
     </TablePanel>
@@ -108,16 +109,16 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
 }
 
 type Member=Awaited<ReturnType<typeof directory>>[number]
+const memberDetails=(ctx:Context,ids:string[])=>Promise.all([memberProfiles(ctx,ids),reportingLines(ctx,ids)])
 type CustomRole={role_id:string;name:string}
 type TeamRow=Member & {id:string;name:string;title:string|null;role:string;department:string;platform:boolean;you:boolean;profile:boolean;line:string;photo?:string;controls:ReactNode}
 
-async function TeamRows({ctx,q,roleFilter,table,members,customRoles,departmentOf,departments,destinations,canManageDepartments,isAdmin}:{
-  ctx:Context;q:string;roleFilter:string;table:TableState;members:Member[];customRoles:Map<string,CustomRole>;departmentOf:Map<string,string|null>
+async function TeamRows({ctx,q,roleFilter,table,members,details,customRoles,departmentOf,departments,destinations,canManageDepartments,isAdmin}:{
+  ctx:Context;q:string;roleFilter:string;table:TableState;members:Member[];details:ReturnType<typeof memberDetails>;customRoles:Map<string,CustomRole>;departmentOf:Map<string,string|null>
   departments:{code:string;name:string}[];destinations:ComponentProps<typeof MemberLifecycleControls>['destinations'];canManageDepartments:boolean;isAdmin:boolean
 }) {
   const wid=ctx.workspace.id
-  const ids=members.map(member=>member.member_id)
-  const [profiles,lines]=await Promise.all([memberProfiles(ctx,ids),reportingLines(ctx,ids)])
+  const [profiles,lines]=await details
   const departmentNames=new Map(departments.map(({code,name})=>[code,name]))
   const all=members.map(member=>{
     const profile=profiles.get(member.member_id), custom=customRoles.get(member.member_id)
@@ -186,6 +187,6 @@ function memberColumns({wid='',access}:{wid?:string;access:boolean}):Column<Team
     {label:'Workspace role',sort:'role',cell:({role})=><span className="badge">{role}</span>},
     {label:'Department',sort:'department',cell:({department})=>department},
     {label:'Reports to',cell:({line})=><bdi>{line}</bdi>},
-    ...(access ? [{label:'Access',wide:true,className:directoryStyles.manage,cell:({controls}:TeamRow)=><div className={directoryStyles.actions}>{controls}</div>}] : []),
+    ...(access ? [{label:'Access',corner:true,cell:({controls}:TeamRow)=><div className={directoryStyles.actions}>{controls}</div>}] : []),
   ]
 }

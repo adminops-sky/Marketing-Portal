@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import styles from './operations.module.css'
 
 export function DetailSheet({ title, description, label, children, primary = false, accessibleLabel, triggerVariant, triggerSize = 'lg',
-  open, onOpenChange }: {
+  open, defaultOpen, onOpenChange }: {
   title: string
   description: string
   label: ReactNode
@@ -12,12 +12,14 @@ export function DetailSheet({ title, description, label, children, primary = fal
   primary?: boolean
   accessibleLabel?: string
   triggerVariant?: 'outline' | 'ghost' | 'secondary'
-  triggerSize?: 'default' | 'sm' | 'lg'
+  triggerSize?: 'default' | 'sm' | 'lg' | 'icon'
   open?: boolean
+  defaultOpen?: boolean
   onOpenChange?: (open:boolean) => void
 }) {
-  return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger render={<Button type="button" variant={primary?'default':triggerVariant??'outline'} size={triggerSize} aria-label={accessibleLabel}/>}>
+  return <Sheet open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+    <SheetTrigger render={<Button type="button" variant={primary?'default':triggerVariant??'outline'} size={triggerSize} aria-label={accessibleLabel}
+      title={triggerSize==='icon' ? title : undefined}/>}>
       {label}
     </SheetTrigger>
     <SheetContent className={styles.sheet}>

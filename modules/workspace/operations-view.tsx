@@ -291,7 +291,7 @@ function accountColumns({wid,groups,canEdit,canDelete,table,peak=1}:AccountAcces
     {label:'Hours (30 days)',sort:'seconds',cell:({seconds})=><span className={directory.hours}>{hours.format(seconds/3600)} h
       <span aria-hidden="true"><span style={{width:seconds/peak*100+'%'}}/></span></span>},
     {label:'Status',sort:'status',cell:({archived})=><span className={'badge '+(!archived?'badge-green':'')}>{archived?'Archived':'Active'}</span>},
-    {label:'Manage',wide:true,className:directory.manage,cell:row=><div className={directory.actions}>
+    {label:'Manage',corner:true,cell:row=><div className={directory.actions}>
       {!row.archived && <Link prefetch={false} className={buttonVariants({variant:'outline',size:'lg'})}
         aria-label={(canEdit?'Manage assignments for ':'View assignments for ')+row.name}
         href={table.path+'?'+new URLSearchParams({...table.params,...(table.page>1 ? {page:String(table.page)} : {}),account:row.id})}><Users aria-hidden="true"/>Assignments</Link>}

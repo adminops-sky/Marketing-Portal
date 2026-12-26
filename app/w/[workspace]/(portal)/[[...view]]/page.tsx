@@ -7,7 +7,8 @@ import { WorkspaceSkeleton } from '@/components/workspace-skeleton'
 import { CustomRoles } from '@/modules/administration/custom-roles-view'
 import { GoogleReports } from '@/modules/google/report-view'
 import { isCrmPage } from '@/modules/crm/pages'
-import { crmAccess } from '@/modules/crm/access'
+import { sessionDatabase } from '@/lib/supabase'
+import { crmAccess, crmRead } from '@/modules/crm/access'
 import { readFilter } from '@/modules/crm/filters'
 import { CrmHome } from '@/modules/crm/home'
 import { getGoogleReportAccess } from '@/modules/google/server'
@@ -51,6 +52,9 @@ export default async function Workspace({ params,searchParams }: {
   const [route,query] = await Promise.all([params,searchParams])
   const view = workspaceView(route.view)
   if (!view) notFound()
+  // Moving between CRM pages renders this page without the layout, so the read also starts here.
+  const db = view === 'crm' || isCrmPage(view) ? await sessionDatabase() : null
+  if (db) void crmRead(db,route.workspace)
   const ctx = await requireWorkspace(route.workspace)
   const googleReports = view === 'googleReports' && await getGoogleReportAccess(ctx)
   if (view === 'crm' || isCrmPage(view)) {
@@ -71,7 +75,7 @@ export default async function Workspace({ params,searchParams }: {
   const content = {
     overview: <Overview ctx={ctx} query={query}/>,
     team: <Team ctx={ctx} query={query}/>,
-    profile: <Profile ctx={ctx} member={query.member} from={query.from}/>,
+    profile: <Profile ctx={ctx} query={query}/>,
     assets: <Assets ctx={ctx} query={query}/>,
     integrations: <IntegrationSettings ctx={ctx} query={query} classificationNotice={typeof query.classificationNotice==='string' ? query.classificationNotice : undefined}/>,
     projects: <Projects ctx={ctx} query={query}/>,

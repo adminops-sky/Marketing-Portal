@@ -50,6 +50,7 @@
   .toolbar input,.toolbar select {max-width:100%;flex:1 1 100%}
 }
 .status:empty{display:none}
+.desk > .status:empty + *{margin-block-start:0}
 .status:not(:empty){padding:.75rem 2.6rem .75rem 1rem;border-left:3px solid var(--primary);background:var(--muted)}
 .sheet[data-side=right] {width:min(100%,39rem);max-width:min(100%,39rem);background:var(--surface);overflow-y:auto;display:block}
 .content {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;padding:0 1.15rem 2rem;min-width:0}
@@ -98,7 +99,7 @@
   .recoveryRow > :nth-child(3) { grid-column:2; }
 }
 
-.search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem; width:min(100%,24rem); }
+.search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem; width:min(100%,19rem); }
 .toolbar .search input { max-width:none; }
 .search button { width:40px; height:40px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.75rem; }
@@ -110,15 +111,16 @@
 .tiles strong { font-family:var(--font-heading); font-size:1.75rem; line-height:1.1; font-weight:600; }
 .tiles a:hover,.phases a:hover { background:var(--tint); }
 .tiles a[aria-current] { background:var(--menu-selection); box-shadow:inset 0 0 0 1px var(--primary); }
-.views { display:flex; gap:.35rem; overflow-x:auto; scrollbar-width:thin; padding-block-end:.25rem; }
-.views a {
-  display:inline-flex; align-items:center; gap:.45rem; min-height:36px; flex:none; padding:.3rem .7rem;
-  border:1px solid var(--line); background:var(--surface); font-size:.8rem; white-space:nowrap;
-}
-.views a:hover { background:var(--tint); }
-.views a[aria-current] { border-color:var(--primary); background:var(--menu-selection); font-weight:600; }
-.views strong { color:var(--muted-text); font-weight:600; }
-.views a[aria-current] strong { color:var(--primary); }
+/* Beside a list the counters are one line high, so the rows keep the room. */
+.tiles[data-inline] a { grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:.6rem .9rem; }
+.tiles[data-inline] strong { font-size:1.35rem; }
+.countTrigger { width:auto; max-width:100%; font-size:.84rem; }
+.countTrigger > span,.countTrigger > strong,.countMenu strong { color:var(--muted-text); font-weight:500; }
+.countTrigger > strong,.countMenu strong { font-weight:600; font-variant-numeric:tabular-nums; }
+.countTrigger[data-active] { border-color:var(--primary); background:var(--menu-selection); }
+.countTrigger[data-active] > strong { color:var(--primary); }
+.countMenu { width:17rem; }
+.countMenu [data-empty] { color:var(--muted-text); }
 .share { height:3px; background:var(--line); margin:0 .375rem .75rem; }
 .share span { display:block; height:100%; }
 .more { display:block; padding:.75rem; text-align:center; font-size:.82rem; font-weight:600; color:var(--primary); }
@@ -127,6 +129,26 @@
 .split > :only-child, .split > :has(+ :empty) { grid-column:1/-1; }
 .split > :empty { display:none; }
 @container (min-width:64rem) { .split { grid-template-columns:minmax(0,1.9fr) minmax(20rem,1fr); } }
+/* Today: the list and the figures beside it. Only what is inside them scrolls, as in every table. */
+.today,.side { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:1rem; min-width:0; }
+.side { container-type:inline-size; }
+.side:empty { display:none; }
+@container (max-width:34rem) { .side :global(.metrics) { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:48rem) and (min-height:38rem) {
+  :global(.workspace-content) > .desk:has(> .today) { display:flex; flex-direction:column; flex:0 1 auto; min-block-size:0; }
+  .desk:has(> .today) > * { flex:none; }
+  .desk > .today { display:flex; flex-direction:column; flex:0 1 auto; min-block-size:0; }
+  /* The list fills the screen. Figures without a column of their own start right below it and take no height from it. */
+  .side { flex:none; block-size:0; }
+  .side::after { content:''; block-size:1rem; }
+  @container (min-width:64rem) {
+    .desk > .today { display:grid; min-block-size:24rem; grid-template:minmax(0,1fr) / minmax(0,1.9fr) minmax(20rem,1fr); align-items:start; }
+    .today > * { max-block-size:100%; }
+    .today > :only-child,.today > :has(+ :empty) { grid-column:1/-1; }
+    .side { block-size:auto; overflow:auto; overscroll-behavior:contain; }
+    .side::after { content:none; }
+  }
+}
 .report { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; }
 .report label { display:grid; gap:.3rem; font-size:.78rem; color:var(--muted-text); }
 .report select { min-width:9.5rem; }
@@ -144,7 +166,6 @@
 .phases strong { font-family:var(--font-heading); font-size:1.35rem; line-height:1.15; font-weight:600; }
 .phases a[aria-current] { background:var(--menu-selection); }
 .phases a[aria-current] > span { color:var(--text); font-weight:600; }
-.pipelineName { flex:none; align-self:center; font-size:.8rem; font-weight:600; padding-inline-end:.35rem; }
 
 .stagePicker {
   display:inline-flex; align-items:center; justify-content:space-between; gap:.5rem; width:11.5rem; max-width:100%; min-height:36px;
@@ -162,9 +183,12 @@
 .lead:hover { background:var(--tint); }
 .lead:has(input:checked),.recoveryRow:has(input:checked) { background:var(--menu-selection); }
 .lead + .lead { border-top:1px solid var(--line); }
+.leadMain > [data-pick] { display:grid; width:1rem; }
 /* Name and due date keep a readable minimum. The list, not the page, decides when the row wraps: it can share the page with a side column. */
-.leadMain { display:grid; grid-template-columns:minmax(11rem,1.3fr) 11.5rem minmax(11rem,1.2fr) minmax(12rem,auto) 11.5rem; align-items:center; gap:.65rem 1rem; }
-.leadMain:has(> input) { grid-template-columns:auto minmax(11rem,1.3fr) 11.5rem minmax(11rem,1.2fr) minmax(12rem,auto) 11.5rem; }
+.leadMain { display:grid; grid-template-columns:minmax(10rem,1.3fr) 11.5rem minmax(11rem,1.2fr) var(--buttons,14.5rem) 11.5rem; align-items:center; gap:.65rem 1rem; }
+.leadMain:has(> [data-pick]) { grid-template-columns:auto minmax(10rem,1.3fr) 11.5rem minmax(11rem,1.2fr) var(--buttons,14.5rem) 11.5rem; }
+/* Room for six buttons. WhatsApp and Delete together make seven. */
+.leadMain:has(> .leadActions > :nth-child(7)) { --buttons:17rem; }
 .leadName { display:grid; gap:.15rem; min-width:0; text-align:start; }
 .leadName strong { display:flex; align-items:center; gap:.4rem; font-weight:600; }
 .leadName svg { flex:none; color:var(--muted-text); }
@@ -184,18 +208,18 @@
 .leadMeta svg { flex:none; }
 .leadMeta li > button:not([data-slot]) { display:inline-flex; align-items:center; gap:.3rem; min-height:24px; }
 .leadMeta li > button:not([data-slot]):hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
-.selectAll { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem 1rem; }
-.selectAll { min-height:36px; font-size:.82rem; }
-.listTools { display:flex; flex-wrap:wrap; gap:.5rem; margin-inline-start:auto; }
+.zone { margin-inline-start:auto; }
+.listTools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.listTools select { width:auto; }
 .check { display:inline-flex; align-items:center; gap:.5rem; }
 .facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,8.5rem),1fr)); gap:.75rem 1rem; padding:.85rem 1rem; background:var(--muted); border:1px solid var(--line); font-size:.84rem; }
 .facts dt { font-size:.75rem; color:var(--muted-text); }
 .facts dd { margin:.1rem 0 0; font-weight:550; }
-@container (max-width:68rem) {
+@container (max-width:69rem) {
   /* The phone sits under the name and the buttons under the stage, so no corner of the row stays empty. */
-  .leadMain,.leadMain:has(> input) { grid-template:"name due stage" "phone due actions" / minmax(0,1.3fr) minmax(0,1fr) 17rem; gap:.4rem 1rem; }
-  .leadMain:has(> input) { grid-template:"pick name due stage" ". phone due actions" / auto minmax(0,1.3fr) minmax(0,1fr) 17rem; }
-  .leadMain > input { grid-area:pick; }
+  .leadMain,.leadMain:has(> [data-pick]) { grid-template:"name due stage" "phone due actions" / minmax(0,1.2fr) minmax(0,1fr) var(--buttons,14.5rem); gap:.4rem 1rem; }
+  .leadMain:has(> [data-pick]) { grid-template:"pick name due stage" ". phone due actions" / auto minmax(0,1.2fr) minmax(0,1fr) var(--buttons,14.5rem); }
+  .leadMain > [data-pick] { grid-area:pick; }
   .leadName { grid-area:name; }
   .leadPhone { grid-area:phone; justify-self:start; }
   .leadDue { grid-area:due; }
@@ -204,18 +228,19 @@
 }
 @container (max-width:42rem) {
   .leadMain { grid-template:"name phone" "due stage" "actions actions" / minmax(0,1fr) 10.5rem; gap:.25rem .75rem; }
-  .leadMain:has(> input) { grid-template:"pick name phone" ". due stage" "actions actions actions" / auto minmax(0,1fr) 10.5rem; }
+  .leadMain:has(> [data-pick]) { grid-template:"pick name phone" ". due stage" "actions actions actions" / auto minmax(0,1fr) 10.5rem; }
   .leadPhone { padding:0; border:0; background:none; justify-self:stretch; }
   .leadPhone abbr,.leadName svg { display:none; }
   .leadActions { flex-wrap:wrap; margin-block-start:.35rem; }
   .leadActions > :is(button,a),.leadPhone a { width:44px; height:44px; }
   .stagePicker { min-height:44px; }
+  .listTools { flex:1 0 100%; }
   .phases { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .phases a { padding:.55rem .65rem; }
 }
 @container (max-width:19rem) {
   .leadMain { grid-template:"name" "phone" "due" "stage" "actions" / minmax(0,1fr); }
-  .leadMain:has(> input) { grid-template:"pick name" "phone phone" "due due" "stage stage" "actions actions" / auto minmax(0,1fr); }
+  .leadMain:has(> [data-pick]) { grid-template:"pick name" "phone phone" "due due" "stage stage" "actions actions" / auto minmax(0,1fr); }
   .leadActions { flex-wrap:wrap; }
 }
 .phase { min-height:1.9rem; padding:.55rem .375rem 0; font-size:.75rem; font-weight:600; color:var(--muted-text); }

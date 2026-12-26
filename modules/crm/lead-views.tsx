@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { CalendarCheck, PhoneCall, Sparkles, UserPlus, type LucideIcon } from 'lucide-react'
+import { CalendarCheck, ChevronDown, PhoneCall, Sparkles, UserPlus, type LucideIcon } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuLink, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { filterQuery, viewLabels, type Filter, type View } from './filters'
 import type { Desk } from './journey'
-import { phaseColors, phaseOf, phases, type Phase } from './stages'
+import { byPhase, phaseColors, phaseOf, phases, type Phase } from './stages'
 import s from './sales.module.css'
 
 type Props = {path:string;listing:Desk['listing'];views:readonly View[]}
@@ -16,7 +17,7 @@ function viewHref(path:string,filter:Filter,view:View) {
 // Counts cover every matching lead, not only the page on screen.
 export function ViewTiles({path,listing,views}:Props) {
   const {filter}=listing
-  return <nav className={s.tiles} aria-label="Priorities">
+  return <nav className={s.tiles} data-inline aria-label="Priorities">
     {views.map(view=>{
       const Icon=icons[view]
       const active=filter.view===view
@@ -29,47 +30,73 @@ export function ViewTiles({path,listing,views}:Props) {
   </nav>
 }
 
-export function ViewTabs({path,listing,views}:Props) {
-  return <nav className={s.views} aria-label="Lead views">
-    {views.map(view=><Link key={view} prefetch={false} scroll={false} href={viewHref(path,listing.filter,view)}
-      aria-current={(listing.filter.view ?? 'all')===view ? 'true' : undefined}>
-      {viewLabels[view]} <strong>{count.format(listing.views[view] ?? 0)}</strong>
-    </Link>)}
-  </nav>
+type Choice={id:string;label:string;count:number;href:string;color?:string}
+
+/** One filter with the number of leads behind every choice. */
+function CountMenu({label,value,groups}:{label:string;value?:string;groups:{label?:string;choices:Choice[]}[]}) {
+  const all=groups.flatMap(group=>group.choices)
+  const current=all.find(choice=>choice.id===value) ?? all[0]
+  return <DropdownMenu>
+    <DropdownMenuTrigger className={'filter-trigger '+s.countTrigger} data-active={current!==all[0] || undefined}>
+      <span>{label}</span><bdi className="filter-value">{current.label}</bdi><strong>{count.format(current.count)}</strong><ChevronDown size={16} aria-hidden/>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className={s.countMenu}>
+      {groups.map(group=><DropdownMenuGroup key={group.label ?? ''}>
+        {group.label && <DropdownMenuLabel className="menu-caption">{group.label}</DropdownMenuLabel>}
+        {group.choices.map(choice=><DropdownMenuLink key={choice.id} className="menu-item" closeOnClick aria-current={choice===current ? 'page' : undefined}
+          data-empty={!choice.count || undefined} render={<Link prefetch={false} scroll={false} href={choice.href}/>}>
+          {choice.color && <span aria-hidden className="chart-key" style={{background:choice.color}}/>}
+          <bdi className="menu-item-label">{choice.label}</bdi><strong>{count.format(choice.count)}</strong>
+        </DropdownMenuLink>)}
+      </DropdownMenuGroup>)}
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
+
+export function ViewMenu({path,listing,views}:Props) {
+  return <CountMenu label="View" value={listing.filter.view} groups={[{choices:views.map(view=>
+    ({id:view,label:viewLabels[view],count:listing.views[view] ?? 0,href:viewHref(path,listing.filter,view)}))}]}/>
 }
 
 const phaseIds=Object.keys(phases) as Phase[]
+type StageProps={path:string;listing:Desk['listing'];config:Desk['config']}
 
-// Phases first, then the stages inside the chosen phase. Counts ignore the stage filter, so they stay comparable.
-export function StageShortcuts({path,listing,config}:{path:string;listing:Desk['listing'];config:Desk['config']}) {
+// Counts ignore the stage filter, so they stay comparable.
+function stageCounts({path,listing,config}:StageProps) {
   const {filter}=listing
   const counts=new Map(listing.stages.map(row=>[row.pipeline+'/'+row.stage,row.count]))
   const pipelines=config.pipelines.filter(p=>!filter.pipeline || p.id===filter.pipeline)
-  const stages=pipelines.flatMap(p=>p.stages.map(stage=>({...stage,pipeline:p,phase:phaseOf(stage),count:counts.get(p.id+'/'+stage.id) ?? 0})))
-  const selected=stages.find(stage=>stage.id===filter.stage)
-  const phase=selected?.phase ?? phaseIds.find(id=>'phase:'+id===filter.stage)
-  const total=(rows:typeof stages)=>rows.reduce((sum,row)=>sum+row.count,0)
+    .map(p=>({...p,stages:p.stages.map(stage=>({...stage,pipeline:p.id,phase:phaseOf(stage),count:counts.get(p.id+'/'+stage.id) ?? 0}))}))
+  const stages=pipelines.flatMap(p=>p.stages)
+  const total=(phase?:Phase)=>stages.reduce((sum,row)=>phase && row.phase!==phase ? sum : sum+row.count,0)
   const href=(stage?:string,pipeline=filter.pipeline)=>path+filterQuery({...filter,pipeline,stage})
-  return <>
-    <nav className={s.phases} aria-label="Phases">
-      <Link prefetch={false} scroll={false} aria-current={!filter.stage ? 'true' : undefined} href={href()}>
-        <span>All leads</span><strong>{count.format(total(stages))}</strong></Link>
-      {phaseIds.map(id=>{
-        const rows=stages.filter(stage=>stage.phase===id)
-        return rows.length>0 && <Link key={id} prefetch={false} scroll={false} aria-current={phase===id ? 'true' : undefined}
-          href={href('phase:'+id)} style={{'--stage':phaseColors[id]} as React.CSSProperties}>
-          <span>{phases[id]}</span><strong>{count.format(total(rows))}</strong></Link>
-      })}
-    </nav>
-    {phase && pipelines.map(p=><nav key={p.id} className={s.views} aria-label={p.name+' stages'}>
-      {config.pipelines.length>1 && <h2 className={s.pipelineName}><bdi>{p.name}</bdi></h2>}
-      {stages.filter(stage=>stage.pipeline===p && stage.phase===phase).map(stage=>{
-        const active=filter.stage===stage.id && (filter.pipeline===p.id || config.pipelines.length===1)
-        return <Link key={stage.id} prefetch={false} scroll={false} aria-current={active ? 'true' : undefined}
-          href={active ? href() : href(stage.id,config.pipelines.length>1 ? p.id : undefined)}>
-          <span aria-hidden className="chart-key" style={{background:stage.color}}/><bdi>{stage.name}</bdi> <strong>{count.format(stage.count)}</strong>
-        </Link>
-      })}
-    </nav>)}
-  </>
+  return {filter,pipelines,stages,total,href}
+}
+
+export function PhaseTabs(props:StageProps) {
+  const {filter,stages,total,href}=stageCounts(props)
+  const phase=stages.find(stage=>stage.id===filter.stage)?.phase ?? phaseIds.find(id=>'phase:'+id===filter.stage)
+  return <nav className={s.phases} aria-label="Phases">
+    <Link prefetch={false} scroll={false} aria-current={!filter.stage ? 'true' : undefined} href={href()}>
+      <span>All leads</span><strong>{count.format(total())}</strong></Link>
+    {phaseIds.filter(id=>stages.some(stage=>stage.phase===id)).map(id=>
+      <Link key={id} prefetch={false} scroll={false} aria-current={phase===id ? 'true' : undefined}
+        href={href('phase:'+id)} style={{'--stage':phaseColors[id]} as React.CSSProperties}>
+        <span>{phases[id]}</span><strong>{count.format(total(id))}</strong></Link>)}
+  </nav>
+}
+
+export function StageMenu(props:StageProps) {
+  const {filter,pipelines,total,href}=stageCounts(props)
+  const several=props.config.pipelines.length>1
+  const id=(pipeline:string,stage:string)=>stage.startsWith('phase:') ? stage : pipeline+'/'+stage
+  const home=filter.pipeline ?? pipelines.find(p=>p.stages.some(stage=>stage.id===filter.stage))?.id ?? ''
+  const chosen=phaseIds.find(phase=>'phase:'+phase===filter.stage)
+  return <CountMenu label="Stages" value={filter.stage && id(home,filter.stage)} groups={[
+    {choices:[{id:'',label:'Any stage',count:total(),href:href()},
+      ...(chosen ? [{id:'phase:'+chosen,label:phases[chosen],count:total(chosen),href:href('phase:'+chosen)}] : [])]},
+    ...pipelines.flatMap(p=>byPhase(p.stages).map(group=>({label:(several ? p.name+' · ' : '')+phases[group.phase],
+      choices:group.stages.map(stage=>({id:id(p.id,stage.id),label:stage.name,color:stage.color,count:stage.count,
+        href:href(stage.id,several ? p.id : filter.pipeline)}))}))),
+  ]}/>
 }
