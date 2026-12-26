@@ -40,7 +40,7 @@
 .empty { padding-block:1.35rem; }
 .empty:only-child { border:0; }
 .empty h3 { margin-block-end:.3rem; }
-.pagination { display:flex; justify-content:end; gap:.5rem; }
+.pagination { margin:0; }
 .logNotice { padding:.5rem var(--gutter); border-block-start:1px solid var(--line); font-size:.8125rem; color:var(--muted-text); }
 
 .workspaceEntry { display:flex; align-items:center; gap:.25rem; padding-inline-end:var(--gutter); }
@@ -86,8 +86,12 @@
 .logRecords { max-block-size:min(70vh,46rem); overflow:auto; border-block-start:1px solid var(--line); scrollbar-gutter:stable; }
 .logRecords:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 .logDay { position:sticky; inset-block-start:0; z-index:1; margin:0; padding:.45rem var(--gutter); background:var(--muted); font-size:.8125rem; font-weight:600; }
-.logRow { display:grid; grid-template-columns:1rem minmax(0,1fr) minmax(0,1.2fr) 4.5rem auto; align-items:center; gap:.15rem .75rem; padding:.5rem var(--gutter); }
-.logRow > svg { color:var(--muted-text); }
+.logPick { padding:.5rem var(--gutter); border-block-start:1px solid var(--line); font-size:.8125rem; }
+.directory [role=group][aria-busy] { border-inline:0; border-block-end:0; }
+.logMark { display:flex; align-items:center; gap:.75rem; }
+.logRow:has(input:checked) { background:var(--menu-selection); }
+.logRow { display:grid; grid-template-columns:max-content minmax(0,1fr) minmax(0,1.2fr) 4.5rem auto; align-items:center; gap:.15rem .75rem; padding:.5rem var(--gutter); }
+.logMark > svg { color:var(--muted-text); }
 .logRow time { color:var(--muted-text); font-size:.8125rem; font-variant-numeric:tabular-nums; text-align:end; }
 
 @media (max-width:42rem) {
@@ -110,7 +114,7 @@
   .invitationRow > :first-child { grid-column:1/-1; }
   .logFilters { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .logFilterActions { grid-column:1/-1; }
-  .logRow { grid-template-columns:1rem minmax(0,1fr) auto; }
+  .logRow { grid-template-columns:max-content minmax(0,1fr) auto; }
   .logRow > :nth-child(3) { grid-column:2; grid-row:2; color:var(--muted-text); font-size:.8125rem; }
   .logRow time { grid-column:3; grid-row:1; }
   .logRow > :nth-child(5) { grid-column:3; grid-row:2; justify-self:end; }

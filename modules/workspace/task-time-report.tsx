@@ -1,29 +1,29 @@
+import { Suspense } from 'react'
+import { DataTable, TablePanel, type Column } from '@/components/data-table'
+import type { TableState } from '@/lib/table-state'
+import { LoadFailure } from '@/components/load-failure'
 import { ReportsTo } from './reporting-lines'
 import Link from 'next/link'
+import { z } from 'zod'
 import { Empty } from '@/components/fields'
-import { Pagination } from '@/components/pagination'
 import { buttonVariants } from '@/components/ui/button'
-import { durationReportParams, loadDurationReport, taskTimeDashboard } from './duration-reports'
+import { durationReportParams, loadDurationReport, taskTimeDashboard, timeTable } from './duration-reports'
 import { LoggedTime } from './logged-time-value'
 import { LoggedTimeControl } from './logged-time-control'
 import { loggedUnit } from './logged-time'
-import { timeFilters, type TimeQuery } from './time-management'
-import { TimeReportControls, TimeSummary } from './time-report-controls'
+import type { TimeQuery } from './time-management'
+import { TimeExport, TimeReportControls, TimeSummary } from './time-report-controls'
 import type { requireWorkspace } from './session'
 import styles from './operations.module.css'
 
-export async function TaskTimeReport({ ctx,path,query }: {
-  ctx:Awaited<ReturnType<typeof requireWorkspace>>;path:string;query:TimeQuery
-}) {
-  const display=loggedUnit(query.display)
-  const request = loadDurationReport(ctx,query)
-  const response = request ? await request : null
-  const report = taskTimeDashboard.safeParse(response?.data)
-  const params = durationReportParams(query,ctx.role)
-  const logParams = new URLSearchParams(params)
+type TaskTime = z.infer<typeof taskTimeDashboard>['rows'][number]
+
+export function TaskTimeReport({ ctx,query }: {ctx:Awaited<ReturnType<typeof requireWorkspace>>;query:TimeQuery}) {
+  const table = timeTable(ctx,query)
+  const logParams = new URLSearchParams(durationReportParams(query,ctx.role))
   logParams.delete('report')
   logParams.delete('page')
-  return <section className={`panel history ${styles.directory} ${styles.timeLog}`} aria-labelledby="time-log-title">
+  return <TablePanel label="Task time">
     <header className={styles.logHeader}>
       <div>
         <h1 id="time-log-title" tabIndex={-1}>Task time</h1>
@@ -32,22 +32,32 @@ export async function TaskTimeReport({ ctx,path,query }: {
       </div>
       <div className={styles.logTools}>
         <LoggedTimeControl/>
-        <Link className={buttonVariants({variant:'outline'})} href={path+'?'+logParams+'#time-log-title'}>View time log</Link>
+        <Link className={buttonVariants({variant:'outline'})} href={table.path+'?'+logParams+'#time-log-title'}>View time log</Link>
+        <TimeExport path={table.path} role={ctx.role} query={query}/>
       </div>
     </header>
-    {request && report.success && <TimeSummary summary={report.data.summary} display={display}/>}
-    <TimeReportControls path={path} role={ctx.role} query={query}/>
-    {!request ? <p role="alert">Enter valid duration bounds. Use values that convert to whole seconds.</p>
-      : !report.success ? <Empty title="Task time unavailable">Reload the page to retry.</Empty>
-      : report.data.rows.length ? <>
-        <div className={styles.scrollTable} role="region" aria-label="Saved task time" tabIndex={0}>
-          <table><thead><tr><th scope="col">Task</th><th scope="col">Entries</th><th scope="col">Logged</th><th scope="col">Approved</th></tr></thead>
-            <tbody>{report.data.rows.map(row=><tr key={row.id}><th scope="row"><bdi>{row.title}</bdi></th>
-              <td>{row.entries}</td><td><LoggedTime seconds={row.seconds} unit={display}/></td><td><LoggedTime seconds={row.approvedSeconds} unit={display}/></td></tr>)}</tbody>
-          </table>
-        </div>
-        <Pagination label="Task time pages" page={timeFilters(query,ctx.role).page} total={report.data.summary.tasks} size={25}
-          href={page=>path+'?'+new URLSearchParams({...params,page:String(page)})+'#time-log-title'}/>
-      </> : <Empty title="No matching task time">Try another duration, period or review status.</Empty>}
-  </section>
+    <TimeReportControls table={table} role={ctx.role} query={query}/>
+    <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Saved task time" table={table} columns={columns('auto')}/>}>
+      <TaskTimeRows request={loadDurationReport(ctx,query)} table={table} display={loggedUnit(query.display)}/>
+    </Suspense>
+  </TablePanel>
 }
+
+async function TaskTimeRows({request,table,display}: {request:ReturnType<typeof loadDurationReport>;table:TableState;display:ReturnType<typeof loggedUnit>}) {
+  const response = await request
+  const report = taskTimeDashboard.safeParse(response?.data).data
+  return <>
+    {report && <TimeSummary summary={report.summary} display={display}/>}
+    <DataTable label="Saved task time" table={table} columns={columns(display)} rows={report?.rows ?? []} total={report?.summary.tasks}
+      failure={!response ? <p role="alert">Enter valid duration bounds. Use values that convert to whole seconds.</p>
+        : !report && <LoadFailure what="Task time" from="Task time" error={response.error}/>}
+      empty={<Empty title="No matching task time">Try another duration, period or review status.</Empty>}/>
+  </>
+}
+
+const columns = (display:ReturnType<typeof loggedUnit>):Column<TaskTime>[] => [
+  {label:'Task',sort:'title',cell:row=><bdi>{row.title}</bdi>},
+  {label:'Entries',sort:'entries',cell:row=>row.entries.toLocaleString('en-GB')},
+  {label:'Logged',sort:'seconds',cell:row=><LoggedTime seconds={row.seconds} unit={display}/>},
+  {label:'Approved',sort:'approved',cell:row=><LoggedTime seconds={row.approvedSeconds} unit={display}/>},
+]

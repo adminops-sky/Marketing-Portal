@@ -1,3 +1,4 @@
+import { FixedTable } from '@/components/data-table'
 import 'server-only'
 import type { ReactNode } from 'react'
 import dashboard from './command-center.module.css'
@@ -64,8 +65,7 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
               : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
             {trend.length>0 && <details className={styles.missionTrendDetails}>
               <summary><span>Daily task counts</span><ChevronDown size={14} aria-hidden="true"/></summary>
-              <div className={styles.missionTableScroll} role="region" aria-label="Daily task counts" tabIndex={0}>
-              <table>
+              <FixedTable label="Daily task counts">
                 <caption className="sr-only">Tasks created by date and current status</caption>
                 <thead><tr>
                   <th scope="col">Created</th>
@@ -75,8 +75,7 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
                   <th scope="row"><time dateTime={row.day}>{dates[index]}</time></th>
                   {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
                 </tr>)}</tbody>
-              </table>
-              </div>
+              </FixedTable>
             </details>}
           </section>
           <div className={styles.summary}>

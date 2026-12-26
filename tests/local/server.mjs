@@ -27,7 +27,8 @@ await db.exec(await readFile('tests/local/demo.sql','utf8')).catch(error=>{ thro
 
 const people=(await db.query(`select a.id,a.email,a.created_at,a.email_confirmed_at,a.raw_user_meta_data user_metadata,s.id session_id
   from auth.users a join auth.sessions s on s.user_id=a.id where a.email like '%@portal.example.test'`)).rows
-const secret=randomBytes(32), refresh=new Map()
+// The key lasts for one `npm run dev:test`, so a reload of the test data keeps people signed in.
+const secret=serviceKey, refresh=new Map()
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url')
 const sign=body=>createHmac('sha256',secret).update(body).digest('base64url')
 function login({session_id,...person}) {
@@ -163,11 +164,15 @@ async function rest(tx,req,url,body) {
   return {data:rows,range:(rows.length ? url.searchParams.get('offset') ?? 0 : '*')+(rows.length ? '-'+(Number(url.searchParams.get('offset') ?? 0)+rows.length-1) : '')+'/'+total}
 }
 
+// The browser refreshes its own session from the portal's address, as it does with hosted Supabase.
+const portal={'access-control-allow-origin':process.env.APP_URL ?? 'http://localhost:3226',vary:'Origin'}
 const failures={'42501':403,'23505':409,'23503':409,PGRST202:404}
 async function handle(req,res) {
-  const send=(data,status=200,headers={})=>res.writeHead(status,{'content-type':'application/json','cache-control':'no-store',...headers})
+  const send=(data,status=200,headers={})=>res.writeHead(status,{'content-type':'application/json','cache-control':'no-store',...portal,...headers})
     .end(data===undefined || req.method==='HEAD' ? undefined : JSON.stringify(data))
   const url=new URL(req.url,'http://127.0.0.1')
+  if (req.method==='OPTIONS') return send(undefined,204,{'access-control-allow-methods':'GET,POST,PATCH,DELETE',
+    'access-control-allow-headers':req.headers['access-control-request-headers'] ?? ''})
   if (url.pathname==='/health') return send({ready:true})
   let raw=''
   for await (const chunk of req) raw+=chunk

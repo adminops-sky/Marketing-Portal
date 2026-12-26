@@ -1,4 +1,5 @@
 import type { TimeCapabilities } from '../../lib/access-contracts.ts'
+import { pageSize } from '../../lib/page-size.ts'
 import { z } from "zod";
 
 export const periods = {
@@ -78,6 +79,7 @@ export function timeFilters(query: TimeQuery, role: string) {
     kind: choice<"all" | keyof typeof kinds>({ all: "All", ...kinds }, query.kind, "all"),
     status: choice<"all" | keyof typeof reviewStates>({ all: "All", ...reviewStates }, query.status, "all"),
     page: page.success ? page.data : 1,
+    size: pageSize(query.size),
   };
 }
 

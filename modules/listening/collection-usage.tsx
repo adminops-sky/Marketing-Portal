@@ -1,3 +1,4 @@
+import { FixedTable } from '@/components/data-table'
 import { formatPortalTime } from '@/lib/portal-time'
 import type { Database } from '@/lib/database.types'
 import { sourceProviderName } from './collection-providers'
@@ -17,14 +18,14 @@ export function CollectionUsage({rows}: {rows:Usage[]}) {
   const workspace = rows[0]
   if (!workspace) return null
   const available = Math.max(0,workspace.workspace_limit-workspace.workspace_started-workspace.workspace_reserved)
-  return <section className="panel table-panel" tabIndex={0} aria-label="Collection budget">
+  return <section className="panel" aria-label="Collection budget">
     <div className="panel-header"><div>
       <h2>Today’s collection budget</h2>
       <p>Workspace attempts: {workspace.workspace_started} of {workspace.workspace_limit} started · {workspace.workspace_reserved} reserved · {available} available</p>
       <p>Daily totals reset <time dateTime={workspace.resets_at}>{formatPortalTime(workspace.resets_at)}</time>. Only runs that save new signals use portal quota.</p>
       <p>Suppliers may charge per request, including runs with no new signals.</p>
     </div></div>
-    <table className="min-w-[38rem]">
+    <FixedTable label="Collection budget">
       <thead><tr><th>Provider</th><th>Supplier credits</th><th>Quota used</th><th>Reserved</th><th>Daily limit</th><th>Budget status</th></tr></thead>
       <tbody>{rows.map(row=><tr key={row.provider}>
         <th scope="row">{sourceProviderName(row.provider)}</th>
@@ -32,6 +33,6 @@ export function CollectionUsage({rows}: {rows:Usage[]}) {
           {row.pending_charges>0 && ' + '+row.pending_charges+' pending'}</td>
         <td>{row.quota_credits}</td><td>{row.reserved_credits}</td><td>{row.daily_credits}</td><td>{collectionBudgetStatus(row)}</td>
       </tr>)}</tbody>
-    </table>
+    </FixedTable>
   </section>
 }

@@ -44,7 +44,7 @@ export type Lead = {
 export type DailyCount={day:string;measure:'inquiries'|'qualifications'|'handoffs';source:string|null;count:number}
 export type Desk = {
   listing:{
-    total:number;page:number;size:number;order:string[];teams:string[];sources:string[];activity:DailyCount[];asOf:string
+    total:number;page:number;size:number;order:string[];teams:string[];sources:string[];interests?:string[];activity:DailyCount[];asOf:string
     views:Record<View,number>;stages:{pipeline:string;stage:string;count:number}[]
     deals:{state:string;currency:string|null;count:number;amount:number|null}[]|null
     filter:Filter;saved:{id:string;name:string;filter:Filter}[]

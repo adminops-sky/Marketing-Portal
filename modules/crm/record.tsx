@@ -7,8 +7,10 @@ import { useState, type FormEvent } from 'react'
 import { Phone } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
-import { applicable, displayTime, editable, missing, missingByStage, movable, type Answers, type Desk, type Lead, type Save } from './journey'
+import { applicable, deadlines, displayTime, editable, missing, missingByStage, movable, type Answers, type Desk, type Field, type Lead, type Save } from './journey'
 import type { Viewer } from './roles'
+import { nextAction } from './agenda'
+import { dealValue, detailFields } from './lead-rows'
 import { OpenWhatsApp, WhatsAppLog } from './whatsapp'
 import { StagePicker } from './stage-picker'
 import { byPhase, outcomeStages, phaseOf, phases } from './stages'
@@ -42,7 +44,7 @@ export function Ownership({ desk, user, lead, configured }: Pick<Props,'desk'|'u
   const [owner,setOwner] = useState(configured ? '' : lead?.owner_id || user)
   const teams = desk.staff.find(m=>m.id===owner)?.teams ?? []
   return <div className={s.pair}>
-    <label>Owner<select name="owner" value={owner} required={!configured} onChange={e=>setOwner(e.target.value)}>
+    <label>Assignees<select name="owner" value={owner} required={!configured} onChange={e=>setOwner(e.target.value)}>
       {configured && <option value="">Use workspace routing</option>}
       {owner && !desk.staff.some(m=>m.id===owner) && <option value={owner}>Current owner</option>}
       {desk.staff.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
@@ -56,78 +58,33 @@ export function Ownership({ desk, user, lead, configured }: Pick<Props,'desk'|'u
 function ContactInputs({lead}:{lead?:Lead}) {
   return <>
     <div className={s.pair}>
-      <label>Contact name<input required name="name" autoComplete="off" defaultValue={lead?.contact?.name} maxLength={120} /></label>
-      <label>Phone number<input required name="phone" type="tel" defaultValue={lead?.contact?.phone} maxLength={24} placeholder="+20…" inputMode="tel" aria-describedby="lead-phone-hint" /><small id="lead-phone-hint">Include the country code.</small></label>
+      <label>Full Name<input required name="name" autoComplete="off" defaultValue={lead?.contact?.name} maxLength={120} /></label>
+      <label>Mobile Number<input required name="phone" type="tel" defaultValue={lead?.contact?.phone} maxLength={24} placeholder="+20…" inputMode="tel" aria-describedby="lead-phone-hint" /><small id="lead-phone-hint">Include the country code.</small></label>
     </div>
     {lead && <label className={s.check}><input type="checkbox" name="optOut" defaultChecked={lead.contact?.optOut}/>Do not call or message</label>}
   </>
 }
 
-export function NewLead({ desk,viewer,user,save,done,initialPerson,configured }:Props & {
-  done:(id?:string)=>void;initialPerson?:string;configured?:boolean
-}) {
-  const contacts = Array.from(new Map(desk.leads.filter(l=>l.person && l.contact).map(l=>[l.person,l])).values())
-  const [person,setPerson] = useState(initialPerson ?? '')
-  return <>
-    <SheetHeader><SheetTitle>New lead</SheetTitle><SheetDescription>Create an inquiry or link it to a confirmed contact.</SheetDescription></SheetHeader>
-    <form className={s.form} onSubmit={e=>save({...formValues(e),kind:'create'},done)}>
-      {contacts.length>0 && <label>Contact<select name="person" value={person} onChange={e=>setPerson(e.target.value)}>
-        <option value="">New contact</option>
-        {contacts.map(l=><option key={l.person} value={l.person}>{l.contact?.name} · {l.contact?.phone}</option>)}
-      </select></label>}
-      <fieldset className="grid gap-3">
-        <legend>Contact details</legend>
-        {!person ? <ContactInputs/> : <p className="text-sm text-muted-foreground">This inquiry will use the selected contact’s existing details.</p>}
-      </fieldset>
-      <fieldset className="grid gap-3"><legend>Inquiry details</legend>
-        <label>Interest<input name="interest" required maxLength={200} placeholder="What is the customer asking about?" /></label>
-        <div className={s.pair}>
-          <label>Source<input name="source" defaultValue="Manual" required maxLength={80}/></label>
-          {viewer.permissions.includes('assign') && <label>Pipeline<select name="pipeline" required={desk.config.selection==='manual'}>
-            <option value="">{desk.config.selection==='manual' ? 'Choose a pipeline' : desk.config.selection==='default' ? 'Workspace default' : 'Automatic'}</option>
-            {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-          </select></label>}
-        </div>
-        <details><CrmSummary>Campaign and form</CrmSummary><div className={s.pair}>
-          <label>Campaign<input name="campaign" /></label><label>Form<input name="form"/></label>
-        </div></details>
-      </fieldset>
-      {viewer.permissions.includes('assign') && <fieldset className="grid gap-3">
-        <legend>Assignment</legend>
-        <Ownership desk={desk} user={user} configured={configured}/>
-      </fieldset>}
-      <Button type="submit">Create lead</Button>
-    </form>
-  </>
+function readable(f:Field,viewer:Viewer) {
+  return viewer.administrator || !f.read?.length || f.read.includes(viewer.code)
+}
+function writable(f:Field,viewer:Viewer) {
+  return viewer.permissions.includes('fields_edit') && !f.readonly &&
+    (viewer.administrator || !f.write?.length || f.write.includes(viewer.code))
 }
 
-function Profile({lead,desk,viewer,save}:Existing) {
-  const [answers,setAnswers]=useState<Answers>(lead.fields ?? {})
-  const canContact=!!lead.contact && viewer.permissions.includes('edit')
-  const fields=desk.config.fields.filter(f=>applicable(f,answers) &&
-    (viewer.administrator || !f.read?.length || f.read.includes(viewer.code)))
-  const canChange = viewer.permissions.includes('fields_edit')
-  return <form className={s.form} onSubmit={e=>{
-    const data=formValues(e)
-    const values=Object.fromEntries(fields.filter(f=>JSON.stringify(answers[f.id])!==JSON.stringify(lead.fields?.[f.id]))
-      .map(f=>[f.id,answers[f.id]]))
-    if (!data.interest || data.interest===lead.interest) delete data.interest
-    save({kind:'profile',id:lead.id,values,...(canContact ? {...data,optOut:!!data.optOut} : {})})
-  }}>
-    {canContact && <ContactInputs lead={lead}/>}
-    {canContact && <label>Sales interest<input name="interest" defaultValue={lead.interest==='Interest pending'?'':lead.interest}
-      maxLength={200} placeholder="Confirm with the customer"/></label>}
-    {missingByStage({...lead,fields:answers},desk.config).map(({stage,fields:required})=>
-      <p key={stage.id} className="border-l-2 border-primary bg-muted p-3 text-sm">
-        <strong>Needed for {stage.name}</strong> {required.map(f=>fields.includes(f)? f.label : 'Ask a manager').join(', ')}
-      </p>)}
-    {[...new Set(fields.map(f=>f.section))].map(section=><fieldset key={section}>
-      <legend>{section}</legend>
+// "shared" marks answers that also change this person's other inquiries.
+function FieldInputs({fields,answers,change,viewer,shared}:{
+  fields:Field[];answers:Answers;change:(answers:Answers)=>void;viewer:Viewer;shared?:boolean
+}) {
+  return [...new Set(fields.map(f=>f.section))].map(section=><fieldset key={section}>
+    <legend>{section}</legend>
+    <div className={s.pair}>
       {fields.filter(f=>f.section===section).map(f=>{
         const raw=answers[f.id]
-        const update=(value:Answers[string])=>setAnswers({...answers,[f.id]:value})
-        const disabled=!canChange || !!f.readonly || (!viewer.administrator && !!f.write?.length && !f.write.includes(viewer.code))
-        const label=f.label+(f.required ? ' · Required to qualify' : '')+(f.target==='contact' ? ' · Shared' : '')
+        const update=(value:Answers[string])=>change({...answers,[f.id]:value})
+        const disabled=!writable(f,viewer)
+        const label=f.label+(f.required ? ' · Required to qualify' : '')+(shared && f.target==='contact' ? ' · Shared' : '')
         if (f.type==='checkbox') return <label key={f.id} className={s.check}>
           <input type="checkbox" checked={raw===true} disabled={disabled} onChange={e=>update(e.target.checked)} />{label}
         </label>
@@ -143,7 +100,73 @@ function Profile({lead,desk,viewer,save}:Existing) {
             value={String(raw ?? '')} onChange={e=>update(f.type==='number' && e.target.value ? Number(e.target.value) : e.target.value)} />}
         </label>
       })}
-    </fieldset>)}
+    </div>
+  </fieldset>)
+}
+
+export function NewLead({ desk,viewer,user,save,done,initialPerson,configured }:Props & {
+  done:(id?:string)=>void;initialPerson?:string;configured?:boolean
+}) {
+  const contacts = Array.from(new Map(desk.leads.filter(l=>l.person && l.contact).map(l=>[l.person,l])).values())
+  const [person,setPerson] = useState(initialPerson ?? '')
+  const [answers,setAnswers] = useState<Answers>({})
+  // An existing contact keeps the details already on file.
+  const fields=desk.config.fields.filter(f=>applicable(f,answers) && readable(f,viewer) && writable(f,viewer) && (!person || f.target==='lead'))
+  return <>
+    <SheetHeader><SheetTitle>New lead</SheetTitle><SheetDescription>Create an inquiry or link it to a confirmed contact.</SheetDescription></SheetHeader>
+    <form className={s.form} onSubmit={e=>save({...formValues(e),kind:'create',
+      values:Object.fromEntries(fields.flatMap(f=>answers[f.id]==null || answers[f.id]==='' ? [] : [[f.id,answers[f.id]]]))},done)}>
+      {contacts.length>0 && <label>Contact<select name="person" value={person} onChange={e=>setPerson(e.target.value)}>
+        <option value="">New contact</option>
+        {contacts.map(l=><option key={l.person} value={l.person}>{l.contact?.name} · {l.contact?.phone}</option>)}
+      </select></label>}
+      <fieldset className="grid gap-3">
+        <legend>Contact details</legend>
+        {!person ? <ContactInputs/> : <p className="text-sm text-muted-foreground">This inquiry will use the selected contact’s existing details.</p>}
+      </fieldset>
+      <fieldset className="grid gap-3"><legend>Inquiry details</legend>
+        <label>Interests<input name="interest" required maxLength={200} placeholder="What is the customer asking about?" /></label>
+        <div className={s.pair}>
+          <label>Original Source<input name="source" defaultValue="Manual" required maxLength={80}/></label>
+          {viewer.permissions.includes('assign') && <label>Pipeline<select name="pipeline" required={desk.config.selection==='manual'}>
+            <option value="">{desk.config.selection==='manual' ? 'Choose a pipeline' : desk.config.selection==='default' ? 'Workspace default' : 'Automatic'}</option>
+            {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+          </select></label>}
+        </div>
+        <details><CrmSummary>Campaign and form</CrmSummary><div className={s.pair}>
+          <label>Campaign<input name="campaign" /></label><label>Form<input name="form"/></label>
+        </div></details>
+      </fieldset>
+      <FieldInputs fields={fields} answers={answers} change={setAnswers} viewer={viewer}/>
+      {viewer.permissions.includes('assign') && <fieldset className="grid gap-3">
+        <legend>Assignment</legend>
+        <Ownership desk={desk} user={user} configured={configured}/>
+      </fieldset>}
+      <Button type="submit">Create lead</Button>
+    </form>
+  </>
+}
+
+function Profile({lead,desk,viewer,save}:Existing) {
+  const [answers,setAnswers]=useState<Answers>(lead.fields ?? {})
+  const canContact=!!lead.contact && viewer.permissions.includes('edit')
+  const fields=desk.config.fields.filter(f=>applicable(f,answers) && readable(f,viewer))
+  const canChange = viewer.permissions.includes('fields_edit')
+  return <form className={s.form} onSubmit={e=>{
+    const data=formValues(e)
+    const values=Object.fromEntries(fields.filter(f=>JSON.stringify(answers[f.id])!==JSON.stringify(lead.fields?.[f.id]))
+      .map(f=>[f.id,answers[f.id]]))
+    if (!data.interest || data.interest===lead.interest) delete data.interest
+    save({kind:'profile',id:lead.id,values,...(canContact ? {...data,optOut:!!data.optOut} : {})})
+  }}>
+    {canContact && <ContactInputs lead={lead}/>}
+    {canContact && <label>Interests<input name="interest" defaultValue={lead.interest==='Interest pending'?'':lead.interest}
+      maxLength={200} placeholder="Confirm with the customer"/></label>}
+    {missingByStage({...lead,fields:answers},desk.config).map(({stage,fields:required})=>
+      <p key={stage.id} className="border-l-2 border-primary bg-muted p-3 text-sm">
+        <strong>Needed for {stage.name}</strong> {required.map(f=>fields.includes(f)? f.label : 'Ask a manager').join(', ')}
+      </p>)}
+    <FieldInputs fields={fields} answers={answers} change={setAnswers} viewer={viewer} shared/>
     {(canChange || canContact) && <Button type="submit">Save profile</Button>}
   </form>
 }
@@ -306,6 +329,12 @@ export function RecordPanel(props:Existing & {initialTab?:string;pick:(lead:Lead
   const whatsapp=contact && validPhone && lead.owner_id===user && viewer.permissions.includes('whatsapp')
   const preset=presets[props.initialTab ?? '']
   const stages=props.desk.config.pipelines.find(p=>p.id===lead.pipeline)?.stages ?? []
+  const time=(value?:string|number|null)=>value && displayTime(value,props.desk.zone)
+  const next=nextAction(lead,lead.closed || lead.contact?.optOut ? {attempt:null,contact:null} : deadlines(lead,props.desk.config),Date.parse(props.desk.listing.asOf),
+    stages.find(stage=>stage.id===lead.stage)?.name)
+  const facts=[['Mobile Number',lead.contact?.phone],['Assignees',owner],['Assignees Groups',lead.team],['Next action',next.dueAt!=null && next.label+' · '+time(next.dueAt)],
+    ['Created At',time(lead.received_at)],['Assigned',time(lead.assigned_at)],['Qualified',time(lead.qualified_at)],['Deal value',dealValue(lead)],
+    ...detailFields(props.desk.config).map(field=>[field.label,lead.fields?.[field.id]]),['ID',lead.id.slice(0,8)]].filter(([,value])=>value)
   const [tab,setTab]=useState(preset ? 'Activity' : props.initialTab==='Deal' ? 'Progress' : props.initialTab ?? (lead.closed ? 'Progress' : whatsapp && lead.whatsapp_pending_at ? 'WhatsApp' : 'Activity'))
   return <>
     <SheetHeader>
@@ -314,8 +343,6 @@ export function RecordPanel(props:Existing & {initialTab?:string;pick:(lead:Lead
     </SheetHeader>
     <div className={s.actions}>
       {!lead.legacy && movable(lead,user,viewer.permissions) && <StagePicker stages={stages} value={lead.stage} name={lead.contact?.name ?? lead.interest} pick={id=>props.pick(lead,id)}/>}
-      <span>Owner · {owner}</span>
-      {lead.contact?.phone && <bdi>{lead.contact.phone}</bdi>}
       {lead.source.startsWith('Demo · ') && <p>Training record · Outreach disabled</p>}
       {!lead.source.startsWith('Demo · ') && contact && lead.contact?.phone && <a className={buttonVariants({variant:'outline'})} href={'tel:'+lead.contact?.phone}><Phone/>Call</a>}
       {whatsapp && !lead.source.startsWith('Demo · ') && <OpenWhatsApp wid={wid} lead={lead} show={()=>setTab('WhatsApp')}/>}
@@ -324,6 +351,7 @@ export function RecordPanel(props:Existing & {initialTab?:string;pick:(lead:Lead
       {lead.contact?.optOut && <strong>Contact opted out</strong>}
       {lead.person && viewer.permissions.includes('create') && <Button variant="outline" onClick={props.add}>New inquiry</Button>}
     </div>
+    <dl className={s.facts}>{facts.map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl>
     {lead.pending && <aside className="border-l-2 border-primary bg-muted p-3 text-sm">
       {awaitingOwner?'Waiting for a manager to assign this inquiry.':'Transfer requested. The current owner keeps the next appointment.'}
       {routing?.reviews.some(r=>r.lead===lead.id) && <Link href={'/w/'+wid+'/crm/approvals'} className="ms-2 underline underline-offset-4">Review assignment</Link>}

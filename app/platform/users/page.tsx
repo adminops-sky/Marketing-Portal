@@ -6,7 +6,9 @@ import { Pencil, Plus, ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
 import { Field, Notice } from '@/components/fields'
 import { Input } from '@/components/ui/input'
+import { Pagination } from '@/components/pagination'
 import { buttonVariants } from '@/components/ui/button'
+import { pageNumber, pageSize, sizeParam } from '@/lib/page-size'
 import { formatPortalTime } from '@/lib/portal-time'
 import { supabaseConfig } from '@/lib/config'
 import { authenticated } from '@/lib/supabase'
@@ -27,11 +29,10 @@ import { createPlatformUser, removePlatformUser, revokeSuperAdmin, removePlatfor
 import styles from '../platform.module.css'
 
 export const metadata={title:'Manage users'}
-const pageSize=30
 type UserRow=ApplicationDatabase['public']['Functions']['platform_user_accounts']['Returns'][number]
 
 export default async function PlatformUsers({searchParams}:{
-  searchParams:Promise<{workspace?:string|string[];edit?:string|string[];create?:string;page?:string;recover?:string;notice?:string}>
+  searchParams:Promise<{workspace?:string|string[];edit?:string|string[];create?:string;page?:string;recover?:string;size?:string;notice?:string}>
 }) {
   const query=await searchParams
   const workspace=z.uuid().safeParse(query.workspace).data
@@ -42,21 +43,22 @@ export default async function PlatformUsers({searchParams}:{
   ])
   if ((!ctx && !superAdmin) || (ctx && (!ctx.features.includes('staff') || (!superAdmin && ctx.role!=='admin')))) notFound()
   const canManage=!ctx || ctx.sectionLevels.staff==='full'
-  const page=/^[1-9][0-9]{0,4}$/.test(query.page ?? '')?Number(query.page):1
+  const page=pageNumber(query.page)
+  const size=pageSize(query.size)
   const editing=z.uuid().safeParse(query.edit).data
   if (query.edit!==undefined && (!editing || !canManage)) notFound()
   const creating=query.create==='1'
   // The creator chooses the first password, so workspace Admins send an invitation instead.
   if (creating && (!ctx || !superAdmin)) notFound()
-  const recoveryPage=/^[1-9][0-9]{0,4}$/.test(query.recover ?? '')?Number(query.recover):1
+  const recoveryPage=pageNumber(query.recover)
   const [list,target,departments,invitationWorkspaces,pending,recoverable,unfinished]=await Promise.all([
     db.rpc('platform_user_accounts',{wid},{count:'exact'}).order('created_at',{ascending:false}).order('member_id')
-      .range((page-1)*pageSize,page*pageSize-1),
+      .range((page-1)*size,page*size-1),
     editing ? db.rpc('platform_user_accounts',{wid}).eq('member_id',editing).maybeSingle() : null,
     ctx ? db.from('workspace_departments').select('code,name').eq('workspace_id',ctx.workspace.id).order('name') : null,
     !ctx ? db.rpc('platform_invitation_workspaces') : null,
     !ctx ? staffInvitationHistory(db,null) : null,
-    !ctx ? db.rpc('platform_recoverable_accounts',undefined,{count:'exact'}).range((recoveryPage-1)*pageSize,recoveryPage*pageSize-1) : null,
+    !ctx ? db.rpc('platform_recoverable_accounts',undefined,{count:'exact'}).range((recoveryPage-1)*size,recoveryPage*size-1) : null,
     !ctx ? db.rpc('platform_unfinished_invitation_accounts') : null,
   ])
   if (list.error?.code==='42501' || list.error?.code==='PGRST103') notFound()
@@ -67,6 +69,8 @@ export default async function PlatformUsers({searchParams}:{
     if (workspace) params.set('workspace',workspace)
     return '/platform/users'+(params.size?'?'+params:'')
   }
+
+  const here={...sizeParam(size),...(page>1 ? {page:String(page)} : {}),...(recoveryPage>1 ? {recover:String(recoveryPage)} : {})}
 
   const visibleIds=list.data?.map(row=>row.member_id) ?? []
   const workspaceRoles=wid && superAdmin && visibleIds.length ? await db.from('workspace_members')
@@ -115,7 +119,7 @@ export default async function PlatformUsers({searchParams}:{
     {(creating || person) && <section className={styles.directory} aria-labelledby="account-form-heading">
       <header className={styles.directoryHeader}>
         <h2 id="account-form-heading">{person?'Edit account':'Create user'}</h2>
-        <Link href={path()} className={buttonVariants({variant:'ghost'})}>Cancel</Link>
+        <Link href={path(here)} className={buttonVariants({variant:'ghost'})}>Cancel</Link>
       </header>
       <div className={styles.userEditor}>
         <RecordEditForm kind="account" submitLabel={person?'Save changes':'Create account'}
@@ -169,7 +173,7 @@ export default async function PlatformUsers({searchParams}:{
                   : <small>Created <time dateTime={row.created_at}>{formatPortalTime(row.created_at)}</time></small>}
               </div>
               {(row.editable || scopedRemoval || deletable) && <div className={styles.userActions}>
-                {row.editable && <Link href={path({edit:row.member_id})} className={buttonVariants({variant:'outline',size:'sm'})}
+                {row.editable && <Link href={path({...here,edit:row.member_id})} className={buttonVariants({variant:'outline',size:'sm'})}
                   aria-label={'Edit '+name}><Pencil aria-hidden="true"/>Edit</Link>}
                 {(scopedRemoval || deletable) && <StaffRowActions name={name} removalActions={<>
                   {scopedRemoval}
@@ -189,10 +193,8 @@ export default async function PlatformUsers({searchParams}:{
             </li>
           })}
         </ul> : <p className={styles.empty}>No accounts to show.</p>}
-      {(page>1 || (list.count ?? 0)>page*pageSize) && <nav className={styles.pagination} aria-label="Account pages">
-        {page>1 && <Link className={buttonVariants({variant:'outline'})} href={path({page:String(page-1)})}>Previous</Link>}
-        {(list.count ?? 0)>page*pageSize && <Link className={buttonVariants({variant:'outline'})} href={path({page:String(page+1)})}>Next</Link>}
-      </nav>}
+      <Pagination label="Account pages" className={styles.pagination} page={page} total={list.count ?? 0} size={size}
+        href={n=>path({...here,page:String(n)})} sizeHref={n=>path({size:String(n)})}/>
     </section>
     {!ctx && <>
       <section className={styles.directory} aria-labelledby="platform-invitations">
@@ -237,11 +239,9 @@ export default async function PlatformUsers({searchParams}:{
                   name:account.display_name || account.email,workspace:account.workspace_id}}/>
               </DetailSheet></div>
             </li>)}</ul> : <p className={styles.empty}>No removed or unassigned accounts.</p>}
-        {(recoveryPage>1 || (recoverable?.count ?? 0)>recoveryPage*pageSize) && <nav className={styles.pagination} aria-label="Recoverable account pages">
-          {recoveryPage>1 && <Link className={buttonVariants({variant:'outline'})} href={path({recover:String(recoveryPage-1)})+'#recoverable'}>Previous</Link>}
-          {(recoverable?.count ?? 0)>recoveryPage*pageSize && <Link className={buttonVariants({variant:'outline'})}
-            href={path({recover:String(recoveryPage+1)})+'#recoverable'}>Next</Link>}
-        </nav>}
+        <Pagination label="Recoverable account pages" className={styles.pagination} page={recoveryPage}
+          total={recoverable?.count ?? 0} size={size} href={n=>path({...here,recover:String(n)})+'#recoverable'}
+          sizeHref={n=>path({size:String(n)})+'#recoverable'}/>
       </section>
     </>}
   </main>

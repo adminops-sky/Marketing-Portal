@@ -248,29 +248,6 @@
   border-radius: var(--control-radius);
 }
 
-.crisisTable .crisisTopicCompact {
-  display: none;
-}
-
-@media (max-width: 580px) {
-  .crisisTable :is(th, td) {
-    min-width: 0;
-    padding-inline: .5rem;
-  }
-
-  .crisisTable .crisisTopicCompact {
-    display: block;
-  }
-
-  .crisisTable .crisisTopic {
-    display: none;
-  }
-
-  .crisisTable :global(.badge) {
-    white-space: normal;
-  }
-}
-
 .schedule { margin-block-end: .75rem; border: 1px solid var(--line); border-radius: var(--control-radius); }
 .scheduleTrigger { display: flex; align-items: center; gap: .55rem; padding: .65rem; min-height: 2.5rem; font-size: .8125rem; }
 .scheduleTrigger:hover { background: var(--accent); }

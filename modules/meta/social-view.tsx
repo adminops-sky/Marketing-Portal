@@ -12,7 +12,7 @@ import { field, numberAt, observationWindow, reportRows } from './social-math'
 import { chooseCompanyAccount, manageCompanyAccount } from './actions'
 import { PlatformTrend, SocialTrend } from './social-trend'
 import { ChevronDown, TrendingDown, TrendingUp } from 'lucide-react'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { FixedTable } from '@/components/data-table'
 import styles from './portfolio.module.css'
 
 const networks={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',meta_ads:'Meta ads'}
@@ -160,15 +160,15 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
           <h3 id="top-content">{paid?'Campaigns and ads':'Top content'} by {provider==='facebook'?'reactions':labels[rank].toLowerCase()}</h3>
           <p>{paid?'Rolling 30-day ad performance.':'Lifetime counts for sampled posts published during this window.'}</p>
         </div></header>
-        {top.length ? <div className={styles.accountTableRegion} role="region" aria-label="Company content performance" tabIndex={0}>
-          <Table className={styles.contentTable}><TableHeader><TableRow><TableHead scope="col">{paid?'Campaign / ad':'Post'}</TableHead>
-            {columns.map(key=><TableHead key={key} scope="col">{key==='likes'&&provider==='facebook'?'Reactions':labels[key]}</TableHead>)}</TableRow></TableHeader>
-            <TableBody>{top.map(post=><TableRow key={String(field(post,'id'))}>
-              <th scope="row"><bdi>{String(field(post,'title'))}</bdi>
-                <span aria-hidden="true" className={styles.contentBar} style={{inlineSize:highest ? (numberAt(post,rank) ?? 0)/highest*100+'%' : 0}}/></th>
-              {columns.map(key=><TableCell key={key}>{display(numberAt(post,key))}</TableCell>)}
-            </TableRow>)}</TableBody></Table>
-        </div> : <p className={styles.socialNote}>No matching content in this observation.</p>}
+        {top.length ? <FixedTable label={paid?'Campaigns and ads':'Top content'} className={styles.contentTable}>
+          <thead><tr><th scope="col">{paid?'Campaign / ad':'Post'}</th>
+            {columns.map(key=><th key={key} scope="col">{key==='likes'&&provider==='facebook'?'Reactions':labels[key]}</th>)}</tr></thead>
+          <tbody>{top.map(post=><tr key={String(field(post,'id'))}>
+            <th scope="row"><bdi>{String(field(post,'title'))}</bdi>
+              <span aria-hidden="true" className={styles.contentBar} style={{inlineSize:highest ? (numberAt(post,rank) ?? 0)/highest*100+'%' : 0}}/></th>
+            {columns.map(key=><td key={key}>{display(numberAt(post,key))}</td>)}
+          </tr>)}</tbody>
+        </FixedTable> : <p className={styles.socialNote}>No matching content in this observation.</p>}
         </section>
         </div>
         {history && <SocialTrend series={[history]} history/>}

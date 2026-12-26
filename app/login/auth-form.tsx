@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet }
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { checkAuthForm, type AuthFormName, type AuthState } from '@/lib/auth-forms'
+import { connectionLost } from '@/lib/connection-lost'
 import { PasswordInput } from './password-input'
 
 export type AuthField = {
@@ -30,7 +31,8 @@ export function AuthForm({ form, action, fields, submit, working, done, children
   done?: ReactNode
   children?: ReactNode
 }) {
-  const [state, run, pending] = useActionState(action, {})
+  const [state, run, pending] = useActionState<AuthState, FormData>((previous, form) => action(previous, form)
+    .catch(error => ({ message: connectionLost(error), email: form.get('email')?.toString() })), {})
   // Problems found in the browser replace the last server answer until the next one arrives.
   const [checked, setChecked] = useState<{ answer: AuthState; fields: NonNullable<AuthState['fields']> }>()
   const problems = checked?.answer === state ? checked.fields : state.fields ?? {}

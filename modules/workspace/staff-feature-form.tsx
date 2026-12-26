@@ -1,9 +1,10 @@
 'use client'
 
 import { ChevronDown } from 'lucide-react'
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { Button } from '@/components/ui/button'
+import { useFormAction } from '@/hooks/use-form-action'
 import { workspaceFeatures, type WorkspaceFeature } from './features'
 import type { WorkspaceAccessLevel } from './session'
 import { updateMemberFeatures } from './staff-actions'
@@ -34,7 +35,7 @@ export function StaffFeatureForm({ workspace, member, staffRole, canSetLevels, r
   workspace: string; member: string; staffRole: boolean; canSetLevels: boolean; rows: MemberFeatureAccess[]
   functions: {section:string;target:string;label:string;blocked:string[]}[]
 }) {
-  const [state, submit] = useActionState(updateMemberFeatures.bind(null,workspace,member),{})
+  const [state, submit] = useFormAction(updateMemberFeatures.bind(null,workspace,member),{})
   const [choices, setChoices] = useState<Partial<Record<WorkspaceFeature, Choice>>>({})
   const [sectionLevels,setSectionLevels] = useState<Partial<Record<WorkspaceFeature,string>>>({})
   const [actionChanges,setActionChanges] = useState<Record<string,boolean>>({})

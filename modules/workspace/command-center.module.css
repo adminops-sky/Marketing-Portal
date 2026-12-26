@@ -31,14 +31,11 @@
   .pair > h2 { grid-column:1/-1; }
 }
 .dashboard > h2 { font-size:1.125rem; letter-spacing:-.015em; }
-.analytics { container-type:inline-size; }
-.analyticsHeader { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; padding:clamp(.875rem,2.5vw,1.25rem); }
+.analyticsHeader { padding:clamp(.875rem,2.5vw,1.25rem); }
 .assignmentFilter { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-items:end; gap:.65rem .8rem; }
 .assignmentFilter > * { min-inline-size:0; }
 .assignmentFilterActions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .75rem; }
 .assignmentFilterActions a { min-block-size:2.25rem; }
-.analytics [role="status"] { margin-inline:0; }
-
 .assignmentFilter button[type="submit"] { min-block-size:var(--control-height); }
 .statusFilters {
   display:flex; flex-wrap:wrap; align-items:center; gap:.25rem;
@@ -52,50 +49,14 @@
 .statusFilters a:focus-visible { outline-offset:-2px; }
 .statusFilters a:hover { background:var(--tint); }
 .statusFilters a[aria-current] { color:var(--text); background:var(--tint); border-color:var(--primary); }
-.statusFilters strong,.assignmentSummary > span,.taskStage,.taskDue,.taskTime { font-variant-numeric:tabular-nums; }
+.statusFilters strong { font-variant-numeric:tabular-nums; }
 .statusFilters strong { min-inline-size:2ch; text-align:end; font-weight:600; color:var(--text); }
 .statusFilters a :global([data-task-status]) > svg { color:inherit; }
-.assignmentSummary {
-  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:.5rem;
-  padding:.625rem clamp(.875rem,2.5vw,1.25rem); border-block-start:1px solid var(--line);
-  font-size:.8125rem; overflow-wrap:anywhere;
-}
-.assignmentSummary > span { color:var(--muted-text); white-space:nowrap; text-align:end; }
-.assignmentSummary > span strong,.stageCount { color:var(--text); }
-.analyticsPagination:global(.pagination) { margin:0; padding:.75rem clamp(.875rem,2.5vw,1.25rem); border-block-start:1px solid var(--line); }
-.assignments table { table-layout:fixed; }
-.assignments thead { border-block-end:1px solid var(--line); }
-.assignments :is(th,td) { vertical-align:top; overflow-wrap:anywhere; padding:.875rem clamp(.625rem,1.55vw,1.3rem); }
-.assignments .taskStage,.assignments .taskDue,.assignments .taskTime { text-align:end; }
-.assignments .taskAssignee { min-inline-size:0; }
-.taskAssignee small,.taskDue small { display:block; margin-block-start:.125rem; }
-.taskDue .overdue { color:var(--warning); }
-.assignments progress { inline-size:4.5rem; max-inline-size:100%; block-size:.25rem; margin-block-start:.375rem; margin-inline-start:auto; }
-.stageCount { font-size:.75rem; white-space:nowrap; }
-.taskTime { white-space:nowrap; }
-.mobileLabel { display:none; }
-@container (width > 44rem) {
-  .assignments .taskTitle { inline-size:29%; }
-  .assignments .taskStatus { inline-size:15%; }
-  .assignments .taskAssignee { inline-size:20%; }
-  .assignments .taskStage,.assignments .taskDue,.assignments .taskTime { inline-size:12%; }
-}
+.taskTitle { inline-size:32%; }
+.stage { display:grid; justify-items:start; }
+.overdue { color:var(--warning) !important; }
 @container (max-width:44rem) {
   .statusFilters a,.assignmentFilter :is(button[type="submit"],:global(.filter-trigger)) { min-block-size:2.75rem; }
-  .assignments table,.assignments tbody { display:block; }
-  .assignments thead { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
-  .assignments tr {
-    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:.375rem .75rem;
-    padding:.75rem clamp(.875rem,2.5vw,1.25rem); border-block-start:1px solid var(--line);
-  }
-  .assignments :is(td,th) { display:block; border:0; inline-size:auto; min-inline-size:0; padding:0; }
-  .assignments .taskTitle,.assignments .taskAssignee { grid-column:1; }
-  .assignments .taskStatus,.assignments .taskStage,.assignments .taskDue,.assignments .taskTime { grid-column:2; text-align:end; }
-  .assignments .taskStatus { grid-row:1; }
-  .assignments .taskStage,.assignments .taskAssignee { grid-row:2; }
-  .assignments .taskDue,.assignments .taskTime { grid-row:3; }
-  .assignments .taskDue { grid-column:1; text-align:start; }
-  .mobileLabel { display:block; font-size:.6875rem; color:var(--muted-text); margin-block-end:.125rem; }
 }
 
 .advisorHeader { align-items:center; flex-wrap:wrap; gap:.75rem; }
@@ -108,15 +69,12 @@
 .advisorMeasure { margin-block-start:.25rem; color:var(--muted-text); font-size:.75rem; }
 .advisorAction { margin-block-start:.75rem; display:flex; align-items:baseline; gap:.5rem; font-size:.8125rem; line-height:1.5; }
 
-.advisorCards a,.advisorTable a { color:var(--primary); text-decoration:underline; text-underline-offset:.2em; }
+.advisorCards a { color:var(--primary); text-decoration:underline; text-underline-offset:.2em; }
 .advisorCards a { display:inline-block; margin-block-start:.5rem; font-size:.75rem; }
 .advisorFollowUp { margin-block-start:.75rem; font-size:.8125rem; }
 .advisorKpis { margin-block-start:1.25rem; min-inline-size:0; }
 .advisorKpis h3 { font-size:.9375rem; font-weight:600; }
 .advisorSampleNote { font-size:.8125rem; color:var(--muted-text); margin-block:.25rem .625rem; }
-.advisorTable { overflow-x:auto; margin-block-end:.75rem; }
-.advisorTable table { inline-size:100%; min-inline-size:31rem; font-variant-numeric:tabular-nums; }
-.advisorTable :is(th, td) { padding:.5rem .625rem; }
 .advisorEvidence { border-block-start:1px solid var(--line); scroll-margin-block-start:1rem; }
 .advisorEvidence summary { cursor:pointer; padding:.625rem .25rem; overflow-wrap:anywhere; font-size:.8125rem; }
 .advisorEvidence summary strong { margin-inline-start:.75rem; font-variant-numeric:tabular-nums; }
@@ -140,9 +98,6 @@
 .taskBars span { display:flex; align-items:center; gap:.375rem; }
 .taskBars span::before { content:""; inline-size:.75rem; block-size:.5rem; background:var(--task-chart-finished); }
 .taskBars span + span::before { background:var(--task-chart-remaining); }
-.records { max-block-size:22rem; overflow:auto; overscroll-behavior:contain; border-block-start:1px solid var(--line); }
-.records:focus-visible { outline-offset:-2px; }
-.records thead th { position:sticky; inset-block-start:0; background:var(--surface); }
 .rangeSection { min-width:0; background:var(--surface); border:1px solid var(--line); scroll-margin-block-start:5rem; container-type:inline-size; }
 .rangeSection:target > .rangeBar { box-shadow:inset 3px 0 var(--primary); }
 .rangeSection:target:dir(rtl) > .rangeBar { box-shadow:inset -3px 0 var(--primary); }

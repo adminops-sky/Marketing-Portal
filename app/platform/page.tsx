@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ChevronRight, Plus, UserPlus, Users } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
+import { Pagination } from '@/components/pagination'
+import { defaultPageSize, pageNumber, pageSize } from '@/lib/page-size'
 import { authenticated } from '@/lib/supabase'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { hasPlatformAccess } from '@/modules/workspace/session'
@@ -14,34 +16,27 @@ import styles from './platform.module.css'
 
 export const metadata = { title: 'Platform' }
 
-const PAGE_SIZE = 30
-
-function pageNumber(value?: string) {
-  const page = Number(value ?? 1)
-  return Number.isSafeInteger(page) && page > 0 && page <= 100000 ? page : 1
-}
-
 export default async function PlatformPage({ searchParams }: {
   searchParams: Promise<InvitationFilters>
 }) {
   const [{ db, email, user }, query, platformAdmin] = await Promise.all([authenticated(), searchParams, hasPlatformAccess()])
   const page = pageNumber(query.page)
   const approvalPage = pageNumber(query.approvalPage)
-  const offset = (page - 1) * PAGE_SIZE
-  const approvalOffset = (approvalPage - 1) * PAGE_SIZE
+  const size = pageSize(query.size)
+  const offset = (page - 1) * size
+  const approvalOffset = (approvalPage - 1) * size
   const workspaceQuery = platformAdmin
     ? db.from('workspaces').select('id,name,organizations(name)', { count:'exact' })
     : db.from('workspaces').select('id,name,organizations(name),workspace_members!inner()', { count:'exact' })
       .eq('workspace_members.user_id',user).eq('workspace_members.role','admin')
   const [workspaces, approvals] = await Promise.all([
-    workspaceQuery.order('name').order('id').range(offset, offset + PAGE_SIZE - 1),
-    db.rpc('pending_account_approvals', { page_offset: approvalOffset }),
+    workspaceQuery.order('name').order('id').range(offset, offset + size - 1),
+    db.rpc('pending_account_approvals', { page_offset: approvalOffset, ...(size===defaultPageSize ? {} : { page_size:size }) }),
   ])
   const { data, error, count } = workspaces
-  if (page > 1 && error?.code === 'PGRST103') redirect(platformPath(1,approvalPage))
+  if (page > 1 && error?.code === 'PGRST103') redirect(platformPath({page:''}))
   if (error) throw new Error('Platform workspaces unavailable')
   if (!platformAdmin && !count) notFound()
-  const next = (count ?? 0) > offset + PAGE_SIZE
   const requests = approvals.data ?? []
   const pending = requests[0]?.total ?? 0
   const assignments = requests.length
@@ -54,12 +49,13 @@ export default async function PlatformPage({ searchParams }: {
     workspaceOptions.set(row.member_id,options)
   }
 
-  function platformPath(workspacePage: number, accountPage: number) {
+  // Each list here turns its own pages, so a link changes one part of the address and keeps the rest.
+  function platformPath(change: InvitationFilters) {
     const params = new URLSearchParams()
-    if (workspacePage > 1) params.set('page',String(workspacePage))
-    if (accountPage > 1) params.set('approvalPage',String(accountPage))
+    for (const [key,value] of Object.entries({...query,...change})) if (typeof value === 'string' && value) params.set(key,value)
     return params.size ? '/platform?'+params : '/platform'
   }
+  const resized = (rows: number) => platformPath({size:String(rows),page:'',approvalPage:'',invitationPage:''})
 
   const approvalSection = <section className={styles.directory} id="pending-accounts" aria-labelledby="platform-approvals">
     <header className={styles.directoryHeader}>
@@ -82,12 +78,9 @@ export default async function PlatformPage({ searchParams }: {
         </li>)}
       </ul> : <p className={styles.empty}>{approvalPage > 1 ? 'No requests on this page.'
         : platformAdmin ? 'No accounts are awaiting approval.' : 'No accounts in your managed workspaces are awaiting approval.'}</p>}
-    {(approvalPage > 1 || pending > approvalOffset + PAGE_SIZE) && <nav className={styles.pagination} aria-label="Approval pages">
-      {approvalPage > 1 && <Link className={buttonVariants({ variant:'outline' })}
-        href={platformPath(page,approvalPage-1)+'#pending-accounts'}>Previous</Link>}
-      {pending > approvalOffset + PAGE_SIZE && <Link className={buttonVariants({ variant:'outline' })}
-        href={platformPath(page,approvalPage+1)+'#pending-accounts'}>Next</Link>}
-    </nav>}
+    <Pagination label="Approval pages" className={styles.pagination} page={approvalPage} size={size}
+      total={pending} href={n => platformPath({approvalPage:String(n)})+'#pending-accounts'}
+      sizeHref={n => resized(n)+'#pending-accounts'}/>
   </section>
 
   return <main className={styles.page}>
@@ -127,14 +120,12 @@ export default async function PlatformPage({ searchParams }: {
         <h3>{page === 1 ? 'No workspaces yet' : 'No workspaces on this page'}</h3>
         <p>{page === 1 ? 'Create the first workspace when you’re ready to add your team.' : 'Go back to see more workspaces.'}</p>
       </div>}
-      {(page > 1 || next) && <nav className={styles.pagination} aria-label="Workspace pages">
-        {page > 1 && <Link prefetch={false} className={buttonVariants({ variant:'outline' })} href={platformPath(page-1,approvalPage)}>Previous</Link>}
-        {next && <Link prefetch={false} className={buttonVariants({ variant:'outline' })} href={platformPath(page+1,approvalPage)}>Next</Link>}
-      </nav>}
+      <Pagination label="Workspace pages" className={styles.pagination} page={page} total={count ?? 0} size={size}
+        href={n => platformPath({page:String(n)})} sizeHref={resized}/>
     </section>
     {requests.length === 0 && approvalSection}
     <Suspense fallback={<p role="status" className={styles.directory+' '+styles.empty}>Loading invitations…</p>}>
-      <PendingInvitations query={query} page={pageNumber(query.invitationPage)} workspaces={data}/>
+      <PendingInvitations query={query} page={pageNumber(query.invitationPage)} size={size} workspaces={data} href={platformPath} sizeHref={resized}/>
     </Suspense>
   </main>
 }

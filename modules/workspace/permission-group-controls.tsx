@@ -1,11 +1,12 @@
 'use client'
 
-import { useActionState, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Field } from '@/components/fields'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { useFormAction } from '@/hooks/use-form-action'
 import type { PermissionGroup } from '@/lib/access-contracts'
 import { workspaceFeatures, workspaceFeatureKeys, isWorkspaceFeature } from './features'
 import { DetailSheet } from './detail-sheet'
@@ -26,7 +27,7 @@ export function RetryPermissionGroups() {
 
 export function GroupEditor({wid,group}:{wid:string;group?:PermissionGroup}) {
   const target = group ? {id:group.id,revision:group.revision} : null
-  const [notice,submit,pending] = useActionState(saveGroup.bind(null,wid,target,false),'')
+  const [notice,submit,pending] = useFormAction(saveGroup.bind(null,wid,target,false),'')
   const [name,setName] = useState(group?.name ?? '')
   const [purpose,setPurpose] = useState(group?.purpose ?? '')
   const [levels,setLevels] = useState<Record<string,string>>(
@@ -89,7 +90,7 @@ export function GroupChoices({groups,onSelect}:{groups:PermissionGroup[];onSelec
 export function GroupAssignment({wid,member,groups}:{wid:string;member:string;groups:PermissionGroup[]}) {
   const previous = Object.fromEntries(groups.filter(g=>g.assigned).map(g=>[g.id,g.revision]))
   const [selection,setSelection] = useState(Object.keys(previous))
-  const [state,submit,pending] = useActionState(changeGroups.bind(null,wid,member,previous),{})
+  const [state,submit,pending] = useFormAction(changeGroups.bind(null,wid,member,previous),{})
   const current = [...selection].sort().join(',')
   const preview = state.selection===current && state.preview
   // React resets action forms on success. Preview must preserve exactly the

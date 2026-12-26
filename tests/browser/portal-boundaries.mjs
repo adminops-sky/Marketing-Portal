@@ -97,7 +97,7 @@ test('time note retains the selected duration display after save',async t=>{
 
 test('project directory can reach project 101',async t=>{
   const page=await signedIn(t,email)
-  await page.goto('/w/'+largeWorkspace+'/operations/projects')
+  await page.goto('/w/'+largeWorkspace+'/operations/projects?size=100')
   await page.getByText('Project 001',{exact:true}).waitFor()
   await page.getByRole('link',{name:'Next',exact:true}).click()
   await page.getByText('Project 101',{exact:true}).waitFor()
@@ -236,9 +236,9 @@ test('source search selects the last row and its URL restores the selected name'
 test('file history, stale file pages and workspace menu reach row 101',async t=>{
   const page=await signedIn(t)
   const path='/w/'+largeWorkspace+'/assets'
-  await page.goto(path+'?page=3')
+  await page.goto(path+'?size=100&page=3')
   await page.getByText('File 001.pdf',{exact:true}).waitFor()
-  const pager=page.getByRole('navigation',{name:'File pages'})
+  const pager=page.getByRole('navigation',{name:'Files pages'})
   await pager.getByRole('link',{name:'Next'}).click()
   await page.getByText('File 101.pdf',{exact:true}).waitFor()
   assert.equal(await page.getByText('File 001.pdf',{exact:true}).count(),0)

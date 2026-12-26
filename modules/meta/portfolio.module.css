@@ -171,30 +171,6 @@
   align-items: start;
 }
 
-.snapshotRegion {
-  overflow: auto;
-  max-height: 28rem;
-  border-radius: var(--panel-radius);
-  scrollbar-color: var(--muted-foreground) var(--card);
-}
-
-.snapshotRegion:focus-visible {
-  outline-offset: -2px;
-}
-
-.snapshots td {
-  font-variant-numeric: tabular-nums;
-}
-
-.snapshots :is(td, th) {
-  text-align: end;
-}
-
-.snapshots th:first-child {
-  text-align: start;
-  white-space: nowrap;
-}
-
 .inlineLink {
   display: inline-flex;
   align-items: center;
@@ -247,20 +223,9 @@
   font-weight: 600;
 }
 
-.accountTableRegion {
-  overflow-x: auto;
-}
-
-.accountTableRegion:focus-visible {
-  outline-offset: -2px;
-}
 
 .accountMessage {
   padding: 0 1.25rem 1rem;
-}
-
-.accountTableRegion + .accountMessage {
-  padding-top: 1rem;
 }
 
 .accountActions {
@@ -289,15 +254,6 @@
     grid-column: 1 / -1;
   }
 
-  .snapshots :is(td, th) {
-    min-width: 0;
-    padding: .65rem .48rem;
-    font-size: .75rem;
-  }
-
-  .snapshots th:first-child {
-    white-space: normal;
-  }
 }
 
 .stack { grid-template-columns: minmax(0,1fr); }
@@ -334,13 +290,7 @@
 .socialNote { padding:.5rem 1rem; font-size:.8125rem; color:var(--muted-foreground); }
 .board > * { min-inline-size:0; }
 .content { border-block-start:1px solid var(--border); }
-.contentTable { font-size:.8125rem; }
-.contentTable :is(th,td) { padding:.6rem .5rem; font-variant-numeric:tabular-nums; }
-.contentTable :is(th,td):first-child { padding-inline-start:1rem; }
-.contentTable :is(th,td):last-child { padding-inline-end:1rem; }
-.contentTable :is(th,td):not(:first-child) { text-align:end; }
-.contentTable thead th { color:var(--muted-text); font-size:.75rem; }
-.contentTable tbody th { inline-size:60%; min-inline-size:7.5rem; font-weight:500; text-align:start; overflow-wrap:anywhere; }
+.contentTable tbody th { inline-size:55%; overflow-wrap:anywhere; }
 .contentBar { display:block; block-size:.375rem; margin-block-start:.4rem; border-end-end-radius:4px; border-start-end-radius:4px; background:var(--primary); }
 .legend { display:flex; gap:1rem; margin:0; padding:0; list-style:none; color:var(--muted-text); font-size:.75rem; }
 .legend li { display:flex; align-items:center; gap:.4rem; }

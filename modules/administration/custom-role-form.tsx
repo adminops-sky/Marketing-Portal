@@ -1,12 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormSelect } from '@/components/ui/filter-select'
+import { useFormAction } from '@/hooks/use-form-action'
 import type { BuiltinRoleOption } from '@/modules/workspace/contracts'
 import { workspaceFeatureKeys, type WorkspaceFeature } from '@/modules/workspace/features'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
@@ -22,7 +23,7 @@ const protectedVisibility = [{value:'block',label:'Reserved for built-in roles'}
 export function CustomRoleForm({workspace,roleId,role}:{
   workspace:string;roleId?:string;role?:CustomRoleEditor
 }) {
-  const [message,submit]=useActionState(saveCustomRole.bind(null,workspace,roleId??null,role??null),'')
+  const [message,submit]=useFormAction(saveCustomRole.bind(null,workspace,roleId??null,role??null),'')
   const [name,setName]=useState(role?.name??'')
   const [access,setAccess]=useState(role?.access??'view')
   const [enabled,setEnabled]=useState<WorkspaceFeature[]>(role?.features??[])
@@ -70,8 +71,8 @@ export function CustomRoleForm({workspace,roleId,role}:{
 }
 
 export function BuiltinRoleForm({ workspace, role }: { workspace:string; role:BuiltinRoleOption }) {
-  const [message, submit] = useActionState(renameBuiltinRole.bind(null,workspace,role.code),'')
-  const [archiveMessage, restore] = useActionState(setBuiltinRoleArchived.bind(null,workspace,role.code,false),'')
+  const [message, submit] = useFormAction(renameBuiltinRole.bind(null,workspace,role.code),'')
+  const [archiveMessage, restore] = useFormAction(setBuiltinRoleArchived.bind(null,workspace,role.code,false),'')
   const [name, setName] = useState(role.name)
 
   return <div className="grid max-w-2xl gap-4">
@@ -96,7 +97,7 @@ export function BuiltinRoleForm({ workspace, role }: { workspace:string; role:Bu
 export function BuiltinRolePermissions({workspace,role,policy}:{
   workspace:string;role:BuiltinRoleOption;policy:BuiltinRoleEditor
 }) {
-  const [message,submit]=useActionState(saveBuiltinRolePermissions.bind(null,workspace,role.code,policy),'')
+  const [message,submit]=useFormAction(saveBuiltinRolePermissions.bind(null,workspace,role.code,policy),'')
   const [sections,setSections]=useState(policy.sections)
   const [levels,setLevels]=useState<Record<string,string>>(policy.levels)
   const [readOnly,setReadOnly]=useState(policy.readOnly)

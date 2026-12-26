@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { AlarmClock, CalendarCheck, PhoneCall, Sparkles, UserPlus, type LucideIcon } from 'lucide-react'
+import { CalendarCheck, PhoneCall, Sparkles, UserPlus, type LucideIcon } from 'lucide-react'
 import { filterQuery, viewLabels, type Filter, type View } from './filters'
 import type { Desk } from './journey'
 import { phaseColors, phaseOf, phases, type Phase } from './stages'
@@ -7,7 +7,7 @@ import s from './sales.module.css'
 
 type Props = {path:string;listing:Desk['listing'];views:readonly View[]}
 const count=new Intl.NumberFormat('en-GB')
-const icons:Partial<Record<View,LucideIcon>>={overdue:AlarmClock,new:Sparkles,followups:PhoneCall,meetings:CalendarCheck,unassigned:UserPlus}
+const icons:Partial<Record<View,LucideIcon>>={new:Sparkles,followups:PhoneCall,meetings:CalendarCheck,unassigned:UserPlus}
 
 function viewHref(path:string,filter:Filter,view:View) {
   return path+filterQuery({...filter,view:view==='all' ? undefined : view})
@@ -21,7 +21,6 @@ export function ViewTiles({path,listing,views}:Props) {
       const Icon=icons[view]
       const active=filter.view===view
       return <Link key={view} prefetch={false} scroll={false} aria-current={active ? 'true' : undefined}
-        data-alert={view==='overdue' && listing.views[view]>0 || undefined}
         href={viewHref(path,filter,active ? 'all' : view)}>
         <span>{Icon && <Icon size={16} aria-hidden/>}{viewLabels[view]}</span>
         <strong>{count.format(listing.views[view] ?? 0)}</strong>

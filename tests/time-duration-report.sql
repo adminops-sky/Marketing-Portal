@@ -39,6 +39,18 @@ begin
  logs:=public.time_log_duration(wid,'all','mine','all','all',2,2400,2400,false,1);
  if (logs->'summary'->>'entries')::int<>2 or jsonb_array_length(logs->'rows')<>1
    then raise exception 'Pagination was applied before inclusive duration filtering'; end if;
+ -- Sorting covers the whole list before it is cut into pages, and an unknown sort gives the usual order.
+ if public.task_time_duration(wid,'all','mine','all',1,null,null,false)#>>'{rows,0,title}'<>'Task A'
+   or public.task_time_duration(wid,'all','mine','all',1,null,null,false,1,'seconds')#>>'{rows,0,title}'<>'Task B'
+   or public.task_time_duration(wid,'all','mine','all',2,null,null,false,1,'-title')#>>'{rows,0,title}'<>'Task A'
+   or public.task_time_duration(wid,'all','mine','all',1,null,null,false,10,'entries')#>>'{rows,1,title}'<>'Task A'
+   or public.task_time_duration(wid,'all','mine','all',1,null,null,false,10,'x')
+     is distinct from public.task_time_duration(wid,'all','mine','all',1,null,null,false,10) then raise exception 'Task time order'; end if;
+ logs:=public.time_log_duration(wid,'all','mine','all','all',1,null,null,false,10);
+ if public.time_log_duration(wid,'all','mine','all','all',1,null,null,false,1,'-seconds')#>>'{rows,0,seconds}'<>'3000'
+   or public.time_log_duration(wid,'all','mine','all','all',3,null,null,false,1,'seconds')#>>'{rows,0,seconds}'<>'3000'
+   or public.time_log_duration(wid,'all','mine','all','all',1,null,null,false,1,'started')#>'{rows,0}' is distinct from logs#>'{rows,2}'
+   or public.time_log_duration(wid,'all','mine','all','all',1,null,null,false,10,'x') is distinct from logs then raise exception 'Time log order'; end if;
  if (select count(*) from public.tasks_with_logged_time(wid,null,null,null,'all','all',3600,null,false))<>1
    or (select logged_seconds from public.tasks_with_logged_time(wid,null,null,null,'all','all',3600,null,false))<>4800
    then raise exception 'Task board duration was not filtered after per-task aggregation'; end if;

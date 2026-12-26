@@ -1,7 +1,9 @@
+import { FixedTable } from '@/components/data-table'
 import { Button, buttonVariants } from '@/components/ui/button'
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { z } from 'zod'
+import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
 import { Empty } from '@/components/fields'
 import { FormSelect } from '@/components/ui/filter-select'
 import { PageHeading } from '@/components/page-heading'
@@ -19,6 +21,7 @@ import { sourceProviderName } from './collection-providers'
 import { classifyWorkRecord } from './work-classification-actions'
 import { builtInCompetitorClassifications, classificationProviderNames, competitorClassificationCatalog } from './work-classification'
 import { removeListeningRecord } from './removal-actions'
+import { changeRecords } from '@/modules/workspace/bulk-changes'
 import { formatPortalTime } from '@/lib/portal-time'
 import styles from './competitor-watch.module.css'
 
@@ -132,26 +135,20 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
         <div><dt>Brand mentions</dt><dd>{number.format(shares.denominator)}</dd></div>
         <div><dt>Registered Facebook sources</dt><dd>{number.format(shares.sources.length)}</dd></div>
       </dl>
-      {shares.denominator ? <table aria-label="Comment evidence by brand"><thead><tr><th scope="col">Brand</th><th scope="col">Mentions</th>
-        <th scope="col">Share</th><th scope="col" className={styles.desktopEvidence}>Comment sentiment</th>
-        <th scope="col" className={styles.desktopEvidence}>Audience discussion</th></tr></thead><tbody>
+      {shares.denominator ? <FixedTable label="Comment evidence by brand"><thead><tr><th scope="col">Brand</th><th scope="col">Mentions</th>
+        <th scope="col">Share</th><th scope="col">Comment sentiment</th>
+        <th scope="col">Audience discussion</th></tr></thead><tbody>
         {shares.brands.map(brand=>{
           const share = brand.mentions/shares.denominator
           return <tr key={brand.brand}>
-            <th scope="row"><bdi>{brand.brand}</bdi>
-              <details className={styles.mobileEvidence}><summary>Comments</summary>
-                <div><span>Sentiment</span><EvidenceLinks rows={brand.sentiment} path={signalsPath} names={sentimentNames}/></div>
-                <div><span>Audience discussion</span><EvidenceLinks rows={brand.audience} path={signalsPath}/></div>
-              </details>
-            </th>
-            <td className={styles.mentions}>{number.format(brand.mentions)}</td>
-            <td className={styles.share}><strong>{percent.format(share)}</strong>
-            </td>
-            <td className={styles.desktopEvidence}><EvidenceLinks rows={brand.sentiment} path={signalsPath} names={sentimentNames}/></td>
-            <td className={styles.desktopEvidence}><EvidenceLinks rows={brand.audience} path={signalsPath}/></td>
+            <th scope="row"><bdi>{brand.brand}</bdi></th>
+            <td>{number.format(brand.mentions)}</td>
+            <td><strong>{percent.format(share)}</strong></td>
+            <td><EvidenceLinks rows={brand.sentiment} path={signalsPath} names={sentimentNames}/></td>
+            <td><EvidenceLinks rows={brand.audience} path={signalsPath}/></td>
           </tr>
         })}
-      </tbody></table> : <Empty title="No matching brand mentions">The collected Facebook evidence in this window contains no tracked brand names.</Empty>}
+      </tbody></FixedTable> : <Empty title="No matching brand mentions">The collected Facebook evidence in this window contains no tracked brand names.</Empty>}
       <details className={styles.methodology}><summary>Calculation and source coverage</summary>
         <p>Each retained post or comment counts once for each tracked brand named in its text. Share divides a brand’s mentions by all matched brand mentions. Duplicate Facebook IDs count once per evidence type. The window uses the first observation date. Sentiment and audience counts use matching comments only. Audience labels describe the conversation, and each count links to an example.</p>
         <p>Tracked brands · {shares.brands.map(b=>b.brand).join(', ')||'None configured'}</p>
@@ -162,13 +159,15 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
       {source && <Link className={buttonVariants({variant:'outline'})}
         href={'?'+new URLSearchParams({project:project.id,days:windowFilter,category})}>Show all sources</Link>}
     </div>
-    {stream.data.length ? <div className="signal-list">{stream.data.map(post=>{
+    {stream.data.length ? <BulkRows noun="post" rows={canRemove ? stream.data.map(post=>({id:post.id,
+      name:post.sources.brand_name+' · '+(post.content.trim().slice(0,80) || formatPortalTime(post.published_at??post.observed_at))})) : []}>
+      <div className="mb-2"><BulkPickAll label="Select all posts"/></div><div className="signal-list">{stream.data.map(post=>{
       const candidate = 'ai_post_category' in post && post.ai_post_category===post.post_category ? post.ai_category_provider : null
       const provider = candidate==='gemini' || candidate==='openai' || candidate==='anthropic' ? candidate : null
       const collector = readiness?.get(post.sources.provider)
       return <article className="panel signal-record" key={post.id}>
       <header><div><strong>{post.sources.brand_name} · {post.sources.name}</strong><small>{platformNames[post.sources.platform as keyof typeof platformNames]} · {sourceProviderName(post.sources.provider)} · {post.published_at ? 'Published' : 'Observed'} <time dateTime={post.published_at??post.observed_at}>{formatPortalTime(post.published_at??post.observed_at)}</time></small></div>
-        <div className="chips"><span className={'badge '+(['Launch','Service','Announcement','Events'].includes(post.post_category??'')?'badge-green':'')}>{post.post_category}</span>{provider && <span className="badge">{classificationProviderNames[provider]}</span>}<span className="badge">{post.review_status}</span></div></header>
+        <div className="chips"><span className={'badge '+(['Launch','Service','Announcement','Events'].includes(post.post_category??'')?'badge-green':'')}>{post.post_category}</span>{provider && <span className="badge">{classificationProviderNames[provider]}</span>}<span className="badge">{post.review_status}</span><BulkPick id={post.id}/></div></header>
       <p dir="auto">{post.content||'Post text unavailable'}</p>
       <dl className="metadata">{Object.entries({Reactions:post.reactions,Comments:post.comment_count,Shares:post.shares,Views:post.views}).map(([metric,value])=><div key={metric}><dt>{metric}</dt><dd>{value?.toLocaleString('en')??'Unavailable'}</dd></div>)}</dl>
       <footer className={styles.postFooter}>
@@ -200,6 +199,9 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
             action={removeListeningRecord.bind(null,ctx.workspace.id,'competitor',post.id)}/>}
         </div>
       </footer>
-    </article>})}</div> : <section className="panel"><Empty title="No competitor posts">Register a competitor source for this project or choose a longer window.</Empty></section>}
+    </article>})}</div>
+      <BulkBar actions={[{label:'Remove',done:'removed',run:changeRecords.bind(null,ctx.workspace.id,'removePosts'),
+        confirm:'They leave Competitor Watch for everyone in this workspace. Existing evidence links and collection records are kept.'}]}/>
+    </BulkRows> : <section className="panel"><Empty title="No competitor posts">Register a competitor source for this project or choose a longer window.</Empty></section>}
   </>
 }

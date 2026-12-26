@@ -1,5 +1,6 @@
 'use client'
 
+import { FixedTable } from '@/components/data-table'
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -95,8 +96,7 @@ function KpiEvidence({ kpis }: { kpis: ManagementKpi[] }) {
   return <section className={styles.advisorKpis} aria-labelledby="advisor-kpis">
     <h3 id="advisor-kpis">{isWorkspace ? 'Department KPIs' : 'Your team’s KPIs'}</h3>
     <p className={styles.advisorSampleNote}>Selected period in Cairo time. Partial history includes recorded events only. Backlog is measured at the cutoff.</p>
-    <div className={styles.advisorTable} tabIndex={0} role="region" aria-label="KPI comparison">
-      <table>
+      <FixedTable label="KPI comparison">
         <thead><tr>
           <th scope="col">{isWorkspace ? 'Department' : 'Scope'}</th>
           {kinds.map(kind => <th key={kind} scope="col">{managementKpiLabels[kind]}</th>)}
@@ -114,8 +114,7 @@ function KpiEvidence({ kpis }: { kpis: ManagementKpi[] }) {
             </td>
           })}
         </tr>)}</tbody>
-      </table>
-    </div>
+      </FixedTable>
     <div>{kpis.map(kpi => <EvidenceDetail key={kpi.id + kpi.period.end} kpi={kpi}/>)}</div>
   </section>
 }

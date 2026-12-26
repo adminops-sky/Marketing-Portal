@@ -1,8 +1,9 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { useFormAction } from '@/hooks/use-form-action'
 import type { AdminAssignment } from '@/lib/portal-admin-types'
 import type { PermissionGroup } from '@/lib/access-contracts'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
@@ -41,7 +42,7 @@ export function AdminAssignments({wid,people,roles,groups,user}:{
 function AssignmentEditor({wid,person,roles,groups}:{
   wid:string; person:AdminAssignment; roles:Options; groups:PermissionGroup[]
 }) {
-  const [notice,submit,pending] = useActionState(saveAdminDuties.bind(null,wid,person.member_id,person.duties),'')
+  const [notice,submit,pending] = useFormAction(saveAdminDuties.bind(null,wid,person.member_id,person.duties),'')
   const [role,setRole] = useState(person.duties.role ?? '')
   const [selected,setSelected] = useState(Object.keys(person.duties.groups))
   const changed = role!==(person.duties.role ?? '') || selected.length!==Object.keys(person.duties.groups).length ||

@@ -2,6 +2,9 @@ import { DirectorySelect } from '@/modules/workspace/directory-select'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, AudioLines, CalendarClock, CheckCircle2, ChevronDown, CircleAlert, CircleMinus, Clock3, Database, LoaderCircle, Pencil, Play, Plus, ShieldAlert, SlidersHorizontal } from 'lucide-react'
 import { z } from 'zod'
+import { FixedTable } from '@/components/data-table'
+import { LoadFailure } from '@/components/load-failure'
+import { tableState } from '@/lib/table-state'
 import { Empty, Field } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
@@ -26,12 +29,15 @@ import { CategorySettings, SentimentSettings } from './category-settings'
 import { KeywordSettings } from './keyword-settings'
 import { signalSentiment, signalSentimentLabel } from './signal-sentiment'
 import { removeCollectionHistory, removeListeningRecord } from './removal-actions'
+import { BulkBar, BulkPick, BulkPickAll, BulkRows, type BulkAction } from '@/components/bulk-actions'
+import { changeRecords } from '@/modules/workspace/bulk-changes'
 import { MarketingAdviceCard } from './marketing-advice-card'
 import { SourceSchedule } from './source-schedule'
 import { SourceEligibility } from './source-eligibility'
 import { saveSourceEligibility } from './source-eligibility-action'
 import { startOfActivityRange } from '@/modules/workspace/command-center-period'
 import { ActivityChart } from './activity-chart'
+import { pageNumber, pageSize, sizeParam } from '@/lib/page-size'
 import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import styles from './signals.module.css'
 
@@ -69,14 +75,15 @@ function SourceRunResult({run}:{run:{state:string;created_at:string;rows_saved:n
   </div>
 }
 
-export async function Sources({ctx,page}:{ctx:Context;page?:unknown}) {
+export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
   const wid = ctx.workspace.id
   const admin = sourceAdmins.includes(ctx.role)
   const canEdit = admin && ctx.listeningWrite
   const managesProviders = admin && ctx.sectionLevels.integrations === 'full' && ctx.features.includes('integrations')
   const integrationsPath = workspaceViewPath(wid,'integrations')
+  const table = tableState(workspaceViewPath(wid,'sources'),query)
   const [directory, projectRows, runs, statuses, readiness, dailyUsage] = await Promise.all([
-    sourceDirectory(ctx,page),ctx.features.includes('projects') ? projects(ctx) : [],syncRuns(ctx),sourceCollectionStatuses(ctx),collectionProviders(ctx),
+    sourceDirectory(ctx,table.page,table.size),ctx.features.includes('projects') ? projects(ctx) : [],syncRuns(ctx),sourceCollectionStatuses(ctx),collectionProviders(ctx),
     admin && ctx.features.includes('integrations') ? ctx.db.rpc('collection_daily_usage',{wid}) : null,
   ])
   if (dailyUsage?.error) throw new Error('Daily collection usage is unavailable.')
@@ -171,11 +178,12 @@ export async function Sources({ctx,page}:{ctx:Context;page?:unknown}) {
             action={deleteWorkspaceRecord.bind(null,wid,'source',item.id)}/>}
         </div>}
       </article>
-    })}</section> : <section className="panel"><Empty title="No sources registered">Create a project, then register a source and review its collection rights.</Empty></section>}
-    {(directory.page>1 || directory.hasNext) && <Pagination label="Source pages" page={directory.page}
-      hasNext={directory.hasNext} href={n=>workspaceViewPath(wid,'sources')+'?page='+n}/>}
+    })}</section> : directory.error ? <LoadFailure what="Sources" from="Sources" error={directory.error}/>
+      : <section className="panel"><Empty title="No sources registered">Create a project, then register a source and review its collection rights.</Empty></section>}
+    <Pagination label="Source pages" page={directory.page} size={table.size} total={directory.total}
+      href={n=>table.href({page:String(n)})} sizeHref={n=>table.href({size:String(n)})}/>
     <CollectionUsage rows={dailyUsage?.data ?? []}/>
-    <section className="panel table-panel history">
+    <section className="panel history">
       <div className="panel-header"><div><h2>Collection history</h2><p>Latest 25 runs · One page per run · Up to 20 supplier requests per workspace per budget day</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <SignalsLiveBanner workspace={wid} refreshWhileCollecting={collecting}/>
@@ -185,8 +193,10 @@ export async function Sources({ctx,page}:{ctx:Context;page?:unknown}) {
               action={removeCollectionHistory.bind(null,wid,null)}/>}
         </div>
       </div>
-      {runs.length ? <table><thead><tr><th>Source</th><th>Status</th><th>New signals</th><th>Supplier credits</th><th>Quota used</th><th>Requested</th>{canClearHistory && <th>Actions</th>}</tr></thead><tbody>
-        {runs.map(run=><tr key={run.id}>
+      {runs.length ? <BulkRows noun="run" rows={runs.filter(run=>canClearHistory && run.state!=='queued' && run.state!=='running')
+        .map(run=>({id:run.id,name:(run.sources?.name ?? 'Source')+' · '+formatPortalTime(run.created_at)}))}>
+        <FixedTable label="Collection runs"><thead><tr>{canClearHistory && <th data-pick><BulkPickAll/></th>}<th>Source</th><th>Status</th><th>New signals</th><th>Supplier credits</th><th>Quota used</th><th>Requested</th>{canClearHistory && <th>Actions</th>}</tr></thead><tbody>
+        {runs.map(run=><tr key={run.id}>{canClearHistory && <td data-pick><BulkPick id={run.id}/></td>}
           <th scope="row">{run.sources?.name ?? 'Source'}<small className="block font-normal">{run.approval_triggered?'After approval':run.scheduled?'Scheduled':'Manual'} · {run.parent_signal_id?'Comments':'Feed'}</small></th>
           <td><span className={'badge '+(run.state==='complete'?'badge-green':'capitalize')}>{label(run.state)}</span></td>
           <td>{run.rows_saved}</td><td>{run.credits??'Unknown'}</td><td>{run.rows_saved>0 ? run.credits??0 : 0}</td><td><time dateTime={run.created_at}>{formatPortalTime(run.created_at)}</time></td>
@@ -195,7 +205,9 @@ export async function Sources({ctx,page}:{ctx:Context;page?:unknown}) {
             description="Remove this run from history? Signals, quota usage, and supplier charges are kept."
             action={removeCollectionHistory.bind(null,wid,run.id)}/>}</td>}
         </tr>)}
-      </tbody></table> : <Empty title="No collection runs">An approved source requires provider configuration before collection can be queued.</Empty>}
+      </tbody></FixedTable>
+        <BulkBar actions={[{label:'Remove',done:'removed from history',run:changeRecords.bind(null,wid,'removeRuns'),
+          confirm:'Signals, quota usage and supplier charges are kept.'}]}/></BulkRows> : <Empty title="No collection runs">An approved source requires provider configuration before collection can be queued.</Empty>}
     </section>
   </>
 }
@@ -214,13 +226,15 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const flag = z.enum(alertTypes).safeParse(onlyString(query.flag)).data
   const period = onlyString(query.period) === '30d' ? '30d' : ''
   const recentFirst = onlyString(query.order)==='recent'
-  const page = Math.min(1000, Math.max(1, Number.parseInt(onlyString(query.page),10)||1))
+  const page = Math.min(1000, pageNumber(query.page))
+  const size = pageSize(query.size)
+  const kept = sizeParam(size)
   const admin = sourceAdmins.includes(ctx.role)
   const canRemove = admin && ctx.listeningWrite && ctx.sectionLevels.listening === 'full'
   const canCreateTask = taskManagers.includes(ctx.role) && ctx.features.includes('tasks')
   const canConfigure = ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && ['owner','admin','manager','analyst'].includes(ctx.role)
   const [result,sourceChoices,readiness,alerts,settings,catalog,sentimentCatalog,topicCatalog] = await Promise.all([
-    signals(ctx,{term,sentiment,source,id,topic,evidence,segment,flag,parent,recent:!!period,priority:!recentFirst && !parent,page}),
+    signals(ctx,{term,sentiment,source,id,topic,evidence,segment,flag,parent,recent:!!period,priority:!recentFirst && !parent,page,size}),
     sources(ctx,source),
     admin ? collectionProviders(ctx) : null,
     id ? null : ctx.db.rpc('listening_flags',{wid}),
@@ -239,6 +253,12 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const activeAlerts = alerts?.data?.reduce((total, alert) => total + alert.records, 0) ?? 0
   const emergencyCount = alerts?.data?.filter(alert => alert.flag === 'possible emergency').reduce((total, alert) => total + alert.records, 0) ?? 0
   const reviewAction = workspaceAction.bind(null,wid,'signal-review')
+  const canReview = ctx.listeningWrite && (listeningRoles.includes(ctx.role) || ctx.role==='lead')
+  const bulkActions:BulkAction[] = [
+    ...(canReview ? [{label:'Set review status',done:'updated',run:changeRecords.bind(null,wid,'reviewSignals'),options:reviews.map(value=>({value,label:label(value)}))}] : []),
+    ...(canRemove ? [{label:'Remove',done:'removed',run:changeRecords.bind(null,wid,'removeSignals'),
+      confirm:'They leave the active listening views for everyone in the workspace. Existing work and saved reports are kept.'}] : []),
+  ]
   const collectComments = workspaceAction.bind(null,wid,'collect-comments')
   const path = workspaceViewPath(wid,'signals')
   const sourceRows=sourceChoices.rows
@@ -249,6 +269,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   }
   const href = (next:number) => {
     const params = new URLSearchParams(applied)
+    if (kept.size) params.set('size',kept.size)
     if (next > 1) params.set('page',String(next))
     return params.size ? path+'?'+params : path
   }
@@ -283,6 +304,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
     {parent && <p><Link href={path+'?id='+parent} className={styles.showAll}>Back to post</Link></p>}
     <form method="get" action={path} className={`panel ${styles.filters}`} aria-label="Filter signals">
       {parent && <input type="hidden" name="parent" value={parent}/>}
+      {kept.size && <input type="hidden" name="size" value={kept.size}/>}
       <div className={styles.primaryFilters}>
         <Field label="Search content"><Input name="q" type="search" maxLength={120} dir="auto" defaultValue={term} placeholder="Search in English or Arabic"/></Field>
         <FilterSelect label="Sentiment" name="sentiment" value={sentiment??''} options={[
@@ -315,12 +337,14 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
         {!parent && <FilterSelect label="Sort signals" hideLabel name="order" value={recentFirst?'recent':''} options={[
           {value:'',label:'Most relevant'},{value:'recent',label:'Newest collected'},
         ]}/>}
-        {applied.size > Number(Boolean(id)) && <Link href={path} className={buttonVariants({variant:'ghost', className:styles.button})}>Clear filters</Link>}
+        {applied.size > Number(Boolean(id)) && <Link href={path+(kept.size ? '?size='+kept.size : '')} className={buttonVariants({variant:'ghost', className:styles.button})}>Clear filters</Link>}
         <Button type="submit" size="lg" className={styles.button}>Apply filters</Button>
       </div>
     </form>
     <p id="signal-results" className="result-count">{result.total.toLocaleString('en')} matching {result.total===1?'signal':'signals'}</p>
-    {result.rows.length ? <div className="signal-list">{result.rows.map(row=>{
+    {result.rows.length ? <BulkRows noun="signal" rows={bulkActions.length && !id ? result.rows.map(row=>({id:row.id,version:row.sentiment,
+      name:(row.sources ?? sourceById.get(row.source_id))?.name+' · '+(row.content?.trim().slice(0,80) || formatPortalTime(row.published_at??row.observed_at))})) : []}>
+      <div className="mb-2"><BulkPickAll/></div><div className="signal-list">{result.rows.map(row=>{
       const origin = row.sources ?? sourceById.get(row.source_id)
       return <article className="panel signal-record" key={row.id}>
         <header><div><strong>{origin?.name??'Source'}</strong><small>{origin?providerNames[origin.provider]:'Provider unavailable'} · {label(row.evidence_kind)} · {row.published_at?'Published':'Observed'} <time dateTime={row.published_at??row.observed_at}>{formatPortalTime(row.published_at??row.observed_at)}</time></small></div>
@@ -331,6 +355,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
             {row.classification_method==='keyword' && <span className="badge">Keyword match</span>}
             {row.segment && row.segment!=='unassigned' && <span className="badge">{row.segment}</span>}
             <span className="badge">{label(row.review_status)}</span>
+            <BulkPick id={row.id}/>
           </div>
         </header>
         <p dir="auto">{row.content||'Text unavailable'}</p>
@@ -341,7 +366,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
           {row.parent_signal_id && <Link className={styles.evidenceLink} href={path+'?id='+row.parent_signal_id}>Parent post</Link>}
           {row.url ? <a href={row.url} rel="noreferrer" target="_blank" className={styles.evidenceLink}>Open original <ArrowUpRight size={15}/></a> : null}</div>
         {row.metrics_observed_at && <small className={styles.metricsTime}>Engagement observed <time dateTime={row.metrics_observed_at}>{formatPortalTime(row.metrics_observed_at)}</time></small>}
-        {ctx.listeningWrite && (listeningRoles.includes(ctx.role)||ctx.role==='lead') ? <details className={`record-details ${styles.reviewDisclosure}`}><summary>Review signal <ChevronDown size={14} aria-hidden="true"/></summary>
+        {canReview ? <details className={`record-details ${styles.reviewDisclosure}`}><summary>Review signal <ChevronDown size={14} aria-hidden="true"/></summary>
           <form action={reviewAction} className="form-grid"><input type="hidden" name="signal" value={row.id}/>{id && <input type="hidden" name="focus" value="yes"/>}
             <FormSelect label="Sentiment" name="sentiment" defaultValue={row.sentiment} options={[
               ...builtInSentiments, ...customOptions.filter(option=>!option.disabled || option.value===row.sentiment)
@@ -362,8 +387,9 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
             action={removeListeningRecord.bind(null,wid,'signals',row.id)}/>}
         </div>
       </article>
-    })}</div> : <section className="panel"><Empty title="No matching signals">Change the filters or collect evidence from an approved source.</Empty></section>}
-    <Pagination label="Signal pages" page={page} total={Math.min(result.total,result.size*1000)} size={result.size} href={n=>href(n)+'#signal-results'}/>
+    })}</div><BulkBar actions={bulkActions}/></BulkRows> : <section className="panel"><Empty title="No matching signals">Change the filters or collect evidence from an approved source.</Empty></section>}
+    <Pagination label="Signal pages" page={page} total={Math.min(result.total,size*1000)} size={size} href={n=>href(n)+'#signal-results'}
+      sizeHref={n=>path+'?'+new URLSearchParams([...applied,['size',String(n)]])+'#signal-results'}/>
   </>
 }
 
@@ -443,13 +469,13 @@ export async function CrisisWatch({ ctx }: { ctx: Context }) {
   return <>
     <PageHeading title="Crisis watch" description="Review unresolved safety flags and complaints from the last seven days."/>
     <SignalsLiveBanner workspace={wid} destination={path}/>
-    <section className="panel table-panel">
-      {data.length ? <table className={styles.crisisTable}><thead><tr><th scope="col">Alert</th><th scope="col" className={styles.crisisTopic}>Topic</th>
+    <section className="panel">
+      {data.length ? <BulkRows noun="alert" rows={canDismiss ? data.map(row=>({id:row.latest_id,name:row.flag+' · '+(row.topic_name??'Unclassified')})) : []}>
+        <FixedTable label="Crisis alerts"><thead><tr>{canDismiss && <th data-pick><BulkPickAll/></th>}<th scope="col">Alert</th><th scope="col">Topic</th>
         <th scope="col">Signals</th><th scope="col">Actions</th></tr></thead>
-        <tbody>{data.map(row=><tr key={row.flag+':'+row.topic_name}>
-          <th scope="row"><span className={'badge '+(row.flag==='possible emergency'?'signal-alert':'')}>{row.flag}</span>
-            <small className={styles.crisisTopicCompact}>{row.topic_name??'Unclassified'}</small></th>
-          <td className={styles.crisisTopic}>{row.topic_name??'Unclassified'}</td><td className="tabular-nums">{row.records}</td>
+        <tbody>{data.map(row=><tr key={row.flag+':'+row.topic_name}>{canDismiss && <td data-pick><BulkPick id={row.latest_id}/></td>}
+          <th scope="row"><span className={'badge '+(row.flag==='possible emergency'?'signal-alert':'')}>{row.flag}</span></th>
+          <td>{row.topic_name??'Unclassified'}</td><td className="tabular-nums">{row.records}</td>
           <td><div className={styles.crisisActions}>
             <Link className="quiet-link" href={path+'?id='+row.latest_id}>Review latest signal</Link>
             {canDismiss && <RecordRemovalDialog key={row.latest_id} label="Dismiss alert" pendingLabel="Dismissing…"
@@ -457,7 +483,10 @@ export async function CrisisWatch({ ctx }: { ctx: Context }) {
               description="Dismiss the current signals in this group from Crisis watch? The evidence stays available in Signals and newly observed alerts can still appear."
               action={removeListeningRecord.bind(null,wid,'crisis',row.latest_id)}/>}
           </div></td>
-        </tr>)}</tbody></table> : <Empty title="No unresolved alerts">New safety flags and complaints will appear here as signals are collected.</Empty>}
+        </tr>)}</tbody></FixedTable>
+        <BulkBar actions={[{label:'Dismiss',done:'dismissed',run:changeRecords.bind(null,wid,'dismissAlerts'),
+          confirm:'They leave Crisis watch. The evidence stays in Signals, and newly observed alerts can still appear.'}]}/>
+      </BulkRows> : <Empty title="No unresolved alerts">New safety flags and complaints will appear here as signals are collected.</Empty>}
     </section>
   </>
 }

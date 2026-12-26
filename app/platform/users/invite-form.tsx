@@ -1,10 +1,11 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { Field } from '@/components/fields'
 import { Input } from '@/components/ui/input'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Submit } from '@/components/submit'
+import { useFormAction } from '@/hooks/use-form-action'
 import { roleLabels } from '@/modules/workspace/contracts'
 import { inviteFromPlatform } from '@/modules/workspace/staff-actions'
 
@@ -12,7 +13,7 @@ type Workspace = {id:string;name:string}
 export function PlatformInviteForm({workspaces,account}:{
   workspaces:Workspace[];account?:{email:string;name:string;workspace:string|null}
 }) {
-  const [state,action]=useActionState(inviteFromPlatform.bind(null,account?'recover':'super_admin'),{})
+  const [state,action]=useFormAction(inviteFromPlatform.bind(null,account?'recover':'super_admin'),{})
   const [role,setRole]=useState('member')
   const [name,setName]=useState(account?.name ?? '')
   const [email,setEmail]=useState(account?.email ?? '')

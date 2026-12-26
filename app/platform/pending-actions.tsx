@@ -1,8 +1,9 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useFormAction } from '@/hooks/use-form-action'
 import type { ApplicationDatabase } from '@/lib/database'
 import { formatPortalTime } from '@/lib/portal-time'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
@@ -17,7 +18,7 @@ const deliveryLabels:Record<string,string>={
 
 function PendingActions({row,report}:{row:Invitation;report:(notice:string)=>void}) {
   const act=managePendingInvitation.bind(null,row.workspace_id,row.invitation_id,row.expires_at)
-  const [notice,submit,pending]=useActionState(async ()=>{
+  const [notice,submit,pending]=useFormAction(async ()=>{
     report('')
     return act('resend')
   },'')

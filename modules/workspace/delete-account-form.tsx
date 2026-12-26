@@ -1,16 +1,17 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { Field } from '@/components/fields'
 import { ConfirmAction } from './record-controls'
 import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useFormAction } from '@/hooks/use-form-action'
 import { deleteOwnAccount } from './delete-account-action'
 
 export function DeleteAccountForm({ email, back }: { email: string; back: string }) {
   const [confirmation, setConfirmation] = useState('')
-  const [error, action, pending] = useActionState(deleteOwnAccount, '')
+  const [error, action, pending] = useFormAction(deleteOwnAccount, '')
   const matches = !!email && confirmation.trim().toLowerCase() === email.toLowerCase()
 
   return <form action={action} className="form-grid single">

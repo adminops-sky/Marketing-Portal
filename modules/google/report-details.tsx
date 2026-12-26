@@ -1,12 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts'
-import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
+import { DataTable, TablePanel, type Column } from '@/components/data-table'
+import type { PageLink } from '@/components/pagination'
 import { Empty } from '@/components/fields'
-import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { FormSelect } from '@/components/ui/filter-select'
+import { slicePage } from '@/lib/page-size'
+import { tableState } from '@/lib/table-state'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { googleSourceLabels, type GoogleDimension, type GoogleMetric, type GoogleReport, type GoogleReportRow } from './contracts'
 import { compareReportNumbers, formatGoogleMetric, googleMetricLabels } from './report-presentation'
@@ -18,13 +21,10 @@ const dimensions: Record<string, string> = {
   landing_page: 'Landing page', landingPage: 'Landing page', landingPagePlusQueryString: 'Landing page',
   sourceMedium:'Source / medium', searchTerm:'Search term', query: 'Search query', page: 'Page', country: 'Country', device: 'Device',
 }
-const pageSize = 25
 const charted = 8
 const groupKey = (row: GoogleReportRow) => row.grain === 'detail'
   ? row.dimensions.map(dimension => dimension.key).join('/') : row.grain
 const groupLabel = (value:string) => value.split('/').map(dimensionName).join(' · ')
-
-type Order = { key: GoogleMetric | 'dimension'; direction: 'asc' | 'desc' }
 
 export function MetricReading({ metric, value, currency }: { metric: GoogleMetric; value?: number | null; currency: string | null }) {
   return value == null ? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></> : formatGoogleMetric(metric, value, currency)
@@ -43,52 +43,53 @@ export function GoogleReportDetails({ rows, source, detailLimited, metrics, curr
   Pick<GoogleReport,'rows'|'source'|'detailLimited'> & {
     metrics: readonly GoogleMetric[]; currency:string|null; canCompare:boolean
   }) {
-  const [grain, setGrain] = useState(rows.some(row => row.grain === 'campaign') ? 'campaign' : rows[0] ? groupKey(rows[0]) : 'detail')
-  const [order, setOrder] = useState<Order>({ key: metrics[0] ?? 'dimension', direction: 'desc' })
-  const [page, setPage] = useState(1)
+  const query = Object.fromEntries(useSearchParams())
+  const availableGrains = [...new Set(rows.map(groupKey))]
+  const grain = availableGrains.find(value => value === query.level) ?? (availableGrains.includes('campaign') ? 'campaign' : availableGrains[0])
+  const table = tableState(usePathname(), query, { prefix:'row', sorts:['dimension',...metrics], sort:metrics[0] ? '-'+metrics[0] : 'dimension',
+    keep:Object.fromEntries(Object.entries(query).filter(([name]) => !name.startsWith('row'))) })
+  const [key, direction] = table.sort.startsWith('-') ? [table.sort.slice(1), 'desc' as const] : [table.sort, 'asc' as const]
+  const ordered = metrics.find(metric => metric === key)
   const sourceLabel = googleSourceLabels[source]
   const displayedRows = rows.filter(row => groupKey(row) === grain)
   const dimensionKeys = [...new Set(displayedRows.flatMap(row => row.dimensions.map(dimension => dimension.key)))].filter(key => key !== 'customer')
   const primaryKey = dimensionKeys[0] ?? 'customer'
   const label = (row: GoogleReportRow) => row.dimensions.find(dimension => dimension.key === primaryKey)?.label ?? lastDimension(row)?.label ?? 'Unnamed resource'
-  const sortableRows = [...displayedRows].sort((a, b) => {
-    if (order.key === 'dimension') {
-      const difference = label(a).localeCompare(label(b))
-      return order.direction === 'asc' ? difference : -difference
-    }
-    return compareReportNumbers(a.metrics[order.key], b.metrics[order.key], order.direction) || label(a).localeCompare(label(b))
+  const sortedRows = displayedRows.toSorted((a, b) => {
+    const names = label(a).localeCompare(label(b))
+    return ordered ? compareReportNumbers(a.metrics[ordered], b.metrics[ordered], direction) || names : direction === 'asc' ? names : -names
   })
-  const sort = (key: Order['key']) => {
-    setOrder(current => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : key === 'dimension' && current.key !== key ? 'asc' : 'desc' }))
-    setPage(1)
-  }
   // A lower position is better, so its bars would read backwards.
-  const measure = order.key === 'dimension' || order.key === 'position' ? metrics[0] : order.key
+  const measure = !ordered || ordered === 'position' ? metrics[0] : ordered
   const bars = displayedRows.flatMap(row => row.metrics[measure] ? [{ id:row.id, label:label(row), value:row.metrics[measure] }] : [])
     .sort((a, b) => b.value - a.value).slice(0, charted)
-  const pageRows = sortableRows.slice((page - 1) * pageSize, page * pageSize)
-  const pages = Math.ceil(sortableRows.length / pageSize)
-  const availableGrains = [...new Set(rows.map(groupKey))]
+  const { rows:pageRows, page } = slicePage(sortedRows, table.page, table.size)
+  const columns: Column<GoogleReportRow>[] = [
+    { label:dimensionName(primaryKey), sort:'dimension', cell:row => <DetailSheet label={<>{label(row)} <ChevronRight aria-hidden="true"/></>} triggerVariant="ghost" triggerSize="default"
+      accessibleLabel={'Inspect ' + label(row)} title={label(row)} description={sourceLabel + ' source breakdown'}>
+      <DimensionTrail values={row.dimensions}/>
+      {row.previous && canCompare && <p>Selected period compared with previous</p>}
+      <dl className={styles.rowMetrics}>
+        {metrics.map(metric => <div key={metric}><dt>{googleMetricLabels[metric]}</dt><dd><MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/>
+          {row.previous && canCompare &&
+            <> vs <MetricReading metric={metric} value={row.previous[metric]} currency={currency}/></>}</dd></div>)}
+      </dl>
+      {row.grain === 'campaign' && <CampaignAdGroups rows={rows} campaign={row} currency={currency}/>}
+    </DetailSheet> },
+    ...dimensionKeys.slice(1).map((key): Column<GoogleReportRow> => ({ label:dimensionName(key),
+      cell:row => row.dimensions.find(dimension => dimension.key === key)?.label ?? 'Unavailable' })),
+    ...metrics.map((metric): Column<GoogleReportRow> => ({ label:googleMetricLabels[metric], sort:metric,
+      cell:row => <MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/> })),
+  ]
 
-  function heading(key: Order['key'], title: string) {
-    const active = key === order.key
-    const Icon = active ? (order.direction === 'asc' ? ArrowUp : ArrowDown) : ArrowDownUp
-    return <th key={key} scope="col" aria-sort={active ? (order.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
-      <button className={styles.sortButton} type="button" onClick={() => sort(key)}>{title}<Icon size={13} aria-hidden="true"/></button>
-    </th>
-  }
-
-  return <section className="panel" aria-labelledby="google-breakdown-heading">
+  return <TablePanel label="Source breakdown">
     <header className={'panel-header ' + styles.sectionHeader}>
-      <div><h2 id="google-breakdown-heading">Source breakdown</h2>
+      <div><h2>Source breakdown</h2>
         <p>{source === 'search_console' ? 'Search Console omits some queries from its detail rows. Site totals appear above.' : 'Open a row to inspect its dimensions and values for the selected period.'}</p>
       </div>
       {availableGrains.length > 1 && <FormSelect label="Breakdown level" value={grain} className={styles.sectionSelect}
         options={availableGrains.map(value => ({ value, label: groupLabel(value) }))}
-        onValueChange={value => {
-          const selection = availableGrains.find(grain => grain === value)
-          if (selection) { setGrain(selection); setPage(1) }
-        }}/>}
+        onValueChange={value => showInPlace(table.path + '?' + new URLSearchParams({ ...table.kept, level:value }))}/>}
     </header>
     {!pageRows.length ? <Empty title="No breakdown rows">Rows appear when Google returns detail for this period.</Empty> : <>
       {detailLimited && <p className={styles.detailNotice}>The table shows a limited set of source rows. Narrow the dates to inspect more detail.</p>}
@@ -109,38 +110,19 @@ export function GoogleReportDetails({ rows, source, detailLimited, metrics, curr
           </BarChart>
         </ChartContainer>
       </figure>}
-      <div className={styles.tableScroll} role="region" aria-label={sourceLabel + ' detail table'} tabIndex={0}>
-        <table className={styles.detailTable}>
-          <caption className="sr-only">{sourceLabel} breakdown for the selected period</caption>
-          <thead><tr>{heading('dimension', dimensionName(primaryKey))}
-            {dimensionKeys.slice(1).map(key => <th key={key} scope="col">{dimensionName(key)}</th>)}
-            {metrics.map(metric => heading(metric, googleMetricLabels[metric]))}
-          </tr></thead>
-          <tbody>{pageRows.map(row => <tr key={row.id}>
-            <th scope="row"><DetailSheet label={<>{label(row)} <ChevronRight aria-hidden="true"/></>} triggerVariant="ghost" triggerSize="default"
-              accessibleLabel={'Inspect ' + label(row)} title={label(row)} description={sourceLabel + ' source breakdown'}>
-              <DimensionTrail values={row.dimensions}/>
-              {row.previous && canCompare && <p>Selected period compared with previous</p>}
-              <dl className={styles.rowMetrics}>
-                {metrics.map(metric => <div key={metric}><dt>{googleMetricLabels[metric]}</dt><dd><MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/>
-                  {row.previous && canCompare &&
-                    <> vs <MetricReading metric={metric} value={row.previous[metric]} currency={currency}/></>}</dd></div>)}
-              </dl>
-              {row.grain === 'campaign' && <CampaignAdGroups rows={rows} campaign={row} currency={currency}/>}
-            </DetailSheet></th>
-            {dimensionKeys.slice(1).map(key => <td key={key}>{row.dimensions.find(dimension => dimension.key === key)?.label ?? 'Unavailable'}</td>)}
-            {metrics.map(metric => <td className={styles.numeric} key={metric}><MetricReading metric={metric} value={row.metrics[metric]} currency={currency}/></td>)}
-          </tr>)}</tbody>
-        </table>
-      </div>
-      {pages > 1 && <div className={styles.pages}>
-        <span aria-live="polite">Rows {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, displayedRows.length)} of {displayedRows.length}</span>
-        <Button type="button" variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
-        <Button type="button" variant="outline" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</Button>
-      </div>}
+      <DataTable label={sourceLabel + ' breakdown'} table={{ ...table, page }} columns={columns} rows={pageRows} total={sortedRows.length} linkComponent={InPlaceLink}/>
     </>}
-  </section>
+  </TablePanel>
 }
+
+// The browser already holds every row, so a new page or order changes the address without asking Google again.
+const showInPlace = (href: string) => window.history.pushState(null, '', href)
+const InPlaceLink: PageLink = ({ href, className, children, 'data-keep':keep, 'aria-current':current }) =>
+  <a href={href} className={className} data-keep={keep} aria-current={current} onClick={event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    showInPlace(href)
+  }}>{children}</a>
 
 function CampaignAdGroups({ rows, campaign, currency }: { rows: GoogleReportRow[]; campaign: GoogleReportRow; currency: string | null }) {
   const campaignId = campaign.dimensions.find(item => item.key === 'campaign')?.id

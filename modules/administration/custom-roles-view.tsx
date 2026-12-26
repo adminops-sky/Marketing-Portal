@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { buttonVariants } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { FixedTable } from '@/components/data-table'
 import { canAssignTaskTo, canSupervise, roleLabels, taskOperators, workspaceRoles, type BuiltinRoleOption, type Role } from '@/modules/workspace/contracts'
 import { workspaceFeatures, isWorkspaceFeature } from '@/modules/workspace/features'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
@@ -43,19 +43,19 @@ function RoleHierarchy({roles}:{roles:BuiltinRoleOption[]}) {
   return <section className="panel" aria-labelledby="role-hierarchy">
     <header className="panel-header"><div><h2 id="role-hierarchy">Role hierarchy</h2>
       <p>Highest role first. Heads, managers and leads assign work inside their own department.</p></div></header>
-    <Table>
-      <TableHeader><TableRow><TableHead>Role</TableHead><TableHead>Assigns tasks to</TableHead>
-        <TableHead>Manages access for</TableHead><TableHead>Reports to</TableHead></TableRow></TableHeader>
-      <TableBody>{workspaceRoles.map((role,index)=>{
+    <FixedTable label="Role hierarchy">
+      <thead><tr><th scope="col">Role</th><th scope="col">Assigns tasks to</th>
+        <th scope="col">Manages access for</th><th scope="col">Reports to</th></tr></thead>
+      <tbody>{workspaceRoles.map(role=>{
         const reports=workspaceRoles.filter(target=>target!==role && canAssignTaskTo(role,'x',target,'x',false) && target!=='viewer')
-        return <TableRow key={role}>
-          <TableHead scope="row"><span className="me-2 tabular-nums text-muted-foreground">{index+1}</span><bdi>{name(role)}</bdi></TableHead>
-          <TableCell className="whitespace-normal">{reports.length>4 ? 'Themself and everyone below' : taskOperators.includes(role) ? 'Themself, '+list(reports) : '—'}</TableCell>
-          <TableCell className="whitespace-normal">{manages[role] ?? '—'}</TableCell>
-          <TableCell className="whitespace-normal">{list(workspaceRoles.filter(boss=>boss!==role && canSupervise(boss,role)).slice(-2))}</TableCell>
-        </TableRow>
-      })}</TableBody>
-    </Table>
+        return <tr key={role}>
+          <th scope="row"><bdi>{name(role)}</bdi></th>
+          <td>{reports.length>4 ? 'Themself and everyone below' : taskOperators.includes(role) ? 'Themself, '+list(reports) : '—'}</td>
+          <td>{manages[role] ?? '—'}</td>
+          <td>{list(workspaceRoles.filter(boss=>boss!==role && canSupervise(boss,role)).slice(-2))}</td>
+        </tr>
+      })}</tbody>
+    </FixedTable>
   </section>
 }
 

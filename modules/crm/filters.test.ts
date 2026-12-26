@@ -3,16 +3,20 @@ import assert from 'node:assert/strict'
 import { describeRange, filterQuery, formFilter, readFilter } from './filters.ts'
 
 test('filters survive the address and ignore unknown or repeated values',()=>{
-  const filter={q:'camera & lens',view:'overdue',received:'2026-01-01..2026-01-31'}
+  const filter={q:'camera & lens',view:'untouched',received:'2026-01-01..2026-01-31'}
   assert.deepEqual(readFilter(Object.fromEntries(new URLSearchParams(filterQuery(filter,2,'id')))),filter)
   assert.deepEqual(readFilter({q:['a','b'],lead:'id',p:'1',team:'  '}),{})
+  assert.deepEqual(readFilter({view:'overdue'}),{},'an old link to a removed view opens the full list')
   assert.equal(filterQuery({}),'')
+  assert.equal(filterQuery(readFilter({q:'a',size:'100',p:'3'})),'?q=a&size=100','a changed filter keeps the size and drops the page')
+  assert.deepEqual(readFilter({size:'5000'}),{})
 })
 
 test('date pairs become one inclusive range',()=>{
   const form=new FormData()
   for (const [key,value] of [['received.from','2026-01-01'],['received.to',''],['closed.from',''],['closed.to',''],['stage','new'],['meeting','next7']]) form.set(key,value)
-  assert.deepEqual(formFilter(form),{stage:'new',received:'2026-01-01..',meeting:'next7'})
+  for (const flag of ['late','no_deals']) form.append('has',flag)
+  assert.deepEqual(formFilter(form),{stage:'new',received:'2026-01-01..',meeting:'next7',has:'late,no_deals'})
   assert.equal(describeRange('next7'),'next 7 days')
   assert.equal(describeRange('2026-01-01..'),'from 1 Jan 2026')
   assert.equal(describeRange('2026-01-01..2026-01-01'),'1 Jan 2026')

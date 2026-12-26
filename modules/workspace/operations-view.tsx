@@ -1,3 +1,8 @@
+import { BulkBar } from '@/components/bulk-actions'
+import { bulkLoading, DataTable, FixedTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
+import { LoadFailure } from '@/components/load-failure'
+import type { LoadError } from '@/lib/load-problem'
+import { sortRows, tableState, type TableState } from '@/lib/table-state'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import Link from 'next/link'
@@ -10,6 +15,7 @@ import { DashboardRangeRegion } from './dashboard-range-region'
 import { PersonalSection } from './personal-section'
 import { LiveTime } from '@/components/live-time'
 import { PageHeading } from '@/components/page-heading'
+import { slicePage } from '@/lib/page-size'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
@@ -18,10 +24,11 @@ import { workspaceViewName, workspaceViewPath } from './navigation'
 import { type requireWorkspace } from './session'
 import { accountAction, deleteDirectoryRecord, saveAccountGroup } from './account-actions'
 import { accountGroupCatalog, accountGroupCode, accountOptions, canManageAccounts, isMissingAccountGroupRpc, legacyAccountGroups, type AccountGroup } from './time-management'
+import { changeRecords } from './bulk-changes'
 import { DetailSheet } from './detail-sheet'
 import { ConfirmAction, DeleteRecordDialog } from './record-controls'
 import { loadMissionControl } from './mission-control-data'
-import { DirectoryFilters, directoryFilters, type DirectoryQuery } from './directory-filters'
+import { directoryFilters, type DirectoryQuery } from './directory-filters'
 import directory from './directory.module.css'
 import styles from './operations.module.css'
 
@@ -177,108 +184,152 @@ const accountStatuses={active:'Active',archived:'Archived'}
 
 export async function ClientAccounts({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
   const selected=query.account
-  const filters=directoryFilters(query,accountStatuses)
-  const needle=filters.q.toLowerCase()
+  const {q,status}=directoryFilters(query,accountStatuses)
   const wid = ctx.workspace.id
   const canManage = canManageAccounts(ctx.role)
   const canEdit = canManage && ctx.sectionLevels.accounts!=='view'
   const canDelete = canManage && ctx.sectionLevels.accounts==='full'
-  const path = workspaceViewPath(wid, 'accounts')
-  const [options, records, catalog] = await Promise.all([
-    canManage ? null : ctx.db.rpc('time_account_options', { wid }),
-    canManage ? ctx.db.rpc('time_account_registry', { wid }) : null,
-    canManage ? ctx.db.rpc('time_account_group_catalog', { wid }) : null,
-  ])
+  // The database lists active accounts first, then by name.
+  const table=tableState(workspaceViewPath(wid,'accounts'),query,canManage
+    ? {sorts:['name','group','people','seconds','status'],sort:'status',filters:{q,status}} : {sorts:['name','group'],sort:'name',filters:{q}})
+  const here:Record<string,string>=table.page>1 ? {page:String(table.page)} : {}
+  // Both start now. The heading needs the groups, the rows need everything.
+  const listing=Promise.resolve(canManage ? ctx.db.rpc('time_account_registry',{wid}) : ctx.db.rpc('time_account_options',{wid}))
+  const catalog=canManage ? await ctx.db.rpc('time_account_group_catalog',{wid}) : null
   const needsMigration = isMissingAccountGroupRpc(catalog?.error?.code)
-  if (options?.error || records?.error || (catalog?.error && !needsMigration)) throw new Error('Client accounts are unavailable.')
-  const own = options ? accountOptions.parse(options.data).accounts : []
+  if (catalog?.error && !needsMigration) throw new Error('Client accounts are unavailable.')
   const groups = catalog && !needsMigration ? accountGroupCatalog.parse(catalog.data) : legacyAccountGroups
-  const groupNames = new Map(groups.map(({ code, name }) => [code, name]))
-  const rows = canManage ? registry.parse(records?.data) : []
-  const account = rows.find(row => !row.archived && row.id === selected)
-  const assigned = own.find(row=>row.id===selected)
-  const visible=rows.filter(row=>(!filters.status || row.archived===(filters.status==='archived')) &&
-    row.name.toLowerCase().includes(needle))
-  const mine=own.filter(row=>assigned ? row.id===assigned.id : row.name.toLowerCase().includes(needle))
-  const back=path+(Object.keys(filters.params).length?'?'+new URLSearchParams(filters.params):'')+'#account-directory'
-  const peak=Math.max(1,...rows.map(row=>row.seconds))
-  if (selected!==undefined && !account && !assigned) notFound()
-  const [result, departments] = account ? await Promise.all([
+  const back=<Link className={buttonVariants({variant:'outline',size:'lg'})} href={table.href(here)}>Back to accounts</Link>
+  if (selected!==undefined) {
+    const {data,error}=await listing
+    if (error) throw new Error('Client accounts are unavailable.')
+    if (canManage) {
+      const account=registry.parse(data).find(row=>!row.archived && row.id===selected)
+      if (!account) notFound()
+      return <>
+        <PageHeading title="Client accounts" description={managedAccounts} action={back}/>
+        <AccountAssignments ctx={ctx} account={account} canEdit={canEdit} returnTo={{q,status,...table.kept,...here}}/>
+      </>
+    }
+    const assigned=accountOptions.parse(data).accounts.filter(row=>row.id===selected)
+    if (!assigned.length) notFound()
+    return <>
+      <PageHeading title="Client accounts" description={ownAccounts} action={back}/>
+      <TablePanel label="My client accounts"><DataTable label="Client accounts" anchor="account" table={table} rows={assigned}
+        columns={ownAccountColumns(groups).map(column=>({...column,sort:undefined}))}/></TablePanel>
+    </>
+  }
+  const label=canManage ? 'Account directory' : 'My client accounts'
+  const columns=canManage ? accountColumns({wid,groups,canEdit,canDelete,table}) : ownAccountColumns(groups)
+  return <>
+    <PageHeading title="Client accounts" description={canManage ? managedAccounts : ownAccounts}
+      action={canEdit && groups.length>0 && <AccountEditor wid={wid} groups={groups}/>}/>
+    {ctx.role==='owner' && canDelete && <AccountGroupSettings wid={wid} groups={groups} open={query.manageGroups==='1'} needsMigration={needsMigration}/>}
+    <TablePanel fill id="account-directory" label={label}>
+      <TableFilters label="Account directory" table={table}>
+        <TableSearch label="Account name" placeholder="Search by account name" value={q}/>
+        {canManage && <FormSelect name="status" label="Account status" hideLabel defaultValue={status}
+          options={[{value:'',label:'All statuses'},...Object.entries(accountStatuses).map(([value,label])=>({value,label}))]}/>}
+      </TableFilters>
+      <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable<{id:string}> label="Client accounts" table={table} columns={columns as Column<{id:string}>[]}
+        bulk={canEdit ? bulkLoading : undefined}/>}>
+        {canManage ? <AccountRows listing={listing} table={table} q={q} status={status} access={{wid,groups,canEdit,canDelete}}/>
+          : <OwnAccountRows listing={listing} table={table} q={q} groups={groups}/>}
+      </Suspense>
+    </TablePanel>
+  </>
+}
+
+const managedAccounts='Manage time logging access and compare hours over the last 30 days.'
+const ownAccounts='Accounts assigned to you for time logging.'
+type Account=z.infer<typeof registry>[number]
+type Listing={data:unknown;error:LoadError}
+type AccountAccess={wid:string;groups:AccountGroup[];canEdit:boolean;canDelete:boolean}
+const groupName=(groups:AccountGroup[],row:{group:string;groupName?:string|null})=>row.groupName ?? groups.find(({code})=>code===row.group)?.name
+const noMatch=<Empty title="No matching accounts">Try another name or clear the filters.</Empty>
+
+async function AccountRows({listing,table,q,status,access}:{listing:Promise<Listing>;table:TableState;q:string;status:string;access:AccountAccess}) {
+  const {data,error}=await listing
+  const all=error ? [] : registry.parse(data)
+  const found=sortRows(all.filter(row=>(!status || row.archived===(status==='archived')) && row.name.toLowerCase().includes(q.toLowerCase())),table.sort,
+    (row,key)=>key==='status' ? Number(row.archived) : key==='group' ? groupName(access.groups,row) : row[key as 'name'|'people'|'seconds'])
+  const {rows,page}=slicePage(found,table.page,table.size)
+  const shown={...table,page}
+  return <DataTable label="Client accounts" table={shown} rows={rows} total={found.length}
+    bulk={access.canEdit ? {noun:'account',rows:rows.map(({id,name,group})=>({id,name,version:group})),bar:<BulkBar actions={[
+      {label:'Set status',done:'updated',run:changeRecords.bind(null,access.wid,'setAccountStatus'),
+        options:Object.entries(accountStatuses).map(([value,label])=>({value,label}))},
+      ...(access.canDelete ? [{label:'Delete',done:'deleted',run:changeRecords.bind(null,access.wid,'deleteAccounts'),
+        confirm:'This is permanent. An account with linked work stays: archive it to keep its history.'}] : [])]}/>} : undefined}
+    columns={accountColumns({...access,table:shown,peak:Math.max(1,...all.map(row=>row.seconds))})}
+    failure={error && <LoadFailure what="Client accounts" error={error} from="Client accounts"/>}
+    empty={all.length ? noMatch : <Empty title="No client accounts yet">{access.canEdit ? 'Add an account to assign staff and track their time.' : 'Accounts will appear here when your team adds them.'}</Empty>}/>
+}
+
+async function OwnAccountRows({listing,table,q,groups}:{listing:Promise<Listing>;table:TableState;q:string;groups:AccountGroup[]}) {
+  const {data,error}=await listing
+  const all=error ? [] : accountOptions.parse(data).accounts
+  const found=sortRows(all.filter(row=>row.name.toLowerCase().includes(q.toLowerCase())),table.sort,(row,key)=>key==='group' ? groupName(groups,row) : row.name)
+  const {rows,page}=slicePage(found,table.page,table.size)
+  return <DataTable label="Client accounts" anchor="account" table={{...table,page}} rows={rows} total={found.length} columns={ownAccountColumns(groups)}
+    failure={error && <LoadFailure what="Client accounts" error={error} from="Client accounts"/>}
+    empty={all.length ? noMatch : <Empty title="No assigned accounts">Accounts assigned to you will appear here.</Empty>}/>
+}
+
+function ownAccountColumns(groups:AccountGroup[]):Column<z.infer<typeof accountOptions>['accounts'][number]>[] {
+  return [
+    {label:'Account',sort:'name',cell:({name})=><bdi>{name}</bdi>},
+    {label:'Group',sort:'group',cell:row=><bdi>{groupName(groups,row)}</bdi>},
+  ]
+}
+
+function accountColumns({wid,groups,canEdit,canDelete,table,peak=1}:AccountAccess & {table:TableState;peak?:number}):Column<Account>[] {
+  return [
+    {label:'Account',sort:'name',cell:({name})=><bdi>{name}</bdi>},
+    {label:'Group',sort:'group',cell:row=><bdi>{groupName(groups,row)}</bdi>},
+    {label:'Assigned',sort:'people',cell:({people})=>people},
+    {label:'Hours (30 days)',sort:'seconds',cell:({seconds})=><span className={directory.hours}>{hours.format(seconds/3600)} h
+      <span aria-hidden="true"><span style={{width:seconds/peak*100+'%'}}/></span></span>},
+    {label:'Status',sort:'status',cell:({archived})=><span className={'badge '+(!archived?'badge-green':'')}>{archived?'Archived':'Active'}</span>},
+    {label:'Manage',wide:true,className:directory.manage,cell:row=><div className={directory.actions}>
+      {!row.archived && <Link prefetch={false} className={buttonVariants({variant:'outline',size:'lg'})}
+        aria-label={(canEdit?'Manage assignments for ':'View assignments for ')+row.name}
+        href={table.path+'?'+new URLSearchParams({...table.params,...(table.page>1 ? {page:String(table.page)} : {}),account:row.id})}><Users aria-hidden="true"/>Assignments</Link>}
+      {canEdit && <AccountEditor key={JSON.stringify([row.name,row.group,row.archived])} wid={wid} row={row} groups={groups}/>}
+      {canDelete && <DeleteRecordDialog kind="account" name={row.name} size="icon" description="Archive accounts with linked work from Edit to keep their history."
+        action={deleteDirectoryRecord.bind(null,wid,'account',row.id)}/>}
+    </div>},
+  ]
+}
+
+async function AccountAssignments({ctx,account,canEdit,returnTo}:{ctx:Context;account:Account;canEdit:boolean;returnTo:Record<string,string>}) {
+  const wid=ctx.workspace.id
+  const [result, departments] = await Promise.all([
     ctx.db.rpc('time_account_members', { wid, account: account.id }),
     ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid),
-  ]) : [null, null]
-  if (result?.error || departments?.error) throw new Error('Client account assignments are unavailable.')
-  const people = result ? accountMembers.parse(result.data) : []
-  const departmentNames = new Map(departments?.data?.map(({ code, name }) => [code, name]))
-  const departmentName = (code: string | null) => code ? departmentNames.get(code) ?? code : 'Unassigned'
-
-  return <>
-    <PageHeading title="Client accounts" description={canManage
-      ? 'Manage time logging access and compare hours over the last 30 days.'
-      : 'Accounts assigned to you for time logging.'} action={account || assigned
-        ? <Link className={buttonVariants({variant:'outline',size:'lg'})} href={back}>Back to accounts</Link>
-        : canEdit && groups.length ? <AccountEditor wid={wid} groups={groups}/> : undefined}/>
-    {!account && !assigned && ctx.role==='owner' && canDelete &&
-      <AccountGroupSettings wid={wid} groups={groups} open={query.manageGroups==='1'} needsMigration={needsMigration}/>}
-    {!canManage && <section id="account-directory" className={'panel '+directory.panel} aria-label="My client accounts">
-      {!assigned && own.length>0 && <DirectoryFilters path={path} kind="Account" q={filters.q} status=""/>}
-      {mine.length ? <ul className="queue-list">{mine.map(row => <li key={row.id} id={'account-'+row.id}>
-        <strong><bdi>{row.name}</bdi></strong><span className="badge">{row.groupName ?? groupNames.get(row.group)}</span>
-      </li>)}</ul> : own.length ? <Empty title="No matching accounts">Try another name or clear the search.</Empty>
-        : <Empty title="No assigned accounts">Accounts assigned to you will appear here.</Empty>}
-    </section>}
-    {account && <section className={'panel '+directory.panel} id="account-members" tabIndex={-1} aria-labelledby="account-members-title">
-      <header className="panel-header"><div><h2 id="account-members-title">Assignments for <bdi>{account.name}</bdi></h2>
-        <p>{people.filter(person=>person.assigned).length} of {people.length} eligible members assigned</p>
-      </div></header>
-      {people.length ? <table className={directory.records} role="table" aria-label="Account member assignments">
-        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Member</th>
-          <th role="columnheader" scope="col">Department</th>
-          <th role="columnheader" className={directory.end} scope="col">Time logging access</th></tr></thead>
-        <tbody role="rowgroup">{people.map(person => <tr role="row" key={person.id}>
-          <th scope="row" role="rowheader"><bdi>{person.email ?? 'Workspace member'}</bdi></th>
-          <td role="cell"><span className={directory.label} aria-hidden="true">Department</span>{departmentName(person.department)}</td>
-          <td role="cell" className={directory.manage}><div className={directory.actions}>
-            <span className={'badge '+(person.assigned?'badge-green':'')}>{person.assigned?'Assigned':'Unassigned'}</span>
-            {canEdit && <form action={accountAction.bind(null,wid,'assign',account.id)} aria-label={'Time logging access for '+(person.email ?? 'workspace member')}>
-              <input type="hidden" name="member" value={person.id}/>
-              <input type="hidden" name="q" value={filters.q}/>
-              <input type="hidden" name="status" value={filters.status}/>
-              {person.assigned ? <ConfirmAction label="Remove assignment" name="assigned" value="no"
-                description={<>Remove time logging access for <bdi>{person.email ?? 'this member'}</bdi> on <bdi>{account.name}</bdi>?</>}/>
-                : <Submit secondary name="assigned" value="yes">Assign member</Submit>}
-            </form>}
-          </div></td>
-        </tr>)}</tbody></table> : <Empty title="No eligible members">No workspace members are eligible for this account.</Empty>}
-    </section>}
-    {canManage && !account && <section className={'panel '+directory.panel} id="account-directory" tabIndex={-1} aria-label="Account directory">
-      {rows.length>0 && <DirectoryFilters path={path} kind="Account" statuses={accountStatuses} {...filters}/>}
-      {visible.length ? <table className={directory.records} role="table" aria-label="Client accounts">
-        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Account</th>
-          <th role="columnheader" scope="col">Group</th><th role="columnheader" scope="col">Assigned</th>
-          <th role="columnheader" scope="col">Hours (30 days)</th><th role="columnheader" scope="col">Status</th>
-          <th role="columnheader" className={directory.end} scope="col">Manage</th></tr></thead>
-        <tbody role="rowgroup">{visible.map(row=><tr role="row" key={row.id}>
-          <th role="rowheader" scope="row"><bdi>{row.name}</bdi></th>
-          <td role="cell"><span className={directory.label} aria-hidden="true">Group</span><bdi>{row.groupName ?? groupNames.get(row.group)}</bdi></td>
-          <td role="cell" className={directory.number}>{row.people}<span aria-hidden="true" className={directory.label}> assigned</span></td>
-          <td role="cell" className={directory.number}>
-            <span className={directory.hours}>{hours.format(row.seconds/3600)} h
-              <span aria-hidden="true"><span style={{width:row.seconds/peak*100+'%'}}/></span>
-            </span>
-          </td>
-          <td role="cell"><span className={'badge '+(!row.archived?'badge-green':'')}>{row.archived?'Archived':'Active'}</span></td>
-          <td role="cell" className={directory.manage}><div className={directory.actions}>
-            {!row.archived && <Link prefetch={false} className={buttonVariants({variant:'outline',size:'lg'})}
-              aria-label={(canEdit?'Manage assignments for ':'View assignments for ')+row.name}
-              href={path+'?'+new URLSearchParams({...filters.params,account:row.id})}><Users aria-hidden="true"/>Assignments</Link>}
-            {canEdit && <AccountEditor key={JSON.stringify([row.name,row.group,row.archived])} wid={wid} row={row} groups={groups}/>}
-            {canDelete && <DeleteRecordDialog kind="account" name={row.name} size="icon" description="Archive accounts with linked work from Edit to keep their history."
-              action={deleteDirectoryRecord.bind(null,wid,'account',row.id)}/>}
-          </div></td>
-        </tr>)}</tbody>
-      </table> : rows.length ? <Empty title="No matching accounts">Try another name or clear the filters.</Empty>
-        : <Empty title="No client accounts yet">{canEdit ? 'Add an account to assign staff and track their time.' : 'Accounts will appear here when your team adds them.'}</Empty>}
-    </section>}
-  </>
+  ])
+  if (result.error || departments.error) throw new Error('Client account assignments are unavailable.')
+  const people = accountMembers.parse(result.data)
+  const departmentNames = new Map(departments.data.map(({ code, name }) => [code, name]))
+  return <section className="panel" id="account-members" tabIndex={-1} aria-labelledby="account-members-title">
+    <header className="panel-header"><div><h2 id="account-members-title">Assignments for <bdi>{account.name}</bdi></h2>
+      <p>{people.filter(person=>person.assigned).length} of {people.length} eligible members assigned</p>
+    </div></header>
+    {people.length ? <FixedTable label="Account member assignments">
+      <thead><tr><th scope="col">Member</th><th scope="col">Department</th><th className={directory.manage} scope="col">Time logging access</th></tr></thead>
+      <tbody>{people.map(person => <tr key={person.id}>
+        <th scope="row"><bdi>{person.email ?? 'Workspace member'}</bdi></th>
+        <td>{person.department ? departmentNames.get(person.department) ?? person.department : 'Unassigned'}</td>
+        <td className={directory.manage}><div className={directory.actions}>
+          <span className={'badge '+(person.assigned?'badge-green':'')}>{person.assigned?'Assigned':'Unassigned'}</span>
+          {canEdit && <form action={accountAction.bind(null,wid,'assign',account.id)} aria-label={'Time logging access for '+(person.email ?? 'workspace member')}>
+            <input type="hidden" name="member" value={person.id}/>
+            {Object.entries(returnTo).map(([name,value])=>value && <input key={name} type="hidden" name={name} value={value}/>)}
+            {person.assigned ? <ConfirmAction label="Remove assignment" name="assigned" value="no"
+              description={<>Remove time logging access for <bdi>{person.email ?? 'this member'}</bdi> on <bdi>{account.name}</bdi>?</>}/>
+              : <Submit secondary name="assigned" value="yes">Assign member</Submit>}
+          </form>}
+        </div></td>
+      </tr>)}</tbody></FixedTable> : <Empty title="No eligible members">No workspace members are eligible for this account.</Empty>}
+  </section>
 }

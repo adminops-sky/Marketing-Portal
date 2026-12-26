@@ -4,10 +4,12 @@ import { providerConfig } from './assistant-provider'
 import { editable } from './journey'
 import { canonicalAppOrigin } from '@/lib/config'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
+import { Pagination } from '@/components/pagination'
+import { pageSize, slicePage } from '@/lib/page-size'
 import type { LoadError } from '@/lib/load-problem'
 import type { WorkspaceSession } from './access'
 import { crmViews, type CrmPage } from './pages'
@@ -20,7 +22,7 @@ import type { IntakeData } from './intake-types'
 import { SalesReports } from './reports'
 import { Targets } from './targets'
 import { Automation } from './automation'
-import type { Filter } from './filters'
+import { filterQuery, type Filter } from './filters'
 import { SalesDesk } from './sales-desk'
 import { SocialPage } from './social-page'
 import { WhatsappSettings } from './whatsapp-settings'
@@ -34,14 +36,20 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const { db, user, workspace } = ctx
   const wid = workspace.id
   const { label, description } = crmViews[page]
+  const size = pageSize(filter.size)
+  const path = '/w/'+wid+'/'+crmViews[page].path
+  const pager = (total:number,current:number) => <Pagination label={label+' pages'} page={current} total={total} size={size}
+    href={n=>path+filterQuery({size:filter.size},n-1)} sizeHref={n=>path+filterQuery({size:String(n)})}/>
   const heading = <PageHeading title={label} description={description}/>
   const failure = (...results:({error:LoadError} | null | undefined)[]) =>
     <>{heading}<LoadFailure what={label} from={'CRM '+page} error={results.find(result=>result?.error)?.error}/></>
   if (page==='crmDeleted' || (page==='crmLeads' && viewer.scope==='none')) {
     if (lead !== undefined) notFound()
     const deleted=page==='crmDeleted'
-    const {data,error}=await db.rpc('crm_recycle',{wid,cmd:{kind:deleted?'deleted':'active',term,page:index}})
+    const {data,error}=await db.rpc('crm_recycle',{wid,cmd:{kind:deleted?'deleted':'active',term,page:index,size}})
     if (error || !data || !('rows' in data)) return failure({error})
+    // The last lead of the last page was restored or deleted.
+    if (index && !data.rows.length) redirect(path+filterQuery({q:term,size:filter.size}))
     return <>{deleted ? heading : <PageHeading title="Leads" description="Manage inquiries by reference, source and group. Contact details are hidden for this role."/>}
       <LeadRecovery {...{wid,deleted,term,index,data}} contacts={viewer.permissions.includes('contacts')}/></>
   }
@@ -64,7 +72,9 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     if (lead !== undefined) notFound()
     const settings = await db.rpc('crm_settings', { wid })
     if (settings.error || !settings.data) return failure(settings)
-    return <>{heading}<CrmSettings wid={wid} user={user} data={settings.data} page={page}/></>
+    const history=page==='crmHistory' ? settings.data.history : []
+    const {rows,page:current}=slicePage(history,index+1,size)
+    return <>{heading}<CrmSettings wid={wid} user={user} data={{...settings.data,history:rows}} page={page}/>{pager(history.length,current)}</>
   }
 
   if (lead !== undefined && (typeof lead !== 'string' || !z.uuid().safeParse(lead).success || viewer.scope === 'none')) notFound()
@@ -95,11 +105,11 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const intakePage = capture || routing || imports
   const optionsOnly=workflow || imports || routing
   const [desk, detail, queue, intake, options, targets] = await Promise.all([
-    capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page,filter,page_index:index}),
+    capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page,filter:{...filter,size:String(size)},page_index:index}),
     lead ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
     today && viewer.mode==='queue' && viewer.permissions.includes('claim') ? db.rpc('crm_queue', {wid}) : null,
     intakePage || today || (!workflow && viewer.permissions.includes('assign'))
-      ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary'}}) : null,
+      ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary',...(page==='crmBatches' && {index,size})}}) : null,
     optionsOnly ? db.rpc('crm_workflow_options',{wid}) : null,
     today ? db.rpc('crm_targets',{wid,cmd:{kind:'data'}}) : null,
   ])
@@ -112,7 +122,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (intakePage && (!data || intake?.error)) return failure(intake)
   if (capture && data) return <>{heading}<Capture origin={canonicalAppOrigin()} {...{wid,page,data}}/></>
-  if (desk?.error?.code==='23514') return <>{heading}<div className="panel grid gap-2 p-4" role="alert">
+  if (desk?.error?.code==='23514' && Object.keys(filter).length) return <>{heading}<div className="panel grid gap-2 p-4" role="alert">
     <p>One of these filters is not valid.</p><Link className="quiet-link" href={'/w/'+wid+'/'+crmViews[page].path}>Clear filters</Link></div></>
   const settings=options?.data??desk?.data
   if (!settings || options?.error || desk?.error || detail?.error || queue?.error) return failure(options,desk,detail,queue)
@@ -121,7 +131,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     return <>{heading}<Routing {...{wid,page,group,data}} config={settings.config}/></>
   }
   if (routing) return failure(intake)
-  if (imports) return <>{heading}<Imports key={wid+page} {...{wid,page}} data={data!} config={settings.config}/></>
+  if (imports) return <>{heading}<Imports key={wid+page} {...{wid,page}} data={data!} config={settings.config}/>{page==='crmBatches' && pager(data!.total ?? 0,index+1)}</>
   if (capture) return failure(intake)
   if (workflow) {
     return <>{heading}<WorkflowSettings wid={wid} page={page} config={settings.config} roles={settings.roles}/></>

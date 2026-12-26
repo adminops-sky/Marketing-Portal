@@ -166,6 +166,16 @@ begin
     or public.command_center_search_tasks(wid,null,'all',1,today-1,today-1,null,null,false,'Member')->>'total' is distinct from '0'
     or public.command_center_search_tasks(wid,null,'all',1,today,today,null,null,false,'%')->>'total' is distinct from '0'
     then raise exception 'Task title search bypassed date, literal text or duration bounds'; end if;
+  if public.command_center_search_tasks(wid,null,'all',1,today,today,null,null,false,null)
+      is distinct from public.command_center_period_tasks(wid,null,'all',1,today,today)
+    or public.command_center_search_tasks(wid,null,'all',1,today,today,null,null,false,null,1,'title')->'rows'->0
+      is distinct from public.command_center_search_tasks(wid,null,'all',2,today,today,null,null,false,null,1,'-title')->'rows'->0
+    or public.command_center_search_tasks(wid,null,'all',1,today,today,null,null,false,null,1,'-seconds')#>>'{rows,0,seconds}' is distinct from '5400'
+    then raise exception 'Assignments without a search, page size or order'; end if;
+  begin
+    perform public.command_center_search_tasks(wid,null,'all',1,today,today,null,null,false,null,5000);
+    raise exception 'Assignment page size accepted';
+  exception when invalid_parameter_value then null; end;
   begin
     perform public.command_center_search_tasks(outside,null,'all',1,today,today,null,null,false,'Outside');
     raise exception 'Task title search opened another workspace';

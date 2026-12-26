@@ -16,10 +16,7 @@
 .coverage div { display:flex; align-items:baseline; flex-wrap:wrap; gap:.15rem .5rem; }
 .coverage dt { color:var(--muted-text); font-size:.8rem; }
 .coverage dd { order:-1; margin:0; font-size:.92rem; font-weight:650; font-variant-numeric:tabular-nums; }
-.voice :is(td,th) { vertical-align:top; }
-.voice .mentions, .share { font-variant-numeric:tabular-nums; }
-.share { inline-size:23%; min-inline-size:5rem; }
-.share strong { color:var(--text); }
+.voice :is(td,th),.voice tr::before { vertical-align:top; }
 .brandShares { display:grid; gap:1rem; padding:0 1rem 1.25rem; font-size:.875rem; }
 .brandShares li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.375rem 1rem; overflow-wrap:anywhere; }
 .brandShares span { font-variant-numeric:tabular-nums; color:var(--muted-text); }
@@ -30,9 +27,8 @@
 .evidenceLinks a:hover, .evidenceLinks a:focus-visible { color:var(--text); text-decoration:underline; }
 .evidenceLinks strong { color:var(--text); font-variant-numeric:tabular-nums; }
 .noEvidence { color:var(--muted-text); font-size:.8rem; font-weight:400; }
-.mobileEvidence { display:none; }
 .methodology { border-block-start:1px solid var(--line); padding:.75rem 1rem; }
-.methodology summary, .mobileEvidence summary { cursor:pointer; color:var(--primary); font-size:.83rem; font-weight:600; }
+.methodology summary { cursor:pointer; color:var(--primary); font-size:.83rem; font-weight:600; }
 .methodology p { margin:.55rem 0 0; max-inline-size:75ch; }
 .postFooter {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
@@ -47,11 +43,4 @@
 .reviewEvidence:hover { background-color:color-mix(in oklab, var(--primary), var(--foreground) 8%); }
 @media (pointer:coarse) {
   .postControls :is(a,button) { min-block-size:2.75rem; }
-}
-@media (max-width:767px) {
-  .voice .desktopEvidence { display:none; }
-  .voice :is(th,td) { padding-inline:.7rem; }
-  .mobileEvidence { display:block; margin-block-start:.35rem; font-weight:400; }
-  .mobileEvidence > div { margin-block-start:.5rem; }
-  .mobileEvidence > div > span { font-size:.75rem; font-weight:600; }
 }

@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { StarRating } from '@/components/star-rating'
 import { AssigneeProgressChart, type AssigneeProgressRow } from './assignee-progress-chart'
 import { TaskDistribution } from './task-review-summary'
@@ -9,7 +10,11 @@ export function TaskProgress({ rows, mine, person }: { rows:AssigneeProgressRow[
     rated:total.rated+row.rated, points:total.points+row.rating_points,
   }),{active:0,review:0,finished:0,rated:0,points:0})
 
-  return <section className={`panel ${styles.progress}`} aria-label={mine ? 'My task progress' : 'Team task progress'}>
+  const count=(value:number,label:string)=><span><strong>{value.toLocaleString('en-GB')}</strong> {label}</span>
+  return <section className={`panel ${styles.progress}`} aria-label={mine ? 'My task progress' : 'Team task progress'}><details>
+    <summary>Task progress
+      <span className={styles.progressCounts}>{count(totals.active,'active')}{count(totals.review,'in review')}{count(totals.finished,'approved or completed')}</span>
+      <ChevronDown size={15} aria-hidden="true"/></summary>
     <div className={styles.summary}>
       <div className={styles.assignmentSummary}>
         <p>{mine ? 'My assignments' : person ? 'Selected assignments' : 'Team assignments'} · All dates</p>
@@ -21,5 +26,5 @@ export function TaskProgress({ rows, mine, person }: { rows:AssigneeProgressRow[
       <h2 className="border-t px-4 pt-3 text-sm font-semibold">Progress by assignee</h2>
       <AssigneeProgressChart key={person??'team'} rows={rows} person={person}/>
     </>}
-  </section>
+  </details></section>
 }

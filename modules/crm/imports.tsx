@@ -33,7 +33,7 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
     setError('')
     start(async()=>{
       try { await task() }
-      catch (e) { setError(e instanceof Error ? e.message : 'Could not load the source. Try again.') }
+      catch (e) { setError(e instanceof Error && !(e instanceof TypeError) ? e.message : 'Could not load the source. Try again.') }
     })
   }
   function switchMode(enabled:boolean) {
@@ -230,7 +230,7 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
         if (!response.result || response.error) throw Error(response.error ?? 'Could not check this batch.')
         if (confirm) confirmSaved('Import processed. Review the results below.')
         setReview({batch,rows,saved:confirm,results:response.result.rows.map((result,i)=>({...result,input:{...rows[i],...result.input}}))})
-      } catch (e) { setError(e instanceof Error ? e.message : 'Connection interrupted. Retry this batch.') }
+      } catch (e) { setError(e instanceof Error && !(e instanceof TypeError) ? e.message : 'Connection interrupted. Retry this batch.') }
     })
   }
   if (running) return <ImportRun {...{wid,source,account,table}} close={close}

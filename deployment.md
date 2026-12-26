@@ -142,7 +142,7 @@ Use this to try the portal without Supabase, Docker or any key. It holds invente
 Good to know:
 - It uses ports **3226** (portal) and **54338** (database). It can run next to `npm run dev` on port 3000. If a port is taken, stop the other program first.
 - It never uses the hosted project: keys found in your `.env` files are blanked for this process.
-- Saving a code change reloads the page. After a change in `supabase/migrations/` or `tests/local/`, stop and start it again.
+- Saving a code change reloads the page. A change in `supabase/migrations/`, `tests/seed/` or `tests/local/demo.sql` loads the sample data again and keeps you signed in, but erases your test changes. After a change to another file in `tests/local/`, stop and start it again.
 - These parts need real services and do not work here: email, file and photo uploads, live updates without a refresh, Google, Meta, TikTok, WhatsApp and AI.
 - Never put this server on the internet. Its accounts and password are public.
 

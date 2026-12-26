@@ -6,6 +6,7 @@ import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
+import { connectionLost } from '@/lib/connection-lost'
 import type { PermissionGroup } from '@/lib/access-contracts'
 import { AssigneePicker, type AssigneeOption } from '@/modules/workspace/assignee-picker'
 import { roleHasNoDepartment } from '@/modules/workspace/contracts'
@@ -164,5 +165,6 @@ export function WorkspaceInvitationForm({workspaces,selected,query,hasMore,choic
 }
 
 async function submitInvitation(form:FormData) {
-  return {workspace:form.get('workspace'),email:form.get('email'),state:await inviteFromPlatform('staff',{},form)}
+  return {workspace:form.get('workspace'),email:form.get('email'),
+    state:await inviteFromPlatform('staff',{},form).catch((error):Awaited<ReturnType<typeof inviteFromPlatform>>=>({error:connectionLost(error)}))}
 }

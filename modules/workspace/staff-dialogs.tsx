@@ -1,11 +1,12 @@
 'use client'
 
+import { useFormAction } from '@/hooks/use-form-action'
 import type { PermissionGroup } from '@/lib/access-contracts'
 import { GroupChoices } from './permission-group-controls'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Dialog } from '@base-ui/react/dialog'
 import { KeyRound, UserCog, UserPlus, X } from 'lucide-react'
-import { useActionState, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
@@ -68,7 +69,7 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   groups?:PermissionGroup[]; groupNotice?:ReactNode; owner?:boolean
   workspace: string; roles: BuiltinRoleOption[]; departments: Department[]; managers:(AssigneeOption & {role:string;department?:string|null})[]; allowSuperAdmin:boolean
 }) {
-  const [state, action] = useActionState(inviteStaff.bind(null,workspace),{})
+  const [state, action] = useFormAction(inviteStaff.bind(null,workspace),{})
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [title, setTitle] = useState('')
@@ -131,7 +132,7 @@ export function StaffAccessDialog({ workspace, member, memberName, memberRole, c
   workspace: string; member: string; memberName: string; memberRole: string; memberDepartment: string;
   customRole?: RoleOption; customRoles?: RoleOption[]; roles: BuiltinRoleOption[]; departments: Department[]; allowSuperAdmin:boolean
 }) {
-  const [state, action] = useActionState(updateMemberRole.bind(null,workspace),{})
+  const [state, action] = useFormAction(updateMemberRole.bind(null,workspace),{})
   const [role, setRole] = useState(customRole?.role_id ?? memberRole)
   const [department, setDepartment] = useState(memberDepartment)
 
@@ -150,7 +151,7 @@ export function StaffAccessDialog({ workspace, member, memberName, memberRole, c
 }
 
 export function StaffPasswordResetDialog({ workspace, member, email }: { workspace: string; member: string; email: string }) {
-  const [state, action] = useActionState(sendStaffPasswordReset.bind(null, workspace, member, email), {})
+  const [state, action] = useFormAction(sendStaffPasswordReset.bind(null, workspace, member, email), {})
 
   return <StaffDialog title="Send password reset link" description={'Send a link to '+email+' so they can choose a new password.'}
     label={<><KeyRound aria-hidden="true"/>Send reset link</>} accessibleLabel={'Send password reset link to '+email}>

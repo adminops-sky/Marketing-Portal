@@ -1,3 +1,4 @@
+import { FixedTable } from '@/components/data-table'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
@@ -40,7 +41,7 @@ export async function WorkingHours({ctx,query,today}:{
   const scheduled = query.days==='working'
   const {data,error} = await ctx.db.rpc('working_hours',{wid,anchor_day:anchor,period_unit:unit,scheduled_only:scheduled})
   const period = data?.[0]
-  return <section id="working-hours" tabIndex={-1} aria-labelledby="hours-title" className={'panel '+styles.directory+' '+styles.hours}>
+  return <section id="working-hours" tabIndex={-1} aria-labelledby="hours-title" className="panel">
     <header className="panel-header">
       <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-labelledby="hours-title">
         <span id="hours-title">Working hours</span>
@@ -59,29 +60,25 @@ export async function WorkingHours({ctx,query,today}:{
       {query.target==='saved' && <p role="status" className="notice success">Weekly target saved.</p>}
       {error ? <p role="alert" className="p-4">Working hours could not load. Refresh to retry.</p>
         : !data.length ? <p className="p-4">No members in this time report.</p> :
-        <div className={styles.scrollTable} role="region" aria-label="Working hours by member" tabIndex={0}>
-          <table className="tabular-nums" role="table">
-            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Member</th><th scope="col" role="columnheader">Logged</th><th scope="col" role="columnheader">Target days</th><th scope="col" role="columnheader">Target</th><th scope="col" role="columnheader">Progress</th><th scope="col" role="columnheader">Balance</th>
-              {unit==='week' && <th scope="col" role="columnheader">Schedule</th>}</tr></thead>
-            <tbody role="rowgroup">{data.map(row=>{
+        <FixedTable label="Working hours by member">
+            <thead><tr><th scope="col">Member</th><th scope="col">Logged</th><th scope="col">Target days</th><th scope="col">Target</th><th scope="col">Progress</th><th scope="col">Balance</th>
+              {unit==='week' && <th scope="col">Schedule</th>}</tr></thead>
+            <tbody>{data.map(row=>{
               const target = row.target_hours
               const balance = target===null ? null : row.planned_seconds-Math.round(target*3600)
               const percent = target ? Math.round(row.planned_seconds/(target*36)) : null
-              return <tr key={row.member_id} role="row">
-                <th scope="row" role="rowheader"><bdi>{row.member_name}</bdi></th>
-                <td role="cell"><span className={styles.hoursLabel} aria-hidden="true">Logged</span>{hours(row.logged_seconds)}</td>
-                <td role="cell"><span className={styles.hoursLabel} aria-hidden="true">Target days</span>{row.planned_days}</td>
-                <td role="cell"><span className={styles.hoursLabel} aria-hidden="true">Target</span>{target===null?'Unset':hourFormat.format(target)+' h'}</td>
-                <td role="cell"><span className={styles.hoursLabel} aria-hidden="true">Progress</span>
-                  {percent===null?'—':<span className={styles.hoursProgress}>
+              return <tr key={row.member_id}>
+                <th scope="row"><bdi>{row.member_name}</bdi></th>
+                <td>{hours(row.logged_seconds)}</td>
+                <td>{row.planned_days}</td>
+                <td>{target===null?'Unset':hourFormat.format(target)+' h'}</td>
+                <td>{percent===null?'—':<span className={styles.hoursProgress}>
                     <meter aria-hidden="true" max={100} value={Math.min(percent,100)}/>{percent}%
                   </span>}
                 </td>
-                <td role="cell" className={styles.balance}><span className={styles.hoursLabel} aria-hidden="true">Balance</span>
-                  {balance===null?'—':balance===0?'Met':hours(Math.abs(balance))+(balance>0?' overtime':' remaining')}
+                <td>{balance===null?'—':balance===0?'Met':hours(Math.abs(balance))+(balance>0?' overtime':' remaining')}
                 </td>
-                {unit==='week' && <td role="cell" className={styles.schedule}>
-                  <span className={styles.hoursLabel} aria-hidden="true">Schedule</span>
+                {unit==='week' && <td>
                   <span className="block text-xs">{row.working_days.map(day=>weekdays[day].slice(0,3)).join(', ')}</span>
                   {row.can_plan && <DetailSheet title="Weekly target" label={target===null?'Set target':'Edit target'} triggerSize="sm"
                     description={row.member_name+' · '+formatPortalDate(row.first_day)+' – '+formatPortalDate(row.last_day)}>
@@ -97,8 +94,7 @@ export async function WorkingHours({ctx,query,today}:{
                 </td>}
               </tr>
             })}</tbody>
-          </table>
-        </div>}
+          </FixedTable>}
       <p className="panel-footer">Logged hours include stopped entries. Progress compares hours in scheduled weeks with targets prorated by working day. Unscheduled weeks default to Sunday–Thursday.</p>
   </section>
 }

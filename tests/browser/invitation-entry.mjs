@@ -84,3 +84,32 @@ test('sign-in checks fields, keeps the email after a refusal and never says whic
     assert.deepEqual(answers.slice(0,2),answers.slice(2))
   } finally {await browser.close()}
 })
+
+test('a dropped connection keeps the sign-in form, and signing out offline says so',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const page=await browser.newPage()
+    page.setDefaultTimeout(8000)
+    await page.goto(new URL('/login',origin).href)
+    const submit=page.getByRole('button',{name:'Sign in',exact:true})
+    await page.locator('#login-email').fill('platform-portal@fixture.test')
+    await page.locator('#login-password').fill('local-search-fixture-password')
+    await page.context().setOffline(true)
+    await submit.click()
+    await page.locator('main [data-slot=alert]').getByText('Connection lost.').waitFor()
+    assert.equal(await page.locator('#login-email').inputValue(),'platform-portal@fixture.test')
+    await page.context().setOffline(false)
+    await page.locator('#login-password').fill('local-search-fixture-password')
+    await submit.click()
+    await page.waitForURL(url=>url.pathname!=='/login')
+    await page.goto(new URL('/platform',origin).href)
+    await page.getByRole('button',{name:'Account menu'}).click()
+    await page.context().setOffline(true)
+    await page.getByRole('menuitem',{name:'Sign out'}).click()
+    await page.locator('[data-sonner-toast]').getByText('Connection lost.').waitFor()
+    await page.context().setOffline(false)
+    await page.getByRole('button',{name:'Account menu'}).click()
+    await page.getByRole('menuitem',{name:'Sign out'}).click()
+    await page.waitForURL(url=>url.pathname==='/login')
+  } finally {await browser.close()}
+})

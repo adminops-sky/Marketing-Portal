@@ -1,8 +1,9 @@
 'use client'
 
-import { useActionState, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useFormAction } from '@/hooks/use-form-action'
 import { createWorkspace } from './auth/actions'
 import styles from './workspace-creation.module.css'
 
@@ -11,7 +12,7 @@ export function WorkspaceCreationForm() {
   const [name, setName] = useState('')
   const [invalid, setInvalid] = useState(false)
   const [showServerError, setShowServerError] = useState(true)
-  const [state, action, pending] = useActionState(createWorkspace, {})
+  const [state, action, pending] = useFormAction(createWorkspace, {})
   const fieldError = invalid ? 'Enter a workspace name.' : showServerError && !pending ? state.fieldError : undefined
 
   return <form action={action} noValidate className={styles.form} onSubmit={event => {

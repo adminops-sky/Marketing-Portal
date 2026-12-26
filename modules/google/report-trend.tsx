@@ -1,5 +1,6 @@
 "use client";
 
+import { FixedTable } from "@/components/data-table";
 import { trendCurve } from "@/lib/trend-curve";
 import { useState } from "react";
 import { ChevronDown, TrendingDown, TrendingUp } from "lucide-react";
@@ -254,13 +255,7 @@ export function GoogleReportTrend({
             <summary>
               <ChevronDown size={15} aria-hidden="true" /> View daily values
             </summary>
-            <div
-              className={styles.tableScroll}
-              role="region"
-              aria-label="Daily trend values"
-              tabIndex={0}
-            >
-              <table>
+              <FixedTable label="Daily trend values">
                 <caption className="sr-only">
                   Daily {metricLabel.toLowerCase()} by comparable day
                 </caption>
@@ -306,8 +301,7 @@ export function GoogleReportTrend({
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+              </FixedTable>
           </details>
         </>
       )}

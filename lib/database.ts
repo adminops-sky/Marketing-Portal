@@ -113,12 +113,12 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       portal_search_entities: { Args:{wid:string;query_text:string;search_kind:string;result_limit:number;result_offset:number};
         Returns:{entity_kind:string;entity_id:string;title:string}[] }
       time_log_duration: { Args:{wid:string;period_code:string;scope_code:string;kind_filter:string;status_filter:string;
-        page_number:number;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number}; Returns:Json }
+        page_number:number;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number;sort_by?:string}; Returns:Json }
       tasks_with_logged_time: { Args:{wid:string;department:string|null;person:string|null;task:string|null;period_code:string;
         status_filter:string;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean};
         Returns:(Database['public']['Tables']['tasks']['Row'] & {logged_seconds:number|null})[] }
       task_time_duration: { Args:{wid:string;period_code:string;scope_code:string;status_filter:string;page_number:number;
-        min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number}; Returns:Json }
+        min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number;sort_by?:string}; Returns:Json }
       enqueue_staff_invitation_delivery: { Args:{wid:string;invite_code:string;sealed:string}; Returns:boolean }
       claim_staff_invitation_deliveries: { Args:Record<never,never>; Returns:{
         id:string;lease:string;recipient:string;sealed:string;digest:string;attempts:number
@@ -126,9 +126,9 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       complete_staff_invitation_delivery: { Args:{job:string;claim:string;result:string;delay_seconds:number|null}; Returns:boolean }
       reserve_staff_invitation_delivery: { Args:{wid:string;invite_code:string}; Returns:{delivery_id:string;recipient:string}[] }
       finish_staff_invitation_delivery: { Args:{delivery:string;result:string}; Returns:undefined }
-      platform_pending_invitations: { Args:{wid:string|null;stage:string;search_text:string;page_number:number}; Returns:{
+      platform_pending_invitations: { Args:{wid:string|null;stage:string;search_text:string;page_number:number;page_size?:number}; Returns:{
         invitation_id:string; workspace_id:string; workspace_name:string; email:string; member_role:string
-        invited_at:string|null; expires_at:string; onboarding:string; delivery:string; can_resend:boolean
+        invited_at:string|null; expires_at:string; onboarding:string; delivery:string; can_resend:boolean; total:number
       }[] }
       cancel_pending_invitations: { Args:{requested:{wid:string;target:string;expiry:string}[]}; Returns:number }
       manage_pending_invitation: { Args:{wid:string;target:string;expected_expiry:string;operation:'cancel'|'resend'}; Returns:string }
@@ -136,11 +136,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       command_center_period_analytics: { Args: { wid:string; period_unit:string; anchor_day:string }; Returns:Json }
       dashboard_listening_activity: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
       command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
-      command_center_duration_tasks: { Args:{wid:string;person:string|null;stage:string;page_number:number;from_day:string;to_day:string;
-        min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean}; Returns:Json }
       command_center_search_tasks: { Args:{wid:string;person:string|null;stage:string;page_number:number;from_day:string;to_day:string;
-        min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;query_text:string}; Returns:Json }
-      command_center_period_tasks: { Args: { wid:string; person:string|null; stage:string; page_number:number; from_day:string; to_day:string }; Returns:Json }
+        min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;query_text:string|null;page_size:number;sort_by:string}; Returns:Json }
       mission_control_period: { Args:{wid:string;only_mine:boolean;show_tasks:boolean;show_time:boolean;from_day:string;to_day:string}; Returns:Json }
       management_advisor_period: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
       command_center_task_page: { Args: { wid:string; person:string|null; stage:string; page_number:number }; Returns:Json }
@@ -279,7 +276,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       }
       current_account_display_name: { Args: Record<PropertyKey, never>; Returns: string }
       my_account_approval: { Args: Record<PropertyKey, never>; Returns: 'missing' | 'pending' | 'approved' | 'password-required' | 'disabled' }
-      pending_account_approvals: { Args: { page_offset: number }; Returns: {
+      pending_account_approvals: { Args: { page_offset: number; page_size?: number }; Returns: {
         user_id: string; email: string; requested_at: string; email_confirmed: boolean; total: number
       }[] }
       platform_user_events: {
@@ -287,7 +284,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Returns: { event_id: number; happened_at: string; event_code: string; actor_email: string | null;
           user_email: string | null; same_user: boolean; workspace_name: string | null }[]
       }
-      platform_user_log_page: { Args:{category:string;person:string;before_event:number|null;removed:boolean;from_day:string|null;to_day:string|null};
+      platform_user_log_page: { Args:{category:string;person:string;before_event:number|null;removed:boolean;from_day:string|null;to_day:string|null;page_size?:number};
         Returns:{total:number;items:ApplicationDatabase['public']['Functions']['platform_user_log_view']['Returns'];
           days?:{day:string;kind:'sign-in'|'account'|'staff'|'work';events:number}[]} }
       platform_user_log_view: {

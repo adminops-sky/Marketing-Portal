@@ -4,47 +4,6 @@
   align-items:center;
   gap:.5rem;
 }
-.directory {
-  min-width:0;
-  overflow:hidden;
-}
-:global(.workspace-content):has(.directory) {
-  margin-block:0;
-}
-.scrollTable {
-  overflow-x:auto;
-}
-.scrollTable:focus-visible {
-  outline-offset:-2px;
-}
-.directory table {
-  min-width:38rem;
-}
-.directory table th,.directory table td {
-  padding-block:.65rem;
-  vertical-align:middle;
-  overflow-wrap:anywhere;
-}
-.directory thead th {
-  border-top:1px solid var(--line);
-}
-.directory tbody tr:hover {
-  background:color-mix(in oklab,var(--surface) 70%,var(--tint));
-}
-.directory :is(th,td).numeric {
-  text-align:end;
-  font-variant-numeric:tabular-nums;
-  white-space:nowrap;
-}
-.directory :is(th,td).end {
-  text-align:end;
-}
-.end .rowActions {
-  justify-content:end;
-}
-.directory .rowActions button,.directory .rowActions a {
-  min-height:2.25rem;
-}
 .panelStack {
   display:grid;
   grid-template-columns:minmax(0,1fr);
@@ -112,10 +71,7 @@
   min-width:0;
   overflow-wrap:anywhere;
 }
-.groupPanel {
-  scroll-margin-top:1rem;
-  margin-block-end:1rem;
-}
+.groupPanel { scroll-margin-top:1rem; }
 .groupPanel[open] > summary svg {
   rotate:180deg;
 }
@@ -222,12 +178,8 @@
 .approvalTrack { background:var(--border); block-size:.625rem; overflow:hidden; }
 .approvalTrack span { display:block; block-size:100%; background:var(--primary); }
 @media (min-width:640px) { .approval .logStats div:last-child { margin-inline-start:auto; } }
-.logTools {
-  display:grid; grid-template-columns:minmax(0,1fr) auto;
-  align-items:end; gap:.5rem; inline-size:min(100%,18rem);
-}
-.filterActions { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; }
-.logTools :is(a,button),.filterActions :is(a,button) { min-block-size:var(--control-height); }
+.logTools { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; }
+.logTools :is(a,button) { min-block-size:var(--control-height); }
 .periodNote { margin-block-start:.25rem; font-size:.8125rem; color:var(--muted-text); }
 .timeSummary dd > span { display:flex; margin-block-start:.25rem; }
 .logStats {
@@ -242,10 +194,6 @@
 }
 .logStats dt { font-size:.75rem; color:var(--muted-text); }
 .logStats dd { margin:0; font-size:1.125rem; font-weight:600; font-variant-numeric:tabular-nums; }
-.timeLog :global(.pagination) {
-  margin:0;
-  padding-inline:1rem;
-}
 .timeFilters {
   display:flex;
   flex-wrap:wrap;
@@ -255,11 +203,9 @@
   padding:.75rem 1rem;
 }
 .timeFilters > :global(.field), .durationBound { flex:1 1 min(100%,9rem); min-inline-size:0; }
-.filterActions { flex:0 0 auto; max-inline-size:100%; }
 @media (max-width:36rem) {
   .logTools { inline-size:100%; }
-  .filterActions { flex-basis:100%; }
-  .logTools :is(a,button),.filterActions :is(a,button) { min-block-size:2.75rem; }
+  .logTools :is(a,button) { min-block-size:2.75rem; }
 }
 .durationBound small { display:block; margin-block-start:.25rem; }
 .bulkBar {
@@ -288,42 +234,15 @@
   flex:0 1 auto;
   min-width:0;
 }
-.selectionCell {
-  width:1%;
-  white-space:nowrap;
-}
-.selectionCell input {
-  display:block;
-}
+.entryWork { display:flex; align-items:flex-start; gap:.625rem; }
+.entryWork input { margin-block-start:.2rem; }
 .memberIdentity {
   display:flex;
   align-items:center;
   gap:.6rem;
 }
-.onMobile {
-  display:none;
-}
-
 @media(max-width:680px) {
-  .directory table {
-    min-width:0;
-  }
-  .directory table th,.directory table td {
-    padding-inline:.65rem;
-  }
-  .directory :is(th,td).fromTablet {
-    display:none;
-  }
-  .directory .end .rowActions {
-    gap:.3rem;
-  }
-  .directory .end .rowActions :is(a,button),
-  .groupList .rowActions button {
-    min-height:2.75rem;
-  }
-  .directory .onMobile {
-    display:block;
-  }
+  .groupList .rowActions button { min-height:2.75rem; }
 }
 
 .timerStatus {
@@ -357,11 +276,6 @@
   .activeTimers > li > :last-child { grid-column:1/-1; }
 }
 
-.pendingLog { min-block-size:clamp(24rem,65vh,48rem); }
-.pendingLog::after {
-  content:""; display:block; margin-inline:1rem; block-size:18rem;
-  background:repeating-linear-gradient(transparent 0 3.5rem,var(--line) 3.5rem calc(3.5rem + 1px));
-}
 .timeStack { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
 .timeNav,.timeNav nav,.timeNav a {
   display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1.25rem;
@@ -387,29 +301,5 @@
   .timerForm > div:first-child { grid-column:auto; }
   .timerForm > div:last-child { align-self:start; padding-block-start:1.55rem; }
 }
-.hours { container:hours / inline-size; }
-.hoursLabel { display:none; }
 .hoursProgress { display:flex; align-items:center; gap:.5rem; }
 .hoursProgress meter { inline-size:4rem; min-inline-size:0; }
-.hours .schedule button { margin-block-start:.25rem; }
-@container hours (max-width:52rem) {
-  .hours table { display:block; min-inline-size:0; }
-  .hours thead {
-    position:absolute; inline-size:1px; block-size:1px; overflow:hidden;
-    clip-path:inset(50%); white-space:nowrap;
-  }
-  .hours tbody { display:block; }
-  .hours tbody tr {
-    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem;
-    border-block-start:1px solid var(--line); padding:1rem;
-  }
-  .hours tbody :is(th,td) { padding:0; border:0; min-inline-size:0; }
-  .hours tbody th,.hours .schedule,.hours .balance { grid-column:1/-1; }
-  .hours tbody th { font-size:1rem; }
-  .hoursLabel { display:block; color:var(--muted-text); font-size:.75rem; margin-block-end:.125rem; }
-  .hours .schedule button { min-block-size:2.5rem; }
-}
-@container hours (34rem < width <= 52rem) {
-  .hours tbody tr { grid-template-columns:repeat(4,minmax(0,1fr)); }
-  .hours .balance,.hours .schedule { grid-column:span 2; }
-}

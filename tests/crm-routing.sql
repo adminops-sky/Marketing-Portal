@@ -17,8 +17,9 @@ begin
   insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
     (w,rep,'sales_agent','{East}'),(w,peer,'telesales','{West}'),(w,backup,'sales_manager','{East,West}');
   perform set_config('request.jwt.claim.sub',boss::text,true);
-  workflow:=private.crm_rules(w)||'{"fields":[{"id":"location","label":"Location","target":"lead","type":"text"},
-    {"id":"budget","label":"Budget","target":"lead","type":"number","required":true}]}'::jsonb;
+  workflow:=private.crm_rules(w);
+  workflow:=workflow||jsonb_build_object('fields',workflow->'fields'||'[{"id":"location","label":"Location","target":"lead","type":"text"},
+    {"id":"budget","label":"Budget","target":"lead","type":"number","required":true}]'::jsonb);
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','configure','config',workflow));
   cfg:=private.crm_routing_config(w)||jsonb_build_object('primary',boss,'backup',backup,'zone','UTC','fallback','East',
     'rules','[{"field":"field:location","value":"West","team":"West","name":"West region","active":true},

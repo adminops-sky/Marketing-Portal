@@ -4,10 +4,14 @@ import Link from 'next/link'
 import { useTransition } from 'react'
 import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
+import { Pagination } from '@/components/pagination'
+import { RecordList } from '@/components/records'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
-import { changeLeadState } from './actions'
+import { changeLeadState, changeLeadStates } from './actions'
 import { useActionError } from './feedback'
+import { filterQuery } from './filters'
 import { crmViews } from './pages'
 import s from './sales.module.css'
 
@@ -16,7 +20,7 @@ type Entry = {
   interest:string|null; receivedAt:string; deletedAt:string|null; deletedBy:string|null
   closed:string|null
 }
-export type RecoveryPage = {rows:Entry[];more:boolean}
+export type RecoveryPage = {rows:Entry[];total:number;size:number}
 
 export function RecoveryLink({wid}:{wid:string}) {
   return <Link className={buttonVariants({variant:'outline'})} href={'/w/'+wid+'/'+crmViews.crmDeleted.path}>
@@ -26,7 +30,7 @@ export function RecoveryLink({wid}:{wid:string}) {
 
 export function DeleteLead({wid,id,name,interest}:{wid:string;id:string;name:string;interest:string|null}) {
   return <RecordRemovalDialog label="Delete lead" accessibleLabel={'Delete lead '+name} pendingLabel="Deleting…"
-    size="default" triggerVariant="ghost" description={<>Move <strong className="wrap-anywhere"><bdi>{name}</bdi>{interest && ' · '+interest}</strong> to Deleted leads?
+    size="icon" triggerVariant="ghost" description={<>Move <strong className="wrap-anywhere"><bdi>{name}</bdi>{interest && ' · '+interest}</strong> to Deleted leads?
       This removes the inquiry from active lists and reports. You can restore its history and follow-ups later.</>}
     action={async()=>{
       const error=await changeLeadState(wid,id,null).catch(()=>'Connection lost. Refresh to check the lead.')
@@ -59,21 +63,24 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
 }) {
   const leads='/w/'+wid+'/'+crmViews.crmLeads.path
   const path=deleted ? '/w/'+wid+'/'+crmViews.crmDeleted.path : leads
-  const href=(p:number)=>path+'?'+new URLSearchParams({q:term,p:String(p)})
-  return <section className={s.desk}>
+  const href=(p:number,size=data.size)=>path+filterQuery({q:term,size:String(size)},p-1)
+  return <BulkRows noun="lead" rows={data.rows.map(row=>({id:row.id,name:(row.name || row.source)+' · '+row.id.slice(0,8),version:row.deletedAt ?? undefined}))}><section className={s.desk}>
     <div className={s.toolbar}>
+      <BulkPickAll/>
       <form key={term} action={path} role="search" className={s.recoverySearch}>
         <input type="search" name="q" maxLength={120} defaultValue={term} aria-label={deleted?'Search deleted leads':'Search leads'}
           placeholder={contacts?'Name, phone or source':'Source or reference'}/>
+        <input type="hidden" name="size" value={data.size}/>
         <Button type="submit" variant="outline">Search</Button>
-        {term && <Link className="quiet-link" href={path}>Clear search</Link>}
+        {term && <Link className="quiet-link" href={path+filterQuery({size:String(data.size)})}>Clear search</Link>}
       </form>
       {deleted ? <Link href={leads} className={buttonVariants({variant:'outline'})}><ArrowLeft aria-hidden/>Back to leads</Link> : <RecoveryLink wid={wid}/>}
       <small>Times in UTC</small>
     </div>
-    <div className={s.list}>
+    <RecordList page={index+1} size={data.size} className={s.list}>
       {data.rows.map(row=><div className={s.recoveryRow} key={row.id}>
-        <div><strong><bdi>{row.name || row.interest || row.source}</bdi></strong>
+        <BulkPick id={row.id}/>
+        <div><strong className="record-number"><bdi>{row.name || row.interest || row.source}</bdi></strong>
           {row.phone && <small dir="ltr">{row.phone}</small>}
           <small>{row.source}{row.name && row.interest && ' · '+row.interest}</small>
           <small>Ref {row.id.slice(0,8)}{row.closed && ' · '+row.closed}</small></div>
@@ -84,14 +91,13 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
           <DeleteLead wid={wid} id={row.id} name={row.source+' · '+row.id.slice(0,8)} interest={row.interest}/>}
       </div>)}
       {!data.rows.length && <div className={s.empty}>
-        <h2>{term || index?'No matching leads':deleted?'No deleted leads':'No leads yet'}</h2>
-        <p>{index?'Return to the previous page.':term?'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</p>
+        <h2>{term?'No matching leads':deleted?'No deleted leads':'No leads yet'}</h2>
+        <p>{term?'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</p>
       </div>}
-    </div>
-    {(index>0 || data.more) && <nav className={s.actions} aria-label="Lead pages">
-      {index>0 && <Link className="quiet-link" href={href(index-1)}>Previous</Link>}
-      <span>Page {index+1}</span>
-      {data.more && <Link className="quiet-link" href={href(index+1)}>Next</Link>}
-    </nav>}
-  </section>
+    </RecordList>
+    <Pagination label="Lead pages" page={index+1} size={data.size} total={data.total} href={href} sizeHref={n=>href(1,n)}/>
+    <BulkBar actions={[deleted ? {label:'Restore',done:'restored',run:changeLeadStates.bind(null,wid,true)}
+      : {label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,wid,false),
+        confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}]}/>
+  </section></BulkRows>
 }

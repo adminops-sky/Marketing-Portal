@@ -7,6 +7,7 @@ import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { connectionLost } from '@/lib/connection-lost'
 import type { AdvisorSettings } from './management-advice'
 import { editAdvisorSettings, generateManagementAdvice } from './management-advice-action'
 import styles from './command-center.module.css'
@@ -22,7 +23,7 @@ export function ManagementAdvisor({workspace,query,canConfigure}:Props) {
   const [revision,setRevision] = useState(0)
   const [open,setOpen] = useState(false)
   const [feedback,update,saving] = useActionState(async (_:string | null,form:FormData) => {
-    const response = await editAdvisorSettings(workspace,form)
+    const response = await editAdvisorSettings(workspace,form).catch(error=>({error:connectionLost(error)}))
     if ('error' in response) return response.error
     if (response.message) setRevision(value=>value+1)
     setSettings(response.settings)
@@ -30,7 +31,7 @@ export function ManagementAdvisor({workspace,query,canConfigure}:Props) {
     return response.message
   },null)
   const [advice,generate,pending] = useActionState(async () => ({
-    result:await generateManagementAdvice(workspace,query), revision,
+    result:await generateManagementAdvice(workspace,query).catch(error=>({error:connectionLost(error)})), revision,
   }),null)
   const result = advice?.revision===revision ? advice.result : null
   return <section className="panel" aria-label="AI management advisor">

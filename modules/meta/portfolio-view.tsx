@@ -1,3 +1,4 @@
+import { FixedTable } from '@/components/data-table'
 import { ConfirmAction } from '@/modules/workspace/record-controls'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
 import { CompanyInsights } from './social-view'
@@ -205,12 +206,11 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
           <section className="panel" aria-labelledby="portfolio-snapshots">
             <header className="panel-header"><div><h2 id="portfolio-snapshots">Daily snapshots</h2><p>Follower and post totals by date.</p></div></header>
             {dailyFailed ? <Empty title="Snapshots could not load">Try reloading the portfolio.</Empty>
-              : snapshots.length ? <div className={styles.snapshotRegion} tabIndex={0} role="region" aria-label="Scrollable daily snapshots">
-                <table className={styles.snapshots}><thead><tr><th scope="col">Day</th><th scope="col">Facebook followers</th>
+              : snapshots.length ? <FixedTable label="Daily snapshots"><thead><tr><th scope="col">Day</th><th scope="col">Facebook followers</th>
                   {igLinked && <><th scope="col">Instagram followers</th><th scope="col">Instagram posts</th></>}</tr></thead>
                   <tbody>{snapshots.map(snapshot => <tr key={snapshot.day}><th scope="row"><time dateTime={snapshot.day}>{formatPortalDate(snapshot.day)}</time></th>
                     <td>{counter(snapshot.fb_followers)}</td>{igLinked && <><td>{counter(snapshot.ig_followers)}</td><td>{counter(snapshot.ig_media)}</td></>}</tr>)}</tbody>
-                </table></div>
+                </FixedTable>
                 : <Empty title="No snapshots yet">The first successful refresh starts your follower history.</Empty>}
           </section>
           <section className="panel" aria-labelledby="portfolio-comments">

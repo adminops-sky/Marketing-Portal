@@ -2,24 +2,26 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowRight, RotateCcw, ClipboardList, LogIn, UserRound, Users } from 'lucide-react'
+import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
 import { Field } from '@/components/fields'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
+import { PageSizes } from '@/components/pagination'
 import { Submit } from '@/components/submit'
+import { defaultPageSize, pageSize, pageSizes, sizeParam } from '@/lib/page-size'
 import { z } from 'zod'
 import { formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import { authenticated } from '@/lib/supabase'
 import { platformNavigationRole } from '@/modules/workspace/session'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
-import { removeUserLogs, restoreUserLog } from './actions'
+import { changeUserLogs, removeUserLogs, restoreUserLog } from './actions'
 import { LogActivity } from './log-activity'
 import { PlatformHeader } from '../platform-header'
 import styles from '../platform.module.css'
 
 export const metadata = { title: 'User logs' }
 
-const pageSize = 30
 const notices:Record<string,string> = {
   removed:'Log removed from your view.', cleared:'User logs cleared from your view.', restored:'Log restored.',
   permission:'You no longer have access to this log.', rate:'Too many log changes. Wait a minute and try again.', error:'The log could not be restored. Try again.',
@@ -69,7 +71,7 @@ const eventLabels: Record<string,string> = {
 }
 
 export default async function PlatformLogsPage({ searchParams }: {
-  searchParams: Promise<{ category?: string | string[]; q?: string | string[]; before?: string | string[]; view?:string|string[]; notice?:string|string[]; from?:string|string[]; to?:string|string[] }>
+  searchParams: Promise<{ category?: string | string[]; q?: string | string[]; before?: string | string[]; size?: string | string[]; view?:string|string[]; notice?:string|string[]; from?:string|string[]; to?:string|string[] }>
 }) {
   const [{ db, user, email:viewerEmail }, query, role] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
   if (!role) notFound()
@@ -85,9 +87,11 @@ export default async function PlatformLogsPage({ searchParams }: {
   const to=z.iso.date().safeParse(query.to).data
   const invalid=Boolean((query.from && !from) || (query.to && !to) ||
     (from && (from<minDay || from>today || (to && from>to))) || (to && (to<minDay || to>today)))
-  const filters = {category,person:email,from,to}
+  const size = pageSize(query.size)
+  const filters = {category,person:email,from,to,size}
   const args = {category,person:email,before_event:before}
-  const page=invalid ? null : await db.rpc('platform_user_log_page',{...args,removed,from_day:from ?? null,to_day:to ?? null})
+  const page=invalid ? null : await db.rpc('platform_user_log_page',{...args,removed,from_day:from ?? null,to_day:to ?? null,
+    ...(size===defaultPageSize ? {} : {page_size:size})})
   const legacy=['PGRST202','42883'].includes(page?.error?.code ?? '')
     ? await db.rpc('platform_user_log_view',{...args,removed}) : null
   const controls=!legacy || !['PGRST202','42883'].includes(legacy.error?.code ?? '')
@@ -96,17 +100,19 @@ export default async function PlatformLogsPage({ searchParams }: {
   const error=olderReader ? olderReader.error : legacy ? legacy.error : page?.error
   if (error && error.code !== '42501') console.error('Platform user logs unavailable', { code:error.code })
   const data=needsDates ? [] : page?.data?.items ?? olderReader?.data ?? legacy?.data
-  const events=data?.slice(0,pageSize) ?? []
+  // Older databases send 30 events and cannot send more.
+  const shown=legacy ? Math.min(size,defaultPageSize) : size
+  const events=data?.slice(0,shown) ?? []
   const byDay=Map.groupBy(events,event=>portalWallTime(event.happened_at).day)
   // The daily counts arrive with migration 20261226160000. Until then the list stands alone.
   const days=page?.data?.days
-  const older=data && data.length>pageSize ? events.at(-1)?.event_id : undefined
+  const older=data && data.length>shown ? events.at(-1)?.event_id : undefined
   const filterCount=Number(category!=='all')+Number(Boolean(email))+Number(Boolean(from || to))
   const filtered=filterCount>0
   const notice = typeof query.notice==='string' && Object.hasOwn(notices,query.notice) ? notices[query.notice] : null
 
-  function logPath(next?: number, showRemoved=removed, keepFilters=true) {
-    const params = new URLSearchParams()
+  function logPath(next?: number, showRemoved=removed, keepFilters=true, rows=size) {
+    const params = new URLSearchParams(sizeParam(rows))
     if (keepFilters && category !== 'all') params.set('category',category)
     if (keepFilters && email) params.set('q',email)
     if (keepFilters && from) params.set('from',from)
@@ -141,6 +147,7 @@ export default async function PlatformLogsPage({ searchParams }: {
       </header>
       <form action="/platform/logs" className={styles.logFilters}>
         {removed && <input type="hidden" name="view" value="removed"/>}
+        {size!==defaultPageSize && <input type="hidden" name="size" value={size}/>}
         <FormSelect label="Event type" name="category" options={categories} defaultValue={category}/>
         <Field label="User or actor email"><Input name="q" type="search" maxLength={254} defaultValue={email}/></Field>
         {(!legacy || from || to) && <>
@@ -159,7 +166,10 @@ export default async function PlatformLogsPage({ searchParams }: {
         : error ? <p className={styles.empty} role="alert">{error.code === '42501'
         ? 'User logs require full staff management access in a workspace you administer.'
         : 'User logs are temporarily unavailable. Reload the page to try again.'}</p>
-        : events.length ? <div className={styles.logRecords} role="region" aria-label="Activity records" tabIndex={0}>
+        : events.length ? <BulkRows noun="entry" rows={controls ? events.map(event=>({id:String(event.event_id),
+          name:[eventLabels[event.event_code] ?? 'User activity',event.user_email,formatPortalTime(event.happened_at)].filter(Boolean).join(' · ')})) : []}>
+          {controls && <div className={styles.logPick}><BulkPickAll/></div>}
+          <div className={styles.logRecords} role="region" aria-label="Activity records" tabIndex={0}>
           {[...byDay].map(([day,entries]) => <section key={day} aria-labelledby={'day-'+day}>
           <h3 id={'day-'+day} className={styles.logDay}>{day===today ? 'Today' : formatPortalDate(day+'T12:00:00Z')}</h3>
           <ul className={styles.list}>
@@ -168,7 +178,7 @@ export default async function PlatformLogsPage({ searchParams }: {
               : event.event_code.startsWith('account_') ? UserRound : ClipboardList
             const label=eventLabels[event.event_code] ?? 'User activity'
             return <li key={event.event_id} className={styles.logRow}>
-            <Icon size={16} aria-hidden="true"/>
+            <span className={styles.logMark}><BulkPick id={String(event.event_id)}/><Icon size={16} aria-hidden="true"/></span>
             <div><strong>{label}</strong>
               {event.workspace_name && <small><bdi>{event.workspace_name}</bdi></small>}</div>
             <div><span>{event.user_email ? <bdi>{event.user_email}</bdi> : 'Account unavailable'}</span>
@@ -181,8 +191,12 @@ export default async function PlatformLogsPage({ searchParams }: {
               description="Remove this entry from your view. You can restore it from Removed."
               action={removeUserLogs.bind(null,event.event_id,filters)}/>)}
           </li>})}
-        </ul></section>)}</div> : <p className={styles.empty}>{filtered || before ? 'No events match this view.' : removed ? 'No removed events.' : 'No events in your recent view.'}</p>}
-      {(before !== null || older) && <nav className={styles.pagination} aria-label="User log pages">
+        </ul></section>)}</div>
+          <BulkBar actions={[removed ? {label:'Restore',done:'restored',run:changeUserLogs.bind(null,false)}
+            : {label:'Remove',done:'removed from your view',run:changeUserLogs.bind(null,true),confirm:'You can restore them from Removed.'}]}/>
+          </BulkRows> : <p className={styles.empty}>{filtered || before ? 'No events match this view.' : removed ? 'No removed events.' : 'No events in your recent view.'}</p>}
+      {(before !== null || older || events.length>pageSizes[0]) && <nav className={'pagination '+styles.pagination} aria-label="User log pages">
+        <PageSizes size={size} href={rows=>logPath(undefined,removed,true,rows)}/>
         {before !== null && <Link href={logPath()} className={buttonVariants({variant:'outline'})}>Newest events</Link>}
         {older && <Link href={logPath(older)} className={buttonVariants({variant:'outline'})}>Older events <ArrowRight aria-hidden="true"/></Link>}
       </nav>}

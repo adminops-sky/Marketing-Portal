@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { Download } from 'lucide-react'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { TableFilters } from '@/components/data-table'
+import { buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import type { TableState } from '@/lib/table-state'
 import { durationQueryParams } from './duration-filter'
 import { LoggedTime } from './logged-time-value'
 import { loggedUnit } from './logged-time'
@@ -31,15 +33,10 @@ export function TimeSummary({summary,display}:{
   </figure>
 }
 
-export function TimeReportControls({ path, role, query }: { path:string;role:string;query:TimeQuery }) {
+export function TimeReportControls({ table, role, query }: { table:TableState;role:string;query:TimeQuery }) {
   const tasks = query.report==='tasks'
   const filters = timeFilters(query,role)
-  const active = durationReportParams(query,role)
-  const clear = new URLSearchParams({ scope:filters.scope,period:filters.period,status:filters.status,display:loggedUnit(query.display),
-    ...(tasks ? {report:'tasks'} : {kind:filters.kind}) })
-  return <form method="get" action={path+'#time-log-title'} className={styles.timeFilters} aria-label="Filter time">
-    <input name="display" type="hidden" value={loggedUnit(query.display)}/>
-    {tasks && <input name="report" type="hidden" value="tasks"/>}
+  return <TableFilters label="Filter time" table={table}>
     {canViewTeamTime(role) && <FormSelect label="Entry scope" name="scope" defaultValue={filters.scope}
       options={Object.entries(scopes).filter(([value])=>value!=='review' || canReviewTeamTime(role)).map(([value,label])=>({
         value,label:value==='visible' && ['owner','admin','md'].includes(role) ? 'Workspace' : label,
@@ -51,12 +48,10 @@ export function TimeReportControls({ path, role, query }: { path:string;role:str
     <FormSelect label="Review status" name="status" defaultValue={filters.status}
       options={[{value:'all',label:'All statuses'},...Object.entries(reviewStates).map(([value,label])=>({value,label}))]}/>
     <DurationFields key={JSON.stringify(durationQueryParams(query))} query={query}/>
-    <div className={styles.filterActions}>
-      <Button type="submit" variant="outline">Apply filters</Button>
-      {query.duration && query.duration!=='any' && <Link className={buttonVariants({variant:'ghost'})}
-        href={path+'?'+clear+'#time-log-title'}>Clear duration</Link>}
-      <Link className={buttonVariants({variant:'ghost'})}
-        href={path+'/export?'+new URLSearchParams(active)} prefetch={false}><Download size={16} aria-hidden="true"/>Export CSV</Link>
-    </div>
-  </form>
+  </TableFilters>
+}
+
+export function TimeExport({path,role,query}: {path:string;role:string;query:TimeQuery}) {
+  return <Link className={buttonVariants({variant:'outline'})} prefetch={false}
+    href={path+'/export?'+new URLSearchParams(durationReportParams(query,role))}><Download size={16} aria-hidden="true"/>Export CSV</Link>
 }

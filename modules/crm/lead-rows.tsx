@@ -3,9 +3,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
+import { BulkPick } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuCheckboxItemIndicator, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Config, Field, Lead } from './journey'
+import { money } from './report-data'
+import { DeleteLead } from './recycle'
 import { StagePicker } from './stage-picker'
 import { OpenWhatsApp } from './whatsapp'
 import s from './sales.module.css'
@@ -14,8 +17,17 @@ export type LeadRowData = {lead:Lead;dueAt:number|null;label?:string;incomplete:
 const countries:Record<string,string>={'20':'EG','966':'SA','971':'AE','965':'KW','974':'QA','973':'BH','968':'OM','962':'JO','961':'LB'}
 const storage='crm-lead-details-v1'
 
-function detailFields(config:Config):Field[] {
+export function detailFields(config:Config):Field[] {
   return config.fields.filter(field=>field.type==='select' && !field.archived)
+}
+
+export const dealValue=({deal}:Lead)=>deal?.value==null ? '' : money([{currency:deal.currency ?? '',amount:deal.value}]).trim()
+
+// The largest unit that fits: "48 days", "3 hours".
+function span(ms:number) {
+  const minutes=Math.max(1,Math.floor(ms/60000))
+  const [n,unit]=minutes<60 ? [minutes,' minute'] : minutes<1440 ? [Math.floor(minutes/60),' hour'] : [Math.floor(minutes/1440),' day']
+  return n+unit+(n===1 ? '' : 's')
 }
 
 // Each person chooses which details their lead rows show. The choice stays in this browser.
@@ -37,7 +49,7 @@ export function useLeadDetails() {
 }
 
 export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[];toggle:(id:string)=>void}) {
-  const items=[['id','Lead ID'],['interest','Interest'],['source','Source'],['created','Created'],['owner','Owner'],
+  const items=[['id','ID'],['interest','Interests'],['source','Source'],['created','Created At'],['owner','Assignees'],['deal','Deal value'],
     ...detailFields(config).map(field=>[field.id,field.label])]
   return <DropdownMenu>
     <DropdownMenuTrigger className={buttonVariants({variant:'outline'})}><SlidersHorizontal aria-hidden/>Details</DropdownMenuTrigger>
@@ -48,10 +60,10 @@ export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[
   </DropdownMenu>
 }
 
-export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assign,selected,select,children}:{
+export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assign,remove,children}:{
   row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;time:(value:string|number)=>string;now:number
   can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;pick:(lead:Lead,stage:string)=>void
-  assign?:()=>void;selected?:boolean;select?:(on:boolean)=>void;children?:ReactNode
+  assign?:()=>void;remove?:boolean;children?:ReactNode
 }) {
   const {lead,dueAt,label,incomplete}=row
   const name=lead.contact?.name || lead.source
@@ -63,11 +75,13 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assi
   const show=(id:string)=>!hidden.includes(id)
   const log=(tab:string)=>()=>open(lead.id,tab)
   const outreach=can.contact && !!phone && !lead.source.startsWith('Demo · ')
-  return <article className={s.lead} aria-label={name} data-selected={selected || undefined}>
-    <div className={s.leadMain} data-select={select ? '' : undefined}>
-      {select && <input type="checkbox" checked={selected} aria-label={'Select '+name} onChange={event=>select(event.target.checked)}/>}
+  const flags=[incomplete && !lead.closed && 'Missing information',lead.whatsapp_pending_at && !lead.closed && 'WhatsApp outcome missing',
+    lead.pending && label!=='Needs approval' && 'Needs approval'].filter(flag=>typeof flag==='string')
+  return <article className={s.lead} aria-label={name}>
+    <div className={s.leadMain}>
+      <BulkPick id={lead.id}/>
       <button type="button" className={s.leadName} onClick={()=>open(lead.id)}>
-        <strong><bdi>{name}</bdi><ExternalLink size={14} aria-hidden/></strong>
+        <strong className="record-number"><bdi>{name}</bdi><ExternalLink size={14} aria-hidden/></strong>
         {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}
       </button>
       <div className={s.leadPhone}>{phone ? <>
@@ -75,9 +89,9 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assi
         {outreach && <a href={'tel:'+phone} aria-label={'Call '+name}><Phone size={15} aria-hidden/></a>}
       </> : <span>Phone hidden</span>}</div>
       <div className={s.leadDue} data-late={late || undefined}>
-        <span>{late ? 'Overdue' : dueAt ? 'Next' : 'Status'} · {label}</span>
-        <small>{dueAt ? time(dueAt) : lead.closed ? 'Closed' : lead.review==='pending' || lead.pending ? 'Waiting for a decision' : 'No next action'}{incomplete && !lead.closed && ' · Missing information'}
-          {lead.whatsapp_pending_at && !lead.closed && ' · WhatsApp outcome missing'}{lead.pending && label!=='Needs approval' && ' · Needs approval'}</small>
+        <strong>{label}</strong>
+        <small>{dueAt!=null ? <><time dateTime={new Date(dueAt).toISOString()}>{time(dueAt)}</time> · {late ? span(now-dueAt)+' late' : 'in '+span(dueAt-now)}</>
+          : lead.closed ? 'Closed' : lead.review==='pending' || lead.pending ? 'Waiting for a decision' : 'No next action'}</small>
       </div>
       <div className={s.leadActions}>
         {can.contact && <>
@@ -96,11 +110,13 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assi
             <DropdownMenuItem className="menu-item" onClick={log('Timeline')}>Timeline</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {remove && <DeleteLead wid={wid} id={lead.id} name={name} interest={lead.interest}/>}
       </div>
       {can.move ? <StagePicker {...{stages,name}} value={lead.stage} pick={id=>pick(lead,id)}/>
         : <span className={s.stagePicker} data-static style={{'--stage':stage?.color} as React.CSSProperties}><bdi>{stage?.name ?? lead.stage}</bdi></span>}
     </div>
     <ul className={s.leadMeta} aria-label={'Details for '+name}>
+      {flags.map(flag=><li key={flag} className="badge normal-case">{flag}</li>)}
       {show('id') && <li><button type="button" title="Copy the link to this lead" aria-label={'Copy the link to '+name} onClick={async()=>{
         const url=new URL('/w/'+wid+'/crm/leads',location.origin)
         url.searchParams.set('lead',lead.id)
@@ -108,12 +124,13 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assi
       }}>#{lead.id.slice(0,8)}<Copy size={12} aria-hidden/></button></li>}
       {show('interest') && lead.contact && <li><Heart size={13} aria-hidden/><bdi>{lead.interest}</bdi></li>}
       {show('source') && <li><Megaphone size={13} aria-hidden/><bdi>{lead.source}</bdi></li>}
-      {show('created') && <li><time dateTime={lead.received_at}>{time(lead.received_at)}</time></li>}
-      <li><button type="button" onClick={log('Timeline')}><History size={13} aria-hidden/>Timeline</button></li>
+      {show('created') && <li>Created <time dateTime={lead.received_at}>{time(lead.received_at)}</time></li>}
       {show('owner') && <li><UserRound size={13} aria-hidden/><span><bdi>{owner}</bdi>{lead.team && <> · <bdi>{lead.team}</bdi></>}</span>
         {assign && <button type="button" aria-label={'Change the owner of '+name} onClick={assign}><Pencil size={13} aria-hidden/></button>}</li>}
       {detailFields(config).filter(field=>show(field.id) && lead.fields?.[field.id]).map(field=>
         <li key={field.id}><span>{field.label}</span> <strong>{String(lead.fields![field.id])}</strong></li>)}
+      {show('deal') && dealValue(lead) && <li><Handshake size={13} aria-hidden/><strong>{dealValue(lead)}</strong></li>}
+      <li><button type="button" onClick={log('Timeline')}><History size={13} aria-hidden/>Timeline</button></li>
       {children}
     </ul>
   </article>

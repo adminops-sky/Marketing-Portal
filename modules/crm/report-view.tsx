@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { FixedTable } from '@/components/data-table'
 import { saved, useActionError } from './feedback'
 import { describeRange, filterQuery, periods, type Filter } from './filters'
 import { breakdowns, downloadCsv, reportCsv, reportTable, type ReportData } from './report-data'
@@ -80,14 +80,11 @@ export function ReportView({data,filter,path,download}:{
     <section className="panel min-w-0">
       <header className="panel-header"><div><h2>Results by {breakdowns[data.by].toLowerCase()}</h2>
         {data.agents && <p>Credit stays with the person who completed each step. Open and overdue counts are current. Response times use working minutes from assignment.</p>}</div></header>
-      {rows.length ? <div className="border-t" role="region" aria-label="Report table" tabIndex={0}>
-        <Table className="text-sm tabular-nums" aria-label={'Results by '+breakdowns[data.by].toLowerCase()}>
-          <TableHeader><TableRow>{headers.map(h=><TableHead key={h} scope="col" className="px-4 text-end text-xs text-muted-foreground first:text-start">{h}</TableHead>)}</TableRow></TableHeader>
-          <TableBody>{rows.map((row,i)=><TableRow key={i}>{row.map((value,j)=>j
-            ? <TableCell key={j} className="px-4 py-3 text-end">{typeof value==='number' ? number.format(value) : value}</TableCell>
-            : <th key={j} scope="row" className="min-w-32 px-4 py-3 text-start font-medium"><bdi>{value}</bdi></th>)}</TableRow>)}</TableBody>
-        </Table>
-      </div> : <p className="border-t p-4 text-sm text-muted-foreground">No results for these filters.</p>}
+      {rows.length ? <FixedTable label={'Results by '+breakdowns[data.by].toLowerCase()}>
+        <thead><tr>{headers.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead>
+        <tbody>{rows.map((row,i)=><tr key={i}>{row.map((value,j)=>j
+          ? <td key={j}>{typeof value==='number' ? number.format(value) : value}</td> : <th key={j} scope="row"><bdi>{value}</bdi></th>)}</tr>)}</tbody>
+      </FixedTable> : <p className="border-t p-4 text-sm text-muted-foreground">No results for these filters.</p>}
     </section>
     <section className="panel min-w-0"><header className="panel-header"><div><h2>Meetings</h2><p>By appointment date.</p></div></header>
       <dl className={s.kpis+' border-t p-4'}>

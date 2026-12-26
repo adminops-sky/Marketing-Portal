@@ -30,7 +30,7 @@ begin
   if exists(select from jsonb_array_elements(public.crm_settings(a)->'members') m where m->>'id'=superuser_id::text)
     then raise exception 'platform admin exposed'; end if;
   cfg:=public.crm_desk(a)->'config';
-  cfg:=cfg||'{"method":"review","fields":[{"id":"budget","label":"Budget","section":"Details","target":"lead","type":"number","required":true},{"id":"language","label":"Language","section":"Contact","target":"contact","type":"text"}]}';
+  cfg:=cfg||'{"method":"review"}'||jsonb_build_object('fields',cfg->'fields'||'[{"id":"budget","label":"Budget","section":"Details","target":"lead","type":"number","required":true},{"id":"language","label":"Language","section":"Contact","target":"contact","type":"text"}]');
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','configure','config',cfg));
   payload:=jsonb_build_object('kind','create','name','Test','phone','+201000000000','interest','One','owner',rep,'team','East','source','Manual');
   first_id:=(public.crm_command(a,request_id,payload)->>'id')::uuid;

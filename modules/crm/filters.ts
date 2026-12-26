@@ -1,19 +1,24 @@
+import { pageSizes } from '../../lib/page-size.ts'
+
 // Filters live in the address, so a list can be bookmarked, shared or saved. crm_find checks every value again.
 export const dateRanges = {
-  received:'Received', assigned:'Assigned', activity:'Had activity', meeting:'Meeting date', qualified:'Qualified',
+  assigned:'Assignment range', last:'Last action range', activity:'Activity range', received:'Creation Date Range',
+  meeting:'Meeting Date Range', feedback:'Meeting Feedbacks Date Range',
 } as const
-export const dealRanges = { expected:'Expected close', closed:'Closed' } as const
+export const dealRanges = { qualified:'Qualified', expected:'Expected close', closed:'Closed' } as const
 const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet','period','by','sort',
+  'interest','previous','creator','campaign','from','due','has','size',
   ...Object.keys(dateRanges),...Object.keys(dealRanges)] as FilterKey[]
 export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'|'sort'
+  | 'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'
   | keyof typeof dateRanges | keyof typeof dealRanges
 export type Filter = Partial<Record<FilterKey,string>>
 
 export const viewLabels = {
-  all:'All', overdue:'Overdue', new:'New today', followups:'Follow-ups', meetings:'Meetings',
-  unassigned:'Unassigned', transfers:'Transfers', reviews:'Qualification reviews',
-  attempt:'First attempt', contact:'Successful contact', untouched:'Untouched', untouched_me:'Untouched by me',
-  no_next:'No next action', missing:'Missing info', whatsapp:'WhatsApp pending', attendance:'Attendance', feedback:'Feedback',
+  all:'All', new:'New today', followups:'Follow-ups', meetings:'Meetings',
+  unassigned:'Without Assignment', transfers:'Transfers', reviews:'Qualification reviews',
+  attempt:'First attempt', contact:'Successful contact', untouched:'Untouched', untouched_me:'Untouched by ME',
+  no_next:'No Next Action', missing:'Missing info', whatsapp:'WhatsApp pending', attendance:'Attendance', feedback:'Feedback',
 } as const
 export type View = keyof typeof viewLabels
 export const sortLabels:Record<string,string> = {
@@ -21,9 +26,21 @@ export const sortLabels:Record<string,string> = {
 }
 export const stateLabels:Record<string,string> = {open:'Open',won:'Won',lost:'Lost',handoff:'Handed off'}
 
+export const dueLabels:Record<string,string> = {
+  late:'Late/Delay', today:'Todays', tomorrow:'Tomorrows', upcoming:'Upcoming', completed:'Completed',
+}
+// "has" holds any number of these, separated by commas. A lead must match all of them.
+export const flagLabels:Record<string,string> = {
+  meeting:'Has Meeting', no_meeting:'Has No Meeting', deals:'Has Deals', no_deals:'Has No Deals',
+  meeting_scheduled:'Has Scheduled Meeting', meeting_done:'Has Done Meeting', meeting_canceled:'Has Canceled Meeting',
+  late:'Has Late ToDos', whatsapp:'With Whatsapp Message', no_whatsapp:'No Whatsapp Message', unanswered:'Never Answered',
+}
+
 export function readFilter(query:Record<string,string|string[]|undefined>):Filter {
   return Object.fromEntries(keys.flatMap(key=>{
     const value=query[key]
+    if (key==='view' && !Object.hasOwn(viewLabels,String(value))) return []
+    if (key==='size' && !pageSizes.some(size=>String(size)===value)) return []
     return typeof value==='string' && value.trim() ? [[key,value.trim().slice(0,200)]] : []
   }))
 }
@@ -41,7 +58,7 @@ export function formFilter(data:FormData):Filter {
   const text=(name:string)=>String(data.get(name) ?? '').trim()
   return readFilter(Object.fromEntries(keys.map(key=>{
     const [from,to]=[text(key+'.from'),text(key+'.to')]
-    return [key,data.has(key+'.from') ? (from || to ? from+'..'+to : '') : text(key)]
+    return [key,data.has(key+'.from') ? (from || to ? from+'..'+to : '') : data.getAll(key).join(',')]
   })))
 }
 

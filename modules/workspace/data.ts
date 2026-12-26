@@ -1,4 +1,5 @@
 import 'server-only'
+import type { LoadError } from '@/lib/load-problem'
 import { normalizeSearch } from '@/modules/listening/scrapecreators'
 import type { ModelProvider } from '@/modules/listening/classify'
 import { canAdministerAccounts, requireWorkspace } from './session'
@@ -46,29 +47,32 @@ export async function workspaceShellContext(ctx: Context) {
   }
 }
 
-export async function directoryPage<T>(raw: unknown, size: number, operation: string,
-  fetchPage: (from:number,to:number) => PromiseLike<Result & {data:T[]|null}>) {
-  let page = typeof raw === 'string' && /^[1-9]\d{0,4}$/.test(raw) ? Number(raw) : 1
-  // PostgREST ranges are inclusive. One extra row avoids a full RLS count.
-  const load = () => fetchPage((page-1)*size,page*size)
-  let result = await load()
+export async function directoryPage<T>(wanted:number, size:number,
+  fetchPage:(from:number,to:number)=>PromiseLike<{data:T[]|null;error:LoadError|null;count:number|null}>) {
+  let page=wanted
+  const load=()=>fetchPage((page-1)*size,page*size-1)
+  let result=await load()
+  // The list became shorter after the link was made.
   if (page>1 && (result.error?.code==='PGRST103' || (!result.error && !result.data?.length))) {
     page=1
     result=await load()
   }
-  const rows=read<T[]>(result,operation)
-  return {rows:rows.slice(0,size),page,hasNext:rows.length>size}
+  return {rows:result.data ?? [],total:result.count ?? 0,page,error:result.error}
 }
 
-function namePattern(term:string) {
+type Listing = {page:number;size:number;sort:string}
+export const ordering = (sort:string) => [sort.replace(/^-/,''),{ascending:!sort.startsWith('-'),nullsFirst:false}] as const
+
+export function namePattern(term:string) {
   return '%'+term.replace(/[\\%_]/g,ch=>'\\'+ch)+'%'
 }
 
-export function projectDirectory(ctx: Context, page:unknown, term:string) {
-  return directoryPage<Project>(page,100,'projects',(from,to)=>{
-    const query=ctx.db.from('projects').select('id,name,brand,description').eq('workspace_id',ctx.workspace.id)
+export const projectSorts=['name','brand']
+export function projectDirectory(ctx: Context, {page,size,sort}:Listing, term:string) {
+  return directoryPage<Project>(page,size,(from,to)=>{
+    const query=ctx.db.from('projects').select('id,name,brand,description',{count:'exact'}).eq('workspace_id',ctx.workspace.id)
     if (term) query.ilike('name',namePattern(term))
-    return query.order('name').order('id').range(from,to)
+    return query.order(...ordering(sort)).order('id').range(from,to)
   })
 }
 
@@ -93,88 +97,62 @@ export async function projectNames(ctx:Context,ids:(string|null)[],loaded:Pick<P
   return names
 }
 
-const missingColumn = (code?:string) => code==='42703' || code==='PGRST204'
+export const missingColumn = (code?:string|null) => code==='42703' || code==='PGRST204'
 
-export async function tasks(ctx: Context, mine: boolean, department: string | undefined, page: number, size: number, person?: string, selected?:string, timeQuery:TimeQuery={}) {
-  const fields = 'id,project_id,signal_id,title,description,status,priority,due_on,assignee'
-  const reviewFields = ',review_rating,review_note,reviewed_at'
+export const taskSorts=['title','status','due_on','logged_seconds']
+export async function tasks(ctx: Context, {page,size,sort}:Listing, {mine,department,person,selected,term,time}:{
+  mine:boolean;department?:string;person?:string;selected?:string;term:string;time:TimeQuery
+}) {
   const wid = ctx.workspace.id
-  const bounds=durationBounds(selected ? {} : timeQuery)
-  const wantsDuration=!selected && (timeQuery.duration!==undefined && timeQuery.duration!=='any')
-  const option=(value:unknown,choices:object,fallback:string)=>
-    typeof value==='string' && Object.hasOwn(choices,value) ? value : fallback
-  const period=option(timeQuery.taskPeriod,periods,'all')
-  const review=option(timeQuery.taskReview,reviewStates,'all')
-  if (!bounds.valid) return {rows:[] as Task[],total:0,reviewsReady:true,clientTasksReady:true,page:1,
-    durationError:'Enter valid duration bounds in whole seconds.'}
+  const bounds=durationBounds(selected ? {} : time)
+  const option=(value:unknown,choices:object)=>typeof value==='string' && Object.hasOwn(choices,value) ? value : 'all'
+  const none={rows:[] as Task[],total:0,reviewsReady:true,page:1,error:null}
+  if (!bounds.valid) return {...none,durationError:'Enter valid duration bounds in whole seconds.'}
   if (ctx.features.includes('time')) {
-    const query=ctx.db.rpc('tasks_with_logged_time',{wid,department:department ?? null,person:(mine ? ctx.user : person) ?? null,
-      task:selected ?? null,period_code:period,status_filter:review,min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive},
-      {count:'exact'}).order('due_on',{nullsFirst:false}).order('id')
-    const load=(number:number)=>query.range((number-1)*size,number*size-1)
-    let currentPage=page
-    let result=await load(currentPage)
-    if (currentPage>1 && result.error?.code==='PGRST103') {
-      currentPage=1
-      result=await load(currentPage)
-    }
-    if (!result.error) return {rows:result.data as Task[],total:result.count ?? 0,
-      reviewsReady:true,clientTasksReady:true,page:currentPage,durationError:null}
-    if (!['PGRST202','42883'].includes(result.error.code)) read(result,'task durations')
+    const result=await directoryPage(page,size,(from,to)=>{
+      const query=ctx.db.rpc('tasks_with_logged_time',{wid,department:department ?? null,person:(mine ? ctx.user : person) ?? null,
+        task:selected ?? null,period_code:option(time.taskPeriod,periods),status_filter:option(time.taskReview,reviewStates),
+        min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive},{count:'exact'})
+      if (term) query.ilike('title',namePattern(term))
+      return query.order(...ordering(sort)).order('id').range(from,to)
+    })
+    if (!result.error?.code || !['PGRST202','42883'].includes(result.error.code))
+      return {...result,rows:result.rows as Task[],reviewsReady:true,durationError:null}
   }
-  if (wantsDuration) return {rows:[] as Task[],total:0,reviewsReady:true,clientTasksReady:true,page:1,
-    durationError:'Duration filtering is unavailable for this workspace.'}
-  function request(columns:string, requestedPage:number) {
-    const offset = (requestedPage-1)*size
-    let query = (department
+  if (!selected && time.duration!==undefined && time.duration!=='any')
+    return {...none,durationError:'Duration filtering is unavailable for this workspace.'}
+  const fields = 'id,project_id,signal_id,title,description,status,priority,due_on,assignee'
+  const load=(columns:string)=>directoryPage<unknown>(page,size,(from,to)=>{
+    const query = (department
       ? ctx.db.rpc('department_tasks', { wid, department }, { count:'exact' }).select(columns)
       : ctx.db.from('tasks').select(columns,{count:'exact'})).eq('workspace_id',wid)
     const assignee = mine ? ctx.user : person
-    if (assignee) query = query.eq('assignee',assignee)
-    if (selected) query = query.eq('id',selected).neq('status','cancelled')
-    return query.order('due_on',{nullsFirst:false}).order('id').range(offset,offset+size-1)
-  }
-  async function readPage(requestedPage: number) {
-    let result = await request(fields+',client_account_id'+reviewFields,requestedPage)
-    if (!missingColumn(result.error?.code)) return {result,reviewsReady:true,clientTasksReady:true}
-    result = await request(fields+reviewFields,requestedPage)
-    if (!missingColumn(result.error?.code)) return {result,reviewsReady:true,clientTasksReady:false}
-    result = await request(fields+',client_account_id',requestedPage)
-    if (!missingColumn(result.error?.code)) return {result,reviewsReady:false,clientTasksReady:true}
-    return {result:await request(fields,requestedPage),reviewsReady:false,clientTasksReady:false}
-  }
-  let currentPage = page
-  let { result, reviewsReady, clientTasksReady } = await readPage(currentPage)
-  if (currentPage>1 && result.error?.code==='PGRST103') {
-    currentPage = 1
-    ;({ result, reviewsReady, clientTasksReady } = await readPage(currentPage))
-  }
-  const last = Math.max(1,Math.ceil((result.count ?? 0)/size))
-  const available = Math.min(page,last)
-  if (!result.error && available!==currentPage) {
-    currentPage = available
-    ;({ result, reviewsReady, clientTasksReady } = await readPage(currentPage))
-    // A concurrent change may shrink the last page again.
-    if (result.error?.code==='PGRST103') {
-      currentPage = 1
-      ;({ result, reviewsReady, clientTasksReady } = await readPage(currentPage))
-    }
-  }
-  const rows = read<Task[]>(result,'tasks').map(task=>({...task,client_account_id:task.client_account_id??null}))
-  return { rows, total:result.count ?? 0, reviewsReady, clientTasksReady, page:currentPage, durationError:null }
+    if (assignee) query.eq('assignee',assignee)
+    if (selected) query.eq('id',selected).neq('status','cancelled')
+    if (term) query.ilike('title',namePattern(term))
+    // Logged time comes with the time feature, so it cannot order this list.
+    return query.order(...ordering(sort.endsWith('logged_seconds') ? 'due_on' : sort)).order('id').range(from,to)
+  })
+  let result=await load(fields+',client_account_id,review_rating,review_note,reviewed_at')
+  const reviewsReady=!missingColumn(result.error?.code)
+  if (!reviewsReady) result=await load(fields+',client_account_id')
+  if (missingColumn(result.error?.code)) result=await load(fields)
+  return {...result,rows:(result.rows as Task[]).map(task=>({...task,client_account_id:task.client_account_id??null})),reviewsReady,durationError:null}
 }
 
-export async function timeTaskChoices(ctx: Context, page:unknown) {
+export const taskChoicePage=150
+export async function timeTaskChoices(ctx: Context, page:number) {
   const fields = 'id,title,project_id,projects(name)'
   function request<T extends string>(columns:T, from:number, to:number) {
-    return ctx.db.from('tasks').select(columns).eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
+    return ctx.db.from('tasks').select(columns,{count:'exact'}).eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
       .order('due_on',{nullsFirst:false}).order('id').range(from,to)
   }
-  const result = await directoryPage(page,150,'timer task choices',async (from,to)=>{
+  const result = await directoryPage(page,taskChoicePage,async (from,to)=>{
     const current = await request(`${fields},time_accounts(name)`,from,to)
     const legacy = current.error?.code==='PGRST200' || missingColumn(current.error?.code)
     return legacy ? request(fields,from,to) : current
   })
+  if (result.error) throw new Error('Task choices are unavailable.')
   const rows: {id:string;title:string;project_id:string|null;projects?:{name:string}|null;time_accounts?:{name:string}|null}[] = result.rows
   return {...result,rows:rows.map(row=>({id:row.id,title:row.title,
     destination:row.project_id ? (row.projects?.name ? 'Project · '+row.projects.name : 'Linked project')
@@ -186,36 +164,25 @@ export async function signalForTask(ctx: Context, id: string) {
     .select('id,project_id,content').eq('workspace_id',ctx.workspace.id).eq('id',id).maybeSingle(), 'source signal')
 }
 
-export async function campaigns(ctx:Context,rawPage:unknown,size:number,term:string,status:string) {
+export const campaignSorts=['name','starts_on','status']
+export async function campaigns(ctx:Context,{page,size,sort}:Listing,term:string,status:string) {
   const columns = 'id,project_id,name,objective,starts_on,ends_on,status'
-  let page=typeof rawPage==='string' && /^[1-9]\d{0,4}$/.test(rawPage) ? Number(rawPage) : 1
-  const load = (selected:string) => {
+  const load = (selected:string) => directoryPage<unknown>(page,size,(from,to)=>{
     const query=ctx.db.from('campaigns').select(selected,{count:'exact'}).eq('workspace_id',ctx.workspace.id)
     if (term) query.ilike('name',namePattern(term))
     if (status) query.eq('status',status)
-    return query.order('starts_on',{ascending:false,nullsFirst:false}).order('id').range((page-1)*size,page*size-1)
-  }
-  let selected=columns+',meta_campaign_id,ai_category,ai_category_provider'
-  let result=await load(selected)
+    return query.order(...ordering(sort)).order('id').range(from,to)
+  })
+  let result=await load(columns+',meta_campaign_id,ai_category,ai_category_provider')
   const categoriesReady=!missingColumn(result.error?.code)
-  if (!categoriesReady) {
-    selected=columns+',meta_campaign_id'
-    result=await load(selected)
-    if (missingColumn(result.error?.code)) {
-      selected=columns
-      result=await load(selected)
-    }
-  }
-  if (page>1 && (result.error?.code==='PGRST103' || (!result.error && !result.data?.length))) {
-    page=1
-    result=await load(selected)
-  }
-  return {rows:read<Campaign[]>(result,'campaigns'),total:result.count ?? 0,categoriesReady,page}
+  if (!categoriesReady) result=await load(columns+',meta_campaign_id')
+  if (missingColumn(result.error?.code)) result=await load(columns)
+  return {...result,rows:result.rows as Campaign[],categoriesReady}
 }
 
-export function sourceDirectory(ctx: Context, page:unknown) {
-  return directoryPage(page,100,'listening sources',(from,to)=>ctx.db.from('sources')
-    .select('id,project_id,name,platform,reference,provider,eligibility,rights_note,last_success_at,continuation_available,listening_purpose,brand_name,time_account_id,next_collection_at,schedule_mode,schedule_minutes,schedule_local_time,scheduled_by')
+export function sourceDirectory(ctx: Context, page:number, size:number) {
+  return directoryPage(page,size,(from,to)=>ctx.db.from('sources')
+    .select('id,project_id,name,platform,reference,provider,eligibility,rights_note,last_success_at,continuation_available,listening_purpose,brand_name,time_account_id,next_collection_at,schedule_mode,schedule_minutes,schedule_local_time,scheduled_by',{count:'exact'})
     .eq('workspace_id',ctx.workspace.id).order('name').order('id').range(from,to))
 }
 
@@ -246,9 +213,9 @@ export async function sourceCollectionStatuses(ctx: Context) {
 
 export async function signals(ctx: Context, filters: {
   term?: string; sentiment?: string; source?: string; id?: string; topic?: string;
-  evidence?: string; segment?: string; flag?: string; parent?: string; recent?: boolean; priority?: boolean; page: number
+  evidence?: string; segment?: string; flag?: string; parent?: string; recent?: boolean; priority?: boolean; page: number; size: number
 }) {
-  const size = 20
+  const {size} = filters
   let query = ctx.db.from('signals')
     .select('id,project_id,source_id,content,url,sentiment,review_status,observed_at,published_at,reactions,comment_count,shares,metrics_observed_at,evidence_kind,parent_signal_id,alert_type,segment,topic,summary,classification_method,sources!inner(listening_purpose,name,provider,eligibility)',{count:'exact'})
     .eq('workspace_id',ctx.workspace.id)
@@ -272,12 +239,12 @@ export async function signals(ctx: Context, filters: {
   if (filters.priority) query = query.order('priority_score',{ascending:false})
   const result = await query.order('observed_at',{ascending:false}).order('id').range(offset,offset+size-1)
   if (result.error) throw new Error('Signals are unavailable.')
-  return { rows: result.data, total: result.count ?? 0, size }
+  return { rows: result.data, total: result.count ?? 0 }
 }
 
-export async function reports(ctx: Context, page:unknown) {
-  const result = await directoryPage(page,50,'reports',(from,to)=>ctx.db.from('reports')
-    .select('id,title,created_at,period_start,period_end,snapshot')
+export async function reports(ctx: Context, page:number, size:number) {
+  const result = await directoryPage(page,size,(from,to)=>ctx.db.from('reports')
+    .select('id,title,created_at,period_start,period_end,snapshot',{count:'exact'})
     .eq('workspace_id',ctx.workspace.id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,to))
   return {...result,rows:result.rows as Report[]}
 }

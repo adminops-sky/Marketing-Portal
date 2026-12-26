@@ -1,3 +1,7 @@
+import { DataTable, TablePanel, type Column } from '@/components/data-table'
+import { LoadFailure } from '@/components/load-failure'
+import type { TableState } from '@/lib/table-state'
+import directoryStyles from './directory.module.css'
 import type { TimeCapabilities } from '@/lib/access-contracts'
 import { ReportsTo } from './reporting-lines'
 import { LoggedTime } from './logged-time-value'
@@ -5,7 +9,7 @@ import { LoggedTimeControl } from './logged-time-control'
 import { loggedUnit } from './logged-time'
 import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { CalendarDays, Plus } from "lucide-react";
 import { Empty, Field } from "@/components/fields";
 import { PageHeading } from "@/components/page-heading";
@@ -16,14 +20,15 @@ import { DatePickerField } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
 import { taskOperators } from "./contracts";
-import { timeTaskChoices } from "./data";
+import { taskChoicePage, timeTaskChoices } from "./data";
 import { requireWorkspace } from "./session";
 import { deleteTimeLogEntry, timeAction } from "./time-actions";
 import { readTimeLog } from "./time-log";
 import { durationBounds, durationQueryParams } from './duration-filter';
-import { durationReportParams, loadDurationReport } from './duration-reports';
+import { pageNumber } from '@/lib/page-size';
+import { durationReportParams, loadDurationReport, timeTable } from './duration-reports';
 import { TaskTimeReport } from './task-time-report';
-import { TimeReportControls, TimeSummary } from './time-report-controls';
+import { TimeExport, TimeReportControls, TimeSummary } from './time-report-controls';
 import { Pagination } from "@/components/pagination";
 import {
   accountOptions,
@@ -48,7 +53,7 @@ import { TimeDestinationFields, type TimeTaskOption } from "./time-destination-f
 import styles from "./operations.module.css";
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>;
-type Filters = ReturnType<typeof timeFilters> & { display:ReturnType<typeof loggedUnit>; durationParams?:Record<string,string> };
+type Filters = ReturnType<typeof timeFilters> & { sort:string; display:ReturnType<typeof loggedUnit>; durationParams?:Record<string,string> };
 type TaskChoice = TimeTaskOption;
 const notices: Record<string, string> = {
   saved: "Saved.",
@@ -327,12 +332,13 @@ export async function TimeTracker({
   query?: TimeQuery;
 }) {
   const wid = ctx.workspace.id;
-  const filters = { ...timeFilters(query,ctx.role),display:loggedUnit(query.display),durationParams:durationQueryParams(query) };
   const eligible = ctx.sectionLevels.time !== "view" && !!ctx.membershipRole && !["md","viewer"].includes(ctx.membershipRole);
   const canReview = canReviewTeamTime(ctx.role);
   const path = workspaceViewPath(wid, "time");
-  if (query.report==='tasks' && ctx.features.includes('tasks')) return <TaskTimeReport ctx={ctx} path={path} query={query}/>;
+  if (query.report==='tasks' && ctx.features.includes('tasks')) return <TaskTimeReport ctx={ctx} query={query}/>;
   const logQuery = {...query,report:undefined};
+  const table = timeTable(ctx,logQuery);
+  const filters = { ...timeFilters(query,ctx.role),sort:table.sort,display:loggedUnit(query.display),durationParams:durationQueryParams(query) };
   const duration = durationBounds(logQuery);
   const today = portalWallTime(new Date()).day;
   const isFortnight = filters.period === "2w" && filters.scope === "review";
@@ -370,7 +376,7 @@ export async function TimeTracker({
       .select("id,task_id,note,state,elapsed_seconds,resumed_at,tasks(title)")
       .eq("user_id", ctx.user).eq("workspace_id", wid)
       .in("state", ["running", "paused"]).order("started_at").order("id") : null,
-    eligible && ctx.features.includes("tasks") ? timeTaskChoices(ctx,query.taskPage).catch(() => null) : undefined,
+    eligible && ctx.features.includes("tasks") ? timeTaskChoices(ctx,pageNumber(query.taskPage)).catch(() => null) : undefined,
     eligible ? ctx.db.rpc("time_account_options", { wid }) : null,
     eligible ? ctx.db.from("time_entries").select("id,task_id,note,ended_at,elapsed_seconds,tasks(title)")
       .eq("workspace_id",wid).eq("user_id",ctx.user).eq("state","stopped").eq("entry_source","timer")
@@ -484,45 +490,38 @@ export async function TimeTracker({
           </Empty>
         </section>
       ) : null}
-      {loadedTasks && (loadedTasks.page > 1 || loadedTasks.hasNext) && (
+      {loadedTasks && loadedTasks.total > taskChoicePage && (
         <section className="panel" aria-labelledby="task-choices">
           <header className="panel-header">
             <div><h2 id="task-choices">Task choices</h2>
               <p>Choose which tasks appear in the timer and manual entry forms.</p>
             </div>
-            <Pagination label="Task choices" page={loadedTasks.page} hasNext={loadedTasks.hasNext}
+            <Pagination label="Task choices" page={loadedTasks.page} total={loadedTasks.total} size={taskChoicePage}
               href={n=>path+'?'+new URLSearchParams({
                 ...durationReportParams(logQuery,ctx.role),taskPage:String(n),
               })+'#task-choices'}/>
           </header>
         </section>
       )}
-      <Suspense
-        key={JSON.stringify(filters)}
-        fallback={
-          <section className={"panel "+styles.pendingLog} aria-busy="true" id="time-log-title">
-            <header className="panel-header">
-              <div>
-                <h2>Time log</h2>
-                <p role="status">Loading entries…</p>
-              </div>
-            </header>
-          </section>
-        }
-      >
-        <TimeLog
-          ctx={ctx}
-          filters={filters}
-          dashboardRequest={dashboardRequest}
-          taskChoices={taskChoices}
-          accounts={accounts}
-          today={today}
-          access={access}
-          canLog={canLog}
-          query={logQuery}
-          isFortnight={isFortnight}
-        />
-      </Suspense>
+      <TablePanel label={isFortnight ? "Fortnight review" : "Time log"}>
+        <header className={styles.logHeader}>
+          <div>
+            <h2 id="time-log-title" tabIndex={-1}>{isFortnight ? "Fortnight review" : "Time log"}</h2>
+            {isFortnight && <p className={styles.periodNote}>Review time entries from the start of last workweek until today.</p>}
+          </div>
+          <div className={styles.logTools}>
+            <LoggedTimeControl/>
+            {ctx.features.includes('tasks') && <Link prefetch={false} className={buttonVariants({variant:'outline'})}
+              href={path+'?'+new URLSearchParams({...durationReportParams(logQuery,ctx.role),report:'tasks',page:'1'})+'#time-log-title'}>View task time</Link>}
+            <TimeExport path={path} role={ctx.role} query={logQuery}/>
+          </div>
+        </header>
+        <TimeReportControls table={table} role={ctx.role} query={logQuery}/>
+        <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Time entries" table={table} columns={entryColumns}/>}>
+          <TimeLog ctx={ctx} table={table} filters={filters} dashboardRequest={dashboardRequest} taskChoices={taskChoices}
+            accounts={accounts} today={today} access={access} canLog={canLog}/>
+        </Suspense>
+      </TablePanel>
       {canLog && <section className={styles.recentTimers}>
         <h2 className="px-4 py-3 text-sm font-semibold">Recently saved task timers</h2>
         <p className="px-4 pb-3 text-xs text-muted-foreground">Your last five task timers, across all dates.</p>
@@ -545,19 +544,30 @@ export async function TimeTracker({
   );
 }
 
-async function TimeLog({
-  ctx,
-  filters,
-  dashboardRequest,
-  taskChoices,
-  accounts,
-  today,
-  access,
-  canLog,
-  query,
-  isFortnight,
-}: {
+type EntryRow = TimeEntry & {logged:ReactNode;details:ReactNode};
+const entryColumns: Column<EntryRow>[] = [
+  {label:'Work',cell:item=><div className={styles.entryWork}>
+    {item.canReview && item.status==='pending' && <input form="time-bulk" type="checkbox" name="entries" value={item.id}
+      aria-label={'Select '+item.title+' for approval'}/>}
+    <div dir="auto">
+      {item.title}
+      {item.taskTitle && item.taskTitle!==item.title && <small>Task · <bdi>{item.taskTitle}</bdi></small>}
+      {item.accountName && <small>{item.accountName}</small>}
+    </div>
+  </div>},
+  {label:'Time',sort:'started',cell:item=><>{timeRange(item)}
+    <small>{kinds[item.kind]} · {item.mine ? 'You' : (item.person ?? 'Workspace member')}</small></>},
+  {label:'Duration',sort:'seconds',cell:item=><>{item.logged}
+    <small>{item.source==='legacy' ? 'Earlier entry' : item.source==='manual' ? 'Manual' : 'Timer'}{item.edited && item.source!=='manual' ? ' · Edited' : ''}</small></>},
+  {label:'Review',sort:'status',cell:item=><div className={directoryStyles.tools}>
+    <span className={'badge '+(item.status==='approved' ? 'badge-green' : '')}>{reviewStates[item.status]}</span>
+    {item.rating && <StarRating rating={item.rating}/>}</div>},
+  {label:'Details',wide:true,className:directoryStyles.manage,cell:item=><div className={directoryStyles.actions}>{item.details}</div>},
+];
+
+async function TimeLog({ctx,table,filters,dashboardRequest,taskChoices,accounts,today,access,canLog}: {
   ctx: Context;
+  table: TableState;
   filters: Filters;
   dashboardRequest: ReturnType<typeof readTimeLog>;
   taskChoices: TaskChoice[];
@@ -565,209 +575,27 @@ async function TimeLog({
   today: string;
   access:TimeCapabilities|null;
   canLog: boolean;
-  query: TimeQuery;
-  isFortnight: boolean;
 }) {
   const wid = ctx.workspace.id;
-  const {display}=filters;
-  const path = workspaceViewPath(wid, "time");
-  function pageLink(page: number) {
-    return (
-      path +
-      "?" +
-      new URLSearchParams({
-        scope: filters.scope,
-        period: filters.period,
-        kind: filters.kind,
-        status: filters.status,
-        page: String(page),
-        ...filters.durationParams,
-        display,
-      }) +
-      "#time-log-title"
-    );
-  }
   const result = await dashboardRequest;
-  const parsed = timeDashboard.safeParse(result.data);
-  if (result.error || !parsed.success) {
-    if (result.error?.code!=="invalid_duration") console.error("Time log read failed", {
-      code: result.error?.code ?? "invalid_payload",
-    });
-    return (
-      <section className="panel" id="time-log-title" tabIndex={-1}>
-        <TimeReportControls path={path} role={ctx.role} query={query}/>
-        {result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
-          : <Empty title="Time log unavailable">Reload the page to retry the time log.</Empty>}
-      </section>
-    );
-  }
-  const dashboard = parsed.data;
-  const rows =
-    !access?.review || ctx.sectionLevels.time === "view"
-      ? dashboard.rows.map((row) => ({ ...row, canReview: false }))
-      : dashboard.rows;
-  const count = dashboard.summary?.entries ?? 0;
-  const bulk = rows.some((item) => item.canReview && item.status === "pending");
-  const table = (
-    <div
-      className={styles.scrollTable}
-      role="region"
-      aria-label="Time entries"
-      tabIndex={0}
-    >
-      <table>
-        <thead>
-          <tr>
-            {bulk && (
-              <th className={styles.selectionCell} scope="col">
-                <span className="sr-only">Select for approval</span>
-              </th>
-            )}
-            <th scope="col">Work</th>
-            <th className={styles.fromTablet} scope="col">
-              Time
-            </th>
-            <th
-              className={styles.fromTablet + " " + styles.numeric}
-              scope="col"
-            >
-              Duration
-            </th>
-            <th className={styles.end} scope="col">
-              Review
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((item) => (
-            <tr key={item.id}>
-              {bulk && (
-                <td className={styles.selectionCell}>
-                  {item.canReview && item.status === "pending" && (
-                    <input
-                      form="time-bulk"
-                      type="checkbox"
-                      name="entries"
-                      value={item.id}
-                      aria-label={"Select " + item.title + " for approval"}
-                    />
-                  )}
-                </td>
-              )}
-              <th scope="row" dir="auto">
-                {item.title}
-                {item.taskTitle && item.taskTitle!==item.title && <small>Task · <bdi>{item.taskTitle}</bdi></small>}
-                {item.accountName && <small>{item.accountName}</small>}
-                <small className={styles.onMobile}>
-                  {portalWallTime(item.startedAt).day} ·{" "}
-                  <LoggedTime seconds={item.seconds} unit={display}/>
-                </small>
-              </th>
-              <td className={styles.fromTablet}>
-                {timeRange(item)}
-                <br />
-                <small>
-                  {kinds[item.kind]} ·{" "}
-                  {item.mine ? "You" : (item.person ?? "Workspace member")}
-                </small>
-              </td>
-              <td className={styles.fromTablet + " " + styles.numeric}>
-                <LoggedTime seconds={item.seconds} unit={display}/>
-                <br />
-                <small>
-                  {item.source === "legacy"
-                    ? "Earlier entry"
-                    : item.source === "manual"
-                      ? "Manual"
-                      : "Timer"}
-                  {item.edited && item.source !== "manual" ? " · Edited" : ""}
-                </small>
-              </td>
-              <td className={styles.end}>
-                <div className={styles.rowActions}>
-                  <span
-                    className={
-                      "badge " +
-                      (item.status === "approved" ? "badge-green" : "")
-                    }
-                  >
-                    {reviewStates[item.status]}
-                  </span>
-                  {item.rating && <StarRating rating={item.rating} />}
-                  <EntryDetails
-                    wid={wid}
-                    item={item}
-                    filters={filters}
-                    today={today}
-                    accounts={accounts}
-                    taskChoices={taskChoices}
-                    canLog={canLog}
-                    canRemove={access?.remove===true}
-                    canNote={
-                      access?.note===true && ctx.sectionLevels.time !== "view" &&
-                      (item.canReview ||
-                        (item.mine && canLog) ||
-                        ctx.role === "owner" ||
-                        ctx.role === "md")
-                    }
-                  />
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-  return (
-    <section
-      className={`panel ${styles.directory} ${styles.timeLog}`}
-      aria-labelledby="time-log-title"
-    >
-      <header className={styles.logHeader}>
-        <div>
-          <h2 id="time-log-title" tabIndex={-1}>
-            {isFortnight ? "Fortnight review" : "Time log"}
-          </h2>
-          {isFortnight && (
-            <p className={styles.periodNote}>
-              Review time entries from the start of last workweek until today.
-            </p>
-          )}
-        </div>
-        <div className={styles.logTools}>
-          <LoggedTimeControl/>
-          {ctx.features.includes('tasks') && <Link prefetch={false} className={buttonVariants({variant:'outline'})}
-            href={path+'?'+new URLSearchParams({...durationReportParams(query,ctx.role),report:'tasks',page:'1'})+'#time-log-title'}>View task time</Link>}
-        </div>
-      </header>
-      {dashboard.summary && <TimeSummary summary={dashboard.summary} display={display}/>}
-      <TimeReportControls path={path} role={ctx.role} query={query}/>
-      {bulk ? (
-        <TimeBulkReview
-          key={
-            pageLink(filters.page) +
-            rows.map((item) => item.id + item.status).join()
-          }
-          action={timeAction.bind(null, wid, "bulk")}
-          formFields={<SavedFilters filters={filters} />}
-        >
-          {table}
-        </TimeBulkReview>
-      ) : dashboard.rows.length ? (
-        table
-      ) : (
-        <Empty title="No matching time entries">
-          Try another duration, period or review status.
-        </Empty>
-      )}
-      <Pagination
-        label="Time log pages"
-        page={filters.page}
-        total={count}
-        size={25}
-        href={pageLink}
-      />
-    </section>
-  );
+  const dashboard = result.error ? undefined : timeDashboard.safeParse(result.data).data;
+  const canReview = access?.review && ctx.sectionLevels.time !== "view";
+  const rows = (dashboard?.rows ?? []).map((row): EntryRow => {
+    const item = { ...row, canReview: !!canReview && row.canReview };
+    return {...item,logged:<LoggedTime seconds={item.seconds} unit={filters.display}/>,
+      details:<EntryDetails wid={wid} item={item} filters={filters} today={today} accounts={accounts} taskChoices={taskChoices}
+        canLog={canLog} canRemove={access?.remove===true}
+        canNote={access?.note===true && ctx.sectionLevels.time!=="view"
+          && (item.canReview || (item.mine && canLog) || ctx.role==="owner" || ctx.role==="md")}/>};
+  });
+  const list = <DataTable label="Time entries" table={table} columns={entryColumns} rows={rows} total={dashboard?.summary?.entries ?? 0}
+    failure={result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
+      : !dashboard && <LoadFailure what="Time log" from="Time log" error={result.error}/>}
+    empty={<Empty title="No matching time entries">Try another duration, period or review status.</Empty>}/>;
+  return <>
+    {dashboard?.summary && <TimeSummary summary={dashboard.summary} display={filters.display}/>}
+    {rows.some((item) => item.canReview && item.status === "pending")
+      ? <TimeBulkReview key={rows.map((item) => item.id + item.status).join()} action={timeAction.bind(null, wid, "bulk")}
+        formFields={<SavedFilters filters={filters} />}>{list}</TimeBulkReview> : list}
+  </>;
 }

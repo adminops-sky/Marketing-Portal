@@ -3,6 +3,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { eachRecord, type BulkRow } from '@/lib/bulk'
 import { serviceDatabase } from '@/lib/supabase'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { taskManagers } from '@/modules/workspace/contracts'
@@ -123,4 +124,17 @@ export async function deleteAsset(workspace: string, asset: string, revision: st
   }
   const cleaned = await removeObsoleteObjects(workspace,data)
   return complete(assetPath(workspace),cleaned ? 'assetDeleted' : 'assetDeletedCleanup')
+}
+
+export async function deleteAssets(workspace: string, rows: BulkRow[]) {
+  const {db,role} = await requireWorkspaceFeature(workspace,'assets','full')
+  if (!taskManagers.includes(role) || !cloudinaryConfig()) notFound()
+  const result = await eachRecord(rows,async ({id,version})=>{
+    const {data,error} = await db.rpc('remove_workspace_asset',{wid:workspace,asset:id,expected_revision:z.uuid().parse(version)})
+    // A file that storage could not remove yet stays on the cleanup list and goes with the next deletion.
+    if (data) await removeObsoleteObjects(workspace,data)
+    return error?.code ?? (data ? undefined : 'P0002')
+  },{'40001':'It was replaced since you opened this page. Refresh the list and review it first.'})
+  revalidatePath(assetPath(workspace))
+  return result
 }

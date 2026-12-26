@@ -287,11 +287,18 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       byte_size:1024,created_at:day+'T09:00:00Z',object_revision:numbered('c7500000',i+1),
     })))
     if (route==='/rest/v1/campaigns' && large) {
-      const status=url.searchParams.get('status')
+      const status=url.searchParams.get('status'), name=url.searchParams.get('name') ?? ''
+      // Searching for "slow" or "broken" stands in for a slow or failing database.
+      if (name.includes('broken')) return json(response,{code:'57014',message:'canceling statement due to statement timeout'},500)
+      if (name.includes('slow')) {
+        await new Promise(done=>setTimeout(done,1500))
+        url.searchParams.delete('name')
+      }
       const rows=Array.from({length:20},(_,i)=>({
         id:numbered('c7900000',i+1),project_id:project,name:'Launch '+(i+1),objective:'Measure enquiries',
         status:i===19?'finished':'active',starts_on:'2026-01-01',ends_on:null,
       }))
+      if (url.searchParams.get('order')?.startsWith('name.desc')) rows.reverse()
       return pageRows(response,url,rows.filter(row=>!status || status==='eq.'+row.status))
     }
     if (['workspace_departments','time_accounts','time_entries','campaigns','workspace_assets','signals',
@@ -507,7 +514,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       const input=await readBody(request)
       return json(response,{series:[{day:input.to_day,total:1}],breakdown:[{label:'neutral',total:1}],lastSync:day+'T10:00:00Z'})
     }
-    if (['command_center_period_tasks','command_center_duration_tasks','command_center_search_tasks'].includes(name)) {
+    if (name==='command_center_search_tasks') {
       const input=await readBody(request)
       const row={id:taskId,title:'Analytics fixture task',created_at:day+'T09:00:00Z',status:'todo',due:null,person:userId,seconds:5400}
       const matches=(!input.query_text || row.title.toLowerCase().includes(input.query_text.toLowerCase())) &&

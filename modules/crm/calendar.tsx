@@ -19,7 +19,7 @@ export function Agenda({items,zone,open,oneDay=false}:Props & {oneDay?:boolean})
   const stamp=new Intl.DateTimeFormat('en-GB',{...(!oneDay && {year:'numeric',month:'short',day:'numeric'}),hour:'2-digit',minute:'2-digit',timeZone:zone})
   return items.map(({lead,task,at,label,late,review})=>
     <button key={task?.id ?? lead.id+label} className={c.entry} onClick={()=>open(lead.id,review)}>
-      <span className={s.time} data-late={late}><strong>{stamp.format(at)}</strong>
+      <span className={s.time} data-late={late}><strong className={oneDay ? undefined : 'record-number'}>{stamp.format(at)}</strong>
         <small>{label}</small></span>
       <span><strong><bdi>{lead.contact?.name ?? lead.source}</bdi></strong>
         <small>{lead.interest}{task?.appointment?.mode==='online' ? ', online' :

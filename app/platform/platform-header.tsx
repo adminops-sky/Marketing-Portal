@@ -2,12 +2,15 @@
 
 import Link from 'next/link'
 import { Box, Building2, ChevronDown, KeyRound, List, LogOut, ShieldCheck } from 'lucide-react'
+import { toast } from 'sonner'
 import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
 import { ThemePreference } from '@/components/theme-preference'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Toaster } from '@/components/ui/sonner'
+import { connectionLost } from '@/lib/connection-lost'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { SearchPalette } from '@/modules/search/search-palette'
 import styles from './platform.module.css'
@@ -22,6 +25,7 @@ export function PlatformHeader({viewer,email,superAdmin,current,workspace}:{
   viewer:string;email:string;superAdmin:boolean;current?:typeof pages[number]['id'];workspace?:string
 }) {
   return <header className={styles.header}>
+    <Toaster/>
     <div className={styles.bar}>
       <Link href="/platform" aria-label="Platform home"><Brand/></Link>
       <div className={styles.barActions}>
@@ -42,7 +46,7 @@ export function PlatformHeader({viewer,email,superAdmin,current,workspace}:{
             <DropdownMenuSeparator className="menu-divider"/>
             <ThemePreference/>
             <DropdownMenuSeparator className="menu-divider"/>
-            <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut()}>
+            <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut().catch(error=>toast.error(connectionLost(error)))}>
               <LogOut size={17} aria-hidden="true"/>Sign out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

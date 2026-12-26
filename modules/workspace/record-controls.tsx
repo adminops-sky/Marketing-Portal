@@ -2,12 +2,13 @@
 
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { CircleAlert, Trash2 } from 'lucide-react'
-import { useActionState, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useFormStatus } from 'react-dom'
 import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Submit } from '@/components/submit'
+import { useFormAction } from '@/hooks/use-form-action'
 
 type RecordAction = (state: string, form: FormData) => Promise<string>
 type RemovalButtonSize = 'default' | 'sm' | 'lg' | 'icon'
@@ -15,7 +16,7 @@ type RemovalButtonSize = 'default' | 'sm' | 'lg' | 'icon'
 export function RecordEditForm({ action, children, kind = 'project', submitLabel, removalWarning }: {
   action:RecordAction; children:ReactNode; kind?:'project'|'source'|'department'|'account'; submitLabel?:string; removalWarning?:ReactNode
 }) {
-  const [notice, submit] = useActionState(action, '')
+  const [notice, submit] = useFormAction(action, '')
   return <form action={submit} className="form-grid single">
     {children}
     {notice === 'saved' ? <p className="notice success" role="status">{kind[0].toUpperCase()+kind.slice(1)} saved.</p>
@@ -46,7 +47,7 @@ export function RecordRemovalDialog({ label, accessibleLabel, pendingLabel = 'Re
   triggerVariant?: 'destructive' | 'ghost'
   triggerIcon?: ReactNode
 }) {
-  const [error, submit, pending] = useActionState(action, '')
+  const [error, submit, pending] = useFormAction(action, '')
   const [email, setEmail] = useState('')
   const confirmed = !confirmationEmail || email.trim().toLowerCase() === confirmationEmail.toLowerCase()
   return <AlertDialog.Root onOpenChange={open => { if (!open) setEmail('') }}>
@@ -91,8 +92,8 @@ function RemovalAlert({label,description,children}:{label:string;description:Rea
 
 // Existing forms keep their server action, validation and submitter values.
 // The disabled submitter prevents Enter in a text field from bypassing the alert.
-export function ConfirmAction({label,description,accessibleLabel,disabled,name,value,onConfirm,size='lg',variant='destructive'}:{
-  label:string; description:ReactNode; accessibleLabel?:string; disabled?:boolean; name?:string; value?:string
+export function ConfirmAction({label,title=label,description,accessibleLabel,disabled,name,value,onConfirm,size='lg',variant='destructive'}:{
+  label:string; title?:string; description:ReactNode; accessibleLabel?:string; disabled?:boolean; name?:string; value?:string
   onConfirm?:()=>void; size?:RemovalButtonSize; variant?:'destructive'|'outline'|'ghost'
 }) {
   const [open,setOpen]=useState(false)
@@ -110,12 +111,12 @@ export function ConfirmAction({label,description,accessibleLabel,disabled,name,v
       aria-label={accessibleLabel} style={variant==='destructive'?removalText:undefined}/>}>
       {label}
     </AlertDialog.Trigger>
-    <RemovalAlert label={label} description={description}>
+    <RemovalAlert label={title} description={description}>
       <div className="record-confirmation-form">
         <div className="record-confirmation-actions">
           <AlertDialog.Close render={<Button type="button" variant="outline" size="lg"/>}>Cancel</AlertDialog.Close>
           <AlertDialog.Close render={<Button type="button" variant="destructive" size="lg" disabled={blocked}
-            onClick={confirm} style={removalText}/>}>{label}</AlertDialog.Close>
+            onClick={confirm} style={removalText}/>}>{title}</AlertDialog.Close>
         </div>
       </div>
     </RemovalAlert>

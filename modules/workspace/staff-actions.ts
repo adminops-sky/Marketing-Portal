@@ -355,8 +355,8 @@ export async function managePendingInvitation(wid:string,target:string,expiry:st
 }
 
 export async function cancelPendingInvitations(requested:{wid:string;target:string;expiry:string}[]):Promise<string> {
-  const parsed=z.array(z.object({wid:z.uuid(),target:z.uuid(),expiry:z.iso.datetime({offset:true})})).min(1).max(15).safeParse(requested)
-  if (!parsed.success) return 'Refresh the list and select up to 15 invitations.'
+  const parsed=z.array(z.object({wid:z.uuid(),target:z.uuid(),expiry:z.iso.datetime({offset:true})})).min(1).max(100).safeParse(requested)
+  if (!parsed.success) return 'Refresh the list and select up to 100 invitations.'
   const {db}=await authenticated()
   // Each cancellation runs the same permission and version checks in a single transaction.
   const {data,error}=await db.rpc('cancel_pending_invitations',{requested:parsed.data})

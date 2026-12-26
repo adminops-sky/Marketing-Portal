@@ -145,15 +145,7 @@
 .trendData,.detailNotice { padding:.75rem 1rem; }
 .trendData summary { cursor:pointer; }
 .tooltipReading,.rowMetrics { font-variant-numeric:tabular-nums; }
-.tableScroll { overflow:auto; max-inline-size:100%; }
-.tableScroll table { inline-size:100%; border-collapse:collapse; font-size:.8125rem; }
-.tableScroll th,.tableScroll td { padding:.5rem .75rem; text-align:start; border-block-end:1px solid var(--line); }
-.tableScroll td { font-variant-numeric:tabular-nums; }
-.tableScroll .numeric { text-align:end; white-space:nowrap; }
-.detailTable tr > :first-child { position:sticky; inset-inline-start:0; z-index:1; background:var(--surface); box-shadow:1px 0 var(--line); }
-.detailTable thead tr > :first-child { background:var(--canvas); }
-.sortButton { display:inline-flex; align-items:center; gap:.25rem; text-align:inherit; }
-.campaignGroups,.pages { display:flex; flex-wrap:wrap; gap:.5rem; padding:.75rem 1rem; }
+.campaignGroups { display:flex; flex-wrap:wrap; gap:.5rem; padding:.75rem 1rem; }
 .dimensionTrail { display:block; font-size:.75rem; overflow-wrap:anywhere; }
 .rowMetrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(6rem,1fr)); gap:.5rem; padding-block:.5rem; }
 .rowMetrics dt { color:var(--muted-text); font-size:.75rem; }

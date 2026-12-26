@@ -1,10 +1,11 @@
 'use client'
 
 import { Pencil, Plus } from 'lucide-react'
-import { startTransition, useActionState, useState } from 'react'
+import { startTransition, useState } from 'react'
 import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useFormAction } from '@/hooks/use-form-action'
 import { formatPortalTime } from '@/lib/portal-time'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import type { NotificationTopic, NotificationTopicCatalog, TopicActionState } from './topic-data'
@@ -16,7 +17,7 @@ export function TopicEditor({topic,catalog,action}:{
   action:(state:TopicActionState,form:FormData)=>Promise<TopicActionState>
 }) {
   const [open,setOpen] = useState(false)
-  const [state,submit,pending] = useActionState(async(previous:TopicActionState,form:FormData)=>{
+  const [state,submit,pending] = useFormAction(async(previous:TopicActionState,form:FormData)=>{
     const result = await action(previous,form)
     if (result.saved) setOpen(false)
     return result

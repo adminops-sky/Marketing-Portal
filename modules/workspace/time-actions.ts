@@ -86,9 +86,9 @@ export async function timeAction(wid: string, command: Command, form: FormData) 
   const path = workspaceViewPath(wid, 'time')
   const fields = Object.fromEntries(form)
   const params = new URLSearchParams({display:loggedUnit(form.get('filter_display'))})
-  for (const key of ['scope','period','kind','status','page']) {
+  for (const key of ['scope','period','kind','status','page','size','sort']) {
     const value = form.get('filter_' + key)
-    if (typeof value === 'string' && /^[a-z0-9]{1,8}$/.test(value)) params.set(key,value)
+    if (typeof value === 'string' && /^-?[a-z0-9]{1,8}$/.test(value)) params.set(key,value)
   }
   const duration = durationQueryParams(Object.fromEntries(
     ['duration','unit','minimum','maximum','minimumSeconds','maximumSeconds'].flatMap(key=>{
@@ -122,7 +122,7 @@ export async function timeAction(wid: string, command: Command, form: FormData) 
       break
     }
     case 'bulk': {
-      const entries = parse(z.array(z.uuid()).min(1).max(25), form.getAll('entries'))
+      const entries = parse(z.array(z.uuid()).min(1).max(100), form.getAll('entries'))
       result = await db.rpc('approve_time_entries',{wid,entries,stars:parse(score,fields.stars)})
       break
     }

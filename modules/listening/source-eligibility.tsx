@@ -4,6 +4,7 @@ import { useActionState, useId, useState } from 'react'
 import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { connectionLost } from '@/lib/connection-lost'
 import type { saveSourceEligibility } from './source-eligibility-action'
 
 const options = [
@@ -18,7 +19,8 @@ export function SourceEligibility({ eligibility, rights, action }: {
   rights: string
   action: (result: Result | null, data: FormData) => Promise<Result>
 }) {
-  const [result, submit, pending] = useActionState(action,null)
+  const [result, submit, pending] = useActionState<Result | null,FormData>((previous,data)=>action(previous,data)
+    .catch(error=>({ok:false,message:connectionLost(error)})),null)
   const [decision, setDecision] = useState<string>()
   const [note, setNote] = useState<string>()
   const help = useId()

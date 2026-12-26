@@ -91,3 +91,11 @@ insert into private.social_snapshots(account_id,day,observed_at,metrics,content)
   from (select *,case provider when 'facebook' then 18400 when 'instagram' then 26900 else 21300 end size from private.social_accounts
     where demo and workspace_id=demo.ident('ws',1)) a cross join generate_series(0,59) i;
 drop table demo_leads;
+
+-- Enough campaigns to page, sort and filter.
+insert into public.campaigns(workspace_id,project_id,name,objective,starts_on,ends_on,status)
+  select p.workspace_id,p.id,(array['Spring launch','Open house','Payment plan','Referral drive','Site tour','Year-end offer'])[1+n%6]||' '||n,
+    (array['Book site visits','Collect qualified enquiries','Reach returning buyers'])[1+n%3],current_date-n*5,
+    case when n%7=0 then null else current_date-n*5+45 end,(array['active','planned','finished','active','archived'])[1+n%5]
+  from generate_series(1,64) n join (select workspace_id,id,row_number() over(order by name) k,count(*) over() c from public.projects
+    where workspace_id=demo.ident('ws',1)) p on p.k=1+n%p.c;

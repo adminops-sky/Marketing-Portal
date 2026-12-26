@@ -1,6 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { notFound } from 'next/navigation'
+import { eachRecord, type BulkRow } from '@/lib/bulk'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { crmAccess } from './access'
 import type { Change } from './roles'
@@ -45,18 +47,17 @@ function journeyError(error:{code:string;message:string}) {
   return 'Could not save. Check the required details and try again.'
 }
 
-// One page of leads at most. Each lead is checked and saved on its own, so one refusal does not stop the rest.
-export async function saveJourneys(wid:string, ids:string[], cmd:import('./journey').Command) {
-  if (!Array.isArray(ids) || !ids.length || ids.length>50 || !['transfer','move'].includes(cmd?.kind)) return {saved:0,error:'Select up to 50 leads.'}
+export async function saveJourneys(wid:string, cmd:import('./journey').Command, rows:BulkRow[]) {
+  if (!['transfer','move'].includes(cmd?.kind)) notFound()
   const {db}=await requireWorkspace(wid)
-  let saved=0,issue:string|undefined
-  for (const id of new Set(ids)) {
+  const why:Record<string,string>={}
+  const result=await eachRecord(rows,async({id})=>{
     const {error}=await db.rpc('crm_command',{wid,token:crypto.randomUUID(),cmd:{...cmd,id}})
-    if (error) issue ??= journeyError(error)
-    else saved++
-  }
+    if (error) why[error.code] ??= journeyError(error)
+    return error?.code
+  },why)
   revalidatePath('/w/' + wid, 'layout')
-  return {saved,error:issue}
+  return result
 }
 
 export async function exportInquiries(wid:string,ids:string[]) {
@@ -86,6 +87,18 @@ export async function changeLeadState(wid:string,id:string,deletedAt:string|null
   }
   revalidatePath('/w/'+wid,'layout')
   return ''
+}
+
+export async function changeLeadStates(wid:string,restore:boolean,rows:BulkRow[]) {
+  const ctx=await requireWorkspace(wid)
+  const {pages}=await crmAccess(ctx)
+  if (!pages.includes('crmDeleted')) notFound()
+  const result=await eachRecord(rows,async({id,version})=>{
+    const {data,error}=await ctx.db.rpc('crm_recycle',{wid,cmd:restore ? {kind:'restore',id,deletedAt:version ?? ''} : {kind:'delete',id}})
+    return error?.code ?? (data && 'id' in data && data.id===id ? undefined : 'P0002')
+  },{PT409:'It changed since you opened this page. Refresh the list first.'})
+  revalidatePath('/w/'+wid,'layout')
+  return result
 }
 
 export async function saveTarget(wid:string,cmd:{kind:'save';month:string;measure:string;amount:string;owner?:string;team?:string;currency?:string}|{kind:'delete';id:string}) {

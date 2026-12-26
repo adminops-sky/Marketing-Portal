@@ -1,15 +1,16 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { Field } from '@/components/fields'
 import { ConfirmAction } from './record-controls'
 import { buttonVariants } from '@/components/ui/button'
+import { useFormAction } from '@/hooks/use-form-action'
 import { deleteWorkspace } from './delete-action'
 
 export function DeleteWorkspaceForm({ workspace }: { workspace: { id: string; name: string } }) {
   const [confirmation, setConfirmation] = useState('')
-  const [error, action, pending] = useActionState(deleteWorkspace.bind(null, workspace.id), '')
+  const [error, action, pending] = useFormAction(deleteWorkspace.bind(null, workspace.id), '')
   return <form action={action} className="form-grid single">
     <Field label="Workspace name">
       <input name="confirmation" required autoComplete="off" spellCheck={false} aria-describedby="delete-instruction"

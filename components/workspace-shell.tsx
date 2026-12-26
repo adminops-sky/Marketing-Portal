@@ -12,6 +12,7 @@ import {
   Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, LogOut, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
   CalendarCheck, ClipboardCheck, ListChecks, Columns3, Handshake, FileChartColumn, UsersRound, Shield, Eye, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, type LucideIcon,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
 import { ThemePreference } from '@/components/theme-preference'
@@ -24,6 +25,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar'
+import { connectionLost } from '@/lib/connection-lost'
 import { roleLabels, type Role } from '@/modules/workspace/contracts'
 import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
 import type { WorkspaceFeature } from '@/modules/workspace/features'
@@ -240,7 +242,7 @@ function AccountMenu({ path, email, displayName, avatarRevision, roleName, canMa
         <DropdownMenuSeparator className="menu-divider"/>
         <ThemePreference/>
         <DropdownMenuSeparator className="menu-divider"/>
-        <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut()}><LogOut size={17}/> Sign out</DropdownMenuItem>
+        <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut().catch(error=>toast.error(connectionLost(error)))}><LogOut size={17}/> Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   </div>

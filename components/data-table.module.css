@@ -1,0 +1,97 @@
+.panel { container-type:inline-size; min-inline-size:0; overflow-wrap:anywhere; scroll-margin-block-start:5rem; }
+
+.filters { display:flex; align-items:end; flex-wrap:wrap; gap:.5rem; padding:.875rem 1rem; border-block-end:1px solid var(--line); }
+.filters :global(.field) { min-inline-size:0; inline-size:10rem; }
+.search { position:relative; display:flex; align-items:center; min-inline-size:0; flex:1 1 12rem; max-inline-size:25rem; }
+.search svg { position:absolute; inset-inline-start:.7rem; color:var(--muted-text); pointer-events:none; }
+.search input { block-size:var(--control-height); padding-inline-start:2.1rem; }
+
+/* The minimum width keeps columns readable. In a narrower space the rows scroll sideways in the same box. */
+.table { font-size:.83rem; font-variant-numeric:tabular-nums; }
+.cards { min-inline-size:52rem; }
+.cards :is(th,td) { min-inline-size:6.75rem; }
+.cards tbody th { min-inline-size:12rem; }
+.table [data-pick] { inline-size:2.25rem; min-inline-size:0; padding-inline-end:0; }
+.table tbody tr:has([data-pick] :checked) { background:var(--menu-selection); }
+/* The bar for the selected rows takes the place of the pager, so the rows do not move. */
+.frame:has([data-pick] :checked) :global(.pagination) { display:none; }
+.table :is(th,td) { padding-block:.8rem; vertical-align:middle; white-space:normal; }
+.table tr { border:0; }
+.table thead { position:sticky; inset-block-start:0; z-index:1; }
+/* Collapsed borders stay behind when a header sticks, so the line is a shadow. */
+.table thead tr::before,.table thead th { padding-block:.7rem; border:0; box-shadow:inset 0 -1px var(--line); white-space:nowrap; }
+.table tbody tr:first-child :is(th,td),.table tbody tr:first-child::before { border-block-start:0; }
+.table tbody tr { scroll-margin-block-start:3.5rem; }
+.table tbody tr:is(:hover,:focus-within,:target) { background:var(--tint); }
+.table tbody th { color:var(--text); font-weight:650; }
+.table td > a { color:var(--text); text-decoration:underline; text-decoration-color:var(--muted-text); text-underline-offset:.2em; }
+.table td > a:hover { text-decoration-color:var(--primary); }
+.table tbody small { display:block; margin-block-start:.2rem; color:var(--muted-text); font-size:.8125rem; font-weight:400; }
+.scroll[aria-busy=true] tbody tr::before { visibility:hidden; }
+.label { display:none; }
+.sort { display:inline-flex; align-items:center; gap:.3rem; color:inherit; }
+.sort svg { flex:none; opacity:.55; }
+.sort:hover,[aria-sort] > .sort { color:var(--text); }
+[aria-sort] > .sort svg { color:var(--primary); opacity:1; }
+.message { padding:.5rem 1rem; outline-offset:-2px; }
+
+/* A whole table keeps its header in view by scrolling in a box, but only once it is tall. */
+.box { max-block-size:min(36rem,75dvh); contain:inline-size; }
+.fixed :is(th,td) { min-inline-size:5.5rem; }
+.fixed tbody th { min-inline-size:9rem; }
+
+@media (min-width:48rem) and (min-height:38rem) {
+  :global(.workspace-scroll):has(.fill) { display:flex; flex-direction:column; }
+  :global(.workspace-content):has(.fill) { flex:1; min-block-size:0; display:flex; flex-direction:column; margin-block:0; padding-block:1.5rem 1rem; }
+  :global(.workspace-content):has(.fill) > *,:global(.workspace-content) > :has(> .fill) > * { flex:none; }
+  :global(.workspace-content) > :has(> .fill) { display:contents; }
+  :global(.workspace-content) > :has(> .fill) > * + * { margin-block-start:1rem; }
+  .fill,.fill .frame { display:flex; flex-direction:column; }
+  .fill .frame { flex:0 1 auto; min-block-size:0; }
+  /* A longer list gives up height until a few rows are left; from there on the page scrolls. */
+  :global(.workspace-content) .fill:has(tbody tr:nth-child(6)) { flex-shrink:1; min-block-size:24rem; }
+  .fill :is(.filters,:global(.pagination)) { flex:none; }
+  .fill :is(.scroll,.message) { flex:0 1 auto; min-block-size:0; overflow:auto; overscroll-behavior:contain; }
+}
+
+@container (max-width:50rem) {
+  .cards,.cards tbody { display:block; min-inline-size:0; }
+  /* The headings become one line of sort links above the cards. */
+  .cards thead { display:block; }
+  .cards thead tr { display:flex; flex-wrap:wrap; align-items:center; gap:0 1.25rem; padding-inline:1rem; background:var(--canvas); box-shadow:inset 0 -1px var(--line); }
+  .cards thead tr::before,.cards thead th { inline-size:auto; min-inline-size:0; block-size:auto; padding:0; background:none; box-shadow:none; flex:none; }
+  .cards thead tr::before { content:'Sort by'; content:'Sort by' / ''; }
+  .cards thead:not(:has(a,input)),.cards thead th:not(:has(a,input)) { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
+  .sort { min-block-size:2.75rem; }
+  .cards tbody tr { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.625rem 1.5rem; padding:.875rem 1rem; }
+  .cards tbody tr + tr { border-block-start:1px solid var(--line); }
+  .cards tbody :is(th,td),.cards tbody tr::before { inline-size:auto; min-inline-size:0; padding:0; border:0; }
+  .cards tbody th { flex-basis:100%; font-size:.9375rem; }
+  /* The number and the checkbox share the first line of a card. */
+  .cards tbody tr:has([data-pick])::before { flex-basis:auto; }
+  .cards tbody [data-pick] { flex:1 0 60%; }
+  .cards thead [data-pick] { order:-1; flex:1 0 100%; padding-block-start:.75rem; }
+  .cards thead [data-pick] label > span { position:static; inline-size:auto; block-size:auto; clip-path:none; }
+  .cards tbody [data-wide=true] { flex-basis:100%; }
+  .cards [data-wide=true] > div { justify-content:flex-start; }
+  .scroll[aria-busy=true] tbody td { flex:1 1 40%; }
+  .label { display:block; margin-block-end:.2rem; font-size:.75rem; }
+}
+@container (max-width:34rem) {
+  .filters:has(:global(.field)) .search { flex-basis:100%; max-inline-size:none; }
+  .filters :global(.field) { flex:1 1 8rem; }
+  .filters :is(button,a),.search input { min-block-size:2.5rem; }
+}
+/* On a phone or a very short window the whole page scrolls and the pager holds to the bottom edge, so there is never a list to scroll inside a page. */
+@media (max-width:47.99rem),(max-height:37.99rem) {
+  :global(.workspace-scroll):has(.fill) { scroll-padding-block-end:4rem; }
+  /* Without a box of its own the pager is measured by the panel. */
+  .fill :global(.pagination) { display:contents; container-type:normal; }
+  .fill :global(.pagination-size) { justify-content:space-between; padding:.5rem 1rem; border-block-start:1px solid var(--line); color:var(--muted-text); font-size:.8125rem; }
+  .fill :global(.pagination-bar) {
+    position:sticky; inset-block-end:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:.5rem;
+    min-block-size:3.5rem; padding:.375rem 1rem; background:var(--surface); border-block-start:1px solid var(--line);
+    color:var(--muted-text); font-size:.8125rem; font-variant-numeric:tabular-nums;
+  }
+  .box { max-block-size:none; }
+}

@@ -1,3 +1,4 @@
+import { FixedTable } from '@/components/data-table'
 import { cache } from 'react'
 import { DashboardTotals, DueTasks } from './dashboard-summary'
 import styles from './command-center.module.css'
@@ -110,15 +111,15 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     case 'client-accounts':
       return <section className="panel" id="client-accounts">
         {tasks && accounts && <TaskProgress rows={accounts} label="Client task progress"/>}
-        {accounts?.length ? <div className={styles.records} role="region" aria-label="Client accounts table" tabIndex={0}><table><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
+        {accounts?.length ? <FixedTable label="Client accounts"><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
           <tbody>{accounts.map(account=><tr key={account.id}><th scope="row">{account.name}<small className="block font-normal">Created {formatPortalDate(account.created_at)}</small></th><td>{account.people}</td>{tasks && <td>{account.finished} / {account.assigned}</td>}{hasTime && <td>{hours(account.seconds)}</td>}</tr>)}</tbody>
-        </table></div> : <p className="px-5 pb-5 text-sm">No client accounts are assigned.</p>}</section>
+        </FixedTable> : <p className="px-5 pb-5 text-sm">No client accounts are assigned.</p>}</section>
     case 'assigned-projects':
       return <section className="panel" id="assigned-projects">
         {tasks && projects && <TaskProgress rows={projects} label="Project task progress"/>}
-        {projects?.length ? <div className={styles.records} role="region" aria-label="Assigned projects table" tabIndex={0}><table><thead><tr><th>Project</th>{tasks && <><th>Finished</th><th>Progress</th></>}</tr></thead>
+        {projects?.length ? <FixedTable label="Assigned projects"><thead><tr><th>Project</th>{tasks && <><th>Finished</th><th>Progress</th></>}</tr></thead>
           <tbody>{projects.map(project=><tr key={project.id}><th scope="row">{project.name}<small className="block font-normal">Created {formatPortalDate(project.created_at)}</small></th>{tasks && <><td>{project.finished} / {project.assigned}</td><td>{progress(project.finished,project.assigned)}</td></>}</tr>)}</tbody>
-        </table></div> : <p className="px-5 pb-5 text-sm">No projects have team assignments.</p>}</section>
+        </FixedTable> : <p className="px-5 pb-5 text-sm">No projects have team assignments.</p>}</section>
     default: return null
   }
 }

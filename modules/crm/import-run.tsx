@@ -48,7 +48,7 @@ export function ImportRun({wid,source,account,table,rows,close}:{
     // A batch that finished on the server but not here returns the same result when resumed.
     work().catch(reason=>{
       if (stopped) return
-      setError(reason instanceof Error && reason.message ? reason.message : 'Connection interrupted.')
+      setError(reason instanceof Error && !(reason instanceof TypeError) && reason.message ? reason.message : 'Connection interrupted.')
       setState('paused')
     })
     return ()=>{stopped=true;removeEventListener('beforeunload',warn)}

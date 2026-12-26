@@ -18,7 +18,7 @@ export async function SalesReports({wid,filter}:{wid:string;filter:Filter}) {
     return (await readReport(wid,chosen,true)).data
   }
   const {data,error}=await readReport(wid,chosen)
-  if (error?.code==='23514') return <div className="panel grid gap-2 p-4" role="alert"><p>One of these filters is not valid.</p>
+  if (error?.code==='23514' && Object.keys(filter).length) return <div className="panel grid gap-2 p-4" role="alert"><p>One of these filters is not valid.</p>
     <Link className="quiet-link" href={'/w/'+wid+'/crm/reports'}>Clear filters</Link></div>
   if (error || !data) return <LoadFailure what="Reports" from="CRM reports" error={error}/>
   return <ReportView data={data} filter={chosen} path={'/w/'+wid+'/crm/reports'} download={download}/>

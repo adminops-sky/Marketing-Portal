@@ -1,8 +1,8 @@
 'use client'
 
-import { useActionState } from 'react'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Button } from '@/components/ui/button'
+import { useFormAction } from '@/hooks/use-form-action'
 import { approveAccount } from './approval-actions'
 
 export function ApproveAccountForm({ member, email, workspaces }: {
@@ -10,7 +10,7 @@ export function ApproveAccountForm({ member, email, workspaces }: {
   email: string
   workspaces: { value:string;label:string }[]
 }) {
-  const [error, action, pending] = useActionState(approveAccount.bind(null,member),'')
+  const [error, action, pending] = useFormAction(approveAccount.bind(null,member),'')
 
   if (!workspaces.length) return <small>Assign a workspace invitation before approving.</small>
   return <form action={action} className="flex flex-wrap items-center justify-end gap-2">

@@ -18,6 +18,10 @@ On Company Portfolio, show each platform's total with its own small line, then o
 
 The platform pages share one header with tabs for Workspaces, Super Admins and User logs. Keep sign out in its account menu. Show approvals first only when some are waiting. User logs opens with daily activity by type and groups its rows by day.
 
+Every data table comes from `components/data-table.tsx`. A list uses `DataTable`: the server pages, sorts and filters, the address holds the state, and any change returns to page 1. When the list is the whole page, add `fill` so only the rows scroll on a desktop. On a phone rows become cards, the page scrolls and the pager stays at the bottom edge. A short table that is always shown whole uses `FixedTable`, which keeps its header in view and scrolls sideways in its own box. Record lists such as Leads keep their layout and use the same `Pagination`.
+
+Bulk actions come from `components/bulk-actions.tsx`. Show a checkbox only on rows the viewer may change, and select one page at a time. The bar replaces the pager while something is selected: count, Clear, then the actions, with the destructive one last behind a confirmation that lists the names. Run the same change as the single-record button. Records that are refused stay selected with the reason.
+
 Client accounts, Projects and Campaigns use one directory pattern. Put search and status above records. Keep row actions with their record at narrow widths, repeat column labels where useful and retain the table semantics for assistive technology. Use a sheet for editing and a dedicated assignment view for long member lists.
 
 ## Sign-in pages

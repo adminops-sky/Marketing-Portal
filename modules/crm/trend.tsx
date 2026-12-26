@@ -1,5 +1,6 @@
 "use client";
 
+import { FixedTable } from "@/components/data-table";
 import { trendCurve } from "@/lib/trend-curve";
 import { CrmSummary } from './disclosure'
 import { useState } from "react";
@@ -256,18 +257,16 @@ export function DailyActivity({ daily: rows, series, unit = "day", totals = true
       )}
       <details className="workflow-fold mt-auto border-t">
         <CrmSummary>{adjective} counts</CrmSummary>
-        <div className="max-h-72 overflow-auto" role="region" aria-label={adjective + " inquiry counts"} tabIndex={0}>
-          <table className="w-full text-xs tabular-nums">
-            <thead className="sticky top-0 bg-card">
+          <FixedTable label={adjective + " inquiry counts"}>
+            <thead>
               <tr><th scope="col">Date</th>{visible.map(key=>
-                <th className="text-end" scope="col" key={key}>{series[key].label}</th>)}</tr>
+                <th scope="col" key={key}>{series[key].label}</th>)}</tr>
             </thead>
             <tbody>{daily.map(row=><tr key={row.day}>
               <th scope="row"><time dateTime={row.day}>{tick(row.day)}</time></th>
-              {visible.map(key=><td className="text-end" key={key}>{count.format(row[key])}</td>)}
+              {visible.map(key=><td key={key}>{count.format(row[key])}</td>)}
             </tr>)}</tbody>
-          </table>
-        </div>
+          </FixedTable>
       </details>
     </div>
   );

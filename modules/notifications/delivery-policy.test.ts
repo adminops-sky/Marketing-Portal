@@ -29,5 +29,5 @@ test('stores only authenticated ciphertext and rejects the wrong key or invitati
   assert.equal(openEnvelope(sealed, digest, key), 'a'.repeat(64))
   assert.equal(openEnvelope(sealed, digest, Buffer.alloc(32, 8)), null)
   assert.equal(openEnvelope(sealed, '0'.repeat(64), key), null)
-  assert.equal(openEnvelope(sealed.slice(0, -2) + 'xx', digest, key), null)
+  assert.equal(openEnvelope((sealed[0] === 'A' ? 'B' : 'A') + sealed.slice(1), digest, key), null)
 })

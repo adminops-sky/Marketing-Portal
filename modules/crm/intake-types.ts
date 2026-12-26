@@ -18,6 +18,7 @@ export type Dispute = {
 }
 export type IntakeData = RoutingData & {
   batches:ImportBatch[]
+  total?:number
   disputes:Dispute[]
   policy:{mode:'interest'|'active'|'separate';days:number;names:boolean}
   sources:{id:string;source:string;account:string;enabled:boolean;form:string;mapping:Record<string,string>}[]

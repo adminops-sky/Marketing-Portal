@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
+import { pageNumber, pageSize, sizeParam } from '@/lib/page-size'
 import { workspaceViewPath } from './navigation'
 import { requireWorkspaceFeature } from './session'
 import { accountGroupCode, accountGroupName, canManageAccounts, isMissingAccountGroupRpc } from './time-management'
@@ -42,6 +43,9 @@ export async function accountAction(wid: string, command: 'save' | 'assign', acc
     query.set('account',account)
     if (typeof input.q==='string' && input.q) query.set('q',input.q.slice(0,100))
     if (input.status==='active' || input.status==='archived') query.set('status',input.status)
+    for (const [key,value] of Object.entries(sizeParam(pageSize(input.size)))) query.set(key,value)
+    if (typeof input.sort==='string' && input.sort) query.set('sort',input.sort.slice(0,20))
+    if (pageNumber(input.page)>1) query.set('page',String(pageNumber(input.page)))
   }
   if (!result.error) revalidatePath('/w/'+wid,'layout')
   redirect(destination + '?' + query)

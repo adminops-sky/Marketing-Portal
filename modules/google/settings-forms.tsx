@@ -1,10 +1,11 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
+import { useFormAction } from '@/hooks/use-form-action'
 import { googleHistoryDays, googlePrioritiesLimit, googleRefreshHours, googleResourceFields, type GoogleMapping, type GoogleSource } from './contracts'
 import type { GoogleMappingFormState } from './settings-actions'
 import styles from './google.module.css'
@@ -17,7 +18,7 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
   mapping: GoogleMapping | undefined
   canDiscover: boolean
 }) {
-  const [state, formAction] = useActionState(action, {})
+  const [state, formAction] = useFormAction(action, {})
   const [resource, setResource] = useState(mapping?.resourceId ?? '')
   const [manager, setManager] = useState(mapping?.managerId ?? '')
   const [history, setHistory] = useState(String(mapping?.historyDays ?? googleHistoryDays.default))

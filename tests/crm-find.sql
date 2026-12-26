@@ -54,6 +54,10 @@ begin
   a:=public.crm_find(w,'crmDeals','{"state":"won","closed":"2026-03-01..2026-03-31"}',0);
   if a#>'{listing,deals}' is distinct from '[{"state":"won","currency":"EGP","count":1,"amount":900}]' then raise exception 'Deals %',a#>'{listing,deals}'; end if;
   if public.crm_find(w,'crmDeals','{"expected":"2026-03-05..2026-03-05"}',0)#>>'{listing,order,0}' is distinct from called::text then raise exception 'Expected close'; end if;
+  if public.crm_find(w,'crmDeals','{"sort":"-value"}',0)#>'{listing,order}' is distinct from jsonb_build_array(won,called)
+    or public.crm_find(w,'crmDeals','{"sort":"value"}',0)#>'{listing,order}' is distinct from jsonb_build_array(called,won)
+    or public.crm_find(w,'crmDeals','{"sort":"-expected"}',0)#>'{listing,order}' is distinct from jsonb_build_array(called,won)
+    or public.crm_find(w,'crmDeals','{"sort":"actual"}',0)#>'{listing,order}' is distinct from jsonb_build_array(won,called) then raise exception 'Deal order'; end if;
   if public.crm_find(w,'crmDeals','{"reason":"budget"}',0)#>>'{listing,total}'<>'0' then raise exception 'Another agent deal exposed'; end if;
   if public.crm_find(w,'crmPipeline','{}',0)#>>'{listing,total}'<>'2' or public.crm_find(w,'crmFollowUps','{}',0)#>>'{listing,total}'<>'1'
     or public.crm_find(w,'crmCustomers','{}',0)#>>'{listing,total}'<>'1'

@@ -2,7 +2,6 @@
 
 import { ArrowRightLeft, Check, CircleAlert } from 'lucide-react'
 import { useId, useState, useTransition, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DirectorySelect } from './directory-select'
@@ -109,24 +108,4 @@ export function TaskStatusControl({task,title,status,moves,action}: {
       {currentFeedback && <>{currentFeedback.error ? <CircleAlert size={14} aria-hidden="true"/> : <Check size={14} aria-hidden="true"/>}{currentFeedback.message}</>}
     </span>
   </>
-}
-
-export function TaskDepartmentFilter({path,layout,selected,departments,preserved={}}: {
-  path:string; layout:'board'|'list'; selected?:string; departments:{code:string;name:string}[]; preserved?:Record<string,string>
-}) {
-  const router = useRouter()
-  return <form method="get" action={path} onSubmit={event=>{
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const department = form.get('department')
-    const query = new URLSearchParams({...preserved,layout})
-    if (typeof department==='string' && department) query.set('department',department)
-    router.push(path+'?'+query)
-  }}>
-    <input type="hidden" name="layout" value={layout}/>
-    {Object.entries(preserved).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}
-    <FormSelect label="Department" name="department" hideLabel defaultValue={selected ?? ''}
-      options={[{value:'',label:'All departments'},...departments.map(item=>({value:item.code,label:item.name}))]}/>
-    <Button type="submit" variant="outline" size="lg">Apply filter</Button>
-  </form>
 }

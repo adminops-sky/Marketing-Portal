@@ -1,11 +1,13 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import { eachRecord, type BulkRow } from '@/lib/bulk'
+import { sizeParam } from '@/lib/page-size'
 import { authenticated } from '@/lib/supabase'
 import { platformNavigationRole } from '@/modules/workspace/session'
 
-type Filters = { category:string; person:string; from?:string; to?:string }
+type Filters = { category:string; person:string; from?:string; to?:string; size:number }
 
 async function changeVisibility(event:number|null, removed:boolean) {
   const [{db},role] = await Promise.all([authenticated(),platformNavigationRole()])
@@ -21,8 +23,8 @@ async function changeVisibility(event:number|null, removed:boolean) {
   return removed ? event===null ? 'cleared' : 'removed' : 'restored'
 }
 
-function logPath({category,person,from,to}:Filters, removed:boolean, notice:string) {
-  const params = new URLSearchParams({ notice })
+function logPath({category,person,from,to,size}:Filters, removed:boolean, notice:string) {
+  const params = new URLSearchParams({ notice,...sizeParam(size) })
   if (category!=='all') params.set('category',category)
   if (person) params.set('q',person)
   if (from) params.set('from',from)
@@ -42,4 +44,13 @@ export async function removeUserLogs(event:number|null, filters:Filters, _state:
 
 export async function restoreUserLog(event:number, filters:Filters) {
   redirect(logPath(filters,true,await changeVisibility(event,false)))
+}
+
+export async function changeUserLogs(removed:boolean, rows:BulkRow[]) {
+  const [{db},role] = await Promise.all([authenticated(),platformNavigationRole()])
+  if (!role) notFound()
+  const result = await eachRecord(rows,async ({id})=>
+    (await db.rpc('set_platform_user_log_visibility',{target_event:Number(id),next_removed:removed})).error?.code)
+  revalidatePath('/platform/logs')
+  return result
 }

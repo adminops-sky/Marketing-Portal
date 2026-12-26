@@ -2,15 +2,16 @@
 
 import { FormSelect } from '@/components/ui/filter-select'
 import { Button } from '@/components/ui/button'
-import { useActionState, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Field } from './fields'
 import { Submit } from './submit'
+import { useFormAction } from '@/hooks/use-form-action'
 import { inviteStaff } from '@/modules/workspace/staff-actions'
 import { AssigneePicker, type AssigneeOption } from '@/modules/workspace/assignee-picker'
 import { roleHasNoDepartment, type BuiltinRoleOption } from '@/modules/workspace/contracts'
 
 export function InviteForm({workspace,roles,managers,departments}:{workspace:string;departments:{code:string;name:string}[];roles:BuiltinRoleOption[];managers:(AssigneeOption & {role:string})[]}) {
-  const [state,action] = useActionState(inviteStaff.bind(null,workspace),{})
+  const [state,action] = useFormAction(inviteStaff.bind(null,workspace),{})
   const [role,setRole] = useState<string>(roles.find(option=>option.code==='member')?.code ?? roles[0]?.code ?? '')
   const linkInput = useRef<HTMLInputElement>(null)
   const [copyStatus,setCopyStatus] = useState<{link:string;copied:boolean}>()

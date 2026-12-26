@@ -33,7 +33,10 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
   const wid = ctx.workspace.id
   const filters = new URLSearchParams()
   if (typeof query.department==='string' && /^[A-Z][A-Z0-9]{1,7}$/.test(query.department)) filters.set('department',query.department)
-  if (typeof query.page==='string' && /^[1-9][0-9]{0,4}$/.test(query.page)) filters.set('page',query.page)
+  for (const name of ['q','page','size','sort']) {
+    const value = query[name]
+    if (typeof value==='string' && value) filters.set(name,value.slice(0,100))
+  }
   const rosterQuery = filters.toString()
   const rosterPath = workspaceViewPath(wid,'staff')+(rosterQuery ? '?'+rosterQuery : '')
   const departments = await ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid)

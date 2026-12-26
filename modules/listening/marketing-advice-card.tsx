@@ -3,11 +3,14 @@
 import Link from 'next/link'
 import { useActionState } from 'react'
 import { Submit } from '@/components/submit'
+import { connectionLost } from '@/lib/connection-lost'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
+import type { MarketingAdviceState } from './marketing-advice'
 import { generateMarketingAdvice } from './marketing-advice-action'
 
 export function MarketingAdviceCard({workspace,canManageProvider}:{workspace:string;canManageProvider:boolean}) {
-  const [result,generate,pending] = useActionState(generateMarketingAdvice.bind(null,workspace),null)
+  const [result,generate,pending] = useActionState<MarketingAdviceState>(()=>generateMarketingAdvice(workspace)
+    .catch(error=>({error:connectionLost(error)})),null)
   const signalPath = workspaceViewPath(workspace,'signals')
   return <section className="panel" aria-labelledby="marketing-advice">
     <header className="panel-header flex-wrap">
