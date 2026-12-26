@@ -9,13 +9,15 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { FormSelect } from "@/components/ui/filter-select";
+import { MeasureTiles } from "@/components/measure-tiles";
 import { formatPortalDate } from "@/lib/portal-time";
 import styles from "./portfolio.module.css";
 
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 type Series = {
   label: string;
+  value?: string;
+  note?: string;
   points: Array<{ day: string; value: number | null }>;
 };
 
@@ -49,17 +51,6 @@ export function SocialTrend({
             Gaps indicate unavailable days.
           </p>
         </div>
-        {series.length > 1 && (
-          <FormSelect
-            label="Trend measure"
-            value={label}
-            onValueChange={setChoice}
-            options={series.map((entry) => ({
-              value: entry.label,
-              label: entry.label,
-            }))}
-          />
-        )}
       </header>
       <ChartContainer pointCount={points.length}
         config={{ value: { label, color: "var(--primary)" } }}
@@ -74,7 +65,6 @@ export function SocialTrend({
           <CartesianGrid
             vertical={false}
             stroke="var(--line)"
-            strokeDasharray="2 4"
           />
           <XAxis
             dataKey="day"
@@ -109,6 +99,12 @@ export function SocialTrend({
           />
         </LineChart>
       </ChartContainer>
+      {!history && (
+        <MeasureTiles label="Choose the measure to plot" selected={label} onSelect={setChoice}
+          measures={series.map((entry) => ({
+            key: entry.label, label: entry.label, value: entry.value ?? "Unavailable", note: entry.note,
+          }))} />
+      )}
       <details className={styles.socialNote}>
         <summary>
           Daily values

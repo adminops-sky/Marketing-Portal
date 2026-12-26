@@ -16,7 +16,7 @@ export function NotificationHistory({viewer,page,filter,filtered}:{viewer:string
   const [saving,setSaving]=useState(false)
   const [failed,setFailed]=useState(false)
   const savingRef=useRef(false)
-  const [refreshing,startTransition]=useTransition()
+  const [,startTransition]=useTransition()
   const router=useRouter()
   const current=optimistic?.source===page?optimistic.page:page
 
@@ -38,7 +38,7 @@ export function NotificationHistory({viewer,page,filter,filtered}:{viewer:string
   },[router])
 
   async function save(id:string,read:boolean,all=false) {
-    if (savingRef.current || refreshing) return
+    if (savingRef.current) return
     savingRef.current=true
     setSaving(true)
     setFailed(false)
@@ -59,12 +59,11 @@ export function NotificationHistory({viewer,page,filter,filtered}:{viewer:string
   }
 
   const latest=current.latestUnread
-  const busy=saving || refreshing
   return <>
     <div className={styles.historyStatus}>
       <span aria-live="polite">{current.unread===0?'All caught up':current.unread+' unread'}</span>
-      {latest && !!current.unread && <Button type="button" size="sm" variant="ghost" disabled={busy}
-        onClick={()=>void save(latest,true,true)}><CheckCheck aria-hidden="true"/>Mark all as read</Button>}
+      {latest && !!current.unread && <Button type="button" size="sm" variant="ghost" disabled={saving}
+        onClick={()=>void save(latest,true,true)}><CheckCheck aria-hidden="true"/>{filtered?'Mark everything as read':'Mark all as read'}</Button>}
     </div>
     {failed && <p className={styles.feedback} role="alert">The notification could not be updated. Try again.</p>}
     {current.items.length ? <ul className={styles.items} aria-label="Notifications" tabIndex={0}>
@@ -73,7 +72,7 @@ export function NotificationHistory({viewer,page,filter,filtered}:{viewer:string
         return <Fragment key={item.id}>
           {(!index || day!==portalWallTime(current.items[index-1].when).day) &&
             <li className={styles.day}><time dateTime={day}>{formatPortalDate(day)}</time></li>}
-          <NotificationItem item={item} saving={busy} onState={(id,read)=>void save(id,read)}/>
+          <NotificationItem item={item} saving={saving} onState={(id,read)=>void save(id,read)}/>
         </Fragment>
       })}
     </ul> : <p className={styles.feedback}>{!filtered && filter==='all'?'No notifications in the last 30 days.':filter==='unread'?'No unread notifications match these filters.':'No notifications match these filters.'}</p>}

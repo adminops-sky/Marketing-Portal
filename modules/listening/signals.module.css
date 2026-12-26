@@ -288,8 +288,6 @@
 
 .activity {
   container-type:inline-size;
-  --activity-comments:light-dark(oklch(.48 .065 167),oklch(.72 .075 167));
-  --activity-shares:light-dark(oklch(.54 .12 298),oklch(.77 .12 298));
   padding:clamp(1rem,2.2vw,1.4rem); margin-block:1rem; min-width:0;
 }
 .activityHeader { display: flex; flex-wrap: wrap; gap: .8rem; align-items: start; justify-content: space-between; }
@@ -299,11 +297,19 @@
   align-items:end; gap:.5rem; margin-block-start:1rem;
 }
 .activityDates > div { min-inline-size:0; }
-.activityTotals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),max-content)); gap:.75rem 1rem; margin-block:1rem; }
-.activityTotals dt { display:flex; gap:.375rem; align-items:center; color:var(--muted-text); font-size:.8rem; }
-.activityTotals dt svg { flex:none; }
-.activityTotals dd { margin-top: .1rem; font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.activityTotals dd small { font-size: .85rem; }
+.activityMeasure { margin-block-start:1.25rem; font-size:.875rem; font-weight:600; }
+.activityTotals { margin-block-start:1rem; border:1px solid var(--line); border-block-start:0; }
+.breakdowns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:1rem; margin-block:1rem; }
+.breakdown { display:grid; gap:.125rem; padding:0 1rem 1rem; list-style:none; }
+.breakdown a {
+  display:grid; grid-template-columns:minmax(0,1fr) auto 3.5ch; align-items:baseline; gap:.375rem .75rem;
+  padding-block:.5rem; font-size:.8125rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.breakdown a:hover strong { color:var(--primary); }
+.breakdown strong { font-weight:550; text-transform:capitalize; }
+.breakdown small { color:var(--muted-text); text-align:end; }
+.breakdown a > span:last-child { grid-column:1/-1; block-size:.375rem; background:var(--tint); }
+.breakdown a > span:last-child > span { display:block; block-size:100%; background:var(--primary); }
 .activityPlot { aspect-ratio: auto; width: 100%; height: var(--dashboard-plot-height); margin-block-start:1rem; }
 .activityNote { margin-top: .55rem; }
 @container (max-width:36rem) {

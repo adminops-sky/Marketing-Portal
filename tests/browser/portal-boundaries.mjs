@@ -115,11 +115,6 @@ test('long bilingual notification history keeps records and paging reachable',as
     await page.emulateMedia({colorScheme})
     for (const [width,height] of [[320,480],[375,760],[390,780],[768,320],[1024,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height})
-      if (width>=768) {
-        const bottom=async locator=>locator.evaluate(el=>el.getBoundingClientRect().bottom)
-        const offset=await bottom(page.getByRole('button',{name:'Apply filters'}))-await bottom(page.locator('[data-field-name="range"]'))
-        if (Math.abs(offset)>2) failures.push({width,colorScheme,offset})
-      }
       if (width===390) {
         const violations=await page.evaluate(async()=>{
           const result=await window.axe.run({runOnly:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']})

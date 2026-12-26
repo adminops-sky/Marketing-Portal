@@ -278,7 +278,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
         <nav className="breadcrumbs" aria-label="Breadcrumb">
           <Link href={path} dir="auto" title={workspace.name}>{workspace.name}</Link>
           <ChevronRight size={14} aria-hidden="true" className="shrink-0 rtl:rotate-180"/>
-          <strong aria-current="page">{pathname===topicSettingsPath?'Notification topics':active ? workspaceViewName(active,role,features) : 'Workspace'}</strong>
+          <strong aria-current="page">{pathname===topicSettingsPath?'Notification topics':pathname===path+'/notifications'?'Notifications':active ? workspaceViewName(active,role,features) : 'Workspace'}</strong>
         </nav>
         <span className="workspace-role">
           <RoleIcon size={14} strokeWidth={1.7} aria-hidden="true"/>
@@ -287,7 +287,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
         </span>
         <div className="workspace-actions" role="group" aria-label="Workspace actions">
           <SearchPalette key={viewerId+':'+workspace.id} workspace={workspace.id}/>
-          <NotificationCenter key={viewerId+workspace.id} crmWorkspace={crm.includes('crmAlerts') ? workspace.id : undefined} viewerId={viewerId} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
+          <NotificationCenter key={viewerId+workspace.id} inboxHref={path+'/notifications'} crmWorkspace={crm.includes('crmAlerts') ? workspace.id : undefined} viewerId={viewerId} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
           {(platformAdmin || role === 'admin') && <Link href="/platform" aria-label="Exit workspace"
             className={buttonVariants({variant:'ghost', className:'workspace-exit'})}>
             <DoorOpen aria-hidden="true"/>

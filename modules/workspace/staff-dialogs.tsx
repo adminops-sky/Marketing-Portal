@@ -11,7 +11,7 @@ import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { customRoleAccessLabels, type CustomRole } from '@/modules/administration/custom-role-permissions'
-import { roleHasNoDepartment, type BuiltinRoleOption } from './contracts'
+import { canSupervise, roleHasNoDepartment, type BuiltinRoleOption } from './contracts'
 import { AssigneePicker, type AssigneeOption } from './assignee-picker'
 import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
 
@@ -76,9 +76,8 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   const [role, setRole] = useState<string>(defaultRole)
   const [department, setDepartment] = useState('')
   const choices = allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles
-  const eligibleManagers = role==='super_admin' ? managers.filter(manager=>manager.role==='super_admin')
-    : role==='md' ? managers.filter(manager=>['owner','admin'].includes(manager.role)) : managers.filter(manager=>
-      ['owner','admin','md','super_admin'].includes(manager.role) || (owner && manager.role==='head') || (manager.department ?? '')===department)
+  const eligibleManagers = managers.filter(manager=>canSupervise(manager.role,role) && (['owner','admin','md','super_admin'].includes(manager.role)
+    || (owner && manager.role==='head') || (manager.department ?? '')===department))
   const [copied, setCopied] = useState<string>()
   const linkInput = useRef<HTMLInputElement>(null)
 

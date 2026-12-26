@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { AlarmClock, CalendarCheck, PhoneCall, Sparkles, UserPlus, type LucideIcon } from 'lucide-react'
 import { filterQuery, viewLabels, type Filter, type View } from './filters'
 import type { Desk } from './journey'
+import { phaseColors, phaseOf, phases, type Phase } from './stages'
 import s from './sales.module.css'
 
 type Props = {path:string;listing:Desk['listing'];views:readonly View[]}
@@ -38,19 +39,38 @@ export function ViewTabs({path,listing,views}:Props) {
   </nav>
 }
 
+const phaseIds=Object.keys(phases) as Phase[]
+
+// Phases first, then the stages inside the chosen phase. Counts ignore the stage filter, so they stay comparable.
 export function StageShortcuts({path,listing,config}:{path:string;listing:Desk['listing'];config:Desk['config']}) {
   const {filter}=listing
   const counts=new Map(listing.stages.map(row=>[row.pipeline+'/'+row.stage,row.count]))
   const pipelines=config.pipelines.filter(p=>!filter.pipeline || p.id===filter.pipeline)
-  return pipelines.map(p=><nav key={p.id} className={s.stages} aria-label={p.name+' stages'}>
-    {config.pipelines.length>1 && <h2><bdi>{p.name}</bdi></h2>}
-    {p.stages.map(stage=>{
-      const active=filter.stage===stage.id && (filter.pipeline===p.id || config.pipelines.length===1)
-      return <Link key={stage.id} prefetch={false} scroll={false} aria-current={active ? 'true' : undefined}
-        href={path+filterQuery({...filter,pipeline:config.pipelines.length>1 ? p.id : undefined,stage:active ? undefined : stage.id})}>
-        <span><span aria-hidden className="chart-key" style={{background:stage.color}}/><bdi>{stage.name}</bdi></span>
-        <strong>{count.format(counts.get(p.id+'/'+stage.id) ?? 0)}</strong>
-      </Link>
-    })}
-  </nav>)
+  const stages=pipelines.flatMap(p=>p.stages.map(stage=>({...stage,pipeline:p,phase:phaseOf(stage),count:counts.get(p.id+'/'+stage.id) ?? 0})))
+  const selected=stages.find(stage=>stage.id===filter.stage)
+  const phase=selected?.phase ?? phaseIds.find(id=>'phase:'+id===filter.stage)
+  const total=(rows:typeof stages)=>rows.reduce((sum,row)=>sum+row.count,0)
+  const href=(stage?:string,pipeline=filter.pipeline)=>path+filterQuery({...filter,pipeline,stage})
+  return <>
+    <nav className={s.phases} aria-label="Phases">
+      <Link prefetch={false} scroll={false} aria-current={!filter.stage ? 'true' : undefined} href={href()}>
+        <span>All leads</span><strong>{count.format(total(stages))}</strong></Link>
+      {phaseIds.map(id=>{
+        const rows=stages.filter(stage=>stage.phase===id)
+        return rows.length>0 && <Link key={id} prefetch={false} scroll={false} aria-current={phase===id ? 'true' : undefined}
+          href={href('phase:'+id)} style={{'--stage':phaseColors[id]} as React.CSSProperties}>
+          <span>{phases[id]}</span><strong>{count.format(total(rows))}</strong></Link>
+      })}
+    </nav>
+    {phase && pipelines.map(p=><nav key={p.id} className={s.views} aria-label={p.name+' stages'}>
+      {config.pipelines.length>1 && <h2 className={s.pipelineName}><bdi>{p.name}</bdi></h2>}
+      {stages.filter(stage=>stage.pipeline===p && stage.phase===phase).map(stage=>{
+        const active=filter.stage===stage.id && (filter.pipeline===p.id || config.pipelines.length===1)
+        return <Link key={stage.id} prefetch={false} scroll={false} aria-current={active ? 'true' : undefined}
+          href={active ? href() : href(stage.id,config.pipelines.length>1 ? p.id : undefined)}>
+          <span aria-hidden className="chart-key" style={{background:stage.color}}/><bdi>{stage.name}</bdi> <strong>{count.format(stage.count)}</strong>
+        </Link>
+      })}
+    </nav>)}
+  </>
 }

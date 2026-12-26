@@ -42,7 +42,7 @@ export async function PersonalSection({ctx,section,period,pending}:{
     const queue=mission?.data?.queue
     const names=section!=='task-review' && queue ? await projectNames(ctx,queue.map(task=>task.project_id)) : null
     const upcoming=names && queue
-      ? <DueTasks title={mission?.mine ? 'My next tasks' : 'Due next'} today={period.today}
+      ? <DueTasks title={mission?.mine ? 'My next tasks' : 'Due next'} today={period.today} overdue={review?.overdue}
           href={workspaceViewPath(ctx.workspace.id,'tasks')} tasks={queue.map(task=>({
             ...task,due:task.due_on,project:task.project_id ? names.get(task.project_id) ?? 'Project' : 'Client account',
           }))}/> : null
@@ -55,7 +55,7 @@ export async function PersonalSection({ctx,section,period,pending}:{
   const cards=[
     ...(metrics.signals!==undefined && metrics.review_queue!==undefined ? [{name:'Collected signals',value:metrics.signals,note:metrics.sources+' registered sources',icon:AudioLines,route:'signals' as const},
     {name:'Awaiting review',value:metrics.review_queue,note:metrics.negative+' negative classifications',icon:Flag,route:'signals' as const}] : []),
-    ...(review ? [{name:'Open tasks',value:review.active+review.in_review,note:review.in_review+' in review',icon:ClipboardList,route:'tasks' as const}] : []),
+    ...(review ? [{name:'Open tasks',value:review.active+review.in_review,note:review.in_review+' in review'+(review.overdue===undefined ? '' : ' · '+review.overdue+' overdue'),icon:ClipboardList,route:'tasks' as const}] : []),
     ...(metrics.projects!==null ? [{name:'Projects',value:metrics.projects,note:'Work and listening projects',icon:FolderKanban,route:'projects' as const}] : []),
   ].filter(card=>canOpenWorkspaceView(card.route,ctx.role,ctx.features))
   return <DashboardTotals label="Your dashboard totals" metrics={cards.map(({route,name,...card})=>({

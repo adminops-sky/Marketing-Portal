@@ -24,7 +24,7 @@ insert into public.workspace_members(workspace_id,user_id,role) values
 insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values
  ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000007','{"reports":true}');
 -- A once-eligible manager can keep a historical relationship after changing roles.
-update public.workspace_members set role='manager' where user_id='71000000-0000-4000-8000-000000000007';
+update public.workspace_members set role='admin' where user_id='71000000-0000-4000-8000-000000000007';
 insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) values
  ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000003','71000000-0000-4000-8000-000000000007');
 update public.workspace_members set role='member' where user_id='71000000-0000-4000-8000-000000000007';
@@ -243,11 +243,11 @@ begin
   perform public.set_portal_notification_state(item,null,true);
   bell:=public.portal_notification_feed('bell',null,'all',null,null,null);
   history:=public.portal_notification_feed('history',null,'read',null,null,null);
-  if jsonb_array_length(bell->'items')<>10 or (bell->'items'->0->>'id')::bigint=item
-    or (history->'items'->0->>'id')::bigint is distinct from item then raise exception 'Read item did not move to history'; end if;
+  if jsonb_array_length(bell->'items')<>10 or (bell->'items'->0->>'id')::bigint<>item or bell->'items'->0->>'read'<>'true'
+    or (history->'items'->0->>'id')::bigint is distinct from item then raise exception 'Read item left the bell or history'; end if;
   perform public.set_portal_notification_state(item,null,false);
-  if (public.portal_notification_feed('bell',null,'all',null,null,null)->'items'->0->>'id')::bigint is distinct from item then
-    raise exception 'Unread item did not return to bell'; end if;
+  if (public.portal_notification_feed('bell',null,'all',null,null,null)->'items'->0->>'read') is distinct from 'false' then
+    raise exception 'Item did not become unread in the bell'; end if;
   perform public.set_portal_notification_state(null,item,true);
   if (public.portal_notification_feed('count',null,'all',null,null,null)->>'unread')::int<>0 then
     raise exception 'Mark all only updated the visible page'; end if;

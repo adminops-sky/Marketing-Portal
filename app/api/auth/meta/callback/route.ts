@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { exchangeMetaCode } from '@/modules/meta/graph'
 import { metaCallbackPath, metaPortfolioPath, openMetaState } from '@/modules/meta/oauth'
-import { metaDatabase } from '@/modules/meta/server'
+import { metaDatabase, renewCompanyAccounts } from '@/modules/meta/server'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { requireWorkspace } from '@/modules/workspace/session'
 
@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
     const { error } = await admin.rpc('set_meta_graph_token', {
       wid: state.workspace, actor_id: ctx.user, long_lived_token: connected.token, expires_at: connected.expiresAt,
     })
+    if (!error) await renewCompanyAccounts(admin,config,state.workspace,ctx.user).catch(()=>console.warn('Meta accounts kept their earlier token'))
     return response(error ? 'failed' : 'connected')
   } catch {
     return response('failed')

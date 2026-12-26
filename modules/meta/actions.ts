@@ -9,7 +9,7 @@ import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { listMetaAccounts, exchangeMetaUserToken, listManagedPages, metaPageId, MetaGraphError, metaUserToken, verifyMetaPageToken } from './graph'
 import { metaPortfolioPath } from './oauth'
 import { revokeTikTok, tiktokCredential } from './tiktok'
-import { metaDatabase, refreshMetaPortfolio } from './server'
+import { metaDatabase, refreshMetaPortfolio, renewCompanyAccounts } from './server'
 
 async function reserveMetaOAuth(ctx: Awaited<ReturnType<typeof requireWorkspaceFeature>>) {
   const wid = ctx.workspace.id
@@ -64,6 +64,7 @@ export async function connectMetaToken(workspace: string, form: FormData) {
   const { error } = await admin.rpc('set_meta_graph_token', {
     wid: workspace, actor_id: ctx.user, long_lived_token: connection.token, expires_at: connection.expiresAt,
   })
+  if (!error) await renewCompanyAccounts(admin,config,workspace,ctx.user).catch(()=>console.warn('Meta accounts kept their earlier token'))
   redirect(metaPortfolioPath(workspace, error ? 'failed' : 'connected'))
 }
 

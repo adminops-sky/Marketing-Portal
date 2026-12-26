@@ -1,0 +1,13 @@
+.tiles { display:flex; flex-wrap:wrap; gap:1px; background:var(--line); border-block-start:1px solid var(--line); }
+.tiles button {
+  display:grid; flex:1 1 9.5rem; align-content:start; gap:.25rem; min-inline-size:0; padding:.875rem 1rem;
+  text-align:start; background:var(--surface); cursor:pointer; overflow-wrap:anywhere;
+}
+.tiles button:is(:hover,[aria-pressed=true]) { background:var(--tint); }
+.tiles button[aria-pressed=true] { box-shadow:inset 0 2px var(--primary); }
+.tiles button:focus-visible { outline-offset:-3px; }
+.tiles :is(span,small) { color:var(--muted-text); }
+.tiles span { font-size:.8125rem; }
+.tiles strong { font-size:1.5rem; font-weight:650; line-height:1.2; letter-spacing:-.025em; }
+.tiles small { font-size:.75rem; }
+@media (forced-colors:active) { .tiles button[aria-pressed=true] { outline:2px solid Highlight; outline-offset:-2px; } }

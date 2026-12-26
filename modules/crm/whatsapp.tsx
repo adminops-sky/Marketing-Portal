@@ -9,7 +9,7 @@ import { openWhatsApp } from './whatsapp-actions'
 import { displayTime,type Desk,type Lead,type Save } from './journey'
 import s from './sales.module.css'
 
-export function OpenWhatsApp({wid,lead,show}:{wid:string;lead:Lead;show:()=>void}) {
+export function OpenWhatsApp({wid,lead,show,name}:{wid:string;lead:Lead;show:()=>void;name?:string}) {
   const [pending,start]=useTransition()
   const [error,setError]=useActionError()
   function launch() {
@@ -34,7 +34,8 @@ export function OpenWhatsApp({wid,lead,show}:{wid:string;lead:Lead;show:()=>void
     })
   }
   return <>
-    <Button variant="outline" onClick={launch} disabled={pending}><MessageCircle/>{pending?'Checking…':'Open WhatsApp'}</Button>
+    {name ? <Button size="icon" variant="outline" title="WhatsApp" aria-label={'Open WhatsApp with '+name} onClick={launch} disabled={pending}><MessageCircle aria-hidden/></Button>
+      : <Button variant="outline" onClick={launch} disabled={pending}><MessageCircle/>{pending?'Checking…':'Open WhatsApp'}</Button>}
     {error && <p role="alert">{error}</p>}
   </>
 }

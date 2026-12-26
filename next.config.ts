@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next'
 
 const config: NextConfig = {
+  // Lets npm run dev:test run beside npm run dev.
+  distDir: process.env.PORTAL_LOCAL_PORT ? '.next/local' : '.next',
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   devIndicators: false,

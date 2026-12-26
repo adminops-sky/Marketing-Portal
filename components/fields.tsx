@@ -91,6 +91,7 @@ const notices: Record<string, string> = {
     "Meta campaigns could not load. Check the account and try again.",
   migration: "This feature needs a database update. Ask your administrator to update the workspace.",
   assigned: "Task assignment updated.",
+  assignee: "This person cannot work on tasks. Check their role and Tasks access, then try again.",
   taskReviewed: "Task review saved.",
   taskChanges: "Changes requested. The assignee can see your feedback.",
   staffSupervisor: "Choose a supervisor from this workspace.",

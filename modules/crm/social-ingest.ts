@@ -1,6 +1,7 @@
 import 'server-only'
 import { serviceDatabase } from '@/lib/supabase'
 import { crmMetaApp } from './meta-app'
+import { retryConnections } from './meta-connections'
 import { fetchForm, type Delivery } from './social-events'
 
 export async function receive({binding,payload}:Delivery,appSecret?:string) {
@@ -17,4 +18,17 @@ export async function receive({binding,payload}:Delivery,appSecret?:string) {
   const {data,error}=await db.rpc('crm_social_receive',{wid,kind:channel,acct:account,payload:item})
   if (error||!data) throw Error('Intake unavailable')
   return data.status
+}
+
+// Facebook announces a lead form once. Ask again for the ones it did not hand over the first time.
+export async function retryLeadForms(db:NonNullable<ReturnType<typeof serviceDatabase>>) {
+  const {data,error}=await db.rpc('claim_crm_form_retries',{})
+  if (error) throw Error('Form retries unavailable')
+  const results=await Promise.allSettled((data ?? []).map(async ({wid,channel,account,input})=>{
+    const payload={...input}
+    delete payload.fetchFailed
+    const binding=(await retryConnections(account)).find(b=>b.wid===wid && b.channel===channel && b.account===account)
+    return binding?.forms?.includes(payload.form) ? receive({binding,payload}) : 'off'
+  }))
+  return results.filter(r=>r.status==='fulfilled' && ['inserted','updated','disputed','review'].includes(r.value)).length
 }

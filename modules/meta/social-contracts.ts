@@ -13,6 +13,7 @@ export type SocialFunctions = {
   save_social_app: { Args:{actor:string;network:string;app_key:string;app_secret:string;expected:string|null}; Returns:undefined }
   social_accounts: { Args:{wid:string}; Returns:SocialAccount[] }
   social_history: { Args:{wid:string;account:string;first_day:string;last_day:string}; Returns:SocialSnapshot[] }
+  social_meta_accounts: { Args:{wid:string;actor_id:string}; Returns:{provider:Provider;external_id:string}[] }
   social_meta_status: { Args:{wid:string}; Returns:{expires_at:string|null}[] }
   offer_tiktok_account: { Args:{wid:string;actor_id:string;external_key:string;label:string;credential:Json}; Returns:undefined }
   social_connect: { Args:{wid:string;actor_id:string;network:Provider;external_key:string;label:string;revision_id:string;page_token:string|null}; Returns:string }

@@ -1,0 +1,93 @@
+-- Invented sales, listening and Meta records for the local test environment. Loaded by tests/local/server.mjs only.
+select setseed(0.42), set_config('demo.ws',demo.ident('ws',1)::text,false);
+
+update public.workspace_members set access_level='full' where access_level is null;
+insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams)
+  select demo.ident('ws',1),demo.ident('person',1,n),role,teams from (values
+    (1,'management',array['East','West','North']),(4,'management',array['East','West','North']),(6,'sales_manager',array['East','West','North']),
+    (7,'team_leader',array['East']),(8,'sales_agent',array['East']),(9,'sales_agent',array['West']),(10,'sales_agent',array['North'])
+  ) x(n,role,teams);
+
+create temp table demo_leads as
+  select gen_random_uuid() id,n,(array['East','West','North','East'])[1+n%4] team,
+    case when n%12=0 then null else demo.ident('person',1,(array[8,9,10,7])[1+n%4]) end owner_id,
+    (array['Facebook','Instagram','Website','Google Ads','Referral','TikTok','WhatsApp','Walk-in'])[1+floor(random()*random()*8)::int] source,
+    (array['Two-bedroom apartment','Studio','Family villa','Office space','Retail unit','Townhouse'])[1+n%6] interest,
+    now()-random()*random()*60*interval '1 day' received_at,
+    (array['new','new','new','cold-call','no-answer','no-answer','re-call','switched-off','working','working','working','re-sale',
+      'qualified','qualified','after-meeting','meeting','reservation','physical-meeting','online-meeting','won','won','old',
+      'not-interested','not-interested','low-budget','already-purchased','fake','trash','qualified-lost'])[1+floor(random()*29)::int] stage
+  from generate_series(1,240) n;
+alter table demo_leads add phase text;
+update demo_leads d set phase=s->>'phase' from jsonb_array_elements(private.crm_lead_stages()) s where s->>'id'=d.stage;
+
+insert into public.crm_lead_records(workspace_id,id,team,owner_id,source,interest,received_at)
+  select demo.ident('ws',1),id,team,owner_id,source,interest,received_at from demo_leads;
+insert into private.crm_people(workspace_id,id,name,phone,customer_since)
+  select demo.ident('ws',1),id,(array['Mona','Karim','Nour','Youssef','Salma','Omar','Laila','Hassan','Dina','Tarek'])[1+n%10]||' '||
+    (array['Adel','Farid','Samir','Hamdy','Zaki','Nabil','Fouad'])[1+n%7],'+2010'||lpad(n::text,8,'0'),case when stage='won' then now()-interval '3 days' end
+  from demo_leads;
+insert into private.crm_details(workspace_id,lead_id,customer_id) select demo.ident('ws',1),id,id from demo_leads;
+insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,assigned_at,attempt,connected,qualified_at,closed,deal)
+  select demo.ident('ws',1),id,id,'sales',stage,case when owner_id is not null then received_at end,
+    case when phase<>'new' then received_at+(5+n%50)*interval '1 minute' end,
+    case when phase in ('working','qualified','unqualified') then received_at+(60+n%50)*interval '1 minute' end,
+    case when phase='qualified' or stage='qualified-lost' then least(now(),received_at+interval '1 day') end,
+    case when stage='won' then 'won' when phase='unqualified' then 'lost' end,
+    case when stage='won' then jsonb_build_object('value',900000+n*7000,'currency','EGP','actual',least(now(),received_at+interval '5 days'))
+      when phase='unqualified' then jsonb_build_object('reason',(array['Budget','Location','Bought elsewhere','No response'])[1+n%4],'actual',least(now(),received_at+interval '3 days'))
+      when phase='qualified' then jsonb_build_object('value',700000+n*5000,'currency','EGP','expected',(now()+n%30*interval '1 day')::date::text) end
+  from demo_leads;
+insert into private.crm_tasks(workspace_id,lead_id,kind,due,ends,state)
+  select demo.ident('ws',1),id,case when n%3=0 then 'meeting' else 'followup' end,due,case when n%3=0 then due+interval '1 hour' end,'scheduled'
+  from (select *,date_trunc('hour',now())+(n%14-4)*interval '1 day'+(n%9-3)*interval '1 hour' due from demo_leads
+    where owner_id is not null and phase in ('contacted','working','qualified') and stage<>'won' and n%2=0) d;
+insert into private.crm_activity_log(workspace_id,lead_id,author_id,credited_to,kind,occurred_at,field_values)
+  select demo.ident('ws',1),l.id,l.owner_id,l.owner_id,k,at,case when k='call' then '{"outcome":"Interested"}' else '{}' end::jsonb
+  from demo_leads l join private.crm_journeys j on j.lead_id=l.id cross join lateral (values
+    ('call',j.attempt),('qualified',j.qualified_at),('won',case when j.closed='won' then (j.deal->>'actual')::timestamptz end)) x(k,at)
+  where l.owner_id is not null and at is not null;
+insert into private.crm_targets(workspace_id,month,measure,owner,team,amount,currency)
+  select demo.ident('ws',1),date_trunc('month',now() at time zone 'Africa/Cairo')::date,m,o,t,a,c from (values
+    ('qualified',demo.ident('person',1,8),null::text,20,null::text),('won',demo.ident('person',1,8),null,5,null),
+    ('revenue',null,'East',40000000,'EGP'),('qualified',null,'West',15,null)) x(m,o,t,a,c);
+
+-- A person who writes twice, so the duplicate review has something to decide.
+do $$ begin
+  perform set_config('request.jwt.claim.sub',demo.ident('person',1,2)::text,true);
+  perform public.crm_intake(demo.ident('ws',1),jsonb_build_object('kind','import','source','Website form','account','Main','historical',false,
+    'batch',gen_random_uuid(),'rows',jsonb_build_array(jsonb_build_object('ref','dup1','name','Returning visitor','phone','+201000000012','interest','Garden apartment'))));
+end $$;
+
+-- Listening: approved sources with sixty days of posts.
+insert into public.sources(id,workspace_id,project_id,name,platform,reference,provider,eligibility,rights_note,listening_purpose,brand_name,last_success_at)
+  select demo.ident('source',1,n),demo.ident('ws',1),demo.ident('project',1,1),name,platform,reference,'fixture','approved','Invented records',purpose,brand,now()-n*interval '1 hour'
+  from (values (1,'Cairo homes community','facebook_group','100200300','community',''),(2,'Harbour residences page','facebook_page','demo.harbour','owned','Harbour residences'),
+    (3,'Harbour residences Instagram','instagram','demo.harbour','owned','Harbour residences'),(4,'Rival homes','facebook_page','demo.rival','competitor','Rival homes'),
+    (5,'Property talk','tiktok','demo.talk','community','')) x(n,name,platform,reference,purpose,brand);
+insert into public.signals(id,workspace_id,project_id,source_id,external_id,content,search_text,url,published_at,observed_at,metrics_observed_at,reactions,comment_count,shares,
+    sentiment,review_status,evidence_kind,segment,topic,alert_type,classification_method)
+  select demo.ident('signal',1,n),demo.ident('ws',1),demo.ident('project',1,1),demo.ident('source',1,1+n%5),'demo-'||n,body,lower(body),
+    'https://www.facebook.com/demo/posts/'||n,posted,posted+interval '1 hour',posted+interval '1 hour',5+(n*37)%240,n%31,n%13,
+    (array['positive','neutral','inquiry','positive','negative','unclassified','neutral','inquiry'])[1+n%8],
+    (array['pending','reviewed','important','reviewed','resolved'])[1+n%5],'post',(array['Buyers','Investors','Owners'])[1+n%3],
+    (array['Prices','Delivery dates','Service','Location'])[1+n%4],case when n%23=0 then 'complaint' end,'rules'
+  from (select n,now()-power(random(),1.4)*60*interval '1 day' posted,(array['Has anyone visited the new Harbour homes this month?',
+    'The payment plan was explained clearly. Good experience.','Still waiting for my delivery date. Nobody called back.',
+    'What is the price of a two-bedroom unit?','The new entrance looks great.','Comparing three projects near the coast.'])[1+n%6] body
+    from generate_series(1,260) n) s;
+insert into public.signals(id,workspace_id,project_id,source_id,external_id,content,search_text,observed_at,published_at,sentiment,review_status,evidence_kind,parent_signal_id)
+  select demo.ident('comment',1,n),demo.ident('ws',1),demo.ident('project',1,1),demo.ident('source',1,1+n%5),'demo-comment-'||n,'I have the same question.','i have the same question.',
+    now()-n%60*interval '1 day',now()-n%60*interval '1 day','inquiry','pending','comment',demo.ident('signal',1,n) from generate_series(1,180) n;
+update private.social_accounts set status='current',last_success_at=now()-interval '2 hours' where workspace_id=demo.ident('ws',1) and demo;
+delete from private.social_snapshots s using private.social_accounts a where a.id=s.account_id and a.workspace_id=demo.ident('ws',1);
+insert into private.social_snapshots(account_id,day,observed_at,metrics,content)
+  select a.id,a.last_success_at::date-i,a.last_success_at-i*interval '1 day',
+    jsonb_build_object('followers',size-i*(3+size/4000)-i%4,'posts',size/60-i/2,'likes',size*3-i*21,'profileViews',size/90+(i*13)%40,
+      'views',size/4+(i*517)%(size/6),'reach',size/6+(i*331)%(size/9),'uniqueViewers',size/7+(i*271)%(size/10),'videoViews',size/12+(i*97)%(size/20),
+      'interactions',size/40+(i*37)%90,'saves',9+(i*7)%23,'shares',14+(i*11)%31),
+    (select jsonb_agg(jsonb_build_object('id','demo-'||k,'title',(array['Harbour homes walk-through','Payment plan explained','Meet the site team','New entrance reveal','Two-bedroom tour'])[k],
+      'published',now()-k*4*interval '1 day','likes',480-k*70,'comments',52-k*8,'shares',31-k*5,'saves',26-k*3,'views',size/3-k*900)) from generate_series(1,5) k)
+  from (select *,case provider when 'facebook' then 18400 when 'instagram' then 26900 else 21300 end size from private.social_accounts
+    where demo and workspace_id=demo.ident('ws',1)) a cross join generate_series(0,59) i;
+drop table demo_leads;

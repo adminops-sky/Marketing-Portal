@@ -109,7 +109,7 @@ test('platform header renders once, refreshes on personal Realtime, deduplicates
     await page.evaluate(()=>window.dispatchEvent(new Event('portal-notifications-changed')))
     assert.equal(await page.getByText('New notification',{exact:true}).count(),1)
     await page.getByRole('button',{name:'Notifications, 1 unread'}).click()
-    await page.getByText('No unread notifications.').waitFor()
+    await page.getByText('No notifications in the last 30 days.').waitFor()
     assert.equal(personal().length,1,'opening the bell must keep the existing subscription')
     await page.keyboard.press('Escape')
     unread=2

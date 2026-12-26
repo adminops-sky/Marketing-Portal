@@ -9,9 +9,10 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { saveFilter } from './actions'
 import { saved, useActionError } from './feedback'
-import { dateRanges, dealRanges, describeRange, filterQuery, formFilter, periods, stateLabels, type Filter, type FilterKey } from './filters'
+import { dateRanges, dealRanges, describeRange, filterQuery, formFilter, periods, sortLabels, stateLabels, type Filter, type FilterKey } from './filters'
 import type { Desk } from './journey'
 import type { SalesPage } from './pages'
+import { byPhase, phases, type Phase } from './stages'
 import s from './sales.module.css'
 
 const saveable:readonly SalesPage[]=['crmLeads','crmDeals']
@@ -33,11 +34,11 @@ export function FilterBar({wid,page,path,desk,contacts,wide,children}:{
     team:v=>v, source:v=>v, reason:v=>'Reason: '+v, state:v=>stateLabels[v] ?? v,
     owner:v=>'Owner: '+owner(v), quiet:v=>'No activity since '+describeRange(v+'..'+v),
     ...(page==='crmPipeline' ? {} : {pipeline:v=>config.pipelines.find(p=>p.id===v)?.name ?? v}),
-    stage:v=>(pipeline ?? config.pipelines.find(p=>p.stages.some(st=>st.id===v)))?.stages.find(st=>st.id===v)?.name ?? v,
+    stage:v=>v.startsWith('phase:') ? phases[v.slice(6) as Phase] ?? v : (pipeline ?? config.pipelines.find(p=>p.stages.some(st=>st.id===v)))?.stages.find(st=>st.id===v)?.name ?? v,
     ...Object.fromEntries(Object.entries({...dateRanges,...dealRanges}).map(([key,label])=>[key,(v:string)=>label+' '+describeRange(v)])),
   }
   const chips=(Object.keys(describe) as FilterKey[]).filter(key=>filter[key] && !(wide && key==='owner' && ['me','none'].includes(filter.owner!)))
-  const clear:Filter={pipeline:page==='crmPipeline' ? filter.pipeline : undefined,month:filter.month}
+  const clear:Filter={pipeline:page==='crmPipeline' ? filter.pipeline : undefined,month:filter.month,sort:filter.sort}
   const active=Object.keys(filter).some(key=>filter[key as FilterKey] && !(key in clear && clear[key as FilterKey]))
 
   function change(cmd:Parameters<typeof saveFilter>[1],message:string) {
@@ -69,8 +70,11 @@ export function FilterBar({wid,page,path,desk,contacts,wide,children}:{
         <option value="">All groups</option>{listing.teams.map(t=><option key={t}>{t}</option>)}
       </select>}
       {!today && <Button variant="outline" onClick={()=>setOpen(true)}><ListFilter aria-hidden/>Filters{chips.length>0 && ' · '+chips.length}</Button>}
+      {page==='crmLeads' && <select aria-label="Sort leads" value={filter.sort ?? ''} disabled={pending} onChange={event=>go({...filter,sort:event.target.value})}>
+        {Object.entries(sortLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>}
       {children}
     </div>
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 empty:hidden">
     {(chips.length>0 || active) && <ul className="flex flex-wrap items-center gap-2" aria-label="Active filters">
       {chips.map(key=><li key={key}><Link className="badge gap-1.5 normal-case" prefetch={false} scroll={false}
         aria-label={'Remove filter '+describe[key]!(filter[key]!)}
@@ -96,13 +100,14 @@ export function FilterBar({wid,page,path,desk,contacts,wide,children}:{
         <Button type="submit" variant="outline" disabled={pending}>Save filter</Button>
       </form>}
     </div>}
+    </div>
     {error && <p role="alert">{error}</p>}
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent className={s.sheet}>
         <form className={s.content+' '+s.form} onSubmit={event=>{
           event.preventDefault()
           setOpen(false)
-          go({q:filter.q,view:filter.view,month:filter.month,...formFilter(new FormData(event.currentTarget))})
+          go({q:filter.q,view:filter.view,month:filter.month,sort:filter.sort,...formFilter(new FormData(event.currentTarget))})
         }}>
           <SheetHeader><SheetTitle>Filters</SheetTitle><SheetDescription>Dates use workspace time and include both days.</SheetDescription></SheetHeader>
           <div className={s.pair}>
@@ -141,7 +146,9 @@ function StageFields({config,filter,board}:{config:Desk['config'];filter:Filter;
     {config.pipelines.length>1 && <label>Pipeline<select name="pipeline" value={pipeline} onChange={event=>setPipeline(event.target.value)}>
       <option value="">All pipelines</option>{config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
     {stages && <label>Stage<select key={pipeline} name="stage" defaultValue={filter.stage}>
-      <option value="">Any stage</option>{stages.map(st=><option key={st.id} value={st.id}>{st.name}</option>)}</select></label>}
+      <option value="">Any stage</option>{byPhase(stages).map(group=><optgroup key={group.phase} label={phases[group.phase]}>
+        <option value={'phase:'+group.phase}>Any {phases[group.phase].toLowerCase()} stage</option>
+        {group.stages.map(st=><option key={st.id} value={st.id}>{st.name}</option>)}</optgroup>)}</select></label>}
   </>
 }
 

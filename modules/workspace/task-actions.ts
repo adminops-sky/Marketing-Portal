@@ -38,7 +38,7 @@ export async function assignTask(wid: string, task: string, form: FormData) {
   const assignee = z.union([z.uuid(),z.literal('')]).safeParse(form.get('assignee_id'))
   if (!z.uuid().safeParse(task).success || !assignee.success) return 'invalid'
   const { error } = await db.rpc('assign_workspace_task',{ wid, tid:task, assignee_id:assignee.data || null })
-  return finishTaskChange(wid, error, 'assigned')
+  return error?.code==='23514' ? 'assignee' : finishTaskChange(wid, error, 'assigned')
 }
 
 export async function deleteTask(wid: string, task: string, _: string, form: FormData) {

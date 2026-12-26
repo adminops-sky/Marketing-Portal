@@ -54,6 +54,19 @@ export async function inspectMeta(account:string,token:string,kind:'page'|'whats
   return {label:String(kind==='page'?result.name||account:result.display_phone_number).slice(0,120)}
 }
 
+// Without this, Facebook never sends the Page's forms, comments or messages to the portal.
+export async function subscribePage(account:string,token:string,request=fetch,secret=process.env.CRM_META_APP_SECRET) {
+  try {
+    const response=await request(graph()+account+'/subscribed_apps',{
+      method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({subscribed_fields:'leadgen,feed,messages',
+        ...(secret && {appsecret_proof:createHmac('sha256',secret).update(token).digest('hex')})}),
+    })
+    return response.ok && (await response.json()).success===true
+  } catch {return false}
+}
+
 export async function sendConversion(job:ConversionJob,token:string,request=fetch) {
   try {
     const response=await request(graph()+job.dataset+'/events',{

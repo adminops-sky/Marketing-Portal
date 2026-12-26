@@ -19,6 +19,10 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
   const term = query.trim().toLocaleLowerCase()
   const visible = term ? members.filter(member => [member.name, member.jobTitle, member.role].some(value => value?.toLocaleLowerCase().includes(term))) : members
 
+  // People with nothing recorded stay visible, but in one short list below the results.
+  const quiet = visible.filter(member => !member.assigned && !member.seconds)
+  const active = visible.filter(member => !quiet.includes(member)).sort((a,b) => b.assigned-a.assigned || b.seconds-a.seconds)
+
   return <section id="team-performance" className="panel" aria-label="Member results">
     <header className="panel-header flex-wrap items-end gap-3">
       <div>
@@ -31,8 +35,8 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
           maxLength={120} onChange={event=>setQuery(event.target.value)}/>
       </label>}
     </header>
-    {visible.length > 0 ? <ul className="divide-y border-t">
-      {visible.map(member=>{
+    {visible.length > 0 ? <>{active.length > 0 && <ul className="divide-y border-t">
+      {active.map(member=>{
         const completion = member.assigned ? Math.round(member.finished * 100 / member.assigned) : 0
         return <li key={member.id} className="grid items-start gap-3 px-4 py-3 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-5 sm:px-5">
           <div className="min-w-0">
@@ -65,7 +69,16 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
           </dl>}
         </li>
       })}
-    </ul> : <p className="px-5 pb-5 text-sm text-muted-foreground" role="status">
+    </ul>}
+    {quiet.length > 0 && <div className="border-t px-4 py-3 sm:px-5">
+      <h3 className="text-sm font-semibold">Nothing recorded in {period}</h3>
+      <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-4" aria-label="Members with nothing recorded">
+        {quiet.map(member => <li key={member.id} className="min-w-0 py-1.5 text-sm wrap-anywhere">
+          {member.profile ? <Link prefetch={false} className="quiet-link font-semibold" href={member.profile}><bdi>{member.name}</bdi></Link> : <strong className="font-semibold"><bdi>{member.name}</bdi></strong>}
+          <small className="block text-xs text-muted-foreground">{member.jobTitle || member.role}</small>
+        </li>)}
+      </ul>
+    </div>}</> : <p className="px-5 pb-5 text-sm text-muted-foreground" role="status">
       {term ? 'No matching team members.' : 'No team members are assigned.'}
     </p>}
   </section>

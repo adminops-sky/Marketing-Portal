@@ -90,7 +90,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     case 'member-progress':
       return <div className={styles.activity}>
         <MemberProgressChart key={periodParams.toString()} period={period.unit} members={chartMembers}/>
-        {tasks && <DueTasks title="Due next" tasks={tasks.queue} today={period.today} href={workspaceViewPath(wid,'tasks')}/>}
+        {tasks && <DueTasks title="Due next" tasks={tasks.queue} overdue={tasks.overdue} today={period.today} href={workspaceViewPath(wid,'tasks')}/>}
       </div>
     case 'listening-analytics':
       return listening ? <ListeningAnalytics listening={listening} period={period}
@@ -108,17 +108,17 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
           assignee:member.id,status:'all'})+'#task-analytics',
       }))} showTime={hasTime} showTasks={Boolean(tasks)} period={period.label} hoursHref={workspaceViewPath(wid,'time')+'?hoursPeriod=week#working-hours'}/>
     case 'client-accounts':
-      return <section className="panel overflow-x-auto" id="client-accounts">
+      return <section className="panel" id="client-accounts">
         {tasks && accounts && <TaskProgress rows={accounts} label="Client task progress"/>}
-        {accounts?.length ? <table><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
+        {accounts?.length ? <div className={styles.records} role="region" aria-label="Client accounts table" tabIndex={0}><table><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
           <tbody>{accounts.map(account=><tr key={account.id}><th scope="row">{account.name}<small className="block font-normal">Created {formatPortalDate(account.created_at)}</small></th><td>{account.people}</td>{tasks && <td>{account.finished} / {account.assigned}</td>}{hasTime && <td>{hours(account.seconds)}</td>}</tr>)}</tbody>
-        </table> : <p className="px-5 pb-5 text-sm">No client accounts are assigned.</p>}</section>
+        </table></div> : <p className="px-5 pb-5 text-sm">No client accounts are assigned.</p>}</section>
     case 'assigned-projects':
-      return <section className="panel overflow-x-auto" id="assigned-projects">
+      return <section className="panel" id="assigned-projects">
         {tasks && projects && <TaskProgress rows={projects} label="Project task progress"/>}
-        {projects?.length ? <table><thead><tr><th>Project</th>{tasks && <><th>Finished</th><th>Progress</th></>}</tr></thead>
+        {projects?.length ? <div className={styles.records} role="region" aria-label="Assigned projects table" tabIndex={0}><table><thead><tr><th>Project</th>{tasks && <><th>Finished</th><th>Progress</th></>}</tr></thead>
           <tbody>{projects.map(project=><tr key={project.id}><th scope="row">{project.name}<small className="block font-normal">Created {formatPortalDate(project.created_at)}</small></th>{tasks && <><td>{project.finished} / {project.assigned}</td><td>{progress(project.finished,project.assigned)}</td></>}</tr>)}</tbody>
-        </table> : <p className="px-5 pb-5 text-sm">No projects have team assignments.</p>}</section>
+        </table></div> : <p className="px-5 pb-5 text-sm">No projects have team assignments.</p>}</section>
     default: return null
   }
 }

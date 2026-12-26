@@ -21,6 +21,7 @@
   --menu-keyboard:color-mix(in oklab,var(--primary) 15%,var(--popover));
   --task-chart-active:#507fab;
   --task-chart-finished:#43836d;
+  --task-chart-remaining:color-mix(in oklab,var(--task-chart-finished) 28%,var(--surface));
   --series-qualified:#0f8a5f; --series-won:#5a48c8;
   --canvas:color-mix(in oklab,var(--background) 96%,var(--muted));
   --surface:var(--card); --text:var(--foreground); --line:var(--border);

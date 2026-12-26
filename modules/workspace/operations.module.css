@@ -76,7 +76,7 @@
 .missionLinks strong { font-size:.875rem; }
 .missionLinks small { margin-block-start:.125rem; font-size:.75rem; }
 .ratings {
-  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); align-items:start;
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); align-content:start;
   gap:1rem; padding:1rem;
 }
 .ratingSummary { display:grid; gap:.375rem; font-size:.875rem; }
@@ -88,9 +88,6 @@
   font-size:.75rem; text-align:start;
 }
 .ratingBars strong { text-align:end; font-variant-numeric:tabular-nums; }
-@media (max-width:475px) {
-  .ratings { grid-template-columns:minmax(0,1fr); }
-}
 .groupHeader {
   display:flex;
   justify-content:flex-end;

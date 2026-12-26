@@ -229,8 +229,8 @@ function TaskResults({work,ctx,layout,filtered}: {work:TaskWorkspace; filtered:b
   const board = layout==='board'
   const rows = items.map(task=>{
     const canManage = canManageTask(work,task)
-    const own = !['viewer','md'].includes(ctx.role) && task.assignee===ctx.user
-    const canMove = ctx.sectionLevels.tasks!=='view' && (canManage || own)
+    const own = task.assignee===ctx.user
+    const canMove = ctx.sectionLevels.tasks!=='view' && (canManage || (own && !['viewer','md'].includes(ctx.role)))
     return {
       ...task,
       loggedTime:ctx.features.includes('time') ? <LoggedTime seconds={task.logged_seconds} unit={work.display}/> : null,
@@ -240,7 +240,7 @@ function TaskResults({work,ctx,layout,filtered}: {work:TaskWorkspace; filtered:b
       due:task.due_on,
       source:task.signal_id && ctx.listening ? <Link className="quiet-link task-source" href={work.signalPath+'?id='+task.signal_id}>Source signal</Link> : null,
       canMove,
-      moves:canMove ? taskMoves[task.status].filter(next=>canManage || ['todo','doing','review'].includes(next)) : [],
+      moves:canMove ? taskMoves[task.status].filter(next=>canManage ? next!=='approved' || !own : ['todo','doing','review'].includes(next)) : [],
       review:renderTaskReview(work,ctx,task),
       removal:ctx.sectionLevels.tasks==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size="sm"
         description="Saved time entries are kept." action={deleteTask.bind(null,wid,task.id)}/> : null,

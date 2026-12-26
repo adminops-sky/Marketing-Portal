@@ -9,7 +9,7 @@ const count = z.number().int().nonnegative()
 const schema = z.object({
   queue:z.array(z.object({id:z.uuid(),title:z.string(),project_id:z.uuid().nullable(),due_on:z.iso.date().nullable(),
     priority:z.string(),status:taskStatusInput})).max(5),
-  review:z.object({active:count,in_review:count,finished:count,rated:count,rating_points:count,ratings:z.array(count)}).nullable(),
+  review:z.object({active:count,in_review:count,finished:count,overdue:count.optional(),rated:count,rating_points:count,ratings:z.array(count)}).nullable(),
   trend:z.array(z.object({day:z.iso.date(),active:count,review:count,finished:count})).max(366),
   running:count,paused:count,
   timers:z.array(z.object({id:z.uuid(),state:z.enum(['running','paused']),note:z.string(),elapsed_seconds:count,

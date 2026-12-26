@@ -21,7 +21,7 @@ async function getInbox(view:'count'|'inbox',signal:AbortSignal) {
   return response.json() as Promise<NotificationPage>
 }
 
-export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewerId:string;crmWorkspace?:string;settingsHref?:string}) {
+export function NotificationCenter({viewerId,settingsHref,crmWorkspace,inboxHref='/notifications'}: {viewerId:string;inboxHref?:string;crmWorkspace?:string;settingsHref?:string}) {
   const [open,setOpen]=useState(false)
   const [reminders,setReminders]=useState<number|null>(null)
   const [loaded,setLoaded]=useState(false)
@@ -113,16 +113,16 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewer
     return () => window.clearTimeout(timer)
   },[announced])
 
-  async function markRead(id:string,all=false) {
+  async function mark(id:string,read:boolean,all=false) {
     if (savingRef.current) return
     savingRef.current=true
     refresh.cancel()
     setSaving(true)
     setFailed(false)
-    setPage(current=>({...current,unread:all?0:Math.max(0,current.unread-1),
-      items:all?[]:current.items.filter(item=>item.id!==id)}))
+    setPage(current=>({...current,unread:all?0:Math.max(0,current.unread+(read?-1:1)),
+      items:current.items.map(item=>all || item.id===id ? {...item,read} : item)}))
     try {
-      await saveNotificationState(id,true,all)
+      await saveNotificationState(id,read,all)
       setRetry(value=>value+1)
     } catch {
       setPage(page)
@@ -136,7 +136,7 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewer
   const count=page.unread>99?'99+':String(page.unread)
   return <>
     <div role="status" aria-live="polite" className={announced && !open ? styles.toast : 'sr-only'}>
-      {announced && !open && <><span>New notification</span> <Link className="quiet-link" href="/notifications">Open inbox</Link></>}
+      {announced && !open && <><span>New notification</span> <Link className="quiet-link" href={inboxHref}>Open inbox</Link></>}
     </div>
     <Popover.Root open={open} onOpenChange={value=>{
     setOpen(value)
@@ -159,7 +159,7 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewer
               {(loaded || page.unread>0) && <p aria-live="polite">{page.unread?page.unread+' unread':'All caught up'}</p>}</div>
             <div className={styles.headerActions}>
               {!!page.latestUnread && page.unread>0 && <Button type="button" variant="ghost" size="sm" disabled={saving}
-                onClick={()=>void markRead(page.latestUnread!,true)}><CheckCheck aria-hidden="true"/>Mark all as read</Button>}
+                onClick={()=>void mark(page.latestUnread!,true,true)}><CheckCheck aria-hidden="true"/>Mark all as read</Button>}
               {settingsHref && <Link href={settingsHref} onClick={()=>setOpen(false)}
                 className={buttonVariants({variant:'ghost',size:'icon-sm'})} aria-label="Manage notification topics" title="Manage notification topics">
                 <Settings2 aria-hidden="true"/>
@@ -171,16 +171,16 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace}: {viewer
           </div>}
           {sessionEnded && <p className={styles.feedback}>Your session ended. <Link className="quiet-link" href="/login">Sign in</Link></p>}
           {!loaded && !failed && !sessionEnded && <p className={styles.feedback} role="status">Loading notifications…</p>}
-          {loaded && !page.items.length && !failed && !sessionEnded && <p className={styles.feedback}>No unread notifications.</p>}
-          {loaded && page.items.length>0 && <ul className={styles.items} aria-label="Unread notifications" tabIndex={0}>
+          {loaded && !page.items.length && !failed && !sessionEnded && <p className={styles.feedback}>No notifications in the last 30 days.</p>}
+          {loaded && page.items.length>0 && <ul className={styles.items} aria-label="Latest notifications" tabIndex={0}>
             {page.items.map(item=><NotificationItem key={item.id} item={item} saving={saving}
-              onState={id=>void markRead(id)} onOpen={()=>setOpen(false)}/>)}
+              onState={(id,read)=>void mark(id,read)} onOpen={()=>setOpen(false)}/>)}
           </ul>}
           <footer className={styles.footer+' flex flex-wrap justify-between gap-2'}>
             {crmWorkspace && !sessionEnded && <Link href={'/w/'+crmWorkspace+'/crm/alerts'} onClick={()=>setOpen(false)} className="quiet-link">
               CRM reminders{reminders!==null && ' · '+reminders}
             </Link>}
-            <Link href="/notifications" onClick={()=>setOpen(false)} className="quiet-link">
+            <Link href={inboxHref} onClick={()=>setOpen(false)} className="quiet-link">
             View all notifications
           </Link></footer>
         </Popover.Popup>

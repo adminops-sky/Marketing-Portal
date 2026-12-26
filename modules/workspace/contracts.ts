@@ -45,6 +45,13 @@ export function canAssignTaskTo(role: Role, department: string | null, targetRol
     self || role === 'owner' || role === 'admin' || canReviewTaskAssignee(role,department,targetRole,targetDepartment)
   )
 }
+// Mirrors private.eligible_staff_supervisor: a manager outranks their report. Owners and Admins can report to a peer.
+export function canSupervise(supervisor: string, report: string) {
+  if (supervisor==='super_admin') return true
+  const rank = workspaceRoles.indexOf(supervisor as Role), below = workspaceRoles.indexOf(report as Role)
+  return report!=='super_admin' && rank>=0 && rank<=workspaceRoles.indexOf('lead')
+    && (below<0 || rank<below || (rank===below && sourceAdmins.includes(supervisor as Role)))
+}
 export const listeningRoles: Role[] = [...managers, 'analyst']
 export const reportExportRoles: Role[] = [...listeningRoles, 'md']
 export const readOnlyRoles: Role[] = ['viewer','md']

@@ -25,8 +25,8 @@ type QueueTask = {
   id:string; title:string; due:string|null; status:string; priority:string; project:string|null
 }
 
-export function DueTasks({tasks,today,href,title}:{
-  tasks:QueueTask[];today:string;href:string;title:string
+export function DueTasks({tasks,today,href,title,overdue}:{
+  tasks:QueueTask[];overdue?:number;today:string;href:string;title:string
 }) {
   const all=<Link prefetch={false} href={href}>View all tasks <ArrowUpRight size={16} aria-hidden="true"/></Link>
   const list=!tasks.length ? <p>No open assignments match this date range.</p> :
@@ -48,9 +48,8 @@ export function DueTasks({tasks,today,href,title}:{
           </Link>
         </li>
       })}</ol>
-  const overdue=tasks.filter(task=>task.due && task.due<today).length
   return <section className={styles.due} aria-label={title}>
-    <header><h3>{title}{overdue>0 && <small className="ms-2">{overdue} overdue</small>}</h3>{all}</header>
+    <header><h3>{title}{!!overdue && <small className="ms-2">{overdue} overdue</small>}</h3>{all}</header>
     {list}
   </section>
 }

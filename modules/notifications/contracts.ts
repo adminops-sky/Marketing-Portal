@@ -8,6 +8,7 @@ export type NotificationEvent = {
   id:string; when:string; workspace:string|null; workspaceName:string|null; area:typeof notificationAreas[number]
   leadId?:string|null; reviewId?:string|null; interest?:string|null
   taskId?:string|null; eventDay?:string|null; action:string; read:boolean; task:string|null; invited:boolean; personal:boolean; staffView:boolean; report?:string|null; topics?:string[]|null
+  actor?:string|null; record?:string|null
 }
 export type NotificationPage = {unread:number;latestUnread:string|null;items:NotificationEvent[];next:string|null}
 
@@ -17,6 +18,13 @@ export const notificationAreaLabels:Record<NotificationEvent['area'],string> = {
   time:'Time entry',client:'Client account',invitation:'Workspace invitation',staff:'Workspace membership',
   permissions:'Workspace permissions',segmentation:'Segmentation settings',integration:'Integration settings',
 }
+export const notificationGroups = {
+  work:{label:'Work',areas:['task','time','project','campaign','file','client']},
+  leads:{label:'Leads',areas:['crm']},
+  insights:{label:'Listening and reports',areas:['source','signal','collection','report','report_draft','segmentation']},
+  people:{label:'People and access',areas:['account','workspace','invitation','staff','permissions']},
+  connections:{label:'Connections',areas:['integration']},
+} as const satisfies Record<string,{label:string;areas:NotificationEvent['area'][]}>
 const destinations:Partial<Record<NotificationEvent['area'],WorkspaceView>> = {
   workspace:'overview',task:'tasks',project:'projects',campaign:'campaigns',source:'sources',signal:'signals',collection:'sources',
   report:'reports',report_draft:'reports',file:'assets',time:'time',client:'accounts',segmentation:'signals',integration:'integrations',
@@ -24,7 +32,8 @@ const destinations:Partial<Record<NotificationEvent['area'],WorkspaceView>> = {
 
 export function notificationMessage(event:NotificationEvent) {
   const {area,action,personal,task,invited,staffView,workspace} = event
-  let heading = notificationAreaLabels[area]+' '+action
+  const label = notificationAreaLabels[area]
+  let heading = action==='created' ? 'New '+label.toLowerCase() : label+' '+action
   let href = workspace && destinations[area] ? workspaceViewPath(workspace,destinations[area]) : undefined
   if (area==='account') {
     heading = personal ? (action==='approved'?'Your portal account was approved':'Your account is awaiting approval')
@@ -40,9 +49,12 @@ export function notificationMessage(event:NotificationEvent) {
       assigned:'A lead was assigned to you', approval:'Lead assignment needs approval',
       qualification:'Qualification ready for review', approved:'Lead qualification approved',
       returned:'Lead qualification returned', meeting:'New meeting scheduled', followup:'New follow-up scheduled',
+      meeting_moved:'A meeting was moved', followup_moved:'A follow-up was moved', transferred:'Your lead moved to another owner',
+      duplicate:'A possible duplicate needs review', capture:'New inquiries need review', target:'Your monthly target was set',
     }
     heading=labels[action] ?? 'Lead updated'
     href='/w/'+workspace+'/crm/'+(action==='approval' ? 'approvals'+(event.reviewId?'#'+event.reviewId:'')
+      : action==='duplicate' ? 'duplicates' : action==='capture' ? 'review' : action==='target' ? 'targets'
       : 'leads'+(event.leadId?'?lead='+event.leadId:''))
   }
   if (area==='time' && action==='submitted') heading='Time entry ready for review'
@@ -64,6 +76,10 @@ export function notificationMessage(event:NotificationEvent) {
     heading = action==='google_failed'?'Google report sync needs attention':'Google report sync recovered'
     if (href) href += '#google'
   }
+  if (area==='integration' && action.startsWith('social_')) {
+    heading = action==='social_failed'?'A social account lost its connection':'The Meta sign-in expires within a week'
+    if (workspace) href=workspaceViewPath(workspace,'portfolio')
+  }
   if (area==='invitation') {
     if (invited) { heading='You were invited to a workspace'; href='/join' }
     else if (staffView && workspace) href=workspaceViewPath(workspace,'staff')
@@ -72,5 +88,5 @@ export function notificationMessage(event:NotificationEvent) {
     href=workspaceViewPath(workspace,staffView?'staff':'profile')
     if (personal) heading = area==='staff'?'Your workspace membership changed':'Your workspace access or reporting details changed'
   }
-  return {heading,href,detail:invited?'Use the link or code from your invitation email.':event.interest ?? task}
+  return {heading,href,detail:invited?'Use the link or code from your invitation email.':event.interest ?? task ?? (personal ? null : event.record)}
 }

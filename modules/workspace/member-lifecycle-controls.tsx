@@ -11,7 +11,7 @@ export function MemberLifecycleControls({wid, member, name, email, filters, dest
   return <>
     {!owner && destinations.length > 0 && <DetailSheet title="Move member" label="Move member" description={name}>
       <RecordEditForm kind="account" submitLabel="Move member" action={moveStaffMember.bind(null,wid,member,filters)}>
-        <p>This person will leave this workspace and join the destination as a Member with View access. Their tasks here will become unassigned.</p>
+        <p>This person will leave this workspace and join the destination as a Member with View access. Their tasks here will become unassigned and their open leads will wait for a new owner.</p>
         <FormSelect label="Destination workspace" name="destination" required options={[
           {value:'',label:'Select a workspace'},...destinations.map(item=>({value:item.id,label:item.name})),
         ]}/>
@@ -32,7 +32,7 @@ export function WorkspaceRemovalControl({name,workspace,role,owner,successors,ac
   action:(state:string,form:FormData)=>Promise<string>
 }) {
   const description=<><bdi>{name}</bdi>{role && <> ({role})</>} will lose their membership in {workspace ? <bdi>{workspace}</bdi> : 'this workspace'}.
-    {keepsPlatformAccess && ' Their platform-wide Super Admin access stays active.'} Their account and work history stay intact. Their tasks here will become unassigned.</>
+    {keepsPlatformAccess && ' Their platform-wide Super Admin access stays active.'} Their account and work history stay intact. Their tasks here will become unassigned and their open leads will wait for a new owner.</>
   return owner && successors ? <DetailSheet title="Remove workspace owner" label="Remove from workspace"
     accessibleLabel={'Remove workspace access for '+name} description="Choose how to keep this workspace owned." triggerSize="sm">
     <RecordEditForm kind="account" submitLabel="Remove workspace access" removalWarning={description} action={action}>

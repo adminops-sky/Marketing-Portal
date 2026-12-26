@@ -8,6 +8,10 @@ export const DropdownMenuTrigger = Menu.Trigger
 export const DropdownMenuItem = Menu.Item
 export const DropdownMenuLink = Menu.LinkItem
 export const DropdownMenuSeparator = Menu.Separator
+export const DropdownMenuGroup = Menu.Group
+export const DropdownMenuLabel = Menu.GroupLabel
+export const DropdownMenuCheckboxItem = Menu.CheckboxItem
+export const DropdownMenuCheckboxItemIndicator = Menu.CheckboxItemIndicator
 
 export function DropdownMenuContent({ children, className, side = 'bottom', align = 'end', positionMethod, ...props }:
   Menu.Popup.Props & Pick<Menu.Positioner.Props, 'side' | 'align' | 'positionMethod'>) {

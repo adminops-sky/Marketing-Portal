@@ -1,4 +1,5 @@
 import type { Filter, View } from './filters'
+import { phaseOf, type Phase } from './stages.ts'
 
 export type Field = {
   id:string; section:string; label:string; type:'text'|'number'|'date'|'checkbox'|'select'|'multi'
@@ -6,7 +7,7 @@ export type Field = {
   when?:{field:string; equals:string}; read?:string[]; write?:string[]
 }
 export type Method = 'manual'|'criteria'|'review'|'ai'
-export type Stage = {id:string; name:string; color:string; required?:string[]}
+export type Stage = {id:string; name:string; color:string; phase?:Phase; required?:string[]}
 export type Pipeline = {
   id:string; name:string; goal:'sale'|'handoff'|'both'; stages:Stage[]
   method?:Method; matches?:string[]
@@ -80,6 +81,23 @@ export function missingByStage(lead:Lead,config:Config) {
 
 export function editable(lead:Lead,user:string,permissions:readonly string[]) {
   return !lead.legacy && permissions.includes('edit') && (lead.owner_id===user || permissions.includes('edit_team'))
+}
+
+// Deals already won or handed off keep their stage. A lost lead can be reopened by moving it.
+export function movable(lead:Lead,user:string,permissions:readonly string[]) {
+  return (!lead.closed || lead.closed==='lost') && (!lead.pending || !!lead.owner_id) && lead.review!=='pending' &&
+    editable(lead,user,permissions)
+}
+
+// The record tab that holds what a move still needs, or nothing when the lead can move now.
+export function moveBlock(lead:Lead,config:Config,id:string) {
+  const pipeline=config.pipelines.find(p=>p.id===lead.pipeline)
+  const stage=pipeline?.stages.find(s=>s.id===id)
+  if (!pipeline || !stage) return
+  if (id==='won') return 'Deal'
+  const qualifying=phaseOf(stage)==='qualified' && !lead.qualified_at
+  if (missing(lead,config,id).length || (qualifying && missing(lead,config).length)) return 'Profile'
+  if (qualifying && (pipeline.method ?? config.method)==='ai') return 'Progress'
 }
 
 export function deadlines(lead:Lead,config:Config) {

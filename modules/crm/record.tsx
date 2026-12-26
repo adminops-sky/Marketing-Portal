@@ -6,9 +6,11 @@ import { useState, type FormEvent } from 'react'
 import { Phone } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
-import { applicable, displayTime, editable, missing, missingByStage, type Answers, type Desk, type Lead, type Save } from './journey'
+import { applicable, displayTime, editable, missing, missingByStage, movable, type Answers, type Desk, type Lead, type Save } from './journey'
 import type { Viewer } from './roles'
 import { OpenWhatsApp, WhatsAppLog } from './whatsapp'
+import { StagePicker } from './stage-picker'
+import { byPhase, outcomeStages, phaseOf, phases } from './stages'
 import { Meeting, MeetingFields } from './meeting'
 import { DesignatedOwner } from './routing'
 import type { RoutingData } from './routing-types'
@@ -17,6 +19,12 @@ import s from './sales.module.css'
 type Props = { desk:Desk; viewer:Viewer; user:string; save:Save }
 type Existing = Props & { lead:Lead }
 
+// Row buttons open the record on the form for that action.
+const presets:Record<string,{kind:string;outcome?:string}>={
+  Call:{kind:'call',outcome:'Connected'},'No answer':{kind:'call',outcome:'No answer'},
+  Meeting:{kind:'meeting'},'Follow-up':{kind:'followup'},Note:{kind:'note'},
+}
+
 function formValues(e:FormEvent<HTMLFormElement>) {
   e.preventDefault()
   const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string,string>
@@ -24,7 +32,12 @@ function formValues(e:FormEvent<HTMLFormElement>) {
   return data
 }
 
-function Ownership({ desk, user, lead, configured }: Pick<Props,'desk'|'user'> & {lead?:Lead;configured?:boolean}) {
+function activity(data:Record<string,string>,kind:string,id:string) {
+  if (!data.stage) delete data.stage
+  return {...data,kind,id}
+}
+
+export function Ownership({ desk, user, lead, configured }: Pick<Props,'desk'|'user'> & {lead?:Lead;configured?:boolean}) {
   const [owner,setOwner] = useState(configured ? '' : lead?.owner_id || user)
   const teams = desk.staff.find(m=>m.id===owner)?.teams ?? []
   return <div className={s.pair}>
@@ -134,15 +147,17 @@ function Profile({lead,desk,viewer,save}:Existing) {
   </form>
 }
 
-function Activity({lead,desk,save,viewer,user}:Existing) {
+function Activity({lead,desk,save,viewer,user,preset}:Existing & {preset?:{kind:string;outcome?:string}}) {
   const contact=!!lead.contact?.phone && !lead.contact.optOut && (lead.owner_id===user || viewer.administrator)
-  const [kind,setKind]=useState(contact ? 'call' : 'note')
-  const [outcome,setOutcome]=useState('No answer')
+  const [kind,setKind]=useState(preset && (contact || preset.kind!=='call') ? preset.kind : contact ? 'call' : 'note')
+  const [outcome,setOutcome]=useState(preset?.outcome ?? 'No answer')
+  const stages=desk.config.pipelines.find(p=>p.id===lead.pipeline)?.stages.filter(st=>st.id!=='won' && st.id!==lead.stage) ?? []
+  const suggested=stages.some(st=>st.id===outcomeStages[outcome]) ? outcomeStages[outcome] : ''
   const [version,setVersion]=useState(0)
   const requirements=kind==='call' ? desk.config.outcomes[outcome] ?? [] : []
   const meeting=kind==='meeting'||(kind==='call' && outcome==='Meeting scheduled')
   const needsTime=kind==='followup'||requirements.includes('due')
-  return <form className={s.form} key={version} onSubmit={e=>save({...formValues(e),kind,id:lead.id},()=>setVersion(n=>n+1))}>
+  return <form className={s.form} key={version} onSubmit={e=>save(activity(formValues(e),kind,lead.id),()=>setVersion(n=>n+1))}>
     <div className={s.pair}>
       <label>Log activity<select value={kind} onChange={e=>setKind(e.target.value)}>
         {contact && <option value="call">Call</option>}
@@ -157,6 +172,11 @@ function Activity({lead,desk,save,viewer,user}:Existing) {
     {meeting ? <MeetingFields desk={desk} lead={lead} user={user}/> : (needsTime || kind==='call') && <label>Follow-up time{needsTime && ' *'}
       <input type="datetime-local" name="due" required={needsTime}/><small>Workspace time · {desk.zone ?? 'Africa/Cairo'}</small></label>}
     <label>Note{(kind==='note'||requirements.includes('note')) && ' *'}<textarea name="note" required={kind==='note'||requirements.includes('note')} maxLength={3000}/></label>
+    {kind==='call' && lead.review!=='pending' && <label>Stage after this call<select key={outcome} name="stage" defaultValue={suggested}>
+      <option value="">Keep the current stage</option>
+      {byPhase(stages).map(group=><optgroup key={group.phase} label={phases[group.phase]}>
+        {group.stages.map(st=><option key={st.id} value={st.id}>{st.name}</option>)}</optgroup>)}
+    </select></label>}
     <Button type="submit">Save activity</Button>
   </form>
 }
@@ -182,6 +202,9 @@ function Tasks({lead,desk,save,viewer,user}:Existing) {
   })
 }
 
+const lossReasons=['Opted our rival','Price is too high','Junk Lead','Not interested','No requirement','Need only in future',
+  'Product not satisfying','No proper follow-up','Appointment missed']
+
 function Progress(props:Existing & {wid:string}) {
   const {desk,lead,viewer,user,save}=props
   const pl=desk.config.pipelines.find(p=>p.id===lead.pipeline)
@@ -191,6 +214,7 @@ function Progress(props:Existing & {wid:string}) {
   const assign=viewer.permissions.includes('assign')
   const edit=editable(lead,user,viewer.permissions)
   const action=(kind:string)=>save({kind,id:lead.id})
+  const lost=pl.stages.filter(st=>phaseOf(st)==='unqualified')
   return <div className={s.form}>
     <h3>{pl.name} · {pl.stages.find(st=>st.id===lead.stage)?.name}</h3>
     {!lead.closed && !lead.qualified_at && <>
@@ -218,9 +242,6 @@ function Progress(props:Existing & {wid:string}) {
             onClick={()=>save({kind:'qualify',id:lead.id,manualReview:true})}>Confirm after manual review</Button>
             : <p>If the assistant is unavailable, ask a manager to review the criteria.</p>}
         </> : <Button onClick={()=>action('qualify')} disabled={!!incomplete.length}>{method==='review' ? 'Request review' : 'Qualify lead'}</Button>}
-        <label>Move stage<select value={lead.stage} onChange={e=>save({kind:'move',id:lead.id,stage:e.target.value})}>
-          {pl.stages.filter(st=>st.id!=='qualified').map(st=><option key={st.id} value={st.id}>{st.name}</option>)}
-        </select></label>
         {assign && <label>Pipeline<select value={pl.id} onChange={e=>save({kind:'pipeline',id:lead.id,pipeline:e.target.value})}>
           {desk.config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>}
@@ -238,13 +259,18 @@ function Progress(props:Existing & {wid:string}) {
       </div>
       <label>Expected close<input type="date" name="expected" defaultValue={lead.deal?.expected}/></label>
       <div className={s.actions}><Button type="submit" variant="outline" value="deal">Save deal</Button>
-        {lead.qualified_at && <Button type="submit" value="won">Mark won</Button>}</div>
+        {(lead.qualified_at || (['manual','criteria'].includes(method) && !incomplete.length)) && <Button type="submit" value="won">Mark won</Button>}</div>
     </form>}
     {edit && !lead.closed && pl.goal!=='handoff' && lead.review!=='pending' && <details><CrmSummary>Close as lost</CrmSummary>
       <form className={s.form} onSubmit={e=>save({...formValues(e),kind:'lost',id:lead.id})}>
-        <label>Loss reason<input name="reason" required/></label><Button type="submit">Mark lost</Button>
+        {lost.length>0 && <label>Stage<select name="stage" defaultValue={lead.qualified_at && lost.some(st=>st.id==='qualified-lost') ? 'qualified-lost' : lost[0].id}>
+          {lost.map(st=><option key={st.id} value={st.id}>{st.name}</option>)}</select></label>}
+        <label>Loss reason<input name="reason" required list="loss-reasons"/></label>
+        <datalist id="loss-reasons">{lossReasons.map(reason=><option key={reason} value={reason}/>)}</datalist>
+        <Button type="submit">Mark lost</Button>
       </form></details>}
-    {lead.closed && <p>Closed · {lead.closed} {lead.deal?.value} {lead.deal?.currency}</p>}
+    {lead.closed && <p>Closed · {lead.closed} {lead.deal?.value} {lead.deal?.currency} {lead.deal?.reason}</p>}
+    {lead.closed==='lost' && edit && <p>Choose an open stage to reopen this lead.</p>}
     {edit && desk.config.conversion==='manual' && !lead.customerSince && lead.contact && <Button onClick={()=>action('convert')}>Mark as customer</Button>}
     {assign && !lead.pending && <details><CrmSummary>Transfer ownership</CrmSummary>
       <form className={s.form} onSubmit={e=>save({...formValues(e),kind:'transfer',id:lead.id})}>
@@ -264,12 +290,12 @@ function TimelineDetail({name,value,kind,desk}:{name:string;value:unknown;kind:s
   const time=['verifiedAt','due','ends','previousEnd','callback'].includes(name) ||
     (name==='previous' && kind==='meeting rescheduled')
   const labels:Record<string,string>={ends:'End',previousEnd:'Previous end',callback:'Callback',place:'Venue',
-    attendees:'Invited',attended:'Attended',mode:'Format',followup:'Follow-up'}
+    attendees:'Invited',attended:'Attended',stage:'Stage',from:'Previous stage',mode:'Format',followup:'Follow-up'}
   return <div>{labels[name] ?? name} · {time ? displayTime(String(value),desk.zone) :
     typeof value==='object' ? JSON.stringify(value) : String(value)}</div>
 }
 
-export function RecordPanel(props:Existing & {initialTab?:string;add:()=>void;wid:string;routing?:RoutingData}) {
+export function RecordPanel(props:Existing & {initialTab?:string;pick:(lead:Lead,stage:string)=>void;add:()=>void;wid:string;routing?:RoutingData}) {
   const {lead,viewer,user,wid,routing}=props
   const canEdit=editable(lead,user,viewer.permissions)
   const awaitingOwner=lead.pending && !lead.owner_id
@@ -277,13 +303,16 @@ export function RecordPanel(props:Existing & {initialTab?:string;add:()=>void;wi
   const owner=lead.owner_id===user ? 'You' : props.desk.staff.find(m=>m.id===lead.owner_id)?.name ?? (lead.owner_id ? 'Assigned' : 'Unassigned')
   const validPhone=/^\+[1-9]\d{5,14}$/.test(lead.contact?.phone ?? '')
   const whatsapp=contact && validPhone && lead.owner_id===user && viewer.permissions.includes('whatsapp')
-  const [tab,setTab]=useState(props.initialTab ?? (lead.closed ? 'Progress' : whatsapp && lead.whatsapp_pending_at ? 'WhatsApp' : 'Activity'))
+  const preset=presets[props.initialTab ?? '']
+  const stages=props.desk.config.pipelines.find(p=>p.id===lead.pipeline)?.stages ?? []
+  const [tab,setTab]=useState(preset ? 'Activity' : props.initialTab==='Deal' ? 'Progress' : props.initialTab ?? (lead.closed ? 'Progress' : whatsapp && lead.whatsapp_pending_at ? 'WhatsApp' : 'Activity'))
   return <>
     <SheetHeader>
       <SheetTitle>{lead.contact?.name ?? lead.interest}</SheetTitle>
       <SheetDescription>{lead.interest} · {lead.source}{lead.customerSince && ' · Customer since '+displayTime(lead.customerSince,props.desk.zone)}</SheetDescription>
     </SheetHeader>
     <div className={s.actions}>
+      {!lead.legacy && movable(lead,user,viewer.permissions) && <StagePicker stages={stages} value={lead.stage} name={lead.contact?.name ?? lead.interest} pick={id=>props.pick(lead,id)}/>}
       <span>Owner · {owner}</span>
       {lead.contact?.phone && <bdi>{lead.contact.phone}</bdi>}
       {lead.source.startsWith('Demo · ') && <p>Training record · Outreach disabled</p>}
@@ -302,7 +331,7 @@ export function RecordPanel(props:Existing & {initialTab?:string;add:()=>void;wi
       <button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
     {lead.whatsapp_pending_at && tab!=='WhatsApp' && <strong>WhatsApp outcome missing · {displayTime(lead.whatsapp_pending_at,props.desk.zone)}</strong>}
     {tab==='WhatsApp' && whatsapp && <WhatsAppLog {...props}/>}
-    {tab==='Activity' && <><Tasks {...props}/>{canEdit && !lead.closed && !awaitingOwner && <Activity {...props}/>}
+    {tab==='Activity' && <><Tasks {...props}/>{canEdit && !lead.closed && !awaitingOwner && <Activity {...props} preset={preset}/>}
       {!canEdit && <p>Read-only inquiry</p>}</>}
     {tab==='Profile' && <>
       <fieldset disabled={!canEdit}><Profile {...props}/></fieldset>

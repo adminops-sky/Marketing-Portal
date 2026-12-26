@@ -1,6 +1,8 @@
 'use client'
 
 import { PipelineBoard } from './pipeline'
+import { AssignLeads, BulkBar } from './lead-bulk'
+import { DetailsMenu, LeadRow, useLeadDetails } from './lead-rows'
 import { DeleteLead, RecoveryLink } from './recycle'
 import { saved } from './feedback'
 import { CrmSummary } from './disclosure'
@@ -8,7 +10,7 @@ import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronRight, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Pagination } from '@/components/pagination'
 import { FilterBar } from './filter-bar'
 import { filterQuery, stateLabels, type Filter, type View } from './filters'
@@ -23,7 +25,7 @@ import { useJourney } from './use-journey'
 import { schedule, type AgendaItem } from './agenda'
 import { Calendar, Agenda } from './calendar'
 import { SalesResults } from './sales-results'
-import { deadlines, displayTime, missingByStage, type Desk, type Lead, type QueueEntry } from './journey'
+import { deadlines, displayTime, editable, missingByStage, movable, moveBlock, type Desk, type Lead, type QueueEntry } from './journey'
 import { NewLead, RecordPanel } from './record'
 import { PageHeading } from '@/components/page-heading'
 import { crmViews, type SalesPage } from './pages'
@@ -53,6 +55,16 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
   const [recordTab,setRecordTab]=useState<{id:string;tab?:string}>()
   const open=(id:string,tab?:string)=>{setNotice('');setRecordTab({id,tab});go(id)}
   const [creating,setCreating]=useState(false)
+  const details=useLeadDetails()
+  const [picked,setPicked]=useState<string[]>([])
+  const [assigning,setAssigning]=useState<string[]>()
+  function pick(lead:Lead,stage:string) {
+    const tab=moveBlock(lead,desk.config,stage)
+    if (tab) {
+      open(lead.id,tab)
+      setNotice(tab==='Deal' ? 'Enter the deal value, then mark it won.' : tab==='Profile' ? 'Complete the required details, then move the lead.' : 'Review the qualification first.')
+    } else save({kind:'move',id:lead.id,stage})
+  }
   function queueChange(lead:string,action:'claim'|'release') {
     setNotice('')
     start(async ()=>{
@@ -89,6 +101,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
         config.pipelines.find(p=>p.id===lead.pipeline)?.stages.find(st=>st.id===lead.stage)?.name)
     return {lead,due,incomplete,dueAt,label}
   })
+  const ids=picked.filter(id=>byId.has(id))
   const reviews=routing?.reviews ?? []
   const assignments=new Map(desk.leads.filter(l=>l.owner_id===user && !l.closed && !l.historical)
     .map(l=>[l.id,Math.max(l.attempt?Date.parse(l.attempt):0,l.connected?Date.parse(l.connected):0)]))
@@ -112,13 +125,14 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
   const views:View[]=isToday
     ? ['all',...(team ? ['transfers','reviews'] as const : []),'attempt','contact','no_next','missing','whatsapp','attendance','feedback']
     : ['all','untouched','untouched_me','no_next','overdue',...(viewer.scope==='assigned' ? [] : ['unassigned'] as const),'missing','whatsapp']
-  const filtered=Object.keys(filter).some(key=>!['pipeline','month'].includes(key))
+  const filtered=Object.keys(filter).some(key=>!['pipeline','month','sort'].includes(key))
   const paged=page!=='crmPipeline' && page!=='crmCalendar'
   const noun=page==='crmCustomers' ? 'customers' : page==='crmDeals' ? 'deals' : 'leads'
   const customers=new Map<string,Lead[]>()
   if (page==='crmCustomers') for (const lead of leads) {
     if (lead.person) customers.set(lead.person,[...(customers.get(lead.person) ?? []),lead])
   }
+  const bulk=can('assign') || can('edit')
   function download() {
     setNotice('')
     start(async()=>{
@@ -128,6 +142,9 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
       saved('Inquiry export prepared.')
     })
   }
+  const exporter=can('export') && <Button variant="outline" onClick={download} disabled={!leads.length || pending}>
+    Export {leads.length} {leads.length===1?'inquiry':'inquiries'}
+  </Button>
   const status=<p className={s.status} role="status">{pending ? 'Saving…' : notice}</p>
   return <>
     <PageHeading title={label} description={description} action={can('create') && can('contacts') &&
@@ -149,16 +166,19 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
           onChange={e=>change({pipeline:e.target.value,stage:undefined})}>
           {config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select>}
-        {(page==='crmLeads' || page==='crmCustomers') && can('export') &&
-          <Button variant="outline" onClick={download} disabled={!leads.length || pending}>
-            Export {leads.length} {leads.length===1?'inquiry':'inquiries'}
-          </Button>}
-        {page==='crmLeads' && (viewer.administrator || can('delete')) && <RecoveryLink wid={wid}/>}
+        {page==='crmCustomers' && exporter}
+        {isToday && <DetailsMenu config={config} {...details}/>}
         {page!=='crmPipeline' && <small>Times in {zone}</small>}
       </FilterBar>
       {isToday && <ViewTiles {...{path,listing}} views={priorities}/>}
       {page==='crmLeads' && <StageShortcuts {...{path,listing,config}}/>}
       {(isToday || page==='crmLeads') && <ViewTabs {...{path,listing,views}}/>}
+      {page==='crmLeads' && <div className={s.selectAll}>
+        {bulk && rows.length>0 && <label className={s.check}><input type="checkbox" checked={ids.length===rows.length}
+          onChange={event=>setPicked(event.target.checked ? rows.map(row=>row.lead.id) : [])}/>Select this page</label>}
+        {ids.length>0 ? <BulkBar {...{wid,desk,ids}} assign={can('assign') ? ()=>setAssigning(ids) : undefined} clear={()=>setPicked([])}/>
+          : <div className={s.listTools}>{(viewer.administrator || can('delete')) && <RecoveryLink wid={wid}/>}{exporter}<DetailsMenu config={config} {...details}/></div>}
+      </div>}
       {isToday && queue.length>0 && <section><h2>Shared queue</h2>
         {queue.map(q=><div key={q.id} className={s.task}>{q.source} · {q.interest} · {Math.max(0,Math.floor((now-Date.parse(q.received_at))/60000))} min waiting
           <Button disabled={pending} onClick={()=>queueChange(q.id,'claim')}>Claim lead</Button></div>)}</section>}
@@ -167,7 +187,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
       <div className={isToday ? s.split : undefined}><div className="grid min-w-0 content-start gap-4">
       {page==='crmCalendar' ? <Calendar key={filter.month} items={events} month={filter.month!} {...{today,zone}} go={month=>change({month})} open={openEvent}/> :
         agenda || selected ? <div className={s.list}><Agenda items={appointments} zone={zone} open={openEvent}/></div> :
-        page==='crmPipeline' ? <PipelineBoard key={pipeline.id} {...{rows,listing,config,pipeline,user,names,save,open,pending,now,zone}}
+        page==='crmPipeline' ? <PipelineBoard key={pipeline.id} {...{rows,listing,pipeline,user,names,pick,open,pending,now,zone}}
           permissions={viewer.permissions} leadsPath={'/w/'+wid+'/'+crmViews.crmLeads.path}/> :
         page==='crmDeals' ? <DealsList {...{desk,path,leads,zone,open}}
           owner={lead=>lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) ?? 'Assigned' : 'Unassigned'}/> : <div className={s.list}>
@@ -177,20 +197,21 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
             <small>{inquiries[0].contact?.phone}</small>
           </div><div className={s.actions}>{inquiries.map(l=>
             <Button key={l.id} variant="outline" onClick={()=>open(l.id)}>{l.interest} · {stateLabels[l.closed ?? 'open']}</Button>)}</div></article>)
-          : rows.map(({lead,due,dueAt,label,incomplete})=><div key={lead.id} className={s.leadRow}>
-          <button className={s.row} onClick={()=>open(lead.id)}>
-            <strong className={s.time} data-late={!!dueAt && dueAt<now}>{dueAt ? time(dueAt) : '—'}</strong>
-            <span><bdi>{lead.contact?.name ?? lead.source}</bdi><small>{lead.interest} · {lead.source}</small></span>
-            <span>{label}{lead.whatsapp_pending_at && !lead.closed && <small>WhatsApp outcome missing</small>}{lead.pending && label!=='Needs approval' && <small>Needs approval</small>}{lead.closed && label!==lead.closed && <span className="badge ms-2">{lead.closed}</span>}<small>{incomplete ? 'Missing information' : lead.team}</small></span>
-            <span>{lead.owner_id===user ? 'You' : (lead.owner_id && names.get(lead.owner_id)) ?? (lead.owner_id ? 'Assigned' : 'Unassigned')}
-              {!lead.closed && <small>{due.attempt && 'Attempt by '+time(due.attempt)+' '}{due.contact && 'Contact by '+time(due.contact)}</small>}</span>
-            <ChevronRight size={16}/>
-          </button>
-          {page==='crmLeads' && (viewer.administrator || (can('delete') && (lead.owner_id===user || can('edit_team')))) &&
-            <DeleteLead wid={wid} id={lead.id} name={lead.contact?.name || lead.source} interest={lead.interest}/>}
-          {viewer.mode==='queue' && !lead.owner_id && !lead.pending && !lead.released && can('assign') &&
-            <Button disabled={pending} onClick={()=>queueChange(lead.id,'release')}>Release to queue</Button>}
-        </div>)}
+          : rows.map(row=>{
+            const {lead}=row
+            const edit=editable(lead,user,viewer.permissions) && !lead.closed && !(lead.pending && !lead.owner_id)
+            const contact=edit && !!lead.contact && !lead.contact.optOut && (viewer.administrator || lead.owner_id===user)
+            return <LeadRow key={lead.id} {...{row,wid,config,time,now,open,pick}} hidden={details.hidden}
+              owner={lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) ?? 'Assigned' : 'Unassigned'}
+              can={{edit,contact,whatsapp:contact && lead.owner_id===user && can('whatsapp'),move:!pending && !lead.legacy && movable(lead,user,viewer.permissions)}}
+              assign={can('assign') && !lead.pending && !lead.legacy ? ()=>setAssigning([lead.id]) : undefined}
+              selected={ids.includes(lead.id)} select={page==='crmLeads' && bulk ? on=>setPicked(on ? [...ids,lead.id] : ids.filter(id=>id!==lead.id)) : undefined}>
+              {viewer.mode==='queue' && !lead.owner_id && !lead.pending && !lead.released && can('assign') &&
+                <li><Button variant="outline" disabled={pending} onClick={()=>queueChange(lead.id,'release')}>Release to queue</Button></li>}
+              {page==='crmLeads' && (viewer.administrator || (can('delete') && (lead.owner_id===user || can('edit_team')))) &&
+                <li className="ms-auto"><DeleteLead wid={wid} id={lead.id} name={lead.contact?.name || lead.source} interest={lead.interest}/></li>}
+            </LeadRow>
+          })}
         {page==='crmCustomers' && !customers.size ? <div className={s.empty}><h2>No matching customers</h2>
             <p>Converted customers and their inquiries will appear here.</p></div> : !rows.length && <div className={s.empty}><h2>{filtered ? 'No matching records' : 'No leads yet'}</h2>
           <p>{filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}
@@ -212,9 +233,14 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
           {status}
           <fieldset disabled={pending} className={s.content} key={detail?.id}>
             {creating ? <NewLead configured={routing?.configured} {...{desk,user,viewer,save}} initialPerson={detail?.person} done={id=>{setCreating(false);go(id)}}/> :
-              detail && <RecordPanel initialTab={recordTab?.id===detail.id ? recordTab.tab : undefined} wid={wid} routing={routing} {...{desk,user,viewer,save}} lead={detail} add={()=>setCreating(true)}/>}
+              detail && <RecordPanel initialTab={recordTab?.id===detail.id ? recordTab.tab : undefined} wid={wid} routing={routing} {...{desk,user,viewer,save,pick}} lead={detail} add={()=>setCreating(true)}/>}
           </fieldset>
         </SheetContent>
+      </Sheet>
+      <Sheet open={!!assigning} onOpenChange={on=>{if (!on) setAssigning(undefined)}}>
+        <SheetContent className={s.sheet}><div className={s.content}>
+          {assigning && <AssignLeads {...{wid,desk,user}} ids={assigning} done={()=>{setAssigning(undefined);setPicked([])}}/>}
+        </div></SheetContent>
       </Sheet>
     </section>
   </>

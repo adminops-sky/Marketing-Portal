@@ -12,18 +12,18 @@ const response = z.object({unread:z.number().int().nonnegative(),latestUnread:ev
   leadId:z.uuid().nullish(),reviewId:z.uuid().nullish(),interest:z.string().nullish(),
   taskId:z.uuid().nullish(),eventDay:z.iso.date().nullish(),
   report:z.uuid().nullable(),invited:z.boolean(),personal:z.boolean(),staffView:z.boolean(),
-  topics:z.array(z.string().max(80)).max(60).nullish(),
+  topics:z.array(z.string().max(80)).max(60).nullish(),actor:z.string().nullish(),record:z.string().nullish(),
 })).max(26)})
 
 export type FeedQuery = {
   view:'count'|'bell'|'history'; before?:string|null; filter?:typeof readFilters[number];
-  area?:typeof notificationAreas[number]|null; start?:string|null; end?:string|null
+  areas?:readonly typeof notificationAreas[number][]; start?:string|null; end?:string|null
 }
 
 export async function loadNotificationFeed(db:Awaited<ReturnType<typeof database>>,query:FeedQuery,signal=AbortSignal.timeout(8000)) {
-  const {view,before=null,filter='all',area=null,start=null,end=null}=query
+  const {view,before=null,filter='all',areas,start=null,end=null}=query
   const {data,error,status}=await db.rpc('portal_notification_feed',{
-    mode:view,before_event:before,read_filter:filter,area_filter:area,start_at:start,end_at:end,
+    mode:view,before_event:before,read_filter:filter,area_filter:areas?.join(',') ?? null,start_at:start,end_at:end,
   }).abortSignal(signal)
   if (error) return {page:null,status:status===401?401:status===403 || error.code==='42501'?403:503}
   const result=response.safeParse(data)

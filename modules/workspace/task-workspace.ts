@@ -32,7 +32,7 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
   const sourceId = canCreate && ctx.listening ? z.uuid().safeParse(signal).data : undefined
   const requestedPage = typeof rawPage==='string' && /^\d{1,5}$/.test(rawPage) ? Math.max(1, Number(rawPage)) : 1
   const size = layout==='board' ? 60 : 25
-  const [taskPage, projectRows, clients, roster, departments, source, progress] = await Promise.all([
+  const [taskPage, projectRows, clients, roster, departments, source, progress, workers] = await Promise.all([
     tasks(ctx,mine,viewDepartment,requestedPage,size,person,selected,timeQuery),
     hasProjects ? projects(ctx) : [],
     hasAccounts ? ctx.db.from('time_accounts').select('id,name,archived_at').eq('workspace_id',wid).order('name').order('id') : null,
@@ -40,13 +40,16 @@ export async function loadTaskWorkspace(ctx:Context, { mine:requestedMine, layou
     companyScope ? ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('name') : null,
     sourceId ? signalForTask(ctx,sourceId) : null,
     selected ? {data:[],error:null} : ctx.db.rpc('task_progress_details',{wid,department:viewDepartment??null,only_mine:mine}),
+    canCreate ? ctx.db.rpc('task_assignees',{wid}) : null,
   ])
   const { rows:items, page } = taskPage
   if (roster.error || departments?.error) throw new Error('Task assignments are unavailable.')
   const members = roster.data
   const canAssign = (member: typeof members[number]) =>
     canAssignTaskTo(ctx.role,ctx.department,member.member_role as Role,member.department_code,member.member_id===ctx.user)
-  const assignable = members.filter(canAssign)
+  // The database decides who can receive work. Before its update, only the role rule applies.
+  const receives = workers?.data && new Set(workers.data)
+  const assignable = members.filter(member=>canAssign(member) && (!receives || receives.has(member.member_id)))
   const progressRows = (progress.data ?? []).filter(row=>!person || row.assignee===person)
   const progressIds = mine ? [] : progressRows.flatMap(row=>row.assignee ? [row.assignee] : [])
   const [projectName,photos, profiles] = await Promise.all([projectNames(ctx,items.map(item=>item.project_id),projectRows),workspaceAvatarPhotos(ctx,[

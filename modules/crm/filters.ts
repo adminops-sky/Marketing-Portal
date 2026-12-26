@@ -3,9 +3,9 @@ export const dateRanges = {
   received:'Received', assigned:'Assigned', activity:'Had activity', meeting:'Meeting date', qualified:'Qualified',
 } as const
 export const dealRanges = { expected:'Expected close', closed:'Closed' } as const
-const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet','period','by',
+const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet','period','by','sort',
   ...Object.keys(dateRanges),...Object.keys(dealRanges)] as FilterKey[]
-export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'
+export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'|'sort'
   | keyof typeof dateRanges | keyof typeof dealRanges
 export type Filter = Partial<Record<FilterKey,string>>
 
@@ -16,6 +16,9 @@ export const viewLabels = {
   no_next:'No next action', missing:'Missing info', whatsapp:'WhatsApp pending', attendance:'Attendance', feedback:'Feedback',
 } as const
 export type View = keyof typeof viewLabels
+export const sortLabels:Record<string,string> = {
+  '':'Newest first', oldest:'Oldest first', assigned:'Assigned recently', assigned_oldest:'Assigned longest ago',
+}
 export const stateLabels:Record<string,string> = {open:'Open',won:'Won',lost:'Lost',handoff:'Handed off'}
 
 export function readFilter(query:Record<string,string|string[]|undefined>):Filter {

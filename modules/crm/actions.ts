@@ -32,15 +32,31 @@ export async function changeQueue(wid: string, lead: string, action: 'claim' | '
 export async function saveJourney(wid: string, token: string, cmd: import('./journey').Command) {
   const ctx = await requireWorkspace(wid)
   const { data, error } = await ctx.db.rpc('crm_command', { wid, token, cmd })
-  if (error) {
-    if (error.code === '42501') return { error:'Access changed or the selected owner is ineligible. Check the CRM role and group.' }
-    if (error.code === 'PT409') return { error:'Workflow settings changed. Refresh before publishing.' }
-    if (error.code === '23514' && !error.message.includes('constraint') && error.message !== 'check_violation')
-      return { error:error.message }
-    return { error:'Could not save. Check the required details and try again.' }
-  }
+  if (error) return { error:journeyError(error) }
   revalidatePath('/w/' + wid, 'layout')
   return { id:data?.id }
+}
+
+function journeyError(error:{code:string;message:string}) {
+  if (error.code === '42501') return 'Access changed or the selected owner is ineligible. Check the CRM role and group.'
+  if (error.code === 'PT409') return 'Workflow settings changed. Refresh before publishing.'
+  if (error.code === '23514' && !error.message.includes('constraint') && error.message !== 'check_violation')
+    return error.message
+  return 'Could not save. Check the required details and try again.'
+}
+
+// One page of leads at most. Each lead is checked and saved on its own, so one refusal does not stop the rest.
+export async function saveJourneys(wid:string, ids:string[], cmd:import('./journey').Command) {
+  if (!Array.isArray(ids) || !ids.length || ids.length>50 || !['transfer','move'].includes(cmd?.kind)) return {saved:0,error:'Select up to 50 leads.'}
+  const {db}=await requireWorkspace(wid)
+  let saved=0,issue:string|undefined
+  for (const id of new Set(ids)) {
+    const {error}=await db.rpc('crm_command',{wid,token:crypto.randomUUID(),cmd:{...cmd,id}})
+    if (error) issue ??= journeyError(error)
+    else saved++
+  }
+  revalidatePath('/w/' + wid, 'layout')
+  return {saved,error:issue}
 }
 
 export async function exportInquiries(wid:string,ids:string[]) {

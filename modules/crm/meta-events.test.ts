@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { seal, unseal, verifyPage, sendConversion } from './meta-events.ts'
+import { seal, unseal, verifyPage, sendConversion, subscribePage } from './meta-events.ts'
 
 test('Meta credentials are private, workspace, Page and purpose bound',()=>{
   const key=Buffer.alloc(32,5).toString('base64')
@@ -33,4 +33,19 @@ test('Page identity must match and conversion events send CRM stage with stable 
   assert.equal(await sendConversion(job,token,request),'sent')
   assert.equal(await sendConversion(job,token,async()=>new Response(null,{status:429})),'retry')
   assert.equal(await sendConversion(job,token,async()=>new Response(null,{status:401})),'failed')
+})
+
+test('A saved Page is subscribed to forms, comments and messages with its own token',async()=>{
+  const token='secret12345678901234567890'
+  let asked=''
+  const accept:typeof fetch=async(url,options)=>{
+    asked=options?.method+' '+url
+    assert.equal(new Headers(options?.headers).get('authorization'),'Bearer '+token)
+    assert.equal(JSON.parse(String(options?.body)).subscribed_fields,'leadgen,feed,messages')
+    return Response.json({success:true})
+  }
+  assert.equal(await subscribePage('123',token,accept,'app-secret'),true)
+  assert.match(asked,/^POST https:\/\/graph\.facebook\.com\/v\d+\.0\/123\/subscribed_apps$/)
+  assert.equal(await subscribePage('123',token,async()=>new Response('{}',{status:403})),false)
+  assert.equal(await subscribePage('123',token,async()=>{throw Error('offline')}),false)
 })

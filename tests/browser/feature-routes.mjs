@@ -316,7 +316,7 @@ test('operations keeps board and timer actions in reach while dates change',asyn
   await dates.getByRole('button',{name:'Apply'}).click()
   await page.waitForURL(url=>url.searchParams.get('range-mission-review')==='last7')
   await main.getByRole('region',{name:'Due next'}).waitFor()
-  await main.getByText('No timers running or paused.').waitFor()
+  assert.equal(await main.getByRole('region',{name:'Current timers'}).count(),0)
   await main.getByRole('heading',{name:'Average rating'}).waitFor()
   await dates.getByRole('button',{name:'Reset'}).click()
   await page.waitForURL(url=>!url.searchParams.has('range-mission-review'))
@@ -398,12 +398,13 @@ test('company portfolio compares saved observations per provider on mobile and d
   for (const [i,network] of ['Facebook','Instagram','TikTok','Meta ads'].entries()) {
     await page.goto('/w/'+largeWorkspace+'/portfolio?days=7&asOf=2026-01-14&account=c7a30000-0000-4000-8000-00000000000'+i)
     await page.getByRole('heading',{name:new RegExp('Company '+i)}).waitFor()
-    await page.getByRole('link',{name:network,exact:true}).waitFor()
+    await page.getByRole('navigation',{name:'Company platforms'}).getByRole('link',{name:new RegExp('^'+network+' [0-9]+ ')}).waitFor()
     await page.getByText('+7 vs previous',{exact:true}).first().waitFor()
     await page.getByRole('rowheader',{name:/Launch/}).waitFor()
     const measure=['Views','Reach','Likes','Rolling 30-day Clicks'][i]
-    await page.getByRole('combobox',{name:'Trend measure'}).click()
-    await page.getByRole('option',{name:measure,exact:true}).click()
+    const measures=page.getByRole('group',{name:'Choose the measure to plot'})
+    await measures.getByRole('button',{name:new RegExp('^'+measure+' ')}).click()
+    assert.equal(await measures.locator('[aria-pressed=true]').count(),1)
     const graph=page.getByRole('region',{name:measure+' by observation day',exact:true})
     await graph.locator('svg.recharts-surface').waitFor()
     await graph.getByText('Daily values',{exact:true}).click()
@@ -490,9 +491,7 @@ test('Lyra dropdowns fit short screens and preserve keyboard selection and filte
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
   }
   await page.goto('/notifications')
-  await page.getByRole('combobox',{name:'Date',exact:true}).click()
-  await page.getByRole('option',{name:'Last 7 days',exact:true}).click()
-  await page.getByRole('button',{name:'Apply filters'}).click()
+  await page.getByRole('navigation',{name:'Date range'}).getByRole('link',{name:'7 days',exact:true}).click()
   await page.waitForURL(url=>url.searchParams.get('range')==='7')
 })
 
@@ -516,7 +515,7 @@ test('a stale company account link never substitutes another account’s observa
   await page.getByRole('heading',{name:/Company 0/}).waitFor()
   await page.getByText('2 of 7 days observed',{exact:true}).waitFor()
   await page.getByText('1 of 7 days observed in the previous period.',{exact:true}).waitFor()
-  await page.getByRole('link',{name:'Instagram',exact:true}).click()
+  await page.getByRole('navigation',{name:'Company platforms'}).getByRole('link',{name:/^Instagram /}).click()
   await page.getByRole('heading',{name:/Company 1/}).waitFor()
   const params=new URL(page.url()).searchParams
   assert.equal(params.get('days'),'7')
@@ -908,6 +907,10 @@ test('CRM Phase 06 links a call to one appointment, feedback, reports and automa
   await panel.getByLabel('Meeting time').fill('2026-01-20T14:00')
   await panel.getByLabel('End time').fill('2026-01-20T15:00')
   await panel.getByLabel('Location').fill('Main office')
+  const next=panel.getByLabel('Stage after this call')
+  assert.equal(await next.inputValue(),'meeting')
+  // The assistant test below needs a lead that is not qualified yet.
+  await next.selectOption('')
   await button('Save activity').click()
   await panel.getByLabel('Who attended').waitFor()
   await page.goto(base+'/crm/calendar')
@@ -938,7 +941,11 @@ test('CRM Phase 06 links a call to one appointment, feedback, reports and automa
   await button('Save feedback').click()
   await panel.getByText('Submitted feedback').waitFor()
   await page.goto(base+'/crm/reports')
-  await page.getByLabel('Break down by').selectOption('owner')
+  // A choice made before React attaches is lost, which happens on a busy machine.
+  for (let attempt=0;attempt<20 && !page.url().includes('by=owner');attempt++) {
+    await page.getByLabel('Break down by').selectOption('owner')
+    await page.waitForURL(/by=owner/,{timeout:1500}).catch(()=>{})
+  }
   await page.getByRole('table',{name:'Results by agent'}).waitFor()
   await check('reports')
   await page.goto(base+'/crm/reports?by=owner&period=2026-01-01..2026-01-31')
@@ -1132,12 +1139,9 @@ test('CRM workspace publishes fields, keeps operational assignments and moves a 
       await page.locator('#workspace-main').screenshot({path:resolve(output,'pipeline-'+width+'.png')})
     }
   }
-  const move=page.getByLabel('Move to').first()
-  await move.focus()
-  await move.selectOption('working')
-  await button('Move').first().focus()
-  await page.keyboard.press('Enter')
-  await page.locator('section').filter({has:page.getByRole('heading',{name:/In progress · 1/})}).last().waitFor()
+  await page.getByRole('button',{name:'Fresh Lead. Change stage for Second test'}).press('Enter')
+  await page.getByRole('menuitem',{name:'Follow Up',exact:true}).press('Enter')
+  await page.locator('section').filter({has:page.getByRole('heading',{name:/Follow Up · 1/})}).last().waitFor()
   await page.getByRole('searchbox').fill('Second test')
   await page.getByRole('searchbox').press('Enter')
   await page.waitForURL(/q=Second/)
@@ -1499,6 +1503,10 @@ test('historical dates load a full scrollable series and a spike never crosses z
     await page.waitForFunction(()=>document.activeElement.scrollLeft>0)
     await plot.evaluate(node=>node.scrollLeft=0)
   }
+  for (const measure of ['Reactions','Posts']) {
+    await activity.getByRole('button',{name:new RegExp('^'+measure+' ')}).click()
+    await activity.getByRole('heading',{name:new RegExp('^'+measure+' by')}).waitFor()
+  }
   await activity.getByRole('link',{name:'Last 30 days'}).click()
   await page.waitForURL(url=>!url.searchParams.has('from'))
 })
@@ -1521,7 +1529,7 @@ test('future assignments link to a specific task and CRM reviews open their requ
     await page.emulateMedia({colorScheme})
     if(output) await section.screenshot({path:resolve(output,'tasks-'+width+'.png')})
     await page.getByRole('button',{name:/^Notifications, 3/}).click()
-    const inbox=page.getByRole('list',{name:'Unread notifications'})
+    const inbox=page.getByRole('list',{name:'Latest notifications'})
     await inbox.getByText(/Due Feb 4, 2030/).waitFor()
     assert.ok((await inbox.getByRole('link',{name:/task was assigned/}).getAttribute('href')).includes('?task='+id))
     assert.equal(await inbox.getByRole('link',{name:/needs approval/}).getAttribute('href'),base+'/crm/approvals#'+id)

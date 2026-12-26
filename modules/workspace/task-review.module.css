@@ -238,6 +238,13 @@
   .summary .missionStatusCounts li > span:nth-child(2) { flex:1 1 calc(100% - 1rem); }
   .summary .missionStatusCounts strong { font-size:1.375rem; margin-inline-end:.25rem; }
 }
+.missionLower { display:grid; grid-template-columns:minmax(0,1fr); border-block-start:1px solid var(--line); }
+.missionLower > * { min-inline-size:0; container-type:inline-size; }
+.missionLower > :only-child { grid-column:1/-1; }
+@container (min-width:58rem) {
+  .missionLower { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); }
+  .missionLower > * + * { border-inline-start:1px solid var(--line); }
+}
 .missionTrend { padding-block-start:1rem; }
 .missionTrend h3 { font-size:.875rem; font-weight:600; }
 .missionChart { aspect-ratio:auto; min-inline-size:0; inline-size:100%; block-size:var(--dashboard-plot-height); }

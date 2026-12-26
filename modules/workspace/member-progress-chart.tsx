@@ -418,7 +418,6 @@ export function MemberProgressChart({
               <ReferenceLine
                 x={point.day}
                 stroke="var(--ring)"
-                strokeDasharray="3 4"
               />
               <ChartTooltip
                 isAnimationActive={false}

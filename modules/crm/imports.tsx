@@ -209,11 +209,20 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
     pipeline:config.pipelines,
     stage:config.pipelines.flatMap(p=>p.stages.map(stage=>({id:stage.id,name:stage.name+' · '+p.name}))),
   }
+  // Match pipeline and stage names from the file, such as "Fresh Lead", before asking anyone to choose.
+  const resolved = useMemo(()=>{
+    const named = [...config.pipelines.map(p=>({key:'pipeline:',id:p.id,name:p.name})),
+      ...config.pipelines[0].stages.map(stage=>({key:'stage:',id:stage.id,name:stage.name}))]
+    const found = table.headers.flatMap((header,i)=>named.filter(item=>item.key===mapping[header]+':').flatMap(item=>
+      [...new Set(table.rows.map(row=>row[i].trim()))].filter(value=>value.toLowerCase()===item.name.toLowerCase())
+        .map(value=>[item.key+value,item.id])))
+    return {...Object.fromEntries(found),...overrides} as Mapping
+  },[config.pipelines,table,mapping,overrides])
   function submit(confirm:boolean) {
     setError('')
     start(async()=>{
       try {
-        const rows = review?.rows ?? mapRows({...table,rows:table.rows.slice(0,batchSize)},mapping,overrides,config.fields)
+        const rows = review?.rows ?? mapRows({...table,rows:table.rows.slice(0,batchSize)},mapping,resolved,config.fields)
         if (new Blob([JSON.stringify(rows)]).size > 800_000) throw Error('Split this batch into smaller files before previewing.')
         const batch = review?.batch ?? crypto.randomUUID()
         const response = await intakeAction(wid,{kind:confirm?'import':'preview',source,account,historical,batch,rows})
@@ -224,7 +233,7 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
     })
   }
   if (running) return <ImportRun {...{wid,source,account,table}} close={close}
-    rows={(from,to)=>mapRows({...table,rows:table.rows.slice(from,to)},mapping,overrides,config.fields)}/>
+    rows={(from,to)=>mapRows({...table,rows:table.rows.slice(from,to)},mapping,resolved,config.fields)}/>
   return <section className={s.editor}>
     <fieldset className={s.stack} disabled={pending}>
       <div className={s.row}>
@@ -277,7 +286,7 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
           const values = [...new Set(table.rows.map(row=>row[i].trim()).filter(Boolean))]
           return values.length>0 && <div className={s.grid} key={key}>
             {values.map(value=><label key={value}>{options[key]} · {value}
-              <select value={overrides[key+':'+value] ?? ''} onChange={e=>setOverrides({...overrides,[key+':'+value]:e.target.value || value})}>
+              <select value={resolved[key+':'+value] ?? ''} onChange={e=>setOverrides({...overrides,[key+':'+value]:e.target.value || value})}>
                 <option value="">Use source ID</option>
                 {items.map((option,i)=><option key={i} value={option.id}>{option.name}</option>)}
               </select></label>)}

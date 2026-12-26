@@ -79,8 +79,9 @@ begin
   if job->>'channel' is distinct from 'whatsapp' or job->>'address' is distinct from '' then raise exception 'Unsafe staff binding'; end if;
   delete from public.crm_workspace_access where workspace_id=w and user_id=rep;
   if public.claim_crm_staff_alert(bindings) is not null then raise exception 'Revoked access'; end if;
-  insert into private.crm_assignment_reviews(workspace_id,lead_id,reason,destination,choose_pipeline,created,due)
-    values(w,lead,'conflict','East',false,clock_timestamp(),clock_timestamp()+interval '1 hour') returning id into review;
+  -- The lead now waits for a new owner.
+  update private.crm_assignment_reviews set due=clock_timestamp()+interval '1 hour'
+    where workspace_id=w and lead_id=lead and reason='Owner left' returning id into strict review;
   if public.claim_crm_staff_alert(bindings) is not null then raise exception 'Premature backup'; end if;
   update private.crm_assignment_reviews set due=clock_timestamp() where id=review;
   if not exists(select from private.crm_live_alerts(w,backup) where event='backup') then raise exception 'Missing backup'; end if;

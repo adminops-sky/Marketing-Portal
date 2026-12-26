@@ -97,7 +97,6 @@ export function CommandCenterCharts({
             <CartesianGrid
               vertical={false}
               stroke="var(--line)"
-              strokeDasharray="3 4"
             />
             <XAxis
               dataKey="label"
@@ -222,14 +221,14 @@ export function TaskProgressBars({label, data, limited}: {
     >
       <BarChart accessibilityLayer layout="vertical" data={data}
         margin={{top:8,right:12,left:0,bottom:0}} barSize={16}>
-        <CartesianGrid horizontal={false} stroke="var(--line)" strokeDasharray="3 4"/>
+        <CartesianGrid horizontal={false} stroke="var(--line)"/>
         <XAxis type="number" axisLine={false} tickLine={false} allowDecimals={false}
           tickCount={Math.min(5, maximum + 1)} tickFormatter={n=>compact.format(n)}/>
         <YAxis type="category" dataKey="name" interval={0} width={100}
           tickLine={false} axisLine={false} tickFormatter={axisLabel}/>
         <ChartTooltip content={<ChartTooltipContent/>} isAnimationActive={false}/>
-        <Bar stackId="tasks" dataKey="finished" fill="var(--task-chart-finished)" isAnimationActive={false}/>
-        <Bar stackId="tasks" dataKey="remaining" fill="var(--muted-foreground)" isAnimationActive={false}/>
+        <Bar stackId="tasks" dataKey="finished" fill="var(--task-chart-finished)" stroke="var(--surface)" isAnimationActive={false}/>
+        <Bar stackId="tasks" dataKey="remaining" fill="var(--task-chart-remaining)" stroke="var(--surface)" isAnimationActive={false}/>
       </BarChart>
     </ChartContainer>
   </figure>

@@ -47,7 +47,7 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
 
   return <>
     <PageHeading title={workspaceViewName('operations')}
-      description={canSeeTasks ? 'Track new tasks by status and see what’s due next.' : 'Open the tools available in this workspace.'}
+      description={canSeeTasks ? 'See how much work came in, where it stands and what is due next.' : 'Open the tools available in this workspace.'}
       action={<div className={styles.headingActions}>
         {canSeeTime && <Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(wid,'time')}>
           <Clock3 aria-hidden="true"/>Time tracker
@@ -57,7 +57,7 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
         </Link>}
       </div>}/>
     <div className={styles.panelStack}>
-      {canSeeTime && mission && <Suspense fallback={<p className={styles.missionHint} role="status">Checking timers…</p>}>
+      {canSeeTime && mission && <Suspense>
         <MissionTimerPanel mission={mission}/>
       </Suspense>}
       {canSeeTasks && <DashboardRangeRegion ctx={ctx} section="mission-review" query={query}
@@ -80,7 +80,7 @@ async function MissionTimerPanel({mission}:{mission:ReturnType<typeof loadMissio
   const {data}=await mission
   if (!data) return <p className={styles.missionHint} role="status">Timer status could not load.</p>
   const {timers,running,paused}=data
-  if (!timers.length) return <p className={styles.missionHint}>No timers running or paused.</p>
+  if (!timers.length) return null
   return <section className="panel" aria-label="Current timers">
     <header className="panel-header">
       <h2>My timers</h2>

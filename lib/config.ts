@@ -5,10 +5,11 @@ export function supabaseConfig() {
 }
 
 const productionOrigin = 'https://marketing-portal-brown.vercel.app'
-const localOrigin = 'http://localhost:3000'
+// 3226 is the local test environment (npm run dev:test).
+const localOrigins = ['http://localhost:3000','http://localhost:3226']
 
 export function appOrigin(configuredOrigin: string | undefined) {
-  return [productionOrigin, localOrigin].find(origin => configuredOrigin === origin || configuredOrigin === origin + '/') ?? null
+  return [productionOrigin, ...localOrigins].find(origin => configuredOrigin === origin || configuredOrigin === origin + '/') ?? null
 }
 
 export function canonicalAppOrigin(env: Readonly<Record<string, string | undefined>> = process.env) {

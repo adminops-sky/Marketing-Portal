@@ -136,7 +136,10 @@
 .taskBars figcaption { display:flex; flex-wrap:wrap; gap:.5rem 1rem; font-size:.75rem; color:var(--muted-text); }
 .taskBars span { display:flex; align-items:center; gap:.375rem; }
 .taskBars span::before { content:""; inline-size:.75rem; block-size:.5rem; background:var(--task-chart-finished); }
-.taskBars span + span::before { background:var(--muted-foreground); }
+.taskBars span + span::before { background:var(--task-chart-remaining); }
+.records { max-block-size:22rem; overflow:auto; overscroll-behavior:contain; border-block-start:1px solid var(--line); }
+.records:focus-visible { outline-offset:-2px; }
+.records thead th { position:sticky; inset-block-start:0; background:var(--surface); }
 .rangeSection { min-width:0; background:var(--surface); border:1px solid var(--line); scroll-margin-block-start:5rem; container-type:inline-size; }
 .rangeSection:target > .rangeBar { box-shadow:inset 3px 0 var(--primary); }
 .rangeSection:target:dir(rtl) > .rangeBar { box-shadow:inset -3px 0 var(--primary); }

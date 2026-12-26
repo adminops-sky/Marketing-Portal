@@ -21,16 +21,20 @@ The sale attached to a lead: its value, expected closing date and result. A lead
 _Avoid_: Opportunity, reservation
 
 **Stage**:
-A lead's position in its pipeline. A call result such as "No answer" is an outcome, not a stage.
+A lead's position in its pipeline, such as Follow Up, No Answer or Done deal. The default list and names are those the sales team used in 8X. A lead can move from any stage to any other.
 _Avoid_: Status
 
+**Phase**:
+The group a stage belongs to: New, Contacted, Working, Qualified or Unqualified. Reports and the pipeline group stages by phase.
+_Avoid_: Stage group, status group
+
 **Outcome**:
-The recorded result of one call or WhatsApp attempt.
+The recorded result of one call or WhatsApp attempt. An outcome such as "No answer" usually moves the lead to the stage of the same name, but the attempt and the stage are separate facts.
 _Avoid_: Stage, status
 
 **Untouched lead**:
 An open lead with no recorded contact attempt by anyone.
-_Avoid_: Fresh lead, cold lead
+_Avoid_: Fresh lead (that is a stage), cold lead
 
 **Untouched by me**:
 An open lead I own on which I have recorded no activity since it was assigned to me. A previous owner may already have contacted the person.

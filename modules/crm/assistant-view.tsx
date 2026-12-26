@@ -145,7 +145,7 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
           <option value="">Choose an inquiry</option>
           {available.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}
         </select></label>
-        <p>Opted-out contacts are excluded. {feature==='draft'?'Only open inquiries assigned to you can have a reply draft.':''}</p>
+        <p>Opted-out contacts are excluded. {feature==='draft'?'Only open inquiries assigned to you can have a reply draft.':feature==='qualification'?'Only open inquiries that are not qualified yet are listed.':''}</p>
       </>}
       {feature==='search' && <label>Search in English or Arabic
         <input value={query} dir="auto" maxLength={160} onChange={e=>{clear();ask(e.target.value)}} placeholder="Open Facebook leads today"/>

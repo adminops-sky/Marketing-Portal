@@ -7,7 +7,7 @@ import { requireWorkspace } from '@/modules/workspace/session'
 import { crmMetaApp } from './meta-app'
 import { mergeChannels, verifier } from './channel-accounts'
 import { connections, staffNumbers } from './social-connections'
-import { configured, seal, inspectMeta } from './meta-events'
+import { configured, seal, inspectMeta, subscribePage } from './meta-events'
 
 const id=/^[1-9][0-9]{0,29}$/
 const token=/^[!-~]{20,4096}$/
@@ -32,6 +32,7 @@ export async function updateMetaPage(wid:string,form:FormData) {
     return 'This Page has changed. Refresh and use the existing Page to edit settings.'
   const remove=value('operation')==='remove'
   const cmd:Record<string,unknown>={kind:remove?'remove':'save',account,revision}
+  let pageToken:string|undefined
   try {
     if (!remove) {
       if (!configured()) return 'Configure CRM_META_CREDENTIAL_KEY on the server before saving.'
@@ -63,12 +64,15 @@ export async function updateMetaPage(wid:string,form:FormData) {
         if (!info) return 'Check the Page ID, linked Instagram account and Page access token.'
         cmd.label=info.label
         cmd.page=seal(wid,account,'page',page)
+        pageToken=page
       }
     }
     const result=await worker.rpc('crm_meta_manage',{wid,actor:user,cmd})
     if (result.error || !result.data) return 'Could not save. Check Page ownership and refresh before retrying.'
     revalidatePath('/w/'+wid+'/crm/social')
     revalidatePath('/w/'+wid+'/crm/whatsapp')
+    if (pageToken && !await subscribePage(account,pageToken,fetch,(await crmMetaApp()).secret))
+      return 'Page saved, but Facebook will not send its events yet. Create the token with pages_manage_metadata, leads_retrieval and pages_messaging, then save it again.'
     return null
   } catch {return 'Could not confirm the Page settings. Check the server configuration and try again.'}
 }

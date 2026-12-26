@@ -194,7 +194,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
         return json(response,operation==='remove' || devices.get(address)===actor)
       }
       if (route.endsWith('/process_crm_deadlines') || route.endsWith('/process_crm_automation')) return json(response,0)
-      if (route.endsWith('/claim_staff_invitation_deliveries') || route.endsWith('/claim_notification_deliveries')) return json(response,[])
+      if (route.endsWith('/claim_staff_invitation_deliveries') || route.endsWith('/claim_notification_deliveries') || route.endsWith('/claim_crm_form_retries')) return json(response,[])
     }
     if (!authorized) return json(response,{code:'42501',message:'Fixture session required'},401)
     const actor=authorized.role

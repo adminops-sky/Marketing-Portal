@@ -76,7 +76,9 @@ export function TaskStatusTrend({
             dataKey={key}
             fill={"var(--color-" + key + ")"}
             stackId="tasks"
-            maxBarSize={36}
+            maxBarSize={24}
+            stroke="var(--surface)"
+            strokeWidth={1}
             isAnimationActive={false}
           />
         ))}

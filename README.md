@@ -4,6 +4,8 @@ Marketing Portal brings marketing projects, tasks, time tracking, and source-lin
 
 ## Run locally
 
+To try the portal with sample data and no Supabase project, run `npm ci`, then `npm run dev:test`, and open http://localhost:3226/login. Accounts and limits are in [Deployment guide → Run the test environment](deployment.md#run-the-test-environment-on-httplocalhost3226).
+
 Requirements are Node 24.x, npm, and a dedicated Supabase development project or a current CLI local stack.
 
 1. Run `npm ci`.

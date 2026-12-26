@@ -64,6 +64,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_meta_manage: {Args:{wid:string;actor:string;cmd:Record<string,unknown>};Returns:boolean}
       crm_channel_bindings:{Args:{accounts:string[];verifier:string|null};Returns:import('../modules/crm/meta-types').ChannelBinding[]}
       crm_meta_bindings: {Args:{accounts:string[]};Returns:import('../modules/crm/meta-types').StoredPage[]}
+      claim_crm_form_retries: {Args:Record<never,never>;Returns:{wid:string;channel:string;account:string;input:Record<string,string>}[]}
       claim_crm_conversion: {Args:Record<never,never>;Returns:import('../modules/crm/meta-types').ConversionJob|null}
       complete_crm_conversion: {Args:{job:string;lease:string;result:string};Returns:boolean}
       crm_report: {Args:{wid:string;filter:import('../modules/crm/filters').Filter;download:boolean};Returns:import('../modules/crm/report-data').ReportData}
@@ -214,6 +215,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       task_progress_statuses: { Args:{wid:string;department:string|null;only_mine:boolean}; Returns:{
         assignee:string|null; active:number; in_review:number; finished:number; rated:number; rating_points:number; statuses:Json
       }[] }
+      task_assignees: { Args:{wid:string}; Returns:string[] }
       task_progress_details: { Args:{wid:string;department:string|null;only_mine:boolean}; Returns:{
         assignee:string|null; active:number; in_review:number; finished:number; rated:number; rating_points:number; statuses:Json; titles:Json
       }[] }

@@ -9,9 +9,9 @@ import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
-  type ChartConfig,
 } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
+import { MeasureTiles } from "@/components/measure-tiles";
 import { DatePickerField } from "@/components/ui/date-picker";
 import { Empty } from "@/components/fields";
 import type { ApplicationDatabase } from "@/lib/database";
@@ -19,39 +19,11 @@ import styles from "./signals.module.css";
 
 type ActivityDay =
   ApplicationDatabase["public"]["Functions"]["listening_activity"]["Returns"][number];
-const config = {
-  posts: { label: "Posts", color: "var(--primary)", dash: undefined },
-  comments: {
-    label: "Collected comments",
-    color: "var(--activity-comments)",
-    dash: "5 3",
-  },
-  reactions: {
-    label: "Reactions",
-    color: "var(--task-chart-active)",
-    dash: "10 3",
-  },
-  shares: { label: "Shares", color: "var(--activity-shares)", dash: "1 3" },
-} satisfies Record<string, ChartConfig[string] & { dash?: string }>;
-const activityViews = [
-  {
-    id: "all",
-    label: "All activity",
-    chartLabel: "Posts, comments, reactions and shares by date",
-    series: ["posts", "comments", "reactions", "shares"],
-  },
-  {
-    id: "evidence",
-    label: "Evidence",
-    chartLabel: "Posts and comments by date",
-    series: ["posts", "comments"],
-  },
-  {
-    id: "engagement",
-    label: "Engagement",
-    chartLabel: "Reactions and shares by post collection date",
-    series: ["reactions", "shares"],
-  },
+const measures = [
+  { key: "posts", label: "Posts" },
+  { key: "comments", label: "Collected comments" },
+  { key: "reactions", label: "Reactions" },
+  { key: "shares", label: "Shares" },
 ] as const;
 
 const format = (day: string) => formatPortalDate(day, true);
@@ -65,17 +37,18 @@ export function ActivityChart({ days, from, to, invalid, resetHref }: {
   invalid: boolean;
   resetHref: string;
 }) {
-  const [view, setView] = useState<(typeof activityViews)[number]>(activityViews[0]);
+  const [selected, setSelected] = useState<(typeof measures)[number]["key"]>("posts");
   const visibleDays = days ?? [];
   const grouped = visibleDays.some(row => row.through_day && row.through_day !== row.day);
   const describe = (day: string) => {
     const end = visibleDays.find(row => row.day === day)?.through_day;
     return formatPortalDate(day) + (end && end !== day ? " – " + formatPortalDate(end) : "");
   };
-  const totals = view.series.map((key) => {
+  const totals = measures.map(({ key, label }) => {
     const values = visibleDays.flatMap((row) => row[key] ?? []);
     return {
       key,
+      label,
       samples: values.length,
       total: values.length
         ? values.reduce((sum, value) => sum + value, 0)
@@ -83,7 +56,8 @@ export function ActivityChart({ days, from, to, invalid, resetHref }: {
     };
   });
   const hasEvidence = visibleDays.some(row => row.posts || row.comments);
-  const hasMetrics = totals.some(item => item.total !== null);
+  const active = totals.find(item => item.key === selected)!;
+  const isEngagement = selected === "reactions" || selected === "shares";
   return (
     <section
       className={`panel ${styles.activity}`}
@@ -94,20 +68,6 @@ export function ActivityChart({ days, from, to, invalid, resetHref }: {
           <h2 id="listening-activity-title">Listening activity</h2>
           <p>{formatPortalDate(from)} – {formatPortalDate(to)} · Cairo time</p>
         </div>
-        {hasEvidence && (
-          <div className="segmented" role="group" aria-label="Chart view">
-            {activityViews.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={view.id === item.id}
-                onClick={() => setView(item)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
       <form key={from + to} className={styles.activityDates} aria-label="Activity date range"
         method="get" action={resetHref} onSubmit={event => {
@@ -133,11 +93,14 @@ export function ActivityChart({ days, from, to, invalid, resetHref }: {
       {!days ? <Empty title="Activity chart unavailable">Try again or reset to the last 30 days.</Empty>
         : hasEvidence ? (
           <>
-            {hasMetrics && (
+            <h3 className={styles.activityMeasure}>{active.label} by {isEngagement ? "post collection date" : "date"}</h3>
+            {active.total === null ? (
+              <p className={styles.activityNote}>The provider did not report this measure in this period.</p>
+            ) : (
               <ChartContainer pointCount={visibleDays.length}
-                config={config}
+                config={{ [selected]: { label: active.label, color: "var(--primary)" } }}
                 className={styles.activityPlot}
-                aria-label={view.chartLabel}
+                aria-label={active.label + " by date"}
               >
                 <LineChart
                   accessibilityLayer
@@ -170,57 +133,26 @@ export function ActivityChart({ days, from, to, invalid, resetHref }: {
                       />
                     }
                   />
-                  {totals.map(({ key, samples }) => (
-                    <Line
-                      key={key}
-                      dataKey={key}
-                      type={trendCurve(visibleDays.map(row => row[key]))}
-                      stroke={`var(--color-${key})`}
-                      strokeWidth={2}
-                      strokeDasharray={config[key].dash}
-                      strokeLinecap="round"
-                      connectNulls={false}
-                      dot={
-                        visibleDays.length <= 7 ||
-                        samples < visibleDays.length
-                      }
-                      isAnimationActive={false}
-                    />
-                  ))}
+                  <Line
+                    dataKey={selected}
+                    type={trendCurve(visibleDays.map(row => row[selected]))}
+                    stroke="var(--primary)"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    connectNulls={false}
+                    dot={visibleDays.length <= 7 || active.samples < visibleDays.length}
+                    isAnimationActive={false}
+                  />
                 </LineChart>
               </ChartContainer>
             )}
-            <dl className={styles.activityTotals}>
-              {totals.map(({ key, total }) => (
-                <div key={key}>
-                  <dt>
-                    <svg
-                      width="20"
-                      height="6"
-                      viewBox="0 0 20 6"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M1 3H19"
-                        stroke={config[key].color}
-                        strokeWidth={2}
-                        strokeDasharray={config[key].dash}
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    {config[key].label}
-                  </dt>
-                  <dd>
-                    {total === null ? (
-                      <small>Unavailable</small>
-                    ) : (
-                      count.format(total)
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            {view.id !== "evidence" && (
+            <div className={styles.activityTotals}>
+              <MeasureTiles label="Choose the measure to plot" selected={selected} onSelect={setSelected}
+                measures={totals.map(({ key, label, total }) => ({
+                  key, label, value: total === null ? "Unavailable" : count.format(total),
+                }))} />
+            </div>
+            {isEngagement && (
               <p className={styles.activityNote}>
                 Engagement uses the latest reported totals for posts by
                 collection date. Gaps indicate unavailable provider data.

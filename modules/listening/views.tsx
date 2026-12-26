@@ -388,6 +388,7 @@ export async function MarketIntelligence({ ctx,query }: { ctx: Context; query:Qu
     sentimentTotals.set(row.sentiment, (sentimentTotals.get(row.sentiment) ?? 0) + row.records)
     topicTotals.set(topic, (topicTotals.get(topic) ?? 0) + row.records)
   }
+  const collected = breakdown.data.reduce((sum,row)=>sum+row.records,0)
   const destination = workspaceViewPath(wid,'signals')
   const emergencyCount = flags.data.filter(row=>row.flag==='possible emergency').reduce((sum,row)=>sum+row.records,0)
 
@@ -403,14 +404,14 @@ export async function MarketIntelligence({ ctx,query }: { ctx: Context; query:Qu
     <div className="hub-links">
       <Link className="panel hub-link" href={destination}>
         <span className="metric-icon"><AudioLines size={18} aria-hidden="true"/></span>
-        <div><strong>Signals</strong><p>Browse and review collected posts and comments</p></div><ArrowUpRight size={16} aria-hidden="true"/>
+        <div><strong>Signals</strong><p>{collected.toLocaleString('en')} collected in the last 30 days</p></div><ArrowUpRight size={16} aria-hidden="true"/>
       </Link>
       <Link className="panel hub-link" href={workspaceViewPath(wid,'watch')}>
         <span className="metric-icon"><ShieldAlert size={18} aria-hidden="true"/></span>
         <div><strong>Crisis watch</strong><p>{emergencyCount} possible {emergencyCount===1?'emergency':'emergencies'} awaiting review in the past 7 days</p></div><ArrowUpRight size={16} aria-hidden="true"/>
       </Link>
     </div>
-    <div className="overview-grid">
+    <div className={styles.breakdowns}>
       <Breakdown title="Topic clusters" data={topicTotals} path={destination} filter="topic"/>
       <Breakdown title="Sentiment" data={sentimentTotals} path={destination} filter="sentiment" names={new Map(sentiments.data?.map(item=>[item.code,item.name]))}/>
     </div>
@@ -420,11 +421,15 @@ export async function MarketIntelligence({ ctx,query }: { ctx: Context; query:Qu
 
 function Breakdown({title,data,path,filter,names}:{title:string;data:Map<string,number>;path:string;filter:string;names?:Map<string,string>}) {
   const sorted=[...data].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))
+  const total=sorted.reduce((sum,[,records])=>sum+records,0)
   return <section className="panel self-start">
     <header className="panel-header"><h2>{title}</h2><small>Last 30 days</small></header>
-    {sorted.length ? <ul className="queue-list">{sorted.map(([key,total])=><li key={key}>
-      <Link href={path+'?'+new URLSearchParams({[filter]:key,period:'30d'})}><strong className="breakdown-label">{signalSentimentLabel(key,names)}</strong></Link>
-      <span>{total.toLocaleString('en')}</span>
+    {sorted.length ? <ul className={styles.breakdown}>{sorted.map(([key,records])=><li key={key}>
+      <Link href={path+'?'+new URLSearchParams({[filter]:key,period:'30d'})}>
+        <strong>{signalSentimentLabel(key,names)}</strong>
+        <span>{records.toLocaleString('en')}</span><small>{Math.round(records*100/total)}%</small>
+        <span aria-hidden="true"><span style={{width:records*100/total+'%'}}/></span>
+      </Link>
     </li>)}</ul> : <Empty title="No collected signals">Data will appear after an approved source is collected.</Empty>}
   </section>
 }

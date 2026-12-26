@@ -8,7 +8,8 @@ import { z } from 'zod'
 import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { buttonVariants } from '@/components/ui/button'
-import type { BuiltinRoleOption, Role } from '@/modules/workspace/contracts'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { canAssignTaskTo, canSupervise, roleLabels, taskOperators, workspaceRoles, type BuiltinRoleOption, type Role } from '@/modules/workspace/contracts'
 import { workspaceFeatures, isWorkspaceFeature } from '@/modules/workspace/features'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
@@ -27,6 +28,35 @@ const roleDescriptions: Record<Role,string> = {
   member: 'Works on assigned tasks and logs their own time.',
   analyst: 'Works on assigned tasks and reviews market signals when permitted.',
   viewer: 'Reads permitted workspace sections without making changes.',
+}
+
+// Admins cannot manage people in these roles, so they cannot change the roles either.
+const adminProtected:Role[] = ['admin','md']
+const manages: Partial<Record<Role,string>> = {
+  owner:'Every role', admin:'Department head and below', md:'Invites and removes staff',
+}
+
+// Read from the same rules that guard the actions, so this table cannot drift from what people can do.
+function RoleHierarchy({roles}:{roles:BuiltinRoleOption[]}) {
+  const name=(code:Role)=>roles.find(role=>role.code===code)?.name ?? roleLabels[code]
+  const list=(codes:Role[])=>codes.length ? codes.map(name).join(', ') : '—'
+  return <section className="panel" aria-labelledby="role-hierarchy">
+    <header className="panel-header"><div><h2 id="role-hierarchy">Role hierarchy</h2>
+      <p>Highest role first. Heads, managers and leads assign work inside their own department.</p></div></header>
+    <Table>
+      <TableHeader><TableRow><TableHead>Role</TableHead><TableHead>Assigns tasks to</TableHead>
+        <TableHead>Manages access for</TableHead><TableHead>Reports to</TableHead></TableRow></TableHeader>
+      <TableBody>{workspaceRoles.map((role,index)=>{
+        const reports=workspaceRoles.filter(target=>target!==role && canAssignTaskTo(role,'x',target,'x',false) && target!=='viewer')
+        return <TableRow key={role}>
+          <TableHead scope="row"><span className="me-2 tabular-nums text-muted-foreground">{index+1}</span><bdi>{name(role)}</bdi></TableHead>
+          <TableCell className="whitespace-normal">{reports.length>4 ? 'Themself and everyone below' : taskOperators.includes(role) ? 'Themself, '+list(reports) : '—'}</TableCell>
+          <TableCell className="whitespace-normal">{manages[role] ?? '—'}</TableCell>
+          <TableCell className="whitespace-normal">{list(workspaceRoles.filter(boss=>boss!==role && canSupervise(boss,role)).slice(-2))}</TableCell>
+        </TableRow>
+      })}</TableBody>
+    </Table>
+  </section>
 }
 
 function BuiltInRoles({ workspace, roles, editable, protectAdmin=false }: { workspace:string; roles:BuiltinRoleOption[]; editable:boolean; protectAdmin?:boolean }) {
@@ -50,12 +80,12 @@ function BuiltInRoles({ workspace, roles, editable, protectAdmin=false }: { work
         <div className="min-w-0 flex-[1_1_16rem]">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold wrap-anywhere"><bdi>{role.name}</bdi></h3>
-            {(role.code==='owner' || (protectAdmin && role.code==='admin')) && <span className="badge">Protected</span>}
+            {(role.code==='owner' || (protectAdmin && adminProtected.includes(role.code))) && <span className="badge">Protected</span>}
             {role.archived && <span className="badge">Archived</span>}
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">{roleDescriptions[role.code]}</p>
         </div>
-        {editable && role.code!=='owner' && !(protectAdmin && role.code==='admin') && <div className="flex flex-wrap gap-2">
+        {editable && role.code!=='owner' && !(protectAdmin && adminProtected.includes(role.code)) && <div className="flex flex-wrap gap-2">
           <Link className={buttonVariants({variant:'outline',size:'sm'})} href={path+'?role='+role.code}
             aria-label={'Edit '+role.name}>Edit role</Link>
           {!role.archived && <RecordRemovalDialog label="Archive role" accessibleLabel={'Archive '+role.name}
@@ -87,7 +117,7 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
     const back = <Link className={buttonVariants({variant:'outline',size:'lg'})} href={path}>
       <ArrowLeft aria-hidden="true"/> Back to roles
     </Link>
-    const builtin = ctx.roleSettingsAvailable && ctx.builtinRoles.find(option=>option.code===editing && option.code!=='owner' && !(ctx.role==='admin' && option.code==='admin'))
+    const builtin = ctx.roleSettingsAvailable && ctx.builtinRoles.find(option=>option.code===editing && option.code!=='owner' && !(ctx.role==='admin' && !ctx.platformAdmin && adminProtected.includes(option.code)))
     if (builtin) {
       const result = canConfigure ? await ctx.db.rpc('read_workspace_builtin_permissions',{wid,builtin_role:builtin.code}) : null
       const permissions = builtinRoleEditor.safeParse(result?.data).data
@@ -125,6 +155,7 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
         {editable && <Link className={buttonVariants({size:'lg'})} href={path+'?role=new'}><Plus aria-hidden="true"/> Create role</Link>}
       </div>}/>
     <div className="grid gap-4">
+      <RoleHierarchy roles={ctx.builtinRoles}/>
       <section className="panel" aria-labelledby="custom-roles">
         <header className="panel-header"><div><h2 id="custom-roles">Custom roles</h2>
           <p>Assign custom roles from Staff management.</p></div></header>
@@ -151,7 +182,7 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
         <WorkspaceCrmRoles ctx={ctx}/>
       </Suspense>
       <PermissionGroups ctx={ctx} roles={roles}/>
-      <BuiltInRoles workspace={wid} roles={ctx.builtinRoles} editable={editable && ctx.roleSettingsAvailable} protectAdmin={ctx.role==='admin'}/>
+      <BuiltInRoles workspace={wid} roles={ctx.builtinRoles} editable={editable && ctx.roleSettingsAvailable} protectAdmin={ctx.role==='admin' && !ctx.platformAdmin}/>
     </div>
   </>
 }

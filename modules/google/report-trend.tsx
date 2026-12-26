@@ -177,7 +177,6 @@ export function GoogleReportTrend({
               <CartesianGrid
                 vertical={false}
                 stroke="var(--line)"
-                strokeDasharray="2 4"
               />
               <XAxis
                 dataKey="day"

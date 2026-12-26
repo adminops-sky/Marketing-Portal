@@ -7,7 +7,7 @@ const production = 'https://marketing-portal-brown.vercel.app'
 const local = 'http://localhost:3000'
 
 test('auth endpoints accept only the canonical production and local app origins', () => {
-  for (const origin of [production, local]) assert.equal(appOrigin(origin + '/'), origin)
+  for (const origin of [production, local, 'http://localhost:3226']) assert.equal(appOrigin(origin + '/'), origin)
   for (const invalid of [
     'https://marketing-portal-sky-test.vercel.app', 'https://other.example.test',
     'https://marketing-portal-brown.vercel.app.attacker.example',
@@ -17,7 +17,7 @@ test('auth endpoints accept only the canonical production and local app origins'
 })
 
 test('hosted auth cannot advertise a localhost or retired deployment URL', () => {
-  assert.equal(canonicalAppOrigin({ APP_URL: local, VERCEL_ENV:'production' }), null)
+  for (const APP_URL of [local,'http://localhost:3226']) assert.equal(canonicalAppOrigin({ APP_URL, VERCEL_ENV:'production' }), null)
   assert.equal(canonicalAppOrigin({
     APP_URL: 'https://marketing-portal-sky-test.vercel.app', VERCEL_ENV:'preview',
     VERCEL_PROJECT_PRODUCTION_URL:'marketing-portal-brown.vercel.app',

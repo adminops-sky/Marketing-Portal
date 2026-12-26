@@ -83,8 +83,9 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
             <p className={styles.missionNote}>{mine ? 'Your assignments' : 'Visible tasks'} created in {period}</p>
             <TaskDistribution totals={totals}/>
           </div>
-          {upcoming}
         </div>
+        <div className={styles.missionLower}>
+          {upcoming}
           <div className={operationsStyles.ratings}>
             <div className={operationsStyles.ratingSummary}>
               <h3>Average rating</h3>
@@ -94,6 +95,7 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
             </div>
             {totals.rated>0 && <TaskRatingChart ratings={totals.ratings}/>}
           </div>
+        </div>
       </>}
   </section>
 }

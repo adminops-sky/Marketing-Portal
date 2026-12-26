@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { syncTikTokReport, tiktokCredential, TikTokFailure } from './tiktok'
 import type { SocialClaim } from './social-contracts'
 import { readOwnedMeta } from './meta-insights'
-import { fetchMetaPortfolio, MetaGraphError } from './graph'
+import { fetchMetaPortfolio, listManagedPages, listMetaAccounts, MetaGraphError } from './graph'
+import type { MetaConfig } from './oauth'
 import { socialApps } from './app-config'
 
 export { metaDatabase }
@@ -49,6 +50,23 @@ export async function refreshMetaPortfolio(db: NonNullable<ReturnType<typeof met
   })
   if (error) console.error('Meta refresh persistence failed', { code: error.code })
   return !error && (snapshot.fbFollowers !== null || snapshot.igFollowers !== null || snapshot.igMedia !== null)
+}
+
+// Accounts keep the token they were connected with, so a new Meta login has to reach each of them.
+export async function renewCompanyAccounts(db:Worker, config:MetaConfig, workspace:string, user:string) {
+  const args={wid:workspace,actor_id:user}
+  const [accounts,authorization]=await Promise.all([db.rpc('social_meta_accounts',args),db.rpc('get_meta_graph_token',args)])
+  const login=authorization.data?.[0]
+  if (!login || !accounts.data?.length) return
+  const [pages,ads]=await Promise.all([listManagedPages(config,login.user_token),
+    accounts.data.some(a=>a.provider==='meta_ads') ? listMetaAccounts(config,login.user_token).then(result=>result.ads.rows) : []])
+  await Promise.all(accounts.data.map(({provider,external_id})=>{
+    const page=pages.find(p=>(provider==='instagram'?p.instagram?.id:p.id)===external_id)
+    const ad=provider==='meta_ads' && ads.find(a=>a.id===external_id)
+    const label=provider==='meta_ads' ? ad && (ad.name||'Ad account '+ad.id) : provider==='instagram' ? page?.instagram?.username||page?.name : page?.name
+    return label && db.rpc('social_connect',{...args,network:provider,revision_id:login.revision,external_key:external_id,label,
+      page_token:provider==='facebook' ? page?.token ?? null : null})
+  }))
 }
 
 type Worker = NonNullable<ReturnType<typeof metaDatabase>>

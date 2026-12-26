@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Eye, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useJourney } from './use-journey'
 import type { Config, FeedbackField, Field, Method, Pipeline } from './journey'
+import { leadStages, phaseColors, phaseOf, phases, type Phase } from './stages'
 import s from './config-editor.module.css'
 
 type Props = {
@@ -254,14 +255,13 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
   const pipeline = pipelines.find(p => p.id === id) ?? pipelines[0]
   const active = draft.fields.filter(f => !f.archived)
   const { stages, criteria = [] } = pipeline
+  const standard = leadStages.filter(stage => !stages.some(st => st.id === stage.id && st.name === stage.name))
   const conversionPipeline = pipelines.find(p => p.id === draft.conversionPipeline) ?? pipelines[0]
   function edit(patch: Partial<Pipeline>) {
     update({ pipelines: replace(pipelines, pipelines.indexOf(pipeline), { ...pipeline, ...patch }) })
   }
   function addPipeline() {
-    const next: Pipeline = { id: crypto.randomUUID(), name: 'New pipeline', goal: 'sale', stages: [
-      { id: 'new', name: 'New', color: '#687382' }, { id: 'qualified', name: 'Qualified', color: '#237553' },
-    ] }
+    const next: Pipeline = { id: crypto.randomUUID(), name: 'New pipeline', goal: 'sale', stages: leadStages }
     update({ pipelines: [...pipelines, next] })
     setId(next.id)
   }
@@ -351,20 +351,23 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
       </Button></div>
     </>}
     <h3>Stages</h3>
-    <p>Entry and qualification stay first and last. Choose which answers agents need before entering each stage.</p>
+    <p>The entry stage stays first. Entering any Qualified stage qualifies the lead, an Unqualified stage closes it, and the closed deal stage asks for the deal value.</p>
     <div className={s.group}>
       {stages.map((stage, i) => {
-        const original = config.pipelines.find(p => p.id === pipeline.id)
-        const pinned = i === 0 || i === stages.length - 1
+        const pinned = i === 0
+        const fixed = ['new', 'qualified', 'won'].includes(stage.id)
         const required = stage.required ?? []
         const set = (patch: Partial<typeof stage>) => edit({ stages: replace(stages, i, { ...stage, ...patch }) })
         return <div key={stage.id} className={s.item}>
           <div className={s.row}>
             <input type="color" aria-label={`Color for ${stage.name}`} value={stage.color} onChange={e => set({ color: e.target.value })} />
             <input aria-label={`Stage ${i + 1} name`} value={stage.name} onChange={e => set({ name: e.target.value })} />
-            {!pinned && <Order items={stages.slice(1, -1)} index={i - 1} label={stage.name}
-              change={items => edit({ stages: [stages[0], ...items, stages[stages.length - 1]] })} />}
-            {!pinned && !original?.stages.some(st => st.id === stage.id) && <Button type="button" variant="outline"
+            {!pinned && <Order items={stages.slice(1)} index={i - 1} label={stage.name}
+              change={items => edit({ stages: [stages[0], ...items] })} />}
+            <select aria-label={`Phase for ${stage.name}`} disabled={fixed} value={phaseOf(stage)} onChange={e => set({ phase: e.target.value as Phase })}>
+              {Object.entries(phases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+            {!['new', 'qualified'].includes(stage.id) && <Button type="button" variant="outline"
               disabled={draft.conversionPipeline === pipeline.id && draft.conversionStage === stage.id}
               onClick={() => edit({ stages: stages.filter(st => st !== stage) })}>Remove stage</Button>}
           </div>
@@ -381,9 +384,13 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
         </div>
       })}
     </div>
-    <div><Button type="button" variant="outline" onClick={() => edit({ stages: [
-      ...stages.slice(0, -1), { id: crypto.randomUUID(), name: 'New stage', color: '#356da1' }, stages[stages.length - 1],
-    ] })}><Plus aria-hidden />Add stage</Button></div>
+    <div className={s.row}><Button type="button" variant="outline" onClick={() => edit({ stages: [
+      ...stages, { id: crypto.randomUUID(), name: 'New stage', color: phaseColors.working, phase: 'working' },
+    ] })}><Plus aria-hidden />Add stage</Button>
+      {standard.length > 0 && <Button type="button" variant="outline" onClick={() => edit({ stages: [
+        ...leadStages.map(stage => ({ ...stage, required: stages.find(st => st.id === stage.id)?.required })),
+        ...stages.filter(stage => !leadStages.some(st => st.id === stage.id)),
+      ] })}>Use the standard lead stages</Button>}</div>
   </>
 }
 

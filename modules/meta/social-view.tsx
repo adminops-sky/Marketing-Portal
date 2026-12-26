@@ -19,15 +19,20 @@ const labels:Record<string,string>={
   views:'Views',reach:'Reach',uniqueViewers:'Unique viewers',profileViews:'Profile views',interactions:'Interactions',
   spend:'Spend',clicks:'Clicks',impressions:'Impressions',ctr:'CTR (%)',cpc:'CPC',cpm:'CPM',
 }
-const groups:Record<Provider,Record<string,string[]>>={
-  facebook:{Audience:['followers'],Viewing:['views','uniqueViewers','videoViews']},
-  instagram:{Profile:['followers','posts','profileViews'],Distribution:['views','reach'],Engagement:['interactions','saves','shares']},
-  tiktok:{Profile:['followers','posts','likes']},
-  meta_ads:{Delivery:['spend','impressions','clicks'],Efficiency:['ctr','cpc','cpm']},
+const metricKeys:Record<Provider,string[]>={
+  facebook:['followers','views','uniqueViewers','videoViews'],
+  instagram:['followers','posts','profileViews','views','reach','interactions','saves','shares'],
+  tiktok:['followers','posts','likes'],
+  meta_ads:['spend','impressions','clicks','ctr','cpc','cpm'],
 }
 const number=new Intl.NumberFormat('en',{maximumFractionDigits:2})
 const change=new Intl.NumberFormat('en',{maximumFractionDigits:2,signDisplay:'exceptZero'})
 const display=(n:number|null)=>n===null?'Unavailable':number.format(n)
+
+function compared({delta}:ReturnType<typeof reportRows>,key:string) {
+  const difference=delta(key)
+  return difference===null ? undefined : change.format(difference)+(key==='ctr'?' pp':'')+' vs previous'
+}
 
 function preferredAccount(accounts:SocialAccount[]) {
   return accounts.find(row=>row.last_success_at && !row.demo) ?? accounts.find(row=>row.last_success_at) ?? accounts[0]
@@ -50,21 +55,31 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
       <Link className="quiet-link" href={href+'?days='+range.size+'&asOf='+range.end}>View available accounts</Link>
     </Empty>
   </section>
-  const data=selected?await ctx.db.rpc('social_history',{wid,account:selected.id,first_day:range.previous,last_day:range.end}):null
+  const platforms=selected ? await Promise.all([...new Set(mapped.map(row=>row.provider))].map(async network=>{
+    const account=selected.provider===network ? selected : preferredAccount(mapped.filter(row=>row.provider===network))
+    const saved=await ctx.db.rpc('social_history',{wid,account:account.id,first_day:range.previous,last_day:range.end})
+    return {account,saved,report:reportRows(saved.data??[],range,network)}
+  })) : []
+  const open=platforms.find(row=>row.account===selected)
   const confirm=canManage && candidate && <form action={chooseCompanyAccount.bind(null,wid)} className={'panel '+styles.socialBar}>
     <input type="hidden" name="network" value="tiktok"/>
     <input type="hidden" name="account" value={candidate.id}/>
     <p>Add TikTok profile <bdi>{candidate.display_name}</bdi> to <bdi>{ctx.workspace.name}</bdi>?</p>
     <Submit>Confirm TikTok account</Submit>
   </form>
-  if (!selected) return confirm||null
+  if (!selected || !open) return confirm||null
   const provider=selected.provider
   const paid=provider==='meta_ads'
-  const {trendFor,history,current,previous,delta,top,rank,observed,previousObserved}=reportRows(data?.data??[],range,provider)
-  const series=Object.values(groups[provider]).flat().map(key=>({
+  const data=open.saved
+  const {trendFor,history,current,previous,top,rank,observed,previousObserved}=open.report
+  const measured=metricKeys[provider].filter(key=>trendFor(key).some(point=>point.value!==null))
+  const missing=metricKeys[provider].filter(key=>!measured.includes(key))
+  const series=measured.map(key=>({
     label:paid?'Rolling 30-day '+labels[key]:labels[key],
+    value:display(numberAt(current?.metrics,key)),
+    note:compared(open.report,key),
     points:trendFor(key),
-  })).filter(entry=>entry.points.some(point=>point.value!==null))
+  }))
 
   const columns=paid?['clicks','impressions','spend','ctr','cpc','cpm']:provider==='facebook'?
     ['likes','comments','shares']:['views','likes','comments','shares',...(provider==='instagram'?['saves']:[])]
@@ -77,11 +92,16 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
   return <>{confirm}
     <section className={'panel '+styles.insights} aria-labelledby="social-account">
       <nav className={styles.platforms} aria-label="Company platforms">
-        {Array.from(new Set(mapped.map(row=>row.provider))).map(network=>{
-          const account=provider===network ? selected : preferredAccount(mapped.filter(row=>row.provider===network))
-          return <Link key={network} prefetch={false} aria-current={provider===network?'page':undefined}
+        {platforms.map(({account,saved,report})=>{
+          const key=account.provider==='meta_ads' ? 'spend' : 'followers'
+          const value=numberAt(report.current?.metrics,key)
+          return <Link key={account.provider} prefetch={false} aria-current={account===selected?'page':undefined}
             href={href+'?account='+account.id+'&days='+range.size+'&asOf='+range.end}>
-            {networks[network]}
+            <span>{networks[account.provider]}</span>
+            {value===null ? <small>{saved.error ? 'Could not load' : 'No data in this window'}</small> : <>
+              <strong>{number.format(value)} <span>{labels[key].toLowerCase()}</span></strong>
+              <small>{compared(report,key) ?? 'No earlier period to compare'}</small>
+            </>}
           </Link>
         })}
       </nav>
@@ -103,7 +123,7 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
           </div>
           <p className={styles.sync}>
             {selected.last_success_at && <span>Last sync <time dateTime={selected.last_success_at}>{formatPortalTime(selected.last_success_at)}</time> Cairo</span>}
-            {current && !data?.error && <span>{observed} of {range.size} days observed</span>}
+            {current && !data.error && <span>{observed} of {range.size} days observed</span>}
             {paid && current && <span>Rolling 30 days · {String(field(metrics,'currency')??'Currency unavailable')}</span>}
           </p>
         </div>
@@ -119,30 +139,17 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
           </details>
         </form>}
       </header>
-      {data?.error ? <Empty title="Snapshots could not load">Try again later.</Empty> :
+      {data.error ? <Empty title="Snapshots could not load">Try again later.</Empty> :
         !current ? <Empty title="No observations for this period">Choose another date or wait for a successful refresh.</Empty> : <>
         <SocialTrend series={series} key={selected.id}/>
-        <div className={styles.metricGroups}>
-          {Object.entries(groups[provider]).map(([title,keys])=><section key={title} className={styles.metricGroup}>
-            <h3>{title}</h3>
-            <dl className={styles.metrics}>
-              {keys.map(key=>{
-                const difference=delta(key)
-                const value=numberAt(metrics,key)
-                return <div key={key}><dt>{labels[key]}</dt><dd>
-                  {value===null?<span>Unavailable</span>:<strong>{display(value)}</strong>}
-                  {difference!==null && <small>{change.format(difference)}{key==='ctr'?' pp':''} vs previous</small>}
-                </dd></div>
-              })}
-            </dl>
-          </section>)}
-        </div>
+        {series.length>0 && missing.length>0 && <p className={styles.socialNote}>
+          {networks[provider]} did not report {new Intl.ListFormat('en').format(missing.map(key=>labels[key]))} in this window.</p>}
         <header className="panel-header border-t"><div>
           <h3>{paid?'Campaigns and ads':'Top content'} by {provider==='facebook'?'reactions':labels[rank].toLowerCase()}</h3>
           <p>{paid?'Rolling 30-day ad performance.':'Lifetime counts for sampled posts published during this window.'}</p>
         </div></header>
         {top.length ? <div className={styles.accountTableRegion} role="region" aria-label="Company content performance" tabIndex={0}>
-          <table className={styles.accountTable}><thead><tr><th scope="col">{paid?'Campaign / ad':'Post'}</th>
+          <table className={styles.contentTable}><thead><tr><th scope="col">{paid?'Campaign / ad':'Post'}</th>
             {columns.map(key=><th key={key} scope="col">{key==='likes'&&provider==='facebook'?'Reactions':labels[key]}</th>)}</tr></thead>
             <tbody>{top.map(post=><tr key={String(field(post,'id'))}>
               <th scope="row"><bdi>{String(field(post,'title'))}</bdi></th>

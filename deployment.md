@@ -106,6 +106,43 @@ Never commit real secrets. Only `NEXT_PUBLIC_*` variables are exposed to the bro
 | Variable | Where to get it | Format / Notes |
 | --- | --- | --- |
 | `INITIAL_PASSWORD_DEV_ONLY` | Choose a temporary dev password | Only works against local/loopback Supabase. **Leave unset in production.** |
+| `PORTAL_LOCAL_PASSWORD` | Optional | Changes the sign-in password of the test environment below. Default `local-test-password`. |
+
+#### Run the test environment on http://localhost:3226
+
+Use this to try the portal without Supabase, Docker or any key. It holds invented data only.
+
+1. Use Node.js 24 and install once:
+   ```bash
+   npm ci
+   ```
+2. Start it, and keep this terminal open:
+   ```bash
+   npm run dev:test
+   ```
+3. When the terminal shows the address, open **http://localhost:3226/login**. The first page takes a few seconds to compile.
+4. Sign in with one of these accounts and the password `local-test-password`:
+
+   | Email | Role |
+   | --- | --- |
+   | `team1.1@portal.example.test` | Owner |
+   | `team1.2@portal.example.test` | Admin and CRM administrator |
+   | `team1.4@portal.example.test` | Managing director |
+   | `team1.5@portal.example.test` | Department head |
+   | `team1.6@portal.example.test` | Marketing manager |
+   | `team1.7@portal.example.test` | Team lead |
+   | `team1.8@portal.example.test` | Analyst |
+   | `team1.9@portal.example.test` | Member |
+   | `team1.11@portal.example.test` | Viewer |
+
+5. Press **Ctrl+C** to stop. Every start applies all migrations to a new database and loads the same sample data, so your test changes are erased.
+
+Good to know:
+- It uses ports **3226** (portal) and **54338** (database). It can run next to `npm run dev` on port 3000. If a port is taken, stop the other program first.
+- It never uses the hosted project: keys found in your `.env` files are blanked for this process.
+- Saving a code change reloads the page. After a change in `supabase/migrations/` or `tests/local/`, stop and start it again.
+- These parts need real services and do not work here: email, file and photo uploads, live updates without a refresh, Google, Meta, TikTok, WhatsApp and AI.
+- Never put this server on the internet. Its accounts and password are public.
 
 ---
 
@@ -139,6 +176,7 @@ node -e "const k=require('node:crypto').createECDH('prime256v1');k.generateKeys(
    npx supabase migration list
    ```
    > **Note from `docs/deployment.md`:** If deploying to the existing `jupiterdashboard` project, review `supabase/migrations/20261215110001_google_reporting.sql` carefully before applying (historic note held it to preserve an active Tag Manager sync). On a fresh project, apply all migrations in timestamp order.
+   > **CRM and dashboard release of December 2026:** apply `20261226090000` to `20261226140000` in order **before** the new code goes live. The new pages call functions that these migrations create.
 3. After migrating, check **Database → Advisors (Security & Performance)** in the Supabase Dashboard.
 
 ### 4.2 Authentication Settings
@@ -175,9 +213,28 @@ select vault.create_secret('https://marketing-portal-brown.vercel.app', 'jupiter
 select vault.create_secret('<GOOGLE_SYNC_CRON_SECRET>', 'jupiter_google_sync_secret');
 ```
 
-Schedule the background workers with `pg_cron` (or an external HTTPS cron calling the `/api/internal/*` endpoints with `Authorization: Bearer <secret>`):
-- **Portal Delivery (`POST /api/internal/delivery`):** Every 1–5 minutes, or invoke `select private.dispatch_portal_deliveries();` via `pg_cron` (for invitation/notification outbox) plus a direct scheduled HTTP POST to `/api/internal/delivery` if you want `process_crm_deadlines`, `process_crm_automation`, `deliverStaffAlerts`, and `deliverMetaConversions` to run continuously even when no notification row is due.
-- **Meta & TikTok Snapshots (`POST /api/internal/meta/snapshots`):** Every 5–60 minutes with `Authorization: Bearer <META_SNAPSHOT_CRON_SECRET>`.
+Also store the snapshot secret, so the database can start social account refreshes:
+
+```sql
+-- 3. Facebook, Instagram, TikTok and Meta ads snapshots (same origin as the portal delivery worker)
+select vault.create_secret('<META_SNAPSHOT_CRON_SECRET>', 'jupiter_meta_snapshot_secret');
+```
+
+**The migrations do not schedule these two workers.** First check what already runs, so no job is scheduled twice:
+
+```sql
+select jobid, jobname, schedule, command, active from cron.job order by jobname;
+```
+
+If neither these jobs nor an external scheduler calls the endpoints, add them:
+
+```sql
+select cron.schedule('jupiter-portal-delivery', '* * * * *', 'select private.dispatch_portal_deliveries()');
+select cron.schedule('jupiter-social-snapshots', '*/5 * * * *', 'select private.dispatch_social_snapshots()');
+```
+
+- **Portal Delivery (`POST /api/internal/delivery`):** sends invitations, email, push and staff alerts, runs CRM deadlines, automation and Conversions API events, and retries lead forms Meta could not return the first time. The database only calls it when there is work, which includes any open lead.
+- **Meta & TikTok Snapshots (`POST /api/internal/meta/snapshots`):** refreshes the accounts that are due. An external scheduler can call it instead with `Authorization: Bearer <META_SNAPSHOT_CRON_SECRET>`.
 - **Google Sync (`POST /api/internal/google/sync`):** Periodically with `Authorization: Bearer <GOOGLE_SYNC_CRON_SECRET>`.
 - **Inbox Reminders:** Confirm `portal-inbox-reminders` is scheduled daily in `pg_cron` (or run `select private.inbox_reminders();`).
 
@@ -270,6 +327,7 @@ There are **two separate Meta integrations** in Marketing Portal:
 ### 6.3 Connect & Test Facebook Page, Instagram & Conversions API
 1. In **CRM → Channels → Social sources → Connect a Facebook Page**:
    - Enter **Facebook Page ID** (numeric) and **Page access token** (with `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement`, `pages_messaging` / `instagram_basic` / `instagram_manage_comments` as needed).
+   - Saving the token also subscribes the Page to this app, which needs `pages_manage_metadata`. **Pages connected before the December 2026 release must be saved once more**, otherwise Meta may not send their leads and messages.
    - Add **Facebook lead form IDs** and optionally **Instagram professional account ID** + **Instagram lead form IDs** (do not put the same form ID on both Facebook and Instagram).
    - Optionally check **Send conversion events to Meta**, enter the **Dataset ID** and **Conversions API token** from Meta Events Manager.
    - Click **Verify and connect** (calls Meta Graph API `/me` to verify Page ID & linked IG account, then encrypts tokens with `CRM_META_CREDENTIAL_KEY`).
@@ -335,4 +393,7 @@ npm run lint
 npm run typecheck
 npm run test:unit
 npm run test:sql
+bash tests/run-browser.sh   # needs a checkout without .env files, and ports 3216 and 54328 free
 ```
+
+To click through the result yourself, start the [test environment on port 3226](#run-the-test-environment-on-httplocalhost3226).
