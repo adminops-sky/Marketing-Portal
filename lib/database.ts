@@ -288,7 +288,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
           user_email: string | null; same_user: boolean; workspace_name: string | null }[]
       }
       platform_user_log_page: { Args:{category:string;person:string;before_event:number|null;removed:boolean;from_day:string|null;to_day:string|null};
-        Returns:{total:number;items:ApplicationDatabase['public']['Functions']['platform_user_log_view']['Returns']} }
+        Returns:{total:number;items:ApplicationDatabase['public']['Functions']['platform_user_log_view']['Returns'];
+          days?:{day:string;kind:'sign-in'|'account'|'staff'|'work';events:number}[]} }
       platform_user_log_view: {
         Args: { category:string; person:string; before_event:number|null; removed:boolean }
         Returns: ApplicationDatabase['public']['Functions']['platform_user_events']['Returns']

@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { ApplicationDatabase } from '@/lib/database'
 import { formatPortalTime } from '@/lib/portal-time'
@@ -20,14 +21,14 @@ function PendingActions({row,report}:{row:Invitation;report:(notice:string)=>voi
     report('')
     return act('resend')
   },'')
-  return <div className="flex min-w-0 flex-wrap items-center gap-2">
+  return <div className={styles.rowActions}>
     {row.can_resend && <form action={submit}>
       <Button type="submit" variant="outline" size="sm" disabled={pending} aria-label={'Resend invitation to '+row.email}>
-        {pending?'Sending…':'Resend invitation'}
+        {pending?'Sending…':'Resend'}
       </Button>
     </form>}
     {!pending && <RecordRemovalDialog label="Delete invitation" accessibleLabel={'Delete invitation for '+row.email}
-      size="sm" pendingLabel="Deleting…" action={async ()=>{
+      size="icon" triggerVariant="ghost" pendingLabel="Deleting…" action={async ()=>{
         const result=await act('cancel')
         if (result!=='cancelled') return result
         report('Invitation deleted. The setup link is no longer valid.')
@@ -86,15 +87,15 @@ export function PendingList({rows,filtered}:{rows:Invitation[];filtered:boolean}
             }}/>}
           <div className="min-w-0 wrap-anywhere">
             <strong><bdi>{row.email}</bdi></strong>
-            <small><bdi>{row.workspace_name}</bdi> · {row.member_role==='super_admin'?'Super Admin':row.member_role.replaceAll('_',' ')}</small>
+            <small><bdi>{row.workspace_name}</bdi>, {row.member_role==='super_admin'?'Super Admin':row.member_role.replaceAll('_',' ')}</small>
             <small>
-              {row.invited_at && <>Invited <time dateTime={row.invited_at}>{formatPortalTime(row.invited_at)}</time> · </>}
+              {row.invited_at && <>Invited <time dateTime={row.invited_at}>{formatPortalTime(row.invited_at)}</time>. </>}
               {row.onboarding==='expired'?'Expired':'Expires'} <time dateTime={row.expires_at}>{formatPortalTime(row.expires_at)}</time>
             </small>
           </div>
         </div>
         <div>
-          <span>{row.onboarding==='expired'?'Link expired':'Awaiting acceptance'}</span>
+          <Badge variant={row.onboarding==='expired'?'destructive':'outline'}>{row.onboarding==='expired'?'Link expired':'Awaiting acceptance'}</Badge>
           <small>{deliveryLabels[row.delivery]??'Delivery unknown'}</small>
         </div>
         <PendingActions row={row} report={report}/>

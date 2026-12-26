@@ -47,7 +47,7 @@
 .board article .complete {text-decoration:underline;text-underline-offset:3px;min-height:1.75rem;align-items:center}
 .board article[draggable=true] {cursor:grab}
 @container (max-width:38rem) {
-  .boardSummary small {flex-basis:100%}
+  .boardSummary small {flex:1 1 100%;min-width:0;margin-inline-start:0;white-space:normal}
   .toolbar input,.toolbar select {max-width:100%;flex:1 1 100%}
 }
 .status:empty{display:none}
@@ -194,15 +194,24 @@
   .leadMain[data-select] .leadDue { grid-column:2; }
 }
 @container (max-width:42rem) {
-  .leadMain,.leadMain[data-select] { grid-template-columns:auto minmax(0,1fr); }
-  .leadMain > *,.leadMain[data-select] .leadDue { grid-column:1/-1; order:0; justify-self:stretch; }
-  .leadMain[data-select] > input { grid-column:1; }
-  .leadMain[data-select] > .leadName { grid-column:2; }
-  .leadMain .stagePicker { width:100%; }
+  .leadMain { grid-template-columns:minmax(0,1fr) 10.5rem; gap:.25rem .75rem; }
+  .leadMain[data-select] { grid-template-columns:auto minmax(0,1fr) 10.5rem; }
+  .leadPhone { padding:0; border:0; background:none; }
+  .leadPhone abbr { display:none; }
+  .leadMain > .leadDue { grid-column:1/-2; order:1; }
+  .leadMain .stagePicker { order:2; width:100%; }
+  .leadActions { grid-column:1/-1; order:3; justify-self:start; margin-block-start:.35rem; }
   .leadActions > :is(button,a),.leadPhone a { width:44px; height:44px; }
   .stagePicker { min-height:44px; }
   .phases { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .phases a { padding:.55rem .65rem; }
+}
+@container (max-width:19rem) {
+  .leadMain,.leadMain[data-select] { grid-template-columns:auto minmax(0,1fr); }
+  .leadMain > *,.leadMain > .leadDue,.leadMain[data-select] > .leadDue { grid-column:1/-1; }
+  .leadMain[data-select] > input { grid-column:1; }
+  .leadMain[data-select] > .leadName { grid-column:2; }
+  .leadActions { flex-wrap:wrap; }
 }
 .phase { min-height:1.9rem; padding:.55rem .375rem 0; font-size:.75rem; font-weight:600; color:var(--muted-text); }
 .board h3 { padding-block:.35rem .6rem; }

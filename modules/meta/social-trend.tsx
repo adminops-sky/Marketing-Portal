@@ -18,8 +18,22 @@ type Series = {
   label: string;
   value?: string;
   note?: string;
-  points: Array<{ day: string; value: number | null }>;
+  points: Array<{ day: string; value: number | null; before?: number | null }>;
 };
+
+/** The shape of a platform's main total, beside the number it explains. */
+export function PlatformTrend({ points }: { points: Series["points"] }) {
+  if (points.filter((point) => point.value !== null).length < 2) return null;
+  return (
+    <ChartContainer aria-hidden="true" config={{}} className={styles.spark}>
+      <LineChart data={points} margin={{ top: 3, right: 3, bottom: 3, left: 3 }} accessibilityLayer={false}>
+        <YAxis hide domain={["dataMin", "dataMax"]} />
+        <Line dataKey="value" type="monotone" stroke="var(--primary)" strokeWidth={1.75} dot={false} activeDot={false}
+          connectNulls isAnimationActive={false} />
+      </LineChart>
+    </ChartContainer>
+  );
+}
 
 export function SocialTrend({
   series,
@@ -37,6 +51,7 @@ export function SocialTrend({
       </p>
     );
   const { label, points } = active;
+  const compared = points.some((point) => point.before != null);
   const title = history ? label : label + " by observation day";
   return (
     <section className={styles.trend} aria-label={title}>
@@ -51,16 +66,23 @@ export function SocialTrend({
             Gaps indicate unavailable days.
           </p>
         </div>
+        {compared && (
+          <ul className={styles.legend}>
+            <li>This period</li>
+            <li>Previous period</li>
+          </ul>
+        )}
       </header>
       <ChartContainer pointCount={points.length}
-        config={{ value: { label, color: "var(--primary)" } }}
+        config={{ value: { label: compared ? "This period" : label, color: "var(--primary)" },
+          before: { label: "Previous period", color: "var(--muted-text)" } }}
         aria-label={label}
         className="aspect-auto w-full"
       >
         <LineChart
           data={points}
           accessibilityLayer
-          margin={{ top: 8, right: 24, bottom: 4, left: 0 }}
+          margin={{ top: 8, right: 16, bottom: 4, left: 0 }}
         >
           <CartesianGrid
             vertical={false}
@@ -70,7 +92,8 @@ export function SocialTrend({
             dataKey="day"
             tickLine={false}
             axisLine={false}
-            minTickGap={18}
+            minTickGap={28}
+            tickMargin={8}
             tickFormatter={(value) => formatPortalDate(value, true)}
           />
           <YAxis
@@ -88,13 +111,23 @@ export function SocialTrend({
               />
             }
           />
+          {compared && <Line
+            type={trendCurve(points.map(row => row.before))}
+            dataKey="before"
+            stroke="var(--muted-text)"
+            strokeWidth={1.75}
+            strokeDasharray="5 4"
+            connectNulls={false}
+            dot={false}
+            isAnimationActive={false}
+          />}
           <Line
             type={trendCurve(points.map(row => row.value))}
             dataKey="value"
             stroke="var(--primary)"
             strokeWidth={2}
             connectNulls={false}
-            dot={{ r: 2 }}
+            dot={{ r: points.length > 31 ? 0 : 2 }}
             isAnimationActive={false}
           />
         </LineChart>

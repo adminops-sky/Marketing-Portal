@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Submit } from '@/components/submit'
 
 type RecordAction = (state: string, form: FormData) => Promise<string>
-type RemovalButtonSize = 'default' | 'sm' | 'lg'
+type RemovalButtonSize = 'default' | 'sm' | 'lg' | 'icon'
 
 export function RecordEditForm({ action, children, kind = 'project', submitLabel, removalWarning }: {
   action:RecordAction; children:ReactNode; kind?:'project'|'source'|'department'|'account'; submitLabel?:string; removalWarning?:ReactNode
@@ -50,9 +50,9 @@ export function RecordRemovalDialog({ label, accessibleLabel, pendingLabel = 'Re
   const [email, setEmail] = useState('')
   const confirmed = !confirmationEmail || email.trim().toLowerCase() === confirmationEmail.toLowerCase()
   return <AlertDialog.Root onOpenChange={open => { if (!open) setEmail('') }}>
-    <AlertDialog.Trigger render={<Button type="button" variant={triggerVariant} size={size} aria-label={accessibleLabel} data-removal-variant={triggerVariant}
+    <AlertDialog.Trigger render={<Button type="button" variant={triggerVariant} size={size} title={size === 'icon' ? label : undefined} aria-label={accessibleLabel} data-removal-variant={triggerVariant}
       style={triggerVariant === 'destructive' ? removalText : undefined} className={triggerVariant === 'ghost' ? 'text-muted-foreground' : undefined}/>}>
-      {triggerIcon ?? <Trash2 aria-hidden="true"/>}{label}
+      {triggerIcon ?? <Trash2 aria-hidden="true"/>}{size !== 'icon' && label}
     </AlertDialog.Trigger>
     <RemovalAlert label={label} description={description}>
       <form action={submit} className="record-confirmation-form" aria-busy={pending}>

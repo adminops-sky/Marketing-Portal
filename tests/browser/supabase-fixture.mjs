@@ -549,7 +549,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       const query=await readBody(request)
       const rows=records.filter(row=>hiddenLogs.has(row.event_id)===query.removed &&
         (query.category==='all' || row.category===query.category) && row.user_email.includes(query.person ?? ''))
-      return json(response,{total:rows.length,items:rows.filter(row=>query.before_event===null || row.event_id<query.before_event).slice(0,31)})
+      return json(response,{total:rows.length,items:rows.filter(row=>query.before_event===null || row.event_id<query.before_event).slice(0,31),
+        days:['sign-in','staff'].map(kind=>({day,kind,events:rows.filter(row=>row.category===kind).length})).filter(row=>row.events)})
     }
     if (name==='set_platform_user_log_visibility') {
       const input=await readBody(request)

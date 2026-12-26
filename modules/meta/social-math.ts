@@ -33,11 +33,14 @@ export function reportRows(rows:SocialSnapshot[],range:ReturnType<typeof observa
   const currency=field(totals,'currency')
   const primary=provider==='meta_ads'?'spend':'followers'
   const days=Array.from({length:range.size},(_,i)=>shift(range.start,i))
-  const trendFor=(key:string)=>days.map(day=>{
+  const readings=(key:string,offset:number)=>days.map(selectedDay=>{
+    const day=shift(selectedDay,offset)
     const metrics=byDay.get(day)?.metrics
     const comparable=provider!=='meta_ads' || (typeof currency==='string' && currency!=='' && currency===field(metrics,'currency'))
     return {day,value:comparable?numberAt(metrics,key):null}
   })
+  const trendFor=(key:string)=>readings(key,0)
+  const previousFor=(key:string)=>readings(key,-range.size)
   const points=trendFor(primary)
   const delta=(key:string)=>{
     const a=numberAt(totals,key)
@@ -72,5 +75,5 @@ export function reportRows(rows:SocialSnapshot[],range:ReturnType<typeof observa
       provider==='facebook'?'Daily views by period end (UTC)':'Daily reach by period end (UTC)',
     points:days.map(day=>({day,value:historical.get(day)??null})),
   } : null
-  return {points,trendFor,history,current,previous,delta,top,rank,observed:selected.length,previousObserved:prior.length}
+  return {points,trendFor,previousFor,history,current,previous,delta,top,rank,observed:selected.length,previousObserved:prior.length}
 }

@@ -405,9 +405,15 @@ test('Pending invitations distinguish mail acceptance from setup and confirm a p
     await page.addInitScript(()=>{
       // A late invitation response must not displace an already visible directory.
       window.directoryMoved=false
+      let top
       function inspectDirectory(){
-        if(document.getElementById('pending-invitations')) return
-        if(document.getElementById('platform-workspaces')?.getClientRects().length) window.directoryMoved=true
+        const box=document.getElementById('platform-workspaces')?.getClientRects()[0]
+        if(box) {
+          const next=box.top+scrollY
+          if(top!==undefined && Math.abs(next-top)>1) window.directoryMoved=true
+          top=next
+        }
+        if(box && document.getElementById('pending-invitations')) return
         requestAnimationFrame(inspectDirectory)
       }
       requestAnimationFrame(inspectDirectory)

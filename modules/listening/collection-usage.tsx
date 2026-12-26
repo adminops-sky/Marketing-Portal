@@ -24,7 +24,7 @@ export function CollectionUsage({rows}: {rows:Usage[]}) {
       <p>Daily totals reset <time dateTime={workspace.resets_at}>{formatPortalTime(workspace.resets_at)}</time>. Only runs that save new signals use portal quota.</p>
       <p>Suppliers may charge per request, including runs with no new signals.</p>
     </div></div>
-    <table>
+    <table className="min-w-[38rem]">
       <thead><tr><th>Provider</th><th>Supplier credits</th><th>Quota used</th><th>Reserved</th><th>Daily limit</th><th>Budget status</th></tr></thead>
       <tbody>{rows.map(row=><tr key={row.provider}>
         <th scope="row">{sourceProviderName(row.provider)}</th>

@@ -1,22 +1,20 @@
 import { DatePickerField } from '@/components/ui/date-picker'
-import { SearchPalette } from '@/modules/search/search-palette'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, ArrowRight, RotateCcw, ClipboardList, LogIn, UserRound, Users } from 'lucide-react'
-import { Brand } from '@/components/brand'
+import { ArrowRight, RotateCcw, ClipboardList, LogIn, UserRound, Users } from 'lucide-react'
 import { Field } from '@/components/fields'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { Submit } from '@/components/submit'
 import { z } from 'zod'
-import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
-import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
+import { formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import { authenticated } from '@/lib/supabase'
-import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { platformNavigationRole } from '@/modules/workspace/session'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { removeUserLogs, restoreUserLog } from './actions'
+import { LogActivity } from './log-activity'
+import { PlatformHeader } from '../platform-header'
 import styles from '../platform.module.css'
 
 export const metadata = { title: 'User logs' }
@@ -73,7 +71,7 @@ const eventLabels: Record<string,string> = {
 export default async function PlatformLogsPage({ searchParams }: {
   searchParams: Promise<{ category?: string | string[]; q?: string | string[]; before?: string | string[]; view?:string|string[]; notice?:string|string[]; from?:string|string[]; to?:string|string[] }>
 }) {
-  const [{ db, user }, query, role] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
+  const [{ db, user, email:viewerEmail }, query, role] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
   if (!role) notFound()
   const superAdmin = role === 'super-admin'
   const category = categories.find(option => option.value === query.category)?.value ?? 'all'
@@ -99,6 +97,9 @@ export default async function PlatformLogsPage({ searchParams }: {
   if (error && error.code !== '42501') console.error('Platform user logs unavailable', { code:error.code })
   const data=needsDates ? [] : page?.data?.items ?? olderReader?.data ?? legacy?.data
   const events=data?.slice(0,pageSize) ?? []
+  const byDay=Map.groupBy(events,event=>portalWallTime(event.happened_at).day)
+  // The daily counts arrive with migration 20261226160000. Until then the list stands alone.
+  const days=page?.data?.days
   const older=data && data.length>pageSize ? events.at(-1)?.event_id : undefined
   const filterCount=Number(category!=='all')+Number(Boolean(email))+Number(Boolean(from || to))
   const filtered=filterCount>0
@@ -116,23 +117,16 @@ export default async function PlatformLogsPage({ searchParams }: {
   }
 
   return <main className={styles.page}>
-    <header className={styles.header}>
-      <Brand/>
-      <div className={styles.headerActions}>
-        <SearchPalette key={'search:'+user}/>
-        <NotificationCenter key={'notifications:'+user} viewerId={user}/>
-        <Link href="/platform" className={buttonVariants({variant:'ghost',size:'sm'})}><ArrowLeft aria-hidden="true"/>Platform</Link>
-      </div>
-    </header>
-    <div className={styles.logTitle}>
-      <h1>User logs</h1>
+    <PlatformHeader viewer={user} email={viewerEmail} superAdmin={superAdmin} current="logs"/>
+    <div className={styles.heading}>
+      <div><h1>User logs</h1>
       <p>{superAdmin ? 'Account and workspace activity visible for the last 30 days.'
-        : 'Activity visible for the last 30 days in the workspaces you administer.'}</p>
+        : 'Activity visible for the last 30 days in the workspaces you administer.'}</p></div>
     </div>
     <section className={styles.directory} aria-labelledby="user-activity">
       <header className={styles.directoryHeader}>
         <div><h2 id="user-activity">Activity</h2>
-          {page?.data && <small className="text-muted-foreground">{page.data.total.toLocaleString()} matching {page.data.total===1 ? 'event' : 'events'}</small>}
+          {page?.data && <small>{page.data.total.toLocaleString()} matching {page.data.total===1 ? 'event' : 'events'}</small>}
         </div>
         {controls && <div className={styles.logHeadingActions}>
           <nav aria-label="Log visibility" className={styles.logTabs}>
@@ -159,36 +153,35 @@ export default async function PlatformLogsPage({ searchParams }: {
         </div>
       </form>
       {notice && <p className={styles.logNotice} role="status">{notice}</p>}
+      {!error && !!days?.length && <LogActivity days={days} from={from ?? minDay} to={to ?? today}/>}
       {invalid ? <p className={styles.empty} role="alert">Choose an ordered range within the last 30 days.</p>
         : needsDates ? <p className={styles.empty} role="status">Date filters require the latest database update.</p>
         : error ? <p className={styles.empty} role="alert">{error.code === '42501'
         ? 'User logs require full staff management access in a workspace you administer.'
         : 'User logs are temporarily unavailable. Reload the page to try again.'}</p>
         : events.length ? <div className={styles.logRecords} role="region" aria-label="Activity records" tabIndex={0}>
+          {[...byDay].map(([day,entries]) => <section key={day} aria-labelledby={'day-'+day}>
+          <h3 id={'day-'+day} className={styles.logDay}>{day===today ? 'Today' : formatPortalDate(day+'T12:00:00Z')}</h3>
           <ul className={styles.list}>
-          {events.map(event => {
+          {entries.map(event => {
             const Icon=event.event_code==='signed_in' ? LogIn : event.event_code.startsWith('staff_') ? Users
               : event.event_code.startsWith('account_') ? UserRound : ClipboardList
+            const label=eventLabels[event.event_code] ?? 'User activity'
             return <li key={event.event_id} className={styles.logRow}>
-            <div className={styles.logEvent}>
-              <Icon size={16} aria-hidden="true"/>
-              <div><strong>{eventLabels[event.event_code] ?? 'User activity'}</strong>
+            <Icon size={16} aria-hidden="true"/>
+            <div><strong>{label}</strong>
               {event.workspace_name && <small><bdi>{event.workspace_name}</bdi></small>}</div>
-            </div>
-            <div className={styles.logEvent}>
-              <ProfileAvatar initial={event.user_email ?? '?'} size={24}/>
-              <div><span>{event.user_email ? <bdi>{event.user_email}</bdi> : 'Account unavailable'}</span>
+            <div><span>{event.user_email ? <bdi>{event.user_email}</bdi> : 'Account unavailable'}</span>
               {event.actor_email && !event.same_user && <small>By <bdi>{event.actor_email}</bdi></small>}</div>
-            </div>
-            <time dateTime={event.happened_at} aria-label={formatPortalTime(event.happened_at)+' Cairo time'}>{formatPortalTime(event.happened_at)}</time>
+            <time dateTime={event.happened_at} aria-label={formatPortalTime(event.happened_at)+' Cairo time'}>{formatPortalTime(event.happened_at).split(', ').at(-1)}</time>
             {controls && (removed ? <form action={restoreUserLog.bind(null,event.event_id,filters)}>
               <Submit secondary><RotateCcw size={14} aria-hidden="true"/>Restore</Submit>
-            </form> : <RecordRemovalDialog label="Remove" accessibleLabel={'Remove '+(eventLabels[event.event_code] ?? 'user activity')+' log'}
-              size="sm" triggerVariant="ghost" confirmation={String(event.event_id)}
+            </form> : <RecordRemovalDialog label="Remove" accessibleLabel={'Remove '+label+' log'}
+              size="icon" triggerVariant="ghost" confirmation={String(event.event_id)}
               description="Remove this entry from your view. You can restore it from Removed."
               action={removeUserLogs.bind(null,event.event_id,filters)}/>)}
           </li>})}
-        </ul></div> : <p className={styles.empty}>{filtered || before ? 'No events match this view.' : removed ? 'No removed events.' : 'No events in your recent view.'}</p>}
+        </ul></section>)}</div> : <p className={styles.empty}>{filtered || before ? 'No events match this view.' : removed ? 'No removed events.' : 'No events in your recent view.'}</p>}
       {(before !== null || older) && <nav className={styles.pagination} aria-label="User log pages">
         {before !== null && <Link href={logPath()} className={buttonVariants({variant:'outline'})}>Newest events</Link>}
         {older && <Link href={logPath(older)} className={buttonVariants({variant:'outline'})}>Older events <ArrowRight aria-hidden="true"/></Link>}

@@ -18,6 +18,8 @@ begin
   result:=public.platform_user_log_page('account','long-platform-admin-for-scoped',null,false,day,day);
   if (result->>'total')::integer<110 or jsonb_array_length(result->'items')<>31
     then raise exception 'Date/search total or page limit mismatch'; end if;
+  if result->'days'<>jsonb_build_array(jsonb_build_object('day',day,'kind','account','events',(result->>'total')::integer))
+    or result->'items'->0 ? 'event_group' then raise exception 'Daily counts differ from the filtered total'; end if;
   boundary:=(result->'items'->29->>'event_id')::bigint;
   second_page:=public.platform_user_log_page('account','long-platform-admin-for-scoped',boundary,false,day,day);
   if not exists(select 1 from jsonb_array_elements(second_page->'items') item where (item->>'event_id')::bigint<boundary)

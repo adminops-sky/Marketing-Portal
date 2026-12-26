@@ -1,9 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts'
 import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight } from 'lucide-react'
 import { Empty } from '@/components/fields'
 import { Button } from '@/components/ui/button'
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { FormSelect } from '@/components/ui/filter-select'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { googleSourceLabels, type GoogleDimension, type GoogleMetric, type GoogleReport, type GoogleReportRow } from './contracts'
@@ -17,6 +19,7 @@ const dimensions: Record<string, string> = {
   sourceMedium:'Source / medium', searchTerm:'Search term', query: 'Search query', page: 'Page', country: 'Country', device: 'Device',
 }
 const pageSize = 25
+const charted = 8
 const groupKey = (row: GoogleReportRow) => row.grain === 'detail'
   ? row.dimensions.map(dimension => dimension.key).join('/') : row.grain
 const groupLabel = (value:string) => value.split('/').map(dimensionName).join(' · ')
@@ -59,6 +62,10 @@ export function GoogleReportDetails({ rows, source, detailLimited, metrics, curr
     setOrder(current => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : key === 'dimension' && current.key !== key ? 'asc' : 'desc' }))
     setPage(1)
   }
+  // A lower position is better, so its bars would read backwards.
+  const measure = order.key === 'dimension' || order.key === 'position' ? metrics[0] : order.key
+  const bars = displayedRows.flatMap(row => row.metrics[measure] ? [{ id:row.id, label:label(row), value:row.metrics[measure] }] : [])
+    .sort((a, b) => b.value - a.value).slice(0, charted)
   const pageRows = sortableRows.slice((page - 1) * pageSize, page * pageSize)
   const pages = Math.ceil(sortableRows.length / pageSize)
   const availableGrains = [...new Set(rows.map(groupKey))]
@@ -85,6 +92,23 @@ export function GoogleReportDetails({ rows, source, detailLimited, metrics, curr
     </header>
     {!pageRows.length ? <Empty title="No breakdown rows">Rows appear when Google returns detail for this period.</Empty> : <>
       {detailLimited && <p className={styles.detailNotice}>The table shows a limited set of source rows. Narrow the dates to inspect more detail.</p>}
+      {bars.length > 1 && <figure className={styles.ranking}>
+        <figcaption>Highest {googleMetricLabels[measure].toLowerCase()} by {dimensionName(primaryKey).toLowerCase()}</figcaption>
+        <ChartContainer config={{ value:{ label:googleMetricLabels[measure], color:'var(--primary)' } }} className="aspect-auto w-full"
+          style={{ height:bars.length*36+8 }} aria-label={googleMetricLabels[measure] + ' by ' + dimensionName(primaryKey).toLowerCase()}>
+          <BarChart data={bars} layout="vertical" accessibilityLayer margin={{ top:0, right:88, bottom:0, left:0 }}>
+            <CartesianGrid horizontal={false} stroke="var(--line)"/>
+            <XAxis type="number" hide domain={[0, 'dataMax']}/>
+            <YAxis type="category" dataKey="id" width={116} tickLine={false} axisLine={false} interval={0}
+              tickFormatter={(id:string) => { const text = bars.find(bar => bar.id === id)?.label ?? ''; return text.length > 17 ? text.slice(0, 16) + '…' : text }}/>
+            <ChartTooltip cursor={{ fill:'var(--muted)' }} isAnimationActive={false} content={<ChartTooltipContent
+              labelFormatter={(_, items) => items[0]?.payload?.label} formatter={value => formatGoogleMetric(measure, Number(value), currency)}/>}/>
+            <Bar dataKey="value" fill="var(--color-value)" maxBarSize={18} radius={[0, 4, 4, 0]} isAnimationActive={false}>
+              <LabelList dataKey="value" position="right" className="fill-foreground tabular-nums" formatter={value => formatGoogleMetric(measure, Number(value), currency)}/>
+            </Bar>
+          </BarChart>
+        </ChartContainer>
+      </figure>}
       <div className={styles.tableScroll} role="region" aria-label={sourceLabel + ' detail table'} tabIndex={0}>
         <table className={styles.detailTable}>
           <caption className="sr-only">{sourceLabel} breakdown for the selected period</caption>

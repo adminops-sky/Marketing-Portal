@@ -1,13 +1,11 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
-import { Brand } from '@/components/brand'
-import { buttonVariants } from '@/components/ui/button'
 import { authenticated } from '@/lib/supabase'
 import { readPermissionGroups } from '@/modules/workspace/permission-group-data'
 import { platformNavigationRole, requireWorkspace } from '@/modules/workspace/session'
 import { staffManagerOptions } from '@/modules/workspace/staff-manager-options'
 import { WorkspaceInvitationForm, type WorkspaceInvitationChoices } from './invitation-form'
+import { PlatformHeader } from '../../platform-header'
 import styles from '../../platform.module.css'
 
 export const metadata={title:'Invite workspace member'}
@@ -16,7 +14,7 @@ const pageSize=30
 export default async function NewWorkspaceInvitation({searchParams}:{
   searchParams:Promise<{workspace?:string|string[];q?:string|string[]}>
 }) {
-  const [actor,params,{db}]=await Promise.all([platformNavigationRole(),searchParams,authenticated()])
+  const [actor,params,{db,user,email}]=await Promise.all([platformNavigationRole(),searchParams,authenticated()])
   if (!actor) notFound()
   const workspace=z.uuid().safeParse(params.workspace).data
   if (params.workspace && !workspace) notFound()
@@ -60,10 +58,7 @@ export default async function NewWorkspaceInvitation({searchParams}:{
     }
   }
   return <main className={styles.page}>
-    <header className={styles.header}>
-      <Brand/>
-      <Link href="/platform" className={buttonVariants({variant:'ghost'})}>Back to platform</Link>
-    </header>
+    <PlatformHeader viewer={user} email={email} superAdmin={actor==='super-admin'}/>
     <div className={styles.heading}>
       <div><h1>Invite workspace member</h1>
         <p>Choose the workspace and the role the recipient will receive after accepting.</p></div>

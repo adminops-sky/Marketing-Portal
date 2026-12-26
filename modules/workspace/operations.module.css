@@ -221,7 +221,7 @@
 .approval { display:grid; gap:.75rem; padding:.875rem 1rem; border-block-end:1px solid var(--line); }
 .approvalTrack { background:var(--border); block-size:.625rem; overflow:hidden; }
 .approvalTrack span { display:block; block-size:100%; background:var(--primary); }
-.approval .logStats div:last-child { margin-inline-start:auto; }
+@media (min-width:640px) { .approval .logStats div:last-child { margin-inline-start:auto; } }
 .logTools {
   display:grid; grid-template-columns:minmax(0,1fr) auto;
   align-items:end; gap:.5rem; inline-size:min(100%,18rem);

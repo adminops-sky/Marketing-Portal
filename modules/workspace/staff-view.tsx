@@ -56,7 +56,7 @@ function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:
     <div className="panel-header"><div><h2 id="staff-invitations">Recent invitations</h2><p>Staff email invitations expire after one hour.</p></div></div>
     {Number.isFinite(nextExpiry) && <RefreshInvitationsAtExpiry nextExpiry={nextExpiry}/>}
     {invitations.length ? <div className="overflow-x-auto" role="region" aria-label="Invitation status table" tabIndex={0}>
-      <table className="min-w-[24rem]">
+      <table className="min-w-[44rem]">
         <thead><tr><th scope="col">Invitee</th><th scope="col" className="hidden md:table-cell">Role</th>
           <th scope="col" className="hidden md:table-cell">Department</th><th scope="col">Reports to</th><th scope="col">Status</th>
           <th scope="col" className="hidden md:table-cell">Updated</th><th scope="col">Expires</th><th scope="col">Actions</th></tr></thead>
@@ -310,9 +310,9 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
                 </span>
                 {level && !platformMember && <small className={styles.accessLabel}>Default: {workspaceAccessLabels[level]}</small>}
                 {crmAccess && <div className={styles.accessLabel}>
-                  <Link className="quiet-link" prefetch={false} aria-label={'CRM access for '+name}
+                  <Link className={'quiet-link '+styles.crmLink} prefetch={false} aria-label={'CRM access for '+name}
                     href={path+'?crm='+member.member_id+(listFilters?'&'+listFilters:'')}>
-                    {crmAccess.member.code || crmAccess.member.administrator ? <>CRM · <bdi>{crmAccess.role}</bdi></> : 'Assign CRM access'}
+                    {crmAccess.member.code || crmAccess.member.administrator ? <>CRM: <bdi>{crmAccess.role}</bdi></> : 'Assign CRM access'}
                   </Link>
                   {crmAccess.visibility && <span className="block text-muted-foreground">{crmAccess.visibility}</span>}
                 </div>}

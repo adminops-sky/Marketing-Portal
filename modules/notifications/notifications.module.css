@@ -4,6 +4,7 @@
   padding:0 .2rem; background:var(--primary); color:var(--primary-text); border:1px solid var(--surface);
   font-size:.625rem; line-height:.875rem; font-variant-numeric:tabular-nums;
 }
+@media (max-width:767px) { .badge { inset-block-start:.25rem; inset-inline-start:55%; } }
 .popup { display:flex; flex-direction:column; inline-size:min(27rem,var(--available-width,calc(100vw - 1.25rem))); max-block-size:min(34rem,var(--available-height,80dvh),calc(100dvh - 1.25rem)); min-block-size:0; overflow:hidden; border:1px solid var(--line); }
 .header { flex:none; display:flex; gap:.5rem; align-items:start; justify-content:space-between; padding:.875rem; flex-wrap:wrap; }
 .headerActions { display:flex; align-items:center; gap:.25rem; }

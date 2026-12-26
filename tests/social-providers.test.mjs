@@ -256,6 +256,7 @@ test('paid trend omits days with a different or missing currency and uses the la
   const report=reportRows(rows,range,'meta_ads')
   assert.deepEqual(report.points.slice(-4).map(point=>point.value),[null,null,0,42])
   assert.equal(report.delta('spend'),25)
+  assert.deepEqual(report.previousFor('spend').at(-1),{day:'2026-01-07',value:17})
   assert.equal(report.current.day,range.end)
 })
 

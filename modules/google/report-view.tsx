@@ -3,7 +3,7 @@ import 'server-only'
 import Form from 'next/form'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Settings2 } from 'lucide-react'
+import { Download, Settings2 } from 'lucide-react'
 import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -123,9 +123,12 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
 
   return <div className={styles.report}>
     <PageHeading title="Google reports" description="Compare current and previous periods."
-      action={!report && settings && <Link className={buttonVariants({ variant: 'outline', size: 'lg' })} href={settings}>
+      action={!report ? settings && <Link className={buttonVariants({ variant: 'outline', size: 'lg' })} href={settings}>
         <Settings2 size={16} aria-hidden="true"/> Manage Google sources
-      </Link>}/>
+      </Link> : ctx.sectionLevels.accounts==='full' && client && mapping && report.current && hasTotals && <a className={buttonVariants({variant:'outline',size:'lg'})}
+        href={'/api/google/export?'+new URLSearchParams({workspace:wid,client:client.id,mapping:mapping.id,source,from:period.from,to:period.to})}>
+        <Download aria-hidden="true"/>Export CSV
+      </a>}/>
     {!client ? <section className="panel"><Empty title="No client accounts available">
       Google reports follow access to client accounts in this workspace.
     </Empty></section> : <>
@@ -158,19 +161,13 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
       {report?.current && <>
         <GoogleReportTrend key={viewKey} source={source} hasTotals={hasTotals} current={report.current} previous={report.previous} metrics={trends} currency={report.mapping?.currency ?? null}
           awaitingData={report.current.coveredDays === 0 && !report.previous?.coveredDays && !report.mapping?.lastSuccessAt}/>
-        <div className={styles.actions}>
-          <p className={styles.resourceName}>{metricNotes[source]}</p>
-          {ctx.sectionLevels.accounts==='full' && mapping && hasTotals && <a className={buttonVariants({variant:'outline'})}
-            href={'/api/google/export?'+new URLSearchParams({workspace:wid,client:client.id,mapping:mapping.id,source,from:period.from,to:period.to})}>
-            Export CSV
-          </a>}
-        </div>
-        {insights.length>0 && report.previous && <section className={'panel '+styles.reportStatus}>
-          <h2>{googleSourceLabels[source]} opportunities</h2>
-          <p className={styles.resourceName}><DateWindow range={period}/> compared with <DateWindow range={report.previous.range}/></p>
-          {insights.map(text=><p key={text} dir="auto">{text}</p>)}
+        {(insights.length>0 || peak) && <section className={'panel '+styles.findings} aria-labelledby="google-findings">
+          <h2 id="google-findings">What stands out</h2>
+          <ul>
+            {insights.map(text=><li key={text} dir="auto">{text}</li>)}
+            {peak && <li>{peak}</li>}
+          </ul>
         </section>}
-        {peak && <p className={styles.comparison}>{peak}</p>}
         {(report.current.coveredDays > 0 || report.rows.length > 0) && <GoogleReportDetails key={viewKey + ':rows'} rows={report.rows} source={source}
           detailLimited={report.detailLimited} currency={report.mapping?.currency ?? null}
           canCompare={!!(report.current.complete && report.previous?.complete)} metrics={metrics}/>}
@@ -186,6 +183,7 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
           {report.current && <Coverage label="Selected" period={report.current}/>}
           {report.previous && <Coverage label="Previous" period={report.previous}/>}
         </div>}
+        {report.current && <p className={styles.about}>{metricNotes[source]}</p>}
       </footer>}
       {!report && !period.invalid && <section className="panel"><Empty title="Report unavailable">Reload the report to try again.</Empty></section>}
     </>}

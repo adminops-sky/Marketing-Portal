@@ -1,18 +1,15 @@
 import { staffInvitationHistory } from '@/modules/workspace/staff-email'
-import { SearchPalette } from '@/modules/search/search-palette'
 import { invitationRowKey, recentInvitationRows } from '@/modules/workspace/staff-invitation'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus, ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
-import { Brand } from '@/components/brand'
 import { Field, Notice } from '@/components/fields'
 import { Input } from '@/components/ui/input'
 import { buttonVariants } from '@/components/ui/button'
 import { formatPortalTime } from '@/lib/portal-time'
 import { supabaseConfig } from '@/lib/config'
 import { authenticated } from '@/lib/supabase'
-import { NotificationCenter } from '@/modules/notifications/notification-center'
 import type { ApplicationDatabase } from '@/lib/database'
 import { AssigneePicker } from '@/modules/workspace/assignee-picker'
 import { staffManagerOptions } from '@/modules/workspace/staff-manager-options'
@@ -24,6 +21,7 @@ import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { InvitationCancelControl } from '@/modules/workspace/invitation-cancel-control'
 import { AccountRoleFields } from './account-role-fields'
 import { PlatformInviteForm } from './invite-form'
+import { PlatformHeader } from '../platform-header'
 import { createPlatformUser, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser,
   removeUnfinishedInvitationAccount } from './actions'
 import styles from '../platform.module.css'
@@ -39,7 +37,7 @@ export default async function PlatformUsers({searchParams}:{
   const workspace=z.uuid().safeParse(query.workspace).data
   if (query.workspace!==undefined && !workspace) notFound()
   const wid=workspace ?? null
-  const [{db,user}, superAdmin, ctx]=await Promise.all([
+  const [{db,user,email}, superAdmin, ctx]=await Promise.all([
     authenticated(),hasPlatformAccess(),workspace ? requireWorkspace(workspace) : null,
   ])
   if ((!ctx && !superAdmin) || (ctx && (!ctx.features.includes('staff') || (!superAdmin && ctx.role!=='admin')))) notFound()
@@ -99,14 +97,7 @@ export default async function PlatformUsers({searchParams}:{
 
   const recentInvitations = recentInvitationRows(pending?.data ?? [])
   return <main className={styles.page}>
-    <header className={styles.header}>
-      <Brand/>
-      <div className={styles.headerActions}>
-        <SearchPalette key={'search:'+user+':'+(wid??'platform')} workspace={wid??undefined}/>
-        <NotificationCenter key={'notifications:'+user} viewerId={user}/>
-        <Link className={buttonVariants({variant:'ghost'})} href="/platform"><ArrowLeft aria-hidden="true"/>Back to platform</Link>
-      </div>
-    </header>
+    <PlatformHeader viewer={user} email={email} superAdmin={superAdmin} current={ctx?'workspaces':'users'} workspace={workspace}/>
     <div className={styles.heading}>
       <div>
         <h1><bdi>{title}</bdi></h1>
@@ -154,7 +145,7 @@ export default async function PlatformUsers({searchParams}:{
         {!list.error && <span>{list.count ?? 0} total</span>}
       </header>
       {list.error ? <p className={styles.empty} role="alert">Accounts could not load. Refresh to try again.</p> :
-        list.data.length ? <ul className={styles.list}>
+        list.data.length ? <ul className={styles.list+' '+styles.accounts}>
           {list.data.map(row=>{
             const name=row.display_name || row.email || 'User'
             const scopedRemoval=wid && ctx && superAdmin && row.member_id!==user && actualRoles.has(row.member_id)
@@ -163,8 +154,9 @@ export default async function PlatformUsers({searchParams}:{
                   .map(candidate=>({id:candidate.member_id,name:candidate.display_name || candidate.email || 'Workspace member'})) ?? []}
                 action={removePlatformWorkspaceMember.bind(null,wid,row.member_id)}/>
               : null
+            const deletable=row.deletable ? row.email : null
             return <li key={row.member_id} className={styles.userRow}>
-              <div className={styles.userIdentity}>
+              <div>
                 <strong><bdi>{name}</bdi></strong>
                 {row.member_id===user && <span className={styles.selfLabel}>You</span>}
                 {row.email && row.email!==name && <small><bdi>{row.email}</bdi></small>}
@@ -176,23 +168,23 @@ export default async function PlatformUsers({searchParams}:{
                 {row.approval_pending ? <small className={styles.pending}>Awaiting approval</small>
                   : <small>Created <time dateTime={row.created_at}>{formatPortalTime(row.created_at)}</time></small>}
               </div>
-              {(row.editable || scopedRemoval || (row.deletable && row.email)) && <div className={styles.userActions}>
+              {(row.editable || scopedRemoval || deletable) && <div className={styles.userActions}>
                 {row.editable && <Link href={path({edit:row.member_id})} className={buttonVariants({variant:'outline',size:'sm'})}
                   aria-label={'Edit '+name}><Pencil aria-hidden="true"/>Edit</Link>}
-                {scopedRemoval && actualRoles.get(row.member_id)!=='owner' && row.member_role!=='super_admin' &&
-                  <Link href={'/w/'+wid+'/settings/team?access='+row.member_id} className={buttonVariants({variant:'outline',size:'sm'})}
-                    aria-label={'Permission groups for '+name}>Permission groups</Link>}
-                {scopedRemoval && <StaffRowActions name={name} removalActions={scopedRemoval}>{null}</StaffRowActions>}
-                {row.deletable && row.email && (ctx ? <RecordRemovalDialog label="Delete account" accessibleLabel={'Delete account for '+name}
-                  size="sm" pendingLabel="Deleting…" confirmationEmail={row.email} action={removePlatformUser.bind(null,wid,row.member_id)}
-                  description={<>Permanently delete the sign-in and profile for <strong><bdi>{name}</bdi></strong>? Shared work is kept, but personal time entries and completion history are removed. Transfer sole ownership before deletion.</>}/>
-                  : <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
-                    size="sm" pendingLabel="Revoking…" confirmationEmail={row.email} action={revokeSuperAdmin.bind(null,row.member_id)}
-                    description={<><bdi>{name}</bdi> will lose platform-wide access. They’ll become a Member in each workspace. Ownership and sign-in stay intact.</>}/>)}
-                {!ctx && row.deletable && row.email && <RecordRemovalDialog label="Delete account" accessibleLabel={'Permanently delete account for '+name}
-                  size="sm" triggerVariant="ghost" confirmationEmail={row.email} pendingLabel="Deleting…"
-                  action={removePlatformUser.bind(null,null,row.member_id)}
-                  description={<>Permanently delete <bdi>{name}</bdi>’s sign-in and personal account, including personal time entries and completion history? Transfer any sole ownership before deleting.</>}/>}
+                {(scopedRemoval || deletable) && <StaffRowActions name={name} removalActions={<>
+                  {scopedRemoval}
+                  {deletable && !ctx && <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
+                    size="sm" triggerVariant="ghost" pendingLabel="Revoking…" confirmationEmail={deletable} action={revokeSuperAdmin.bind(null,row.member_id)}
+                    description={<><bdi>{name}</bdi> will lose platform-wide access. They’ll become a Member in each workspace. Ownership and sign-in stay intact.</>}/>}
+                  {deletable && <RecordRemovalDialog label="Delete account" accessibleLabel={(ctx?'Delete':'Permanently delete')+' account for '+name}
+                    size="sm" pendingLabel="Deleting…" confirmationEmail={deletable} action={removePlatformUser.bind(null,wid,row.member_id)}
+                    description={ctx
+                      ? <>Permanently delete the sign-in and profile for <strong><bdi>{name}</bdi></strong>? Shared work is kept, but personal time entries and completion history are removed. Transfer sole ownership before deletion.</>
+                      : <>Permanently delete <bdi>{name}</bdi>’s sign-in and personal account, including personal time entries and completion history? Transfer any sole ownership before deleting.</>}/>}
+                </>}>
+                  {scopedRemoval && actualRoles.get(row.member_id)!=='owner' && row.member_role!=='super_admin' &&
+                    <Link href={'/w/'+wid+'/settings/team?access='+row.member_id}><ShieldCheck size={16} aria-hidden="true"/>Permission groups</Link>}
+                </StaffRowActions>}
               </div>}
             </li>
           })}
@@ -206,9 +198,9 @@ export default async function PlatformUsers({searchParams}:{
       <section className={styles.directory} aria-labelledby="platform-invitations">
         <header className={styles.directoryHeader}><h2 id="platform-invitations">Super Admin invitations</h2></header>
         {pending?.error ? <p className={styles.empty} role="status">Invitation history is unavailable.</p> :
-          recentInvitations.length ? <ul className={styles.list}>{recentInvitations.map(invite=>
+          recentInvitations.length ? <ul className={styles.list+' '+styles.accounts}>{recentInvitations.map(invite=>
             <li className={styles.userRow} key={invitationRowKey(invite)}>
-              <div className={styles.userIdentity}><strong><bdi>{invite.display_name || invite.email}</bdi></strong>
+              <div><strong><bdi>{invite.display_name || invite.email}</bdi></strong>
                 <small><bdi>{invite.email}</bdi></small><small>Invited by <bdi>{invite.inviter_name}</bdi></small></div>
               <div className={styles.userAccess}><strong><bdi>{invite.workspace_name}</bdi></strong>
                 <small className="capitalize">{invite.status}</small>
@@ -218,8 +210,8 @@ export default async function PlatformUsers({searchParams}:{
       </section>
       {unfinished?.data?.length ? <section className={styles.directory} aria-labelledby="unfinished-invitation-accounts">
         <header className={styles.directoryHeader}><h2 id="unfinished-invitation-accounts">Pending setup accounts</h2></header>
-        <ul className={styles.list}>{unfinished.data.map(account=><li className={styles.userRow} key={account.invitation_id}>
-          <div className={styles.userIdentity}><strong><bdi>{account.email}</bdi></strong>
+        <ul className={styles.list+' '+styles.accounts}>{unfinished.data.map(account=><li className={styles.userRow} key={account.invitation_id}>
+          <div><strong><bdi>{account.email}</bdi></strong>
             <small><bdi>{account.workspace_name}</bdi></small></div>
           <div className={styles.userAccess}><strong>Email verification pending</strong></div>
           <div className={styles.userActions}>
@@ -233,9 +225,9 @@ export default async function PlatformUsers({searchParams}:{
       <section className={styles.directory} aria-labelledby="recoverable-accounts" id="recoverable">
         <header className={styles.directoryHeader}><h2 id="recoverable-accounts">Removed and unassigned accounts</h2></header>
         {recoverable?.error ? <p className={styles.empty} role="status">Recoverable accounts are unavailable.</p> :
-          recoverable?.data.length ? <ul className={styles.list}>{recoverable.data.map(account=>
+          recoverable?.data.length ? <ul className={styles.list+' '+styles.accounts}>{recoverable.data.map(account=>
             <li className={styles.userRow} key={account.member_id}>
-              <div className={styles.userIdentity}><strong><bdi>{account.display_name || account.email}</bdi></strong><small><bdi>{account.email}</bdi></small></div>
+              <div><strong><bdi>{account.display_name || account.email}</bdi></strong><small><bdi>{account.email}</bdi></small></div>
               <div className={styles.userAccess}><strong>{account.has_workspace?'Has workspace access':'No workspace access'}</strong>
                 {account.workspace_name && <small>Removed from <bdi>{account.workspace_name}</bdi>
                   {account.removed_at && <> on <time dateTime={account.removed_at}>{formatPortalTime(account.removed_at)}</time></>}</small>}</div>

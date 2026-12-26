@@ -273,7 +273,7 @@ export async function ClientAccounts({ctx,query}: {ctx:Context;query:DirectoryQu
               aria-label={(canEdit?'Manage assignments for ':'View assignments for ')+row.name}
               href={path+'?'+new URLSearchParams({...filters.params,account:row.id})}><Users aria-hidden="true"/>Assignments</Link>}
             {canEdit && <AccountEditor key={JSON.stringify([row.name,row.group,row.archived])} wid={wid} row={row} groups={groups}/>}
-            {canDelete && <DeleteRecordDialog kind="account" name={row.name} description="Archive accounts with linked work from Edit to keep their history."
+            {canDelete && <DeleteRecordDialog kind="account" name={row.name} size="icon" description="Archive accounts with linked work from Edit to keep their history."
               action={deleteDirectoryRecord.bind(null,wid,'account',row.id)}/>}
           </div></td>
         </tr>)}</tbody>

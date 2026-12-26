@@ -68,6 +68,7 @@
   align-items: center;
   gap: .4rem;
   padding: .1rem .15rem;
+  white-space: nowrap;
   font-weight: 620;
   font-size: .825rem;
 }
@@ -156,11 +157,11 @@
     grid-column: 1 / -1;
   }
 
-  .filterActions {
-    justify-content: end;
+  .filterActions > :first-child:not(a, button) {
+    flex: 1 1 9rem;
   }
 
-  .filters:has(.filterActions > a) {
+  .filters {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -10,7 +10,9 @@ import type { requireWorkspace } from '@/modules/workspace/session'
 import { socialStatus, type Provider, type SocialAccount } from './social-contracts'
 import { field, numberAt, observationWindow, reportRows } from './social-math'
 import { chooseCompanyAccount, manageCompanyAccount } from './actions'
-import { SocialTrend } from './social-trend'
+import { PlatformTrend, SocialTrend } from './social-trend'
+import { ChevronDown, TrendingDown, TrendingUp } from 'lucide-react'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import styles from './portfolio.module.css'
 
 const networks={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',meta_ads:'Meta ads'}
@@ -72,19 +74,20 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
   const provider=selected.provider
   const paid=provider==='meta_ads'
   const data=open.saved
-  const {trendFor,history,current,previous,top,rank,observed,previousObserved}=open.report
+  const {trendFor,previousFor,history,current,previous,top,rank,observed,previousObserved}=open.report
   const measured=metricKeys[provider].filter(key=>trendFor(key).some(point=>point.value!==null))
   const missing=metricKeys[provider].filter(key=>!measured.includes(key))
   const series=measured.map(key=>({
     label:paid?'Rolling 30-day '+labels[key]:labels[key],
     value:display(numberAt(current?.metrics,key)),
     note:compared(open.report,key),
-    points:trendFor(key),
+    points:trendFor(key).map((point,i)=>({...point,before:previousFor(key)[i].value})),
   }))
 
   const columns=paid?['clicks','impressions','spend','ctr','cpc','cpm']:provider==='facebook'?
     ['likes','comments','shares']:['views','likes','comments','shares',...(provider==='instagram'?['saves']:[])]
   const metrics=current?.metrics
+  const highest=Math.max(...top.map(post=>numberAt(post,rank) ?? 0))
   const imported=field(metrics,'source')==='meta_daily_metrics'
   const countries=field(metrics,'countries')
   const conversions=field(metrics,'conversions')
@@ -96,20 +99,24 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
         {platforms.map(({account,saved,report})=>{
           const key=account.provider==='meta_ads' ? 'spend' : 'followers'
           const value=numberAt(report.current?.metrics,key)
+          const difference=report.delta(key)
+          const Direction=difference && difference>0 ? TrendingUp : TrendingDown
           return <Link key={account.provider} prefetch={false} aria-current={account===selected?'page':undefined}
             href={href+'?account='+account.id+'&days='+range.size+'&asOf='+range.end}>
             <span>{networks[account.provider]}</span>
             {value===null ? <small>{saved.error ? 'Could not load' : 'No data in this window'}</small> : <>
               <strong>{number.format(value)} <span>{labels[key].toLowerCase()}</span></strong>
-              <small>{compared(report,key) ?? 'No earlier period to compare'}</small>
+              <small>{!!difference && <Direction size={14} aria-hidden="true"/>}{compared(report,key) ?? 'No earlier period to compare'}</small>
+              <PlatformTrend points={report.points}/>
             </>}
           </Link>
         })}
       </nav>
       <form action={href} className={styles.filters} aria-label="Account and dates">
-        <FormSelect name="account" label="Company account" defaultValue={selected.id} options={mapped.map(row=>({
-          value:row.id,label:(row.demo?'Demo · ':'')+networks[row.provider]+' · '+row.display_name,
-        }))}/>
+        {mapped.length===platforms.length ? <input type="hidden" name="account" value={selected.id}/>
+          : <FormSelect name="account" label="Company account" defaultValue={selected.id} options={mapped.map(row=>({
+          value:row.id,label:networks[row.provider]+': '+row.display_name+(row.demo?' (demo)':''),
+        }))}/>}
         <FormSelect name="days" label="Observation window" defaultValue={String(range.size)}
           options={['7','30','90'].map(value=>({value,label:value+' days'}))}/>
         <DatePickerField label="Through" name="asOf" defaultValue={range.end} max={range.today} min="2010-01-01"/>
@@ -125,7 +132,7 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
           <p className={styles.sync}>
             {selected.last_success_at && <span>Last sync <time dateTime={selected.last_success_at}>{formatPortalTime(selected.last_success_at)}</time> Cairo</span>}
             {current && !data.error && <span>{observed} of {range.size} days observed</span>}
-            {paid && current && <span>Rolling 30 days · {String(field(metrics,'currency')??'Currency unavailable')}</span>}
+            {paid && current && <span>Rolling 30 days, {String(field(metrics,'currency')??'currency unavailable')}</span>}
           </p>
         </div>
         {canManage && !selected.demo && <form action={manageCompanyAccount.bind(null,wid,selected.id)} className={styles.connectionActions}>
@@ -142,35 +149,44 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
       </header>
       {data.error ? <Empty title="Snapshots could not load">Try again later.</Empty> :
         !current ? <Empty title="No observations for this period">Choose another date or wait for a successful refresh.</Empty> : <>
+        <div className={styles.board}>
+        <div>
         <SocialTrend series={series} key={selected.id}/>
         {series.length>0 && missing.length>0 && <p className={styles.socialNote}>
           {networks[provider]} did not report {new Intl.ListFormat('en').format(missing.map(key=>labels[key]))} in this window.</p>}
-        <header className="panel-header border-t"><div>
-          <h3>{paid?'Campaigns and ads':'Top content'} by {provider==='facebook'?'reactions':labels[rank].toLowerCase()}</h3>
+        </div>
+        <section aria-labelledby="top-content" className={styles.content}>
+        <header className="panel-header"><div>
+          <h3 id="top-content">{paid?'Campaigns and ads':'Top content'} by {provider==='facebook'?'reactions':labels[rank].toLowerCase()}</h3>
           <p>{paid?'Rolling 30-day ad performance.':'Lifetime counts for sampled posts published during this window.'}</p>
         </div></header>
         {top.length ? <div className={styles.accountTableRegion} role="region" aria-label="Company content performance" tabIndex={0}>
-          <table className={styles.contentTable}><thead><tr><th scope="col">{paid?'Campaign / ad':'Post'}</th>
-            {columns.map(key=><th key={key} scope="col">{key==='likes'&&provider==='facebook'?'Reactions':labels[key]}</th>)}</tr></thead>
-            <tbody>{top.map(post=><tr key={String(field(post,'id'))}>
-              <th scope="row"><bdi>{String(field(post,'title'))}</bdi></th>
-              {columns.map(key=><td key={key}>{display(numberAt(post,key))}</td>)}
-            </tr>)}</tbody></table>
+          <Table className={styles.contentTable}><TableHeader><TableRow><TableHead scope="col">{paid?'Campaign / ad':'Post'}</TableHead>
+            {columns.map(key=><TableHead key={key} scope="col">{key==='likes'&&provider==='facebook'?'Reactions':labels[key]}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>{top.map(post=><TableRow key={String(field(post,'id'))}>
+              <th scope="row"><bdi>{String(field(post,'title'))}</bdi>
+                <span aria-hidden="true" className={styles.contentBar} style={{inlineSize:highest ? (numberAt(post,rank) ?? 0)/highest*100+'%' : 0}}/></th>
+              {columns.map(key=><TableCell key={key}>{display(numberAt(post,key))}</TableCell>)}
+            </TableRow>)}</TableBody></Table>
         </div> : <p className={styles.socialNote}>No matching content in this observation.</p>}
+        </section>
+        </div>
         {history && <SocialTrend series={[history]} history/>}
         <footer className={styles.method}>
           <p className={styles.socialNote}>Observed {formatPortalTime(current.observed_at)} Cairo.
             {previous?' Changes since '+formatPortalDate(previous.day)+' in the previous period.':' No observation in the previous period.'}</p>
           <p className={styles.socialNote}>{previousObserved} of {range.size} days observed in the previous period.
             {paid?' Trends include only observations in the current account currency.':''}</p>
-          {imported ? <p className={styles.socialNote}>Imported from saved Meta observations. Only measured account totals are available.</p> : paid ? <p className={styles.socialNote}>Paid delivery · {String(field(metrics,'currency')??'Currency unavailable')} ·
+          <details><summary>About these figures <ChevronDown size={15} aria-hidden="true"/></summary>
+          {imported ? <p className={styles.socialNote}>Imported from saved Meta observations. Only measured account totals are available.</p> : paid ? <p className={styles.socialNote}>Paid delivery in {String(field(metrics,'currency')??'an unavailable currency')},
             {' '}{String(field(metrics,'start')??'')} – {String(field(metrics,'end')??'')} in the ad account’s timezone.</p> :
             provider!=='tiktok' && <p className={styles.socialNote}>Followers and posts are totals. Other figures cover one provider day
               {typeof periodEnd==='string'?' ending '+periodEnd:''} and may include promoted distribution.</p>}
-        {Array.isArray(countries) && countries.length>0 && <p className={styles.socialNote}>Follower countries · last 30 days · {countries.map(row=>
-          String(field(row,'country'))+' '+display(numberAt(row,'followers'))).join(' · ')}</p>}
-        {paid && <p className={styles.socialNote}>Conversions by type · {Array.isArray(conversions)&&conversions.length>0?conversions.map(row=>
-          String(field(row,'type'))+' '+display(numberAt(row,'count'))).join(' · '):'Unavailable'}</p>}
+        {Array.isArray(countries) && countries.length>0 && <p className={styles.socialNote}>Follower countries in the last 30 days: {countries.map(row=>
+          String(field(row,'country'))+' '+display(numberAt(row,'followers'))).join(', ')}</p>}
+        {paid && <p className={styles.socialNote}>Conversions by type: {Array.isArray(conversions)&&conversions.length>0?conversions.map(row=>
+          String(field(row,'type'))+' '+display(numberAt(row,'count'))).join(', '):'Unavailable'}</p>}
+          </details>
         </footer>
       </>}
     </section>

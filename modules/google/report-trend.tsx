@@ -2,7 +2,7 @@
 
 import { trendCurve } from "@/lib/trend-curve";
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, TrendingDown, TrendingUp } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { Empty } from "@/components/fields";
 import {
@@ -47,9 +47,12 @@ function HeadlineMetrics({
   selected: GoogleMetric;
   onSelect: (metric: GoogleMetric) => void;
 }) {
+  const reported = (metric: GoogleMetric) => current.totals?.[metric] != null || previous?.totals?.[metric] != null;
+  const missing = headlineGroups[source].flatMap(group => group.metrics).filter(metric => !reported(metric));
+  const groups = headlineGroups[source].map(group => ({ ...group, metrics: group.metrics.filter(reported) }))
+    .filter(group => group.metrics.length);
   return <section className={"panel " + styles.metrics} aria-label="Headline metrics">
-    <p className={styles.measureHint}>Select a measure to see its daily trend</p>
-    {headlineGroups[source].map(group => <div key={group.title} role="group" aria-label={group.title}>
+    {groups.map(group => <div key={group.title} role="group" aria-label={group.title}>
       <h3>{group.title}</h3>
       <div className={styles.metricRow}>
         {group.metrics.map(metric => {
@@ -58,6 +61,7 @@ function HeadlineMetrics({
           const unit = googleMetricUnit(metric, currency);
           const change = current.complete && previous?.complete && value != null && prior != null
             ? formatGoogleChange(metric, value, prior) : null;
+          const Direction = value != null && prior != null && value > prior ? TrendingUp : TrendingDown;
           return <button type="button" key={metric} className={styles.metric}
             aria-pressed={selected === metric} aria-controls="google-trend"
             onClick={() => onSelect(metric)}>
@@ -68,16 +72,19 @@ function HeadlineMetrics({
               {value != null && unit === "Multiple" && "×"}
             </span>
             {unit === "Currency unavailable" && <span className={styles.metricCompare}>{unit}</span>}
+            {change && change !== "Previous value was zero" && <span className={styles.metricChange}>
+              {value !== prior && <Direction size={14} aria-hidden="true"/>}{value === prior ? "No change" : change}
+            </span>}
             {prior != null && <span className={styles.metricCompare}>
               Previous <bdi><MetricReading metric={metric} value={prior} currency={currency}/></bdi>
-            </span>}
-            {change && change !== "Previous value was zero" && <span className={styles.metricChange}>
-              {change}
             </span>}
           </button>
         })}
       </div>
     </div>)}
+    {missing.length > 0 && <p className={styles.missing}>
+      Not reported for these dates: {missing.map(metric => googleMetricLabels[metric]).join(", ")}.
+    </p>}
   </section>
 }
 
@@ -172,7 +179,7 @@ export function GoogleReportTrend({
             <LineChart
               accessibilityLayer
               data={data}
-              margin={{ top: 12, right: 16, left: 0, bottom: 4 }}
+              margin={{ top: 12, right: 24, left: 0, bottom: 4 }}
             >
               <CartesianGrid
                 vertical={false}
@@ -184,7 +191,7 @@ export function GoogleReportTrend({
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
-                minTickGap={20}
+                minTickGap={28}
               />
               <YAxis
                 width={49}

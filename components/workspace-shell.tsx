@@ -10,7 +10,7 @@ import {
   Sparkles, BellRing, Inbox, MessagesSquare, Radio, ScanSearch, Settings, Share2, Target, Telescope, Workflow,
   FileUp, GitBranch, ListFilterPlus, CopyCheck, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
   Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, LogOut, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
-  CalendarCheck, ClipboardCheck, ListChecks, Columns3, Handshake, FileChartColumn, UsersRound, Shield, Eye, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, type LucideIcon,
+  CalendarCheck, ClipboardCheck, ListChecks, Columns3, Handshake, FileChartColumn, UsersRound, Shield, Eye, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, type LucideIcon,
 } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
@@ -18,7 +18,7 @@ import { ThemePreference } from '@/components/theme-preference'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { buttonVariants } from '@/components/ui/button'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset,
@@ -135,6 +135,8 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
 }) {
   const { isMobile, state, setOpenMobile } = useSidebar()
   const compact = !isMobile && state === 'collapsed'
+  const {open:flyoutOpen, setOpen:setFlyoutOpen, popup} = useSidebarMenu()
+  const [flyout, setFlyout] = useState<Section>()
   const [expanded, setExpanded] = useState<Section | undefined>(() =>
     workspaceSections.find(group => group.items.some(item => item === active))?.label)
   const nav = useRef<HTMLElement>(null)
@@ -159,9 +161,26 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
           const foldable = items.length > 1
           const open = !foldable || expanded === label
           const menuId = 'workspace-nav-' + items[0]
+          // The closed sidebar has no room for page names, so each section opens a labelled menu beside its icon.
+          if (compact && foldable) return <DropdownMenu key={label} modal={false} open={flyoutOpen && flyout === label}
+            onOpenChange={next => { setFlyout(label); setFlyoutOpen(next) }}>
+            <DropdownMenuTrigger openOnHover delay={80} aria-label={label} className="workspace-rail-button"
+              data-active={items.some(item => item === active) || undefined}><GroupIcon aria-hidden="true"/></DropdownMenuTrigger>
+            <DropdownMenuContent ref={popup} side="right" align="start" positionMethod="fixed" className="workspace-flyout">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="menu-caption">{label}</DropdownMenuLabel>
+                {items.map(id => {
+                  const Icon = icons[id]
+                  return <DropdownMenuLink key={id} className="menu-item" render={
+                    <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-current={id===active?'page':undefined}/>
+                  }><Icon size={16} aria-hidden="true"/><span className="menu-item-label">{workspaceViewName(id,role,features)}</span></DropdownMenuLink>
+                })}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           return <div key={label} className="workspace-nav-section">
             {foldable && <SidebarMenuButton type="button" className="workspace-nav-button workspace-nav-toggle"
-              aria-label={label} aria-expanded={open} aria-controls={menuId} tooltip={compact ? label : undefined}
+              aria-label={label} aria-expanded={open} aria-controls={menuId}
               onClick={event => {
                 const trigger = event.currentTarget
                 setExpanded(open ? undefined : label)
@@ -233,6 +252,29 @@ function WorkspaceToggle() {
   return <SidebarTrigger className="workspace-trigger" aria-label={expanded ? 'Close workspace navigation' : 'Open workspace navigation'} aria-expanded={expanded}/>
 }
 
+// The first four a person can open sit under the thumb on a phone. The rest stay in the menu.
+const phoneTabs = [
+  ['overview','Overview'], ['tasks','Tasks'], ['crmLeads','Leads'], ['listening','Listening'], ['portfolio','Portfolio'],
+  ['googleReports','Google'], ['time','Time'], ['crmReports','Sales'],
+] as const
+
+function PhoneTabs({ workspace, active, role, features, googleReports, crm }: {
+  workspace: string; active: WorkspaceView | undefined; role: Role; features: readonly WorkspaceFeature[]; googleReports: boolean; crm: readonly CrmPage[]
+}) {
+  const { openMobile, setOpenMobile } = useSidebar()
+  return <nav className="phone-tabs" aria-label="Main pages">
+    {phoneTabs.filter(([id]) => canOpenWorkspaceView(id,role,features,googleReports,crm)).slice(0,4).map(([id,label]) => {
+      const Icon = icons[id]
+      return <Link key={id} href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-current={id===active?'page':undefined}>
+        <Icon size={20} aria-hidden="true"/>{label}
+      </Link>
+    })}
+    <button type="button" aria-label="Open workspace navigation menu" aria-expanded={openMobile} onClick={()=>setOpenMobile(true)}>
+      <Menu size={20} aria-hidden="true"/>Menu
+    </button>
+  </nav>
+}
+
 function WorkspaceHome({ path }: { path: string }) {
   const { setOpenMobile } = useSidebar()
   return <Link href={path} className="workspace-brand" aria-label="Marketing Portal overview" onClick={()=>setOpenMobile(false)}><Brand/></Link>
@@ -302,6 +344,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
         </aside>}
         {children}
       </div></div>
+      <PhoneTabs workspace={workspace.id} active={active} role={role} features={features} googleReports={googleReports} crm={crm}/>
     </SidebarInset>
   </SidebarProvider>
 }

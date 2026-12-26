@@ -149,7 +149,8 @@ test('platform header renders once, refreshes on personal Realtime, deduplicates
     realtime.disconnect(userId)
     await page.getByRole('button',{name:'Notifications, 2 unread'}).waitFor({timeout:12000})
     assert.equal(personal().length,1,'reconnect must restore exactly one personal subscription')
-    await page.getByRole('button',{name:'Sign out',exact:true}).click()
+    await page.getByRole('button',{name:/^Account menu/}).click()
+    await page.getByRole('menuitem',{name:'Sign out',exact:true}).click()
     await page.waitForURL(url=>url.pathname==='/login')
     unread=0
     latest=null

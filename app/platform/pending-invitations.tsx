@@ -42,7 +42,7 @@ export async function PendingInvitations({query,page,workspaces}:{
           {value:'all',label:'All statuses'},{value:'pending',label:'Pending'},
           {value:'expired',label:'Expired'},{value:'failed',label:'Delivery failed'},
         ]}/>
-      <Button className="min-h-9" type="submit">Filter invitations</Button>
+      <Button size="lg" variant="secondary" type="submit">Filter invitations</Button>
     </form>
     {error ? <p className={styles.empty} role="alert">Invitations are temporarily unavailable.</p> :
       <PendingList key={href(page)} rows={rows.slice(0,15)} filtered={!!(search || wid || stage!=='all' || page>1)}/>}

@@ -118,7 +118,7 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
     <div className={styles.historyHeading}>
       <h1>Notifications</h1>
       <p>Updates from the last 30 days, in Cairo time.</p>
-      <div className="ms-auto flex items-center gap-2">
+      <div className="flex items-center gap-2 sm:ms-auto">
         {filtered && <Link className="quiet-link" href={base}>Clear filters</Link>}
         {preferences}
       </div>

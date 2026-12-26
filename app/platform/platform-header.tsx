@@ -1,0 +1,56 @@
+'use client'
+
+import Link from 'next/link'
+import { Box, Building2, ChevronDown, KeyRound, List, LogOut, ShieldCheck } from 'lucide-react'
+import { signOut } from '@/app/auth/actions'
+import { Brand } from '@/components/brand'
+import { ThemePreference } from '@/components/theme-preference'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { NotificationCenter } from '@/modules/notifications/notification-center'
+import { SearchPalette } from '@/modules/search/search-palette'
+import styles from './platform.module.css'
+
+const pages=[
+  {id:'workspaces',href:'/platform',label:'Workspaces',icon:Building2},
+  {id:'users',href:'/platform/users',label:'Super Admins',icon:ShieldCheck},
+  {id:'logs',href:'/platform/logs',label:'User logs',icon:List},
+] as const
+
+export function PlatformHeader({viewer,email,superAdmin,current,workspace}:{
+  viewer:string;email:string;superAdmin:boolean;current?:typeof pages[number]['id'];workspace?:string
+}) {
+  return <header className={styles.header}>
+    <div className={styles.bar}>
+      <Link href="/platform" aria-label="Platform home"><Brand/></Link>
+      <div className={styles.barActions}>
+        <SearchPalette key={'search:'+viewer+':'+(workspace??'platform')} workspace={workspace}/>
+        <NotificationCenter key={'notifications:'+viewer} viewerId={viewer}/>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger className={styles.accountTrigger} aria-label="Account menu">
+            <span className="workspace-initial" aria-hidden="true" data-initial={email.slice(0,1).toUpperCase()}/>
+            <ChevronDown size={15} aria-hidden="true"/>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="account-popup">
+            <div className="menu-identity"><strong><bdi>{email}</bdi></strong><span>{superAdmin?'Super Admin':'Workspace Admin'}</span></div>
+            <DropdownMenuSeparator className="menu-divider"/>
+            <DropdownMenuLink className="menu-item" render={<Link href="/settings/account/password?from=platform"/>}>
+              <KeyRound size={17} aria-hidden="true"/>Change password</DropdownMenuLink>
+            <DropdownMenuLink className="menu-item" render={<Link href="/settings/demo?from=platform"/>}>
+              <Box size={17} aria-hidden="true"/>Demo workspace</DropdownMenuLink>
+            <DropdownMenuSeparator className="menu-divider"/>
+            <ThemePreference/>
+            <DropdownMenuSeparator className="menu-divider"/>
+            <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut()}>
+              <LogOut size={17} aria-hidden="true"/>Sign out</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+    <nav className={styles.pageTabs} aria-label="Platform pages">
+      {pages.filter(page=>superAdmin || page.id!=='users').map(({id,href,label,icon:Icon})=>
+        <Link key={id} href={href} aria-current={id===current?'page':undefined}><Icon size={16} aria-hidden="true"/>{label}</Link>)}
+    </nav>
+  </header>
+}

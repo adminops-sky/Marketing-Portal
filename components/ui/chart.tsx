@@ -84,7 +84,8 @@ function ChartContainer({
     </ChartContext.Provider>
   )
 
-  if (!pointCount || pointCount <= 14) return plot
+  // A month of points still reads at phone width. Longer ranges scroll.
+  if (!pointCount || pointCount <= 31) return plot
   return <Timeline key={pointCount} label={props["aria-label"] ?? "Chart"} count={pointCount}>{plot}</Timeline>
 }
 
@@ -117,7 +118,7 @@ function Timeline({label,count,children}:{label:string;count:number;children:Rea
         "overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2",
         scrollable && "[&_.recharts-tooltip-wrapper]:transform-[translate(calc(var(--timeline-right)_-_100%),8px)]! [&_.recharts-tooltip-wrapper]:transition-none!"
       )}>
-      <div style={{ minWidth: count * 20 + 64 }}>{children}</div>
+      <div style={{ minWidth: count * 12 + 64 }}>{children}</div>
     </div>
     {scrollable && <div className="flex items-center justify-between gap-2 px-1 pt-1">
       <Button type="button" size="sm" variant="ghost" disabled={edges.start} onClick={()=>shift(-1)}>
