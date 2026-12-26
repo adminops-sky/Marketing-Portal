@@ -57,23 +57,6 @@
   font-size: .825rem;
 }
 
-.pagePicker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .75rem;
-  align-items: end;
-}
-
-.pagePicker > label {
-  flex: 1 1 16rem;
-  max-width: 26rem;
-}
-
-.pagePicker > button {
-  min-height: 2.625rem;
-  border-radius: var(--control-radius);
-}
-
 .disconnect summary {
   display: flex;
   align-items: center;
@@ -230,11 +213,7 @@
   padding: 1.25rem;
 }
 
-.accountHeader p,
-.accountMessage,
-.accountActions p,
-.accountScrollHint,
-.accountMeta {
+.accountHeader p, .accountMessage, .accountActions p {
   color: var(--muted-foreground);
   font-size: .8125rem;
 }
@@ -248,8 +227,7 @@
   border-top: 1px solid var(--border);
 }
 
-.accountTitle,
-.accountLabel {
+.accountTitle {
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -259,14 +237,12 @@
   padding: 1rem 1.25rem;
 }
 
-.accountTitle svg,
-.accountLabel svg {
+.accountTitle svg {
   flex: none;
   color: var(--muted-foreground);
 }
 
-.accountTitle h3,
-.adReport h4 {
+.accountTitle h3 {
   font-size: .875rem;
   font-weight: 600;
 }
@@ -277,45 +253,6 @@
 
 .accountTableRegion:focus-visible {
   outline-offset: -2px;
-}
-
-.accountScrollHint {
-  display: none;
-}
-
-.accountTable :is(th, td) {
-  padding-inline: 1.25rem;
-  vertical-align: middle;
-  font-variant-numeric: tabular-nums;
-}
-
-.accountTable thead th {
-  font-weight: 500;
-}
-
-.accountTable tbody th {
-  min-width: 12rem;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.accountTable :is(th, td):first-child {
-  text-align: start;
-}
-
-.accountTable :is(th, td):nth-child(2),
-.accountTable :is(th, td):nth-child(n + 4) {
-  text-align: end;
-}
-
-.adAccountsTable a[aria-current] {
-  color: var(--primary);
-}
-
-.accountTable small.accountMeta {
-  display: block;
-  margin-top: .25rem;
-  font-weight: 400;
 }
 
 .accountMessage {
@@ -336,38 +273,6 @@
   padding: .75rem 1.25rem;
 }
 
-.adReport {
-  margin: 1rem 1.25rem 1.25rem;
-  border: 1px solid var(--border);
-  border-inline-start: 2px solid var(--primary);
-  padding: 1rem;
-  scroll-margin-top: 5rem;
-}
-
-.adReport p {
-  margin-top: .25rem;
-}
-
-.reportMetrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .75rem;
-  margin: .75rem 0 0;
-}
-
-.reportMetrics dt {
-  color: var(--muted-foreground);
-  font-size: .8125rem;
-}
-
-.reportMetrics dd {
-  margin: .25rem 0 0;
-  font-weight: 500;
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 1080px) {
   .detailGrid {
     grid-template-columns: minmax(0, 1fr);
@@ -382,37 +287,6 @@
 
   .connectionActions {
     grid-column: 1 / -1;
-  }
-
-  .accountScrollHint {
-    display: block;
-    padding: 0 1.25rem .75rem;
-  }
-
-  .adAccountsTable {
-    table-layout: fixed;
-  }
-
-  .adAccountsTable :is(th, td) {
-    padding-inline: .75rem;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .adAccountsTable th:first-child {
-    width: 45%;
-  }
-
-  .adAccountsTable th:nth-child(2) {
-    width: 22%;
-  }
-
-  .adAccountsTable a {
-    display: inline;
-  }
-
-  .reportMetrics {
-    grid-template-columns: 1fr;
   }
 
   .snapshots :is(td, th) {

@@ -4,7 +4,7 @@ import type { WorkspaceFeature } from '../workspace/features.ts'
 import type { CrmPage } from '../crm/pages.ts'
 import { canOpenWorkspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type WorkspaceView } from '../workspace/navigation.ts'
 
-export const searchKinds = ['feature','task','client','project'] as const
+const searchKinds = ['feature','task','client','project'] as const
 export type SearchKind = typeof searchKinds[number]
 export type SearchResult = { kind:SearchKind;id:string;title:string;href:string;subtitle?:string }
 export type SearchPage = { results:SearchResult[];nextCursor?:string;partial?:boolean }

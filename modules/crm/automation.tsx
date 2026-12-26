@@ -1,11 +1,12 @@
 import { revalidatePath } from 'next/cache'
+import { LoadFailure } from '@/components/load-failure'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { AutomationForm } from './automation-form'
 
 export async function Automation({ wid }: { wid:string }) {
   const {db} = await requireWorkspace(wid)
   const {data,error} = await db.rpc('crm_automation',{wid,cmd:{kind:'read'}})
-  if (error || !data) return <p role="alert">Could not load follow-up settings. Refresh to check your access.</p>
+  if (error || !data) return <LoadFailure what="Follow-up settings" from="CRM automation" error={error}/>
 
   async function submitAction(cmd:Record<string,unknown>) {
     'use server'

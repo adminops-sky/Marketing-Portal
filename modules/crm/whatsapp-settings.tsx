@@ -1,3 +1,4 @@
+import { LoadFailure } from '@/components/load-failure'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { approvedNumbers } from './meta-connections'
 import { WhatsAppControls } from './whatsapp-controls'
@@ -16,7 +17,7 @@ export type WhatsAppData = {
 export async function WhatsappSettings({wid}:{wid:string}) {
   const {db}=await requireWorkspace(wid)
   const [{data,error},meta]=await Promise.all([db.rpc('crm_wa',{wid,cmd:{kind:'data'}}),db.rpc('crm_meta_status',{wid})])
-  if (error || !data || !meta.data) return <p role="alert">WhatsApp settings unavailable. Check your access.</p>
+  if (error || !data || !meta.data) return <LoadFailure what="WhatsApp settings" from="CRM WhatsApp" error={error ?? meta.error}/>
   let numbers:WhatsAppData['numbers']
   try {
     numbers=approvedNumbers(wid,meta.data).map(id=>({

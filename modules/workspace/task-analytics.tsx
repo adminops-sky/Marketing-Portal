@@ -140,7 +140,7 @@ export async function TaskAnalytics({members, assignments, filters, showTime, to
               <td role="cell" className={styles.taskStatus}><TaskStatus status={row.status} variant="label"/></td>
               <td role="cell" className={styles.taskAssignee}>
                 <span className={styles.mobileLabel} aria-hidden="true">Assigned to</span>
-                {member?.href ? <Link className="quiet-link" href={member.href}><bdi>{member.name}</bdi></Link>
+                {member?.href ? <Link className="name-link" href={member.href}><bdi>{member.name}</bdi></Link>
                   : <bdi>{member?.name ?? 'Workspace member'}</bdi>}
                 {member?.title && <small><bdi>{member.title}</bdi></small>}
               </td>

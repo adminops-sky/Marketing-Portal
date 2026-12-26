@@ -194,15 +194,15 @@ export function TaskProgressBars({label, data, limited}: {
   const maximum = Math.max(...data.map(row => row.finished + row.remaining));
   function axisLabel(name: string) {
     const chars = Array.from(name);
-    if (chars.length <= 12) return name;
-    const prefix = chars.slice(0, 11).join("");
+    if (chars.length <= 18) return name;
+    const prefix = chars.slice(0, 17).join("");
     // Client branches often share a brand prefix. Keep the distinguishing end.
     if (data.some(row => row.name !== name && row.name.startsWith(prefix))) {
       const branch = name.split(" · ").at(-1)?.trim();
-      if (branch && branch.length <= 12 && !data.some(row => row.name !== name && row.name.endsWith(branch))) {
+      if (branch && branch.length <= 18 && /\p{L}/u.test(branch) && !data.some(row => row.name !== name && row.name.endsWith(branch))) {
         return branch;
       }
-      return "…" + chars.slice(-11).join("").trimStart();
+      return "…" + chars.slice(-17).join("").trimStart();
     }
     return prefix + "…";
   }
@@ -224,7 +224,7 @@ export function TaskProgressBars({label, data, limited}: {
         <CartesianGrid horizontal={false} stroke="var(--line)"/>
         <XAxis type="number" axisLine={false} tickLine={false} allowDecimals={false}
           tickCount={Math.min(5, maximum + 1)} tickFormatter={n=>compact.format(n)}/>
-        <YAxis type="category" dataKey="name" interval={0} width={100}
+        <YAxis type="category" dataKey="name" interval={0} width={132}
           tickLine={false} axisLine={false} tickFormatter={axisLabel}/>
         <ChartTooltip content={<ChartTooltipContent/>} isAnimationActive={false}/>
         <Bar stackId="tasks" dataKey="finished" fill="var(--task-chart-finished)" stroke="var(--surface)" isAnimationActive={false}/>

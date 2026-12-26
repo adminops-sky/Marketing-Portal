@@ -1,3 +1,4 @@
+import { DatePickerField } from '@/components/ui/date-picker'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { Field } from '@/components/fields'
@@ -49,7 +50,7 @@ export async function WorkingHours({ctx,query,today}:{
       <form className={styles.timeFilters} action={workspaceViewPath(wid,'time')+'#working-hours'}>
         <FormSelect name="hoursPeriod" label="Report by" defaultValue={unit}
           options={[{value:'week',label:'Week'},{value:'month',label:'Month'},{value:'year',label:'Year'}]}/>
-        <Field label="Date in period"><Input name="hoursDate" type="date" defaultValue={anchor} required min="1900-01-01" max="9998-12-31"/></Field>
+        <DatePickerField label="Date in period" name="hoursDate" defaultValue={anchor} required min="1900-01-01" max="9998-12-31"/>
         <FormSelect name="days" label="Include" defaultValue={scheduled?'working':'all'}
           options={[{value:'all',label:'All days'},{value:'working',label:'Working days only'}]}/>
         <Button type="submit" variant="outline" size="lg">Show hours</Button>

@@ -1,5 +1,6 @@
 'use client'
 
+import { DatePickerField } from '@/components/ui/date-picker'
 import { CrmSummary } from './disclosure'
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
@@ -257,7 +258,7 @@ function Progress(props:Existing & {wid:string}) {
         <label>Deal value<input type="number" min="0" step="0.01" required name="value" defaultValue={lead.deal?.value}/></label>
         <label>Currency<input required name="currency" pattern="[A-Z]{3}" defaultValue={lead.deal?.currency ?? 'EGP'}/></label>
       </div>
-      <label>Expected close<input type="date" name="expected" defaultValue={lead.deal?.expected}/></label>
+      <DatePickerField label="Expected close" name="expected" defaultValue={lead.deal?.expected}/>
       <div className={s.actions}><Button type="submit" variant="outline" value="deal">Save deal</Button>
         {(lead.qualified_at || (['manual','criteria'].includes(method) && !incomplete.length)) && <Button type="submit" value="won">Mark won</Button>}</div>
     </form>}

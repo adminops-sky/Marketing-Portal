@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useActionState, useState } from 'react'
-import { ChartNoAxesCombined, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
@@ -33,10 +33,9 @@ export function ManagementAdvisor({workspace,query,canConfigure}:Props) {
     result:await generateManagementAdvice(workspace,query), revision,
   }),null)
   const result = advice?.revision===revision ? advice.result : null
-  return <section className="panel" aria-labelledby="management-advisor-heading">
+  return <section className="panel" aria-label="AI management advisor">
     <header className={'panel-header ' + styles.advisorHeader}>
       <div>
-        <h2 id="management-advisor-heading"><ChartNoAxesCombined size={18} aria-hidden="true"/>AI management advisor</h2>
         <p>Review up to three actions based on the selected period and your team access.</p>
       </div>
       <div className="flex flex-wrap gap-2">

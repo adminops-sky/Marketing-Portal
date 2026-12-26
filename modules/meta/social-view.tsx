@@ -1,3 +1,4 @@
+import { DatePickerField } from '@/components/ui/date-picker'
 import { ConfirmAction } from '@/modules/workspace/record-controls'
 import 'server-only'
 import Link from 'next/link'
@@ -111,7 +112,7 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
         }))}/>
         <FormSelect name="days" label="Observation window" defaultValue={String(range.size)}
           options={['7','30','90'].map(value=>({value,label:value+' days'}))}/>
-        <label className="field">Through<input name="asOf" type="date" defaultValue={range.end} max={range.today} min="2010-01-01"/></label>
+        <DatePickerField label="Through" name="asOf" defaultValue={range.end} max={range.today} min="2010-01-01"/>
         <Submit>Apply</Submit>
       </form>
       <header className={styles.portfolioHeader}>

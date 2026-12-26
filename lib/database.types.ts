@@ -1557,7 +1557,7 @@ export type Database = {
         Returns: undefined
       }
       take_password_budget: {
-        Args: { actor_id: string }
+        Args: { actor_id: string; max_requests?: number }
         Returns: boolean
       }
       take_workspace_budget: {

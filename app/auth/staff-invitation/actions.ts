@@ -1,7 +1,7 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { z } from 'zod'
+import { checkAuthForm, type AuthState } from '@/lib/auth-forms'
 import { afterAuthPath, authContinuation, authPagePath, inviteCode, invitePath } from '@/lib/invite-continuation'
 import { currentPortalSession, database } from '@/lib/supabase'
 import { staffEmailCredentials, staffEmailSession, staffInvitationNoticePath, staffInvitationPath } from '@/modules/workspace/staff-invitation'
@@ -49,14 +49,17 @@ export async function verifyStaffInvitation(form: FormData) {
   redirect(invitePath('/join',invite))
 }
 
-export async function setStaffPassword(form: FormData) {
+export async function setStaffPassword(_state: AuthState, form: FormData): Promise<AuthState> {
   const continuation = authContinuation(form.get('invite'), form.get('authorization_id'))
   const { db } = await staffPasswordSetup(continuation)
-  const password = z.string().min(8).max(128).safeParse(form.get('password'))
-  if (!password.success || password.data !== form.get('confirm_password')) {
-    redirect(authPagePath(staffInvitationPath, continuation, 'password'))
+  const { data, state } = checkAuthForm('newPassword', form)
+  if (state) return state
+  const { error } = await db.auth.updateUser({ password: data.password })
+  if (error) {
+    console.error('Invited password was not saved', { code: error.code, status: error.status })
+    return error.code === 'weak_password'
+      ? { fields: { password: 'Choose a stronger password. Try a longer phrase or a password manager.' } }
+      : { message: 'We couldn’t save your password. Try again, or reopen your invitation.' }
   }
-  const { error } = await db.auth.updateUser({ password: password.data })
-  if (error) redirect(authPagePath(staffInvitationPath, continuation, 'save-failed'))
   redirect(afterAuthPath(continuation))
 }

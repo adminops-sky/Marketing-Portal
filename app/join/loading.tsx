@@ -1,1 +1,1 @@
-export { EntrySkeleton as default } from '@/components/entry-skeleton'
+export { default } from '@/app/login/loading'

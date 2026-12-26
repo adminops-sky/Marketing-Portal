@@ -26,7 +26,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
   return <section id="team-performance" className="panel" aria-label="Member results">
     <header className="panel-header flex-wrap items-end gap-3">
       <div>
-        <p>{showTasks && 'Tasks created in ' + period}{showTasks && showTime && ' · '}{showTime && <Link prefetch={false} className="quiet-link" href={hoursHref}>Hours logged in {period} · View targets</Link>}</p>
+        {showTime && <Link prefetch={false} className="quiet-link text-sm" href={hoursHref}>View weekly hour targets</Link>}
       </div>
       {members.length > 0 && <label className="team-member-search">
         <span className="sr-only">Search team by name or title</span>
@@ -40,7 +40,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
         const completion = member.assigned ? Math.round(member.finished * 100 / member.assigned) : 0
         return <li key={member.id} className="grid items-start gap-3 px-4 py-3 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-5 sm:px-5">
           <div className="min-w-0">
-            {member.profile ? <Link prefetch={false} className="quiet-link inline-flex min-h-10 items-center font-semibold wrap-anywhere"
+            {member.profile ? <Link prefetch={false} className="name-link inline-flex min-h-10 items-center wrap-anywhere"
               href={member.profile}><bdi>{member.name}</bdi></Link>
               : <strong className="inline-flex min-h-10 items-center font-semibold wrap-anywhere"><bdi>{member.name}</bdi></strong>}
             <p className="text-xs text-muted-foreground wrap-anywhere">{[...new Set([member.jobTitle,member.role,member.department])].filter(Boolean).join(' · ')}</p>
@@ -74,7 +74,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
       <h3 className="text-sm font-semibold">Nothing recorded in {period}</h3>
       <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-4" aria-label="Members with nothing recorded">
         {quiet.map(member => <li key={member.id} className="min-w-0 py-1.5 text-sm wrap-anywhere">
-          {member.profile ? <Link prefetch={false} className="quiet-link font-semibold" href={member.profile}><bdi>{member.name}</bdi></Link> : <strong className="font-semibold"><bdi>{member.name}</bdi></strong>}
+          {member.profile ? <Link prefetch={false} className="name-link" href={member.profile}><bdi>{member.name}</bdi></Link> : <strong className="font-semibold"><bdi>{member.name}</bdi></strong>}
           <small className="block text-xs text-muted-foreground">{member.jobTitle || member.role}</small>
         </li>)}
       </ul>

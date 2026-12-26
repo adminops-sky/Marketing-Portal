@@ -1,18 +1,20 @@
 'use client'
 
-import { ArrowUpRight, Bell, CalendarClock, ClipboardCheck, Contact, Mail, MailOpen, UserCheck } from 'lucide-react'
+import { CalendarClock, Mail, MailOpen } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
 import { notificationMessage, type NotificationEvent } from './contracts'
+import { areaIcons, defaultIcon } from './notification-icons'
 import styles from './notifications.module.css'
 
-export function NotificationItem({item,saving,onState,onOpen}:{
-  item:NotificationEvent;saving:boolean;onState:(id:string,read:boolean)=>void;onOpen?:()=>void
+/** `workspace` is the one already open: its name and the day stay out of each row in the grouped inbox. */
+export function NotificationItem({item,saving,workspace,grouped=false,onState,onOpen}:{
+  workspace?:string;grouped?:boolean;item:NotificationEvent;saving:boolean;onState:(id:string,read:boolean)=>void;onOpen?:()=>void
 }) {
   const message=notificationMessage(item)
-  const Icon=item.area==='task' ? ClipboardCheck : item.area==='crm' ? Contact :
-    item.area==='time' ? CalendarClock : item.area==='account' || item.area==='invitation' ? UserCheck : Bell
+  const Icon=areaIcons[item.area] ?? defaultIcon
+  const time=formatPortalTime(item.when)
   const date=item.eventDay && ['assigned','meeting','followup','meeting_moved','followup_moved'].includes(item.action) ? formatPortalDate(item.eventDay) : null
   const toggle=(item.read?'Mark as unread':'Mark as read')
   const details=<>
@@ -20,16 +22,20 @@ export function NotificationItem({item,saving,onState,onOpen}:{
     {message.detail && <span className={styles.detail}><bdi>{message.detail}</bdi></span>}
     {date && <span className={styles.deadline}><CalendarClock size={13} aria-hidden="true"/>
       {item.area==='task'?'Due ':'Scheduled for '}{date}</span>}
-    <small>{item.actor && !item.personal && <>by <bdi>{item.actor}</bdi><span aria-hidden="true"> · </span></>}{item.workspaceName && <><bdi>{item.workspaceName}</bdi><span aria-hidden="true"> · </span></>}
-      <time dateTime={item.when}>{formatPortalTime(item.when)}</time></small>
-    {!!item.topics?.length && <small>{item.topics.join(' · ')}</small>}
+    <small className={styles.meta}>
+      {item.actor && !item.personal && <span>by <bdi>{item.actor}</bdi></span>}
+      {item.workspaceName && item.workspace!==workspace && <bdi>{item.workspaceName}</bdi>}
+      {!!item.topics?.length && <span>{item.topics.join(', ')}</span>}
+      {!grouped && <time dateTime={item.when}>{time}</time>}
+    </small>
   </>
   return <li data-unread={!item.read || undefined}>
     <span className={styles.indicator} aria-hidden="true"><Icon size={17}/></span>
     {message.href ? <Link prefetch={false} className={styles.entry} href={message.href} onNavigate={()=>{
       if (!item.read) onState(item.id,true)
       onOpen?.()
-    }}>{details}<ArrowUpRight size={14} aria-hidden="true"/></Link> : <div className={styles.entry}>{details}</div>}
+    }}>{details}</Link> : <div className={styles.entry}>{details}</div>}
+    {grouped && <time className={styles.when} dateTime={item.when} title={time}>{time.split(', ').at(-1)}</time>}
     <Button type="button" variant="ghost" size="icon-sm" disabled={saving}
       title={toggle} aria-label={toggle+' '+message.heading+(message.detail?' · '+message.detail:'')} onClick={()=>onState(item.id,!item.read)}>
       {item.read?<Mail aria-hidden="true"/>:<MailOpen aria-hidden="true"/>}

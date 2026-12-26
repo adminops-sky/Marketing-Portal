@@ -140,6 +140,8 @@ select option:disabled { color:var(--muted-text); }
 :is(input,select,textarea)[aria-invalid=true] { border-color:var(--destructive); }
 small { color:var(--muted-text); }
 .quiet-link { color:var(--primary); font-weight:650; display:inline-flex; align-items:center; gap:.35rem; }
+.name-link { color:var(--text); font-weight:600; }
+.name-link:hover { text-decoration:underline; text-underline-offset:3px; }
 .quiet-link:hover { text-decoration:underline; text-underline-offset:3px; }
 .skip-link { position:fixed; z-index:9; transform:translateY(-200%); top:.5rem; left:.5rem; padding:.6rem; color:var(--text); background:var(--surface); }
 .skip-link:focus { transform:none; }
@@ -250,6 +252,8 @@ thead:first-child th { border-top:0; }
 tbody th { font-weight:650; min-width:110px; }
 tbody th small,tbody th>a { display:block; margin-top:.25rem; font-weight:500; }
 td { color:var(--muted-text); }
+/* A calendar is a grid of buttons, so it keeps its own utility styles instead of the record table ones. */
+[data-slot=calendar] :is(table,thead,th,td) { padding:revert-layer; border:revert-layer; background:revert-layer; color:revert-layer; font:revert-layer; min-width:revert-layer; text-align:revert-layer; }
 .cell-form { display:flex; align-items:center; gap:.4rem; min-width:135px; }
 .cell-form select,.cell-form [data-slot=button] { min-height:2.2rem; }
 .item-panel p { color:var(--muted-text); font-size:.83rem; }

@@ -75,7 +75,6 @@ const optionalText = (max: number) => z.string().trim().max(max).default('')
 const optionalId = z.preprocess(v => v || null, z.uuid().nullable())
 const date = z.preprocess(v => v || null, z.iso.date().nullable())
 export const workspaceName = formText('a workspace name', 100)
-export const loginInput = z.object({ email: z.email().max(254), password: z.string().min(8).max(128) })
 export const projectInput = z.object({ name: formText('a project name', 100), brand: optionalText(100), description: optionalText(2000) })
 export const taskInput = z.object({
   project_id: optionalId, client_account_id: optionalId,

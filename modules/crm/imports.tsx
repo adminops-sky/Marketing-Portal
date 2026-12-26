@@ -1,5 +1,6 @@
 'use client'
 
+import { DatePickerField } from '@/components/ui/date-picker'
 import { saved as confirmSaved, useActionError } from './feedback'
 import { CrmSummary } from './disclosure'
 import { useMemo, useState, useTransition } from 'react'
@@ -83,8 +84,8 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
         <details className={s.disclosure}>
           <CrmSummary>Filter by date or form</CrmSummary>
           <div className={s.grid}>
-            <label>From<input name="from" type="date" /></label>
-            <label>Through<input name="to" type="date" /></label>
+            <DatePickerField label="From" name="from"/>
+            <DatePickerField label="Through" name="to"/>
             <label>Form<input name="form" placeholder="All forms" /></label>
           </div>
         </details>

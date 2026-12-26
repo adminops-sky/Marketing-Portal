@@ -6,7 +6,9 @@ import { canonicalAppOrigin } from '@/lib/config'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
+import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
+import type { LoadError } from '@/lib/load-problem'
 import type { WorkspaceSession } from './access'
 import { crmViews, type CrmPage } from './pages'
 import type { Viewer } from './roles'
@@ -33,12 +35,13 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const wid = workspace.id
   const { label, description } = crmViews[page]
   const heading = <PageHeading title={label} description={description}/>
-  const failure = <p role="alert">CRM records could not be loaded. Refresh to check access.</p>
+  const failure = (...results:({error:LoadError} | null | undefined)[]) =>
+    <>{heading}<LoadFailure what={label} from={'CRM '+page} error={results.find(result=>result?.error)?.error}/></>
   if (page==='crmDeleted' || (page==='crmLeads' && viewer.scope==='none')) {
     if (lead !== undefined) notFound()
     const deleted=page==='crmDeleted'
     const {data,error}=await db.rpc('crm_recycle',{wid,cmd:{kind:deleted?'deleted':'active',term,page:index}})
-    if (error || !data || !('rows' in data)) return failure
+    if (error || !data || !('rows' in data)) return failure({error})
     return <>{deleted ? heading : <PageHeading title="Leads" description="Manage inquiries by reference, source and group. Contact details are hidden for this role."/>}
       <LeadRecovery {...{wid,deleted,term,index,data}} contacts={viewer.permissions.includes('contacts')}/></>
   }
@@ -49,7 +52,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (page==='crmTargets') {
     if (lead !== undefined) notFound()
     const {data,error}=await db.rpc('crm_targets',{wid,cmd:{kind:'data',month:filter.month}})
-    if (error || !data) return failure
+    if (error || !data) return failure({error})
     return <>{heading}<Targets key={data.month} wid={wid} data={data}/></>
   }
   if (page==='crmSocial' || page==='crmReview' || page==='crmWhatsapp' || page==='crmAlerts') {
@@ -60,21 +63,21 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (page === 'crmAccess' || page === 'crmRoles' || page === 'crmVisibility' || page === 'crmHistory') {
     if (lead !== undefined) notFound()
     const settings = await db.rpc('crm_settings', { wid })
-    if (settings.error || !settings.data) return failure
+    if (settings.error || !settings.data) return failure(settings)
     return <>{heading}<CrmSettings wid={wid} user={user} data={settings.data} page={page}/></>
   }
 
   if (lead !== undefined && (typeof lead !== 'string' || !z.uuid().safeParse(lead).success || viewer.scope === 'none')) notFound()
   if (page==='crmAiSettings' || page==='crmAssistant') {
     const settings=await db.rpc('crm_ai',{wid,cmd:{kind:'read'}})
-    if (!settings.data || !('policy' in settings.data)) return failure
+    if (!settings.data || !('policy' in settings.data)) return failure(settings)
     const state=settings.data
     if (page==='crmAiSettings') return <>{heading}<AiSettings key={wid} wid={wid} state={state}
       minimum={providerConfig()?.minimum} canUse={viewer.permissions.includes('ai')}/></>
     const [desk,linked]=state.policy.mode!=='off' && viewer.scope!=='none' && viewer.permissions.includes('contacts')
       ? await Promise.all([db.rpc('crm_find',{wid,section:'crmLeads',filter:{q:term.slice(0,120)},page_index:0}),
         lead ? db.rpc('crm_record',{wid,lead,purpose:'read'}) : null]) : []
-    if (desk?.error || linked?.error) return failure
+    if (desk?.error || linked?.error) return failure(desk,linked)
     const found=desk?.data?.leads ?? []
     const leads=[...(linked?.data && !found.some(l=>l.id===lead) ? [linked.data] : []),...found].filter(l=>!l.legacy && l.contact?.optOut===false).map(l=>({
       id:l.id,label:[l.contact?.name,l.interest].filter(Boolean).join(' · '),
@@ -103,28 +106,31 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   let data = intake?.data as IntakeData | undefined
   if (team && data?.reviews.length && (today || page==='crmApprovals')) {
     const {data:group,error}=await db.from('crm_leads').select('id').eq('workspace_id',wid).eq('team',team).eq('pending',true)
-    if (error) return failure
+    if (error) return failure({error})
     const ids=new Set(group.map(l=>l.id))
     data={...data,reviews:data.reviews.filter(r=>ids.has(r.lead))}
   }
-  if (intakePage && (!data || intake?.error)) return failure
+  if (intakePage && (!data || intake?.error)) return failure(intake)
   if (capture && data) return <>{heading}<Capture origin={canonicalAppOrigin()} {...{wid,page,data}}/></>
   if (desk?.error?.code==='23514') return <>{heading}<div className="panel grid gap-2 p-4" role="alert">
     <p>One of these filters is not valid.</p><Link className="quiet-link" href={'/w/'+wid+'/'+crmViews[page].path}>Clear filters</Link></div></>
   const settings=options?.data??desk?.data
-  if (!settings || options?.error || desk?.error || detail?.error || queue?.error) return failure
+  if (!settings || options?.error || desk?.error || detail?.error || queue?.error) return failure(options,desk,detail,queue)
   if (routing && data) {
     const group=page==='crmApprovals' ? team : undefined
     return <>{heading}<Routing {...{wid,page,group,data}} config={settings.config}/></>
   }
-  if (routing) return failure
+  if (routing) return failure(intake)
   if (imports) return <>{heading}<Imports key={wid+page} {...{wid,page}} data={data!} config={settings.config}/></>
-  if (capture) return failure
+  if (capture) return failure(intake)
   if (workflow) {
     return <>{heading}<WorkflowSettings wid={wid} page={page} config={settings.config} roles={settings.roles}/></>
   }
-  if (!desk?.data) return failure
+  if (!desk?.data) return failure(desk)
+  const missing = [['Targets',targets],['Approvals and alerts',intake]] as const
   if (lead && !detail?.data) notFound()
-  return <SalesDesk routing={data} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
-    desk={desk.data} detail={detail?.data} queue={queue?.data ?? []} now={new Date().getTime()} />
+  return <>{missing.map(([what,result])=>result?.error &&
+    <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
+  <SalesDesk routing={data} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
+    desk={desk.data} detail={detail?.data} queue={queue?.data ?? []} now={new Date().getTime()} /></>
 }

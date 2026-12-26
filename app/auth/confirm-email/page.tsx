@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Brand } from '@/components/brand'
 import { Submit } from '@/components/submit'
 import { emailLinkCredentials } from '@/lib/email-link'
+import { AuthLayout } from '../../login/auth-layout'
+import styles from '../../login/login.module.css'
 import { confirmEmail } from '../actions'
 
 export const metadata: Metadata = { title:'Verify email', referrer:'strict-origin' }
@@ -16,20 +17,15 @@ export default async function ConfirmEmail({searchParams}:{
     redirect('/auth/callback?code='+query.code)
   }
   const credentials = emailLinkCredentials(query)
-  return <main className="entry"><div className="entry-inner"><Brand/>
-    <section className="entry-card">
-      <h1>Verify your email</h1>
-      {credentials ? <>
-        <p>Confirm this email link to sign in to Marketing Portal.</p>
-        <form className="form-grid single" action={confirmEmail}>
-          <input name="token_hash" type="hidden" value={credentials.token_hash}/>
-          <input name="type" type="hidden" value={credentials.type}/>
-          <Submit>Verify and sign in</Submit>
-        </form>
-      </> : <>
-        <p>This link is incomplete or expired. Open a newer email or sign in with your password.</p>
-        <Link className="quiet-link" href="/login">Go to sign in</Link>
-      </>}
-    </section>
-  </div></main>
+  return credentials
+    ? <AuthLayout title="Verify your email" description="Confirm this link to finish setting up your account and sign in.">
+      <form action={confirmEmail}>
+        <input name="token_hash" type="hidden" value={credentials.token_hash}/>
+        <input name="type" type="hidden" value={credentials.type}/>
+        <Submit>Verify and sign in</Submit>
+      </form>
+    </AuthLayout>
+    : <AuthLayout title="Verify your email" description="This link is incomplete or has expired. Open a newer email, or sign in with your password.">
+      <p className={styles.links}><Link className="quiet-link" href="/login">Go to sign in</Link></p>
+    </AuthLayout>
 }

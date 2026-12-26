@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { schedule } from './agenda.ts'
+import { nextAction, schedule } from './agenda.ts'
 import type { Lead } from './journey.ts'
 
 const now = Date.parse('2027-01-31T23:30:00Z')
@@ -25,4 +25,20 @@ test('workspace midnight, overlapping meetings and independent contact timers',(
   assert.equal(list[1].late,true)
   assert.equal(list[3].late,true)
   assert.equal(schedule([{lead:{...lead,closed:'won'},due:{attempt:now,contact:now}}],now,'UTC').some(e=>!e.task),false)
+})
+
+test('the next action takes its label and its time from the same event',()=>{
+  const none={attempt:null as number|null,contact:null as number|null}
+  const meeting=(id:string,at:string,state='scheduled')=>({id,kind:'meeting',state,due:at}) as Lead['tasks'][number]
+  const later='2027-02-03T09:00:00Z', earlier='2027-01-30T09:00:00Z'
+  const act=(changes:Partial<Lead>,timers=none)=>nextAction({id:'a',tasks:[],...changes} as unknown as Lead,timers,now,'New')
+  // Feedback is owed for the past visit. The earlier code showed that label with the time of another event.
+  assert.deepEqual(act({tasks:[meeting('b',later),meeting('a',earlier,'held')]},{attempt:null,contact:now+1}),
+    {label:'Feedback due',dueAt:Date.parse(earlier)})
+  assert.deepEqual(act({tasks:[meeting('b',later),meeting('a',earlier)]}),{label:'Confirm attendance',dueAt:Date.parse(earlier)})
+  assert.deepEqual(act({tasks:[meeting('b',later)]},{attempt:now+1,contact:now+2}),{label:'First attempt',dueAt:now+1})
+  assert.deepEqual(act({pending:true},{attempt:null,contact:now+2}),{label:'Successful contact',dueAt:now+2})
+  assert.deepEqual(act({review:'pending'},{attempt:now,contact:now}),{label:'Qualification review',dueAt:null})
+  assert.deepEqual(act({closed:'won'},{attempt:now,contact:now}),{label:'Won',dueAt:null})
+  assert.deepEqual(act({}),{label:'New',dueAt:null})
 })

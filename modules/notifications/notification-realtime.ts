@@ -28,9 +28,12 @@ export function useNotificationRealtime(viewer: string | null, refresh: () => vo
       .on('postgres_changes', {event:'UPDATE',...filter}, ({new:row}) => {
         if (row.viewer === viewer) invalidate()
       })
-      .subscribe(status => {
+    // Join only after the signed-in token is loaded. A join without it runs as anon, and Postgres rejects the viewer filter.
+    void db.realtime.setAuth().then(() => {
+      if (!disposed) channel.subscribe(status => {
         if (status === 'SUBSCRIBED') invalidate()
       })
+    })
     return () => {
       disposed = true
       clearTimeout(timer)

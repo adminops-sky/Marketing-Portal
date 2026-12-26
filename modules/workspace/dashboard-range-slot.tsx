@@ -5,8 +5,7 @@ import { CalendarDays } from 'lucide-react'
 import styles from './command-center.module.css'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
-import { Input } from '@/components/ui/input'
-import { Field } from '@/components/fields'
+import { DatePickerField } from '@/components/ui/date-picker'
 import { changeDashboardRange } from './dashboard-section-action'
 import { dashboardPresets, dashboardSections, sectionLimit, setSectionRange, type DashboardPeriod, type DashboardSection } from './dashboard-range'
 import { activityRangeDays, reportingDays } from './command-center-period'
@@ -68,6 +67,7 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
   }
 
   const active=applied.selection!=='default'
+  const changed=(preset==='custom' ? 'custom:'+from+':'+to : preset)!==applied.selection
   const titleRow=<h2 aria-labelledby={heading} className="flex flex-wrap items-center gap-x-3 gap-y-1">
     <span id={heading} className="text-base font-semibold">{title}</span>
     <span className={styles.rangeDates} aria-live="polite">
@@ -86,13 +86,13 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
         <FormSelect label={title+' preset'} hideLabel aria-describedby={hint} value={preset} disabled={pending}
           options={presetOptions} onValueChange={selectPreset}/>
         {preset==='custom' && <div className={styles.rangeFields}>
-          <Field label="From"><Input type="date" required disabled={pending} value={from} max={applied.period.today}
-            aria-invalid={invalid} onChange={event=>setFrom(event.target.value)}/></Field>
-          <Field label="Through"><Input type="date" required disabled={pending} value={to} min={from} max={applied.period.today}
-            aria-invalid={invalid} onChange={event=>setTo(event.target.value)}/></Field>
+          <DatePickerField label="From" required disabled={pending} value={from} max={applied.period.today}
+            aria-invalid={invalid} onValueChange={setFrom}/>
+          <DatePickerField label="Through" required disabled={pending} value={to} min={from} max={applied.period.today}
+            aria-invalid={invalid} onValueChange={setTo}/>
         </div>}
         <div className="flex items-center gap-1">
-          <Button type="submit" variant="outline" className="min-h-9" disabled={invalid || pending}>Apply</Button>
+          <Button type="submit" variant={changed ? 'default' : 'outline'} className="min-h-9" disabled={invalid || pending}>Apply</Button>
           {active && <Button type="button" variant="ghost" className="min-h-9" disabled={pending}
             onClick={()=>{setPreset('default');change('default')}}>Reset</Button>}
         </div>

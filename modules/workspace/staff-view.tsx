@@ -250,7 +250,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
         <span>Supervisor choices could not load.</span>
         <a className="quiet-link underline" href={memberPage(path,department,page)+'#staff-members'}>Reload members</a>
       </div>}
-      {crm?.unavailable && <CrmUnavailable/>}
+      {crm?.unavailable && <CrmUnavailable error={crm.error}/>}
       {members.data.length ? <div className={styles.rosterContainer}>
         <table className={styles.roster} role="table" aria-labelledby="staff-members-heading"
           data-owner={isOwner || undefined} data-admin={!isOwner && canManage || undefined}>

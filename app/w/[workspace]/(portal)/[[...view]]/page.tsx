@@ -1,3 +1,4 @@
+import { LoadFailure } from '@/components/load-failure'
 import { notFound, redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
@@ -53,8 +54,8 @@ export default async function Workspace({ params,searchParams }: {
   const ctx = await requireWorkspace(route.workspace)
   const googleReports = view === 'googleReports' && await getGoogleReportAccess(ctx)
   if (view === 'crm' || isCrmPage(view)) {
-    const { viewer, pages, unavailable } = await crmAccess(ctx)
-    if (unavailable) return <div role="alert" className="panel">CRM access could not be checked. Refresh the page to try again.</div>
+    const { viewer, pages, problem } = await crmAccess(ctx)
+    if (problem) return <LoadFailure what="CRM access" from="CRM access" error={problem}/>
     if (!viewer || !canOpenWorkspaceView(view,ctx.role,ctx.features,false,pages)) notFound()
     if (view === 'crm') {
       if (Array.isArray(query.lead)) notFound()

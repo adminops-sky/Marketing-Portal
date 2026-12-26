@@ -173,18 +173,6 @@ const permissionsResponse = z.object({
   data: z.array(z.object({ permission: z.string(), status: z.string() })),
   paging: z.object({ next: z.string().optional() }).optional(),
 })
-const reportCount = z.union([engagementCount, z.string().regex(/^\d{1,18}$/).transform(Number)])
-  .refine(Number.isSafeInteger).nullish().catch(undefined)
-const reportSpend = z.string().regex(/^\d{1,18}(?:\.\d{1,8})?$/).nullish().catch(undefined)
-const adReport = z.object({
-  account_currency: z.string().regex(/^[A-Z]{3}$/).nullish().catch(undefined),
-  spend: reportSpend,
-  impressions: reportCount,
-  clicks: reportCount,
-  date_start: z.iso.date().nullish().catch(undefined),
-  date_stop: z.iso.date().nullish().catch(undefined),
-})
-const adReports = z.object({ data: z.array(adReport) })
 const adCampaign = z.object({
   id:metaPageId,name:z.string().trim().min(1),objective:z.string().nullish(),
   effective_status:z.string(),start_time:z.string().nullish(),stop_time:z.string().nullish(),
@@ -308,15 +296,6 @@ export async function listMetaAccounts(config: MetaConfig, token: string, reques
       ads: granted.has('ads_read') || granted.has('ads_management'),
     },
   }
-}
-
-export async function readMetaAdReport(config: MetaConfig, id: string, token: string, request = requestGraph): Promise<z.infer<typeof adReport> | null> {
-  const account = metaAdAccountId.parse(id)
-  const result = await graphGet(config, `act_${account}/insights`, {
-    fields: 'spend,impressions,clicks,account_currency,date_start,date_stop',
-    level: 'account', date_preset: 'last_30d', limit: '1',
-  }, adReports, request, token)
-  return result.data[0] ?? null
 }
 
 const commentSource = z.object({

@@ -2,11 +2,13 @@ import { FormSelect } from "@/components/ui/filter-select";
 import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Brand } from "@/components/brand";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Submit } from "@/components/submit";
 import { oauthAuthorizationId } from "@/lib/invite-continuation";
 import { authenticated } from "@/lib/supabase";
 import { consentToConnector } from "./actions";
+import { AuthLayout } from "../../login/auth-layout";
+import links from "../../login/login.module.css";
 import styles from "./consent.module.css";
 
 export default async function ConnectorConsent({
@@ -27,17 +29,10 @@ export default async function ConnectorConsent({
   if ("redirect_url" in details.data) redirect(details.data.redirect_url);
   if (details.data.user.id !== user) return <ConsentError />;
   return (
-    <main className="entry">
-      <div className="entry-inner">
-        <Brand />
-        <section className={"entry-card " + styles.consent}>
-          <h1>
-            Connect <bdi>{details.data.client.name || "an agent"}</bdi>
-          </h1>
-          <p>
-            Choose a workspace and what this agent can do there. Access lasts 90
-            days and can be revoked in Integrations.
-          </p>
+    <AuthLayout
+      title={"Connect " + (details.data.client.name || "an agent")}
+      description="Choose a workspace and what this agent can do there. Access lasts 90 days and can be revoked in Integrations."
+    >
           <dl className={styles.connectionDetails}>
             <div>
               <dt>Return to</dt>
@@ -53,11 +48,13 @@ export default async function ConnectorConsent({
             )}
           </dl>
           {query.notice ? (
-            <div className="notice warning" role="alert">
-              {query.notice === "management"
-                ? "Management needs an Owner or Admin with Full access in the selected workspace. Choose Read only or select another workspace."
-                : "Access could not be saved. Check your workspace permissions and try again."}
-            </div>
+            <Alert variant="destructive">
+              <AlertDescription>
+                {query.notice === "management"
+                  ? "Management needs an Owner or Admin with Full access in the selected workspace. Choose Read only or select another workspace."
+                  : "Access could not be saved. Check your workspace permissions and try again."}
+              </AlertDescription>
+            </Alert>
           ) : null}
           {workspaces.data.length ? (
             <form className="form-grid single" action={consentToConnector}>
@@ -113,7 +110,7 @@ export default async function ConnectorConsent({
               </Link>
             </p>
           )}
-          <form className="entry-signup" action={consentToConnector}>
+          <form className={links.links} action={consentToConnector}>
             <input
               type="hidden"
               name="authorization"
@@ -123,25 +120,19 @@ export default async function ConnectorConsent({
               Deny access
             </Submit>
           </form>
-        </section>
-      </div>
-    </main>
+    </AuthLayout>
   );
 }
 
 function ConsentError() {
   return (
-    <main className="entry">
-      <div className="entry-inner">
-        <Brand />
-        <section className="entry-card">
-          <h1>Connection unavailable</h1>
-          <p>Restart authorization from your MCP client.</p>
-          <Link className={buttonVariants({ size: "lg" })} href="/">
-            Back to Marketing Portal
-          </Link>
-        </section>
-      </div>
-    </main>
+    <AuthLayout
+      title="Connection unavailable"
+      description="Restart authorization from your MCP client."
+    >
+      <Link className={buttonVariants({ size: "lg", className: "w-fit" })} href="/">
+        Back to Marketing Portal
+      </Link>
+    </AuthLayout>
   );
 }

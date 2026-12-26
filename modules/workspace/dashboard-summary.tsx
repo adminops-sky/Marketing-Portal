@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { ArrowUpRight, type LucideIcon } from 'lucide-react'
 import { formatPortalDate } from '@/lib/portal-time'
-import { taskStates, type TaskState } from './contracts'
+import type { TaskState } from './contracts'
+import { TaskStatus } from './task-status'
 import styles from './command-center.module.css'
 
 type Metric = { title:string; value:number; note:string; icon:LucideIcon; href:string }
@@ -21,6 +22,23 @@ export function DashboardTotals({metrics,label}:{metrics:Metric[];label:string})
   </section>
 }
 
+type Attention = { overdue?:number; review?:number; signals?:number; href:string; reviewHref:string }
+
+export async function AttentionLine({counts,period}:{counts:Promise<Attention|null>;period:string}) {
+  const found=await counts
+  if (!found) return null
+  const items=[
+    {total:found.overdue,label:found.overdue===1 ? 'task overdue' : 'tasks overdue',href:found.href,late:true},
+    {total:found.review,label:'waiting for review',href:found.reviewHref,late:false},
+    {total:found.signals,label:found.signals===1 ? 'signal to classify' : 'signals to classify',href:'#dashboard-listening-analytics',late:false},
+  ].filter(item=>item.total)
+  return <p className={styles.attention}>
+    {items.map(item=><a key={item.label} href={item.href} data-late={item.late || undefined}>
+      <strong>{item.total?.toLocaleString('en')}</strong> {item.label}</a>)}
+    <span>{items.length ? 'in '+period : 'Nothing is overdue or waiting for review in '+period+'.'}</span>
+  </p>
+}
+
 type QueueTask = {
   id:string; title:string; due:string|null; status:string; priority:string; project:string|null
 }
@@ -34,13 +52,12 @@ export function DueTasks({tasks,today,href,title,overdue}:{
         const late=task.due && task.due<today
         return <li key={task.id}>
           <Link href={href+'?task='+task.id} prefetch={false}>
-            <div>
-              <strong><bdi>{task.title}</bdi></strong>
-              <small>{taskStates[task.status as TaskState] ?? task.status}
-                {task.project && <> · <bdi>{task.project}</bdi></>}
-                {['urgent','high'].includes(task.priority) && <> · {task.priority} priority</>}
-              </small>
-            </div>
+            <strong><bdi>{task.title}</bdi></strong>
+            <span className={styles.dueMeta}>
+              <span>{task.project && <bdi>{task.project}</bdi>}</span>
+              <TaskStatus status={task.status as TaskState} variant="label"/>
+              <span data-priority={task.priority}>{['urgent','high'].includes(task.priority) && (task.priority==='urgent' ? 'Urgent' : 'High priority')}</span>
+            </span>
             {task.due ? <time dateTime={task.due} data-late={late || undefined}>
               {task.due===today ? 'Today' : formatPortalDate(task.due,true)}
               {late && <span>Overdue</span>}

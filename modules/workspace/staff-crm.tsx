@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import { CrmSummary } from '@/modules/crm/disclosure'
 import { ArrowLeft, ArrowUpRight, Eye, ShieldCheck, UserRoundCog } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
+import { LoadFailure } from '@/components/load-failure'
+import type { LoadError } from '@/lib/load-problem'
 import { PageHeading } from '@/components/page-heading'
 import { crmAccess, type WorkspaceSession } from '@/modules/crm/access'
 import { CrmSettings } from '@/modules/crm/settings'
@@ -12,15 +14,15 @@ import { workspaceViewPath } from './navigation'
 export async function staffCrm(ctx:WorkspaceSession) {
   if (ctx.sectionLevels.staff!=='full' || !ctx.features.includes('staff')) return null
   const access=await crmAccess(ctx)
-  if (access.unavailable) return {unavailable:true} as const
+  if (access.problem) return {unavailable:true,error:access.problem} as const
   if (!access.pages.includes('crmAccess')) return null
   const {data,error}=await ctx.db.rpc('crm_settings',{wid:ctx.workspace.id})
-  if (error || !data) return {unavailable:true} as const
+  if (error || !data) return {unavailable:true,error} as const
   return {unavailable:false, data, roster:crmStaffAccess(data,ctx.user)} as const
 }
 
-export function CrmUnavailable() {
-  return <p role="status" className="notice warning">CRM permissions could not load. Refresh to check access.</p>
+export function CrmUnavailable({error}:{error:LoadError}) {
+  return <LoadFailure what="CRM permissions" from="Staff CRM permissions" error={error}/>
 }
 
 export async function StaffCrmEditor({ctx,member,back}:{ctx:WorkspaceSession;member:string;back?:string}) {
@@ -28,7 +30,7 @@ export async function StaffCrmEditor({ctx,member,back}:{ctx:WorkspaceSession;mem
   const backLink=back && <Link className={buttonVariants({variant:'outline',size:'lg'})} href={back}>
     <ArrowLeft aria-hidden/> Back to staff
   </Link>
-  if (crm?.unavailable) return <><CrmUnavailable/>{backLink}</>
+  if (crm?.unavailable) return <><CrmUnavailable error={crm.error}/>{backLink}</>
   const access=crm?.roster.get(member)
   if (!crm || !access) {
     if (back) notFound()
@@ -53,7 +55,7 @@ export async function StaffCrmEditor({ctx,member,back}:{ctx:WorkspaceSession;mem
 export async function WorkspaceCrmRoles({ctx}:{ctx:WorkspaceSession}) {
   const crm=await staffCrm(ctx)
   if (!crm) return null
-  if (crm.unavailable) return <CrmUnavailable/>
+  if (crm.unavailable) return <CrmUnavailable error={crm.error}/>
   const wid=ctx.workspace.id
   const data={...crm.data,history:[]}
   const assigned=new Map<string,number>()

@@ -1,3 +1,4 @@
+import { LoadFailure } from '@/components/load-failure'
 import { canonicalAppOrigin } from '@/lib/config'
 import { crmMetaApp } from './meta-app'
 import { MetaControls } from './meta-controls'
@@ -14,13 +15,7 @@ export async function SocialPage({wid,db,review,platform}:{platform:boolean;wid:
     review ? null : db.rpc('crm_meta_status',{wid}),
     review ? null : crmMetaApp(),
   ])
-  if (error||!data) {
-    console.warn('CRM social lookup failed',{code:error?.code})
-    const message=error?.code==='42501'?'Social sources require workspace administrator access.':
-      error?.code==='PGRST202'?'Social source setup is incomplete. The database needs the CRM social capture migration.':
-        'Social sources are temporarily unavailable. Refresh to try again.'
-    return <p role="alert">{message}</p>
-  }
+  if (error || !data) return <LoadFailure what="Social sources" from="CRM social" error={error}/>
   let accounts:Source[]=[]
   let invalid=false
   try {

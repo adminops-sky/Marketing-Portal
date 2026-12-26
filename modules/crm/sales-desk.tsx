@@ -22,7 +22,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { downloadCsv, leadCsv } from './report-data'
 import { changeQueue, exportInquiries } from './actions'
 import { useJourney } from './use-journey'
-import { schedule, type AgendaItem } from './agenda'
+import { nextAction, schedule, type AgendaItem } from './agenda'
 import { Calendar, Agenda } from './calendar'
 import { SalesResults } from './sales-results'
 import { deadlines, displayTime, editable, missingByStage, movable, moveBlock, type Desk, type Lead, type QueueEntry } from './journey'
@@ -86,20 +86,9 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
   const leads=listing.order.flatMap(id=>byId.get(id) ?? [])
   const rows=leads.map(lead=>{
     const due=lead.closed || lead.contact?.optOut ? {attempt:null,contact:null} : deadlines(lead,config)
-    const scheduled=lead.tasks?.filter(t=>t.state==='scheduled' && (t.kind==='meeting' || (!lead.closed && !lead.contact?.optOut))) ?? []
-    const next=scheduled.reduce<typeof scheduled[number]|undefined>((first,item)=>
-      !first || Date.parse(item.due)<Date.parse(first.due) ? item : first,undefined)
-    const decision=lead.review==='pending'
-    const feedback=lead.tasks?.some(t=>t.state==='held')
     const incomplete=lead.interest==='Interest pending' || missingByStage(lead,config).length>0
-    const attendance=scheduled.some(t=>t.kind==='meeting' && Date.parse(t.ends ?? t.due)<=now)
-    const deadline=due.attempt ?? due.contact
-    const nextFirst=next && (!deadline || Date.parse(next.due)<=deadline)
-    const dueAt=nextFirst ? Date.parse(next.due) : deadline
-    const label=decision ? 'Qualification review' : feedback ? 'Feedback due' : attendance ? 'Confirm attendance' : nextFirst ? (next.kind==='meeting' ? 'Meeting' : 'Follow-up')
-      : lead.closed ? stateLabels[lead.closed] : (lead.pending ? 'Needs approval' : lead.historical ? 'Historical' : lead.review==='returned' ? 'Review returned' : !lead.attempt ? 'First attempt' : !lead.connected ? 'Successful contact' :
-        config.pipelines.find(p=>p.id===lead.pipeline)?.stages.find(st=>st.id===lead.stage)?.name)
-    return {lead,due,incomplete,dueAt,label}
+    const stage=config.pipelines.find(p=>p.id===lead.pipeline)?.stages.find(st=>st.id===lead.stage)?.name
+    return {lead,due,incomplete,...nextAction(lead,due,now,stage)}
   })
   const ids=picked.filter(id=>byId.has(id))
   const reviews=routing?.reviews ?? []

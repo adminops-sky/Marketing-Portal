@@ -1,6 +1,6 @@
 import 'server-only'
 import { SearchPalette } from '@/modules/search/search-palette'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Inbox, type LucideIcon } from 'lucide-react'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -8,12 +8,15 @@ import { z } from 'zod'
 import { Brand } from '@/components/brand'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { portalWallTime } from '@/lib/portal-time'
 import { authenticatedSession } from '@/lib/supabase'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { notificationAreaLabels, notificationAreas, notificationGroups } from './contracts'
 import { eventId, loadNotificationFeed, readFilters } from './feed'
 import { notificationEmailConfig, webPushConfig } from './delivery-config'
 import { NotificationHistory } from './notification-history'
+import { areaIcons, defaultIcon, groupIcons } from './notification-icons'
 import { PushDeviceSettings } from './push-device-settings'
 import styles from './notifications.module.css'
 
@@ -67,8 +70,11 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
     }
     return base+(params.size?'?'+params:'')
   }
-  const choice=(label:string,href:string,selected:boolean)=><Link key={label} href={href} aria-current={selected?'page':undefined}
-    className={buttonVariants({variant:selected?'secondary':'ghost',size:'sm'})}>{label}</Link>
+  const choice=(label:string,href:string,selected:boolean,Icon?:LucideIcon)=><Link key={label} href={href}
+    aria-current={selected?'page':undefined}>{Icon && <Icon size={16} aria-hidden="true"/>}{label}</Link>
+  const states=<nav className={styles.states} aria-label="Notification status">
+    {readFilters.map(state=>choice(state==='all'?'All':state==='unread'?'Unread':'Read',path({state}),filter===state))}
+  </nav>
 
   const preferences=muted && <DetailSheet title="Notification preferences" label="Preferences" triggerSize="sm"
     description="Choose delivery channels and mute notification types across workspaces.">
@@ -77,12 +83,12 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
         <legend className="font-medium">Optional delivery</legend>
         <input type="hidden" name="channels" value="enabled"/>
         <label className="flex items-center gap-2">
-          <input type="checkbox" name="channel-email" defaultChecked={delivery.email_enabled}
+          <Checkbox name="channel-email" defaultChecked={delivery.email_enabled}
             disabled={!emailConfigured && !delivery.email_enabled}/>Email alerts
         </label>
         {!emailConfigured && <p className="text-sm text-muted-foreground">Email alerts are unavailable.</p>}
         <label className="flex items-center gap-2">
-          <input type="checkbox" name="channel-push" defaultChecked={delivery.push_enabled}
+          <Checkbox name="channel-push" defaultChecked={delivery.push_enabled}
             disabled={!pushKey && !delivery.push_enabled}/>Browser push
         </label>
         {pushKey ? <p className="text-sm text-muted-foreground">Save browser push, then enable it on each browser.</p>
@@ -93,7 +99,7 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
         <legend className="mb-1 font-medium">Muted types</legend>
         <p className="text-sm text-muted-foreground">Account and permission alerts stay on.</p>
         {optionalAreas.map(option=><label key={option} className="flex items-center gap-2">
-          <input type="checkbox" name={option} defaultChecked={muted.includes(option)}/>{notificationAreaLabels[option]}
+          <Checkbox name={option} defaultChecked={muted.includes(option)}/>{notificationAreaLabels[option]}
         </label>)}
       </fieldset>
       <Submit>Save preferences</Submit>
@@ -111,7 +117,7 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
     </header>}
     <div className={styles.historyHeading}>
       <h1>Notifications</h1>
-      <p>Last 30 days · Cairo time</p>
+      <p>Updates from the last 30 days, in Cairo time.</p>
       <div className="ms-auto flex items-center gap-2">
         {filtered && <Link className="quiet-link" href={base}>Clear filters</Link>}
         {preferences}
@@ -119,27 +125,29 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
       {query.preferences==='failed' && <p role="alert">Could not save preferences. Try again.</p>}
       {query.preferences==='saved' && <p role="status">Preferences saved.</p>}
     </div>
-    <section className="panel" aria-label="Notification history">
-      <nav className={styles.groups} aria-label="Notification type">
-        {choice('Everything',path({type:undefined}),!type)}
-        {Object.entries(notificationGroups).map(([key,{label}])=>choice(label,path({type:key}),group===key))}
-        {area && choice(notificationAreaLabels[area],path({}),true)}
-      </nav>
-      <div className={styles.historyTools}>
-        <nav className={styles.historyTabs} aria-label="Notification status">
-          {readFilters.map(state=>choice(state==='all'?'All':state==='unread'?'Unread':'Read',path({state}),filter===state))}
+    <section className={'panel '+styles.inbox} aria-label="Notification history">
+      <div className={styles.rail}>
+        <nav aria-label="Notification type">
+          {choice('Everything',path({type:undefined}),!type,Inbox)}
+          {Object.entries(notificationGroups).map(([key,{label}])=>choice(label,path({type:key}),group===key,groupIcons[key as keyof typeof groupIcons]))}
+          {area && choice(notificationAreaLabels[area],path({}),true,areaIcons[area] ?? defaultIcon)}
         </nav>
-        <nav className={styles.historyTabs} aria-label="Date range">
+        <nav aria-label="Date range">
           {Object.entries(ranges).map(([key,label])=>choice(label,path({range:key}),range===key))}
         </nav>
       </div>
-      {page ? <NotificationHistory viewer={user} key={path({before})} page={page} filter={filter}
-        filtered={!!type || range!=='30' || !!before}/> :
-        <p className={styles.feedback} role="alert">Notifications could not be loaded. <Link className="quiet-link" href={path({before})}>Try again</Link></p>}
-      {(before || page?.next) && <nav className={styles.historyPagination} aria-label="Notification pages">
-        {before && <Link className={buttonVariants({variant:'outline'})} href={path({})}>Newest notifications</Link>}
-        {page?.next && <Link className={buttonVariants({variant:'outline'})} href={path({before:page.next})}>Older notifications</Link>}
-      </nav>}
+      <div className={styles.reading}>
+        {page ? <NotificationHistory viewer={user} key={path({before})} page={page} filter={filter} states={states}
+          today={portalWallTime(new Date()).day} workspace={inWorkspace ? base.split('/')[2] : undefined}
+          filtered={!!type || range!=='30' || !!before}/> : <>
+          <div className={styles.historyStatus}>{states}</div>
+          <p className={styles.feedback} role="alert">Notifications could not be loaded. <Link className="quiet-link" href={path({before})}>Try again</Link></p>
+        </>}
+        {(before || page?.next) && <nav className={styles.historyPagination} aria-label="Notification pages">
+          {before && <Link className={buttonVariants({variant:'outline'})} href={path({})}>Newest notifications</Link>}
+          {page?.next && <Link className={buttonVariants({variant:'outline'})} href={path({before:page.next})}>Older notifications</Link>}
+        </nav>}
+      </div>
     </section>
   </Frame>
 }

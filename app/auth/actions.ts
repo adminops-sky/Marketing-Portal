@@ -6,35 +6,42 @@ import { emailLinkCredentials } from '@/lib/email-link'
 import { afterAuthPath, authContinuation, authContinuationCookiePath, authPagePath, authorizationCallbackCookie, inviteCallbackCookie, invitePath, signupConfirmationPath } from '@/lib/invite-continuation'
 import { authenticated, database } from '@/lib/supabase'
 import { passwordBudget } from '@/lib/password-budget'
-import { signInErrorNotice, signupErrorNotice } from '@/lib/signup'
-import { loginInput, workspaceName } from '@/modules/workspace/contracts'
+import { checkAuthForm, type AuthState } from '@/lib/auth-forms'
+import { authLimited, authUnavailable, signInErrorState, signUpErrorState } from '@/lib/signup'
+import { workspaceName } from '@/modules/workspace/contracts'
 
-export async function signIn(form: FormData) {
-  const input = loginInput.safeParse(Object.fromEntries(form))
+export async function signIn(_state: AuthState, form: FormData): Promise<AuthState> {
+  const { data, state } = checkAuthForm('signIn', form)
+  if (state) return state
   const continuation = authContinuation(form.get('invite'), form.get('authorization_id'))
-  if (!input.success) redirect(authPagePath('/login', continuation, 'invalid'))
-  const budget = await passwordBudget(input.data.email)
-  if (budget!=='allowed') redirect(authPagePath('/login',continuation,budget==='limited' ? 'rate' : 'auth-unavailable'))
+  const { email } = data
+  const budget = await passwordBudget(email)
+  if (budget!=='allowed') return { ...(budget==='limited' ? authLimited : authUnavailable), email }
   const db = await database()
-  const { error } = await db.auth.signInWithPassword(input.data)
-  if (error) redirect(authPagePath('/login', continuation, signInErrorNotice(error)))
+  const { error } = await db.auth.signInWithPassword(data)
+  if (error) return { ...signInErrorState(error), email }
   redirect(afterAuthPath(continuation))
 }
 
-export async function signUp(form: FormData) {
-  const input = loginInput.safeParse(Object.fromEntries(form))
+export async function signUp(_state: AuthState, form: FormData): Promise<AuthState> {
+  const { data: input, state } = checkAuthForm('signUp', form)
+  if (state) return state
   const continuation = authContinuation(form.get('invite'), form.get('authorization_id'))
-  if (!input.success) redirect(authPagePath('/register', continuation, 'invalid'))
-  const budget = await passwordBudget(input.data.email)
-  if (budget!=='allowed') redirect(authPagePath('/register',continuation,budget==='limited' ? 'rate' : 'auth-unavailable'))
+  const { email } = input
+  const budget = await passwordBudget(email)
+  if (budget!=='allowed') return { ...(budget==='limited' ? authLimited : authUnavailable), email }
   const app = canonicalAppOrigin()
-  if (!app) redirect(authPagePath('/register', continuation, 'auth-unavailable'))
+  if (!app) return { ...authUnavailable, email }
   const db = await database()
   const { data, error } = await db.auth.signUp({
-    ...input.data,
+    ...input,
     options: { emailRedirectTo: new URL(signupConfirmationPath, app).href },
   })
-  if (error) redirect(authPagePath('/register', continuation, signupErrorNotice(error)))
+  if (error) {
+    console.error('Account registration was refused', { code: error.code, status: error.status })
+    const problem = signUpErrorState(error)
+    if (problem) return { ...problem, email }
+  }
   if (data.session) redirect(afterAuthPath(continuation))
 
   const jar = await cookies()
@@ -46,6 +53,11 @@ export async function signUp(form: FormData) {
     })
   }
   redirect(authPagePath('/login', continuation, 'check-email'))
+}
+
+export async function openInvitation(_state: AuthState, form: FormData): Promise<AuthState> {
+  const { data, state } = checkAuthForm('invitation', form)
+  return state ?? redirect(invitePath('/join', data.invite))
 }
 
 export async function signOut() {

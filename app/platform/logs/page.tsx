@@ -1,3 +1,4 @@
+import { DatePickerField } from '@/components/ui/date-picker'
 import { SearchPalette } from '@/modules/search/search-palette'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -149,8 +150,8 @@ export default async function PlatformLogsPage({ searchParams }: {
         <FormSelect label="Event type" name="category" options={categories} defaultValue={category}/>
         <Field label="User or actor email"><Input name="q" type="search" maxLength={254} defaultValue={email}/></Field>
         {(!legacy || from || to) && <>
-          <Field label="From date"><Input name="from" type="date" min={minDay} max={today} defaultValue={from}/></Field>
-          <Field label="Through date"><Input name="to" type="date" min={minDay} max={today} defaultValue={to}/></Field>
+          <DatePickerField label="From date" name="from" min={minDay} max={today} defaultValue={from}/>
+          <DatePickerField label="Through date" name="to" min={minDay} max={today} defaultValue={to}/>
         </>}
         <div className={styles.logFilterActions}>
           <Button type="submit" variant="secondary">Apply filters</Button>

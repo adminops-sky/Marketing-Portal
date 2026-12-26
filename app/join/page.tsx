@@ -1,17 +1,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Brand } from '@/components/brand'
-import { Field } from '@/components/fields'
+import { CircleAlert } from 'lucide-react'
 import { Submit } from '@/components/submit'
-import { Input } from '@/components/ui/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { buttonVariants } from '@/components/ui/button'
 import { authContinuation, authPagePath, inviteCode, invitePath } from '@/lib/invite-continuation'
 import { currentPortalSession } from '@/lib/supabase'
 import { redeemInvite } from '@/modules/workspace/invitations'
 import { staffInvitationAvailability, verifiedInvitation } from '@/modules/workspace/staff-email'
 import { invitationNextStep, staffInvitationNotices, staffInvitationPath } from '@/modules/workspace/staff-invitation'
 import { switchInviteAccount } from '../auth/actions'
+import { AuthLayout } from '../login/auth-layout'
+import { InvitationCodeForm } from '../login/invitation-code-form'
+import styles from '../login/login.module.css'
 
 export const metadata: Metadata = { referrer:'strict-origin' }
 
@@ -32,32 +34,24 @@ export default async function JoinWorkspace({searchParams}:{searchParams:Promise
       : 'This account can’t accept the invitation. Check which account you’re signed in with.'
     : query.notice==='invalid' || (query.invite!==undefined && !invite) ? 'Check the invitation code and try again.' : null
 
-  return <main className="entry"><div className="entry-inner"><Brand/><section className="entry-card">
-    <h1>Join a workspace</h1>
-    {issue && <p className="notice warning" role="alert">{issue}</p>}
-    {next==='identify' ? <>
-      <p>Use the email address your teammate invited. If you opened a setup email, use its verification link to continue.</p>
-      {invite ? <div className="flex flex-wrap gap-2">
-        <Link className={buttonVariants({className:'min-h-11'})} href={authPagePath('/register',continuation)}>Create account</Link>
-        <Link className={buttonVariants({variant:'outline',className:'min-h-11'})} href={authPagePath('/login',continuation)}>Sign in</Link>
-      </div> : <form className="form-grid single" action="/join" method="get">
-        <Field label="Invitation code"><Input name="invite" required pattern="[a-f0-9]{64}" maxLength={64} autoComplete="off" spellCheck={false}/></Field>
-        <Submit>Continue with code</Submit>
-      </form>}
-    </> : <>
-      <p>Signed in as <bdi className="wrap-anywhere">{session?.email}</bdi>.</p>
-      {next==='accept' && recipient?.detail?.workspace && <p>Invitation to <strong><bdi>{recipient.detail.workspace}</bdi></strong></p>}
-      {next==='accept' && <form className="form-grid single" action={redeemInvite}>
-        {invite ? <input type="hidden" name="code" value={invite}/> :
-          <Field label="Invitation code"><Input name="code" required pattern="[a-f0-9]{64}" maxLength={64} autoComplete="off" spellCheck={false}/></Field>}
-        <Submit>Join workspace</Submit>
-      </form>}
-      {next==='unavailable' && (recipient?.error || availability==='unavailable') &&
-        <Link href={invitePath('/join',invite)} className={buttonVariants({variant:'outline'})}>Retry invitation</Link>}
-      <form className="entry-signup" action={switchInviteAccount}>
-        {invite && <input type="hidden" name="invite" value={invite}/>}
-        <Button variant="ghost" type="submit">Sign in with a different account</Button>
-      </form>
-    </>}
-  </section></div></main>
+  return <AuthLayout title="Join a workspace" description={next==='identify'
+    ? 'Use the email address your teammate invited. If you received a setup email, open the link in it instead.'
+    : <>Signed in as <bdi>{session?.email}</bdi>.</>}>
+    {issue && <Alert variant="destructive"><CircleAlert aria-hidden="true"/><AlertDescription>{issue}</AlertDescription></Alert>}
+    {next==='accept' && recipient?.detail?.workspace && <p>You’re invited to <strong><bdi>{recipient.detail.workspace}</bdi></strong>.</p>}
+    {next==='identify' && invite ? <div className="grid gap-3">
+      <Link className={buttonVariants({className:'h-11 text-sm'})} href={authPagePath('/register',continuation)}>Create account</Link>
+      <Link className={buttonVariants({variant:'outline',className:'h-11 text-sm'})} href={authPagePath('/login',continuation)}>Sign in</Link>
+    </div> : next!=='unavailable' && !invite ? <InvitationCodeForm/> : null}
+    {next==='accept' && invite && <form action={redeemInvite}>
+      <input type="hidden" name="code" value={invite}/>
+      <Submit>Join workspace</Submit>
+    </form>}
+    {next==='unavailable' && (recipient?.error || availability==='unavailable') &&
+      <Link href={invitePath('/join',invite)} className={buttonVariants({variant:'outline',size:'lg',className:'w-fit'})}>Retry invitation</Link>}
+    {next!=='identify' && <form className={styles.links} action={switchInviteAccount}>
+      {invite && <input type="hidden" name="invite" value={invite}/>}
+      <button className="quiet-link w-fit" type="submit">Sign in with a different account</button>
+    </form>}
+  </AuthLayout>
 }

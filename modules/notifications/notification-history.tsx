@@ -2,16 +2,19 @@
 
 import { CheckCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { Fragment, useEffect, useRef, useState, useTransition } from 'react'
+import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
 import { formatPortalDate, portalWallTime } from '@/lib/portal-time'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationStateEvent, saveNotificationState } from './notification-item'
 import { useNotificationRealtime } from './notification-realtime'
 import { inboxRefreshInterval } from './notification-refresh'
 import styles from './notifications.module.css'
 
-export function NotificationHistory({viewer,page,filter,filtered}:{viewer:string;page:NotificationPage;filtered:boolean;filter:'all'|'read'|'unread'}) {
+export function NotificationHistory({viewer,page,filter,filtered,workspace,today,states}:{
+  viewer:string;workspace?:string;today:string;states:ReactNode;page:NotificationPage;filtered:boolean;filter:'all'|'read'|'unread'}) {
   const [optimistic,setOptimistic]=useState<{source:NotificationPage;page:NotificationPage}>()
   const [saving,setSaving]=useState(false)
   const [failed,setFailed]=useState(false)
@@ -59,22 +62,28 @@ export function NotificationHistory({viewer,page,filter,filtered}:{viewer:string
   }
 
   const latest=current.latestUnread
+  const yesterday=new Date(Date.parse(today)-86_400_000).toISOString().slice(0,10)
   return <>
     <div className={styles.historyStatus}>
+      {states}
       <span aria-live="polite">{current.unread===0?'All caught up':current.unread+' unread'}</span>
       {latest && !!current.unread && <Button type="button" size="sm" variant="ghost" disabled={saving}
         onClick={()=>void save(latest,true,true)}><CheckCheck aria-hidden="true"/>{filtered?'Mark everything as read':'Mark all as read'}</Button>}
     </div>
     {failed && <p className={styles.feedback} role="alert">The notification could not be updated. Try again.</p>}
-    {current.items.length ? <ul className={styles.items} aria-label="Notifications" tabIndex={0}>
+    {current.items.length ? <ScrollArea className={styles.items}
+      viewport={{render:<ul/>,role:'list','aria-label':'Notifications',tabIndex:0}}>
       {current.items.map((item,index)=>{
         const day=portalWallTime(item.when).day
         return <Fragment key={item.id}>
           {(!index || day!==portalWallTime(current.items[index-1].when).day) &&
-            <li className={styles.day}><time dateTime={day}>{formatPortalDate(day)}</time></li>}
-          <NotificationItem item={item} saving={saving} onState={(id,read)=>void save(id,read)}/>
+            <li className={styles.day}><time dateTime={day}>{day===today ? 'Today' : day===yesterday ? 'Yesterday' : formatPortalDate(day)}</time></li>}
+          <NotificationItem grouped workspace={workspace} item={item} saving={saving} onState={(id,read)=>void save(id,read)}/>
         </Fragment>
       })}
-    </ul> : <p className={styles.feedback}>{!filtered && filter==='all'?'No notifications in the last 30 days.':filter==='unread'?'No unread notifications match these filters.':'No notifications match these filters.'}</p>}
+    </ScrollArea> : <Empty><EmptyHeader>
+      <EmptyTitle>{!filtered && filter==='all' ? 'No notifications in the last 30 days.' : filter==='unread' ? 'No unread notifications match these filters.' : 'No notifications match these filters.'}</EmptyTitle>
+      <EmptyDescription>{!filtered && filter==='all' ? 'Task, lead and access updates will appear here.' : 'Choose another type, status or date range.'}</EmptyDescription>
+    </EmptyHeader></Empty>}
   </>
 }

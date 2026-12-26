@@ -11,11 +11,11 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
   const credentials = passwordRecoveryCredentials(query)
   if (credentials) return <AuthLayout title="Set a new password" description="Choose a new password for your Marketing Portal account.">
     <PasswordForm tokenHash={credentials.token_hash}/>
-    <p className={styles.otherPage}><Link className="quiet-link" href="/login">Back to sign in</Link></p>
+    <p className={styles.links}><Link className="quiet-link" href="/login">Back to sign in</Link></p>
   </AuthLayout>
 
   if (query.notice === 'updated') return <AuthLayout title="Password updated" description="You can now sign in with your new password.">
-    <p className={styles.otherPage}><Link className="quiet-link" href="/login">Continue to sign in</Link></p>
+    <p className={styles.links}><Link className="quiet-link" href="/login">Continue to sign in</Link></p>
   </AuthLayout>
 
   const message = query.notice === 'rate' ? 'Too many attempts. Wait a few minutes and reopen the link from your email.'
@@ -23,6 +23,6 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
       : query.notice === 'failed' ? 'The password could not be updated. Request a new link and try again.'
         : 'This password reset link is incomplete, expired, or already used.'
   return <RecoveryRedirect><AuthLayout title="Reset your password" description={message}>
-    <p className={styles.otherPage}><Link className="quiet-link" href="/auth/forgot-password">Request a new reset link</Link></p>
+    <p className={styles.links}><Link className="quiet-link" href="/auth/forgot-password">Request a new reset link</Link></p>
   </AuthLayout></RecoveryRedirect>
 }

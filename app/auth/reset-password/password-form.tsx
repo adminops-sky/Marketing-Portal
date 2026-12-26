@@ -1,12 +1,9 @@
 'use client'
 
-import { useActionState, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Submit } from '@/components/submit'
-import { PasswordInput } from '../../login/password-input'
-import styles from '../../login/login.module.css'
-import { resetPassword } from './actions'
-
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { AuthForm } from '../../login/auth-form'
 import { AuthLayout } from '../../login/auth-layout'
+import { resetPassword } from './actions'
 
 // Default Supabase recovery emails return a fragment. Keep it out of server
 // URLs, analytics, browser history and the active portal session.
@@ -33,24 +30,13 @@ function RecoveryFragment({children}:{children:ReactNode}) {
 }
 
 export function PasswordForm({ tokenHash,refresh }: { tokenHash?: string; refresh?:string }) {
-  const [state, action] = useActionState(resetPassword, {})
-  return <form action={action} className={styles.form}>
-    {refresh ? <>
-      <input type="hidden" name="refresh_token" value={refresh}/>
-      <div className={styles.field}><label htmlFor="reset-email">Account email</label>
-        <input id="reset-email" type="email" name="email" autoComplete="username" required/></div>
-    </> : <input type="hidden" name="token_hash" value={tokenHash}/>}
+  return <AuthForm form={refresh ? 'reset' : 'newPassword'} action={resetPassword} submit="Set new password" working="Saving password…"
+    fields={[
+      ...(refresh ? [{ id:'reset-email', name:'email', label:'Account email', kind:'email' as const }] : []),
+      { id:'new-password', name:'password', label:'New password', kind:'new-password', hint:'Use at least 8 characters.' },
+      { id:'confirm-password', name:'confirm_password', label:'Confirm new password', kind:'new-password' },
+    ]}>
+    {refresh ? <input type="hidden" name="refresh_token" value={refresh}/> : <input type="hidden" name="token_hash" value={tokenHash}/>}
     <input type="hidden" name="type" value="recovery"/>
-    <div className={styles.field}>
-      <label htmlFor="new-password">New password</label>
-      <PasswordInput id="new-password" newPassword/>
-      <small>Use at least eight characters.</small>
-    </div>
-    <div className={styles.field}>
-      <label htmlFor="confirm-password">Confirm new password</label>
-      <PasswordInput id="confirm-password" name="confirm_password" newPassword/>
-    </div>
-    {state.error && <p className="notice warning" role="alert">{state.error}</p>}
-    <div className={styles.submit}><Submit>Set new password</Submit></div>
-  </form>
+  </AuthForm>
 }

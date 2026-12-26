@@ -48,7 +48,8 @@ export default async function PlatformUsers({searchParams}:{
   const editing=z.uuid().safeParse(query.edit).data
   if (query.edit!==undefined && (!editing || !canManage)) notFound()
   const creating=query.create==='1'
-  if (creating && (!ctx || !canManage)) notFound()
+  // The creator chooses the first password, so workspace Admins send an invitation instead.
+  if (creating && (!ctx || !superAdmin)) notFound()
   const recoveryPage=/^[1-9][0-9]{0,4}$/.test(query.recover ?? '')?Number(query.recover):1
   const [list,target,departments,invitationWorkspaces,pending,recoverable,unfinished]=await Promise.all([
     db.rpc('platform_user_accounts',{wid},{count:'exact'}).order('created_at',{ascending:false}).order('member_id')
@@ -109,10 +110,11 @@ export default async function PlatformUsers({searchParams}:{
     <div className={styles.heading}>
       <div>
         <h1><bdi>{title}</bdi></h1>
-        <p>{ctx ? 'Create accounts and manage staff details in this workspace.' : 'Manage accounts that can administer all workspaces.'}</p>
+        <p>{ctx ? superAdmin ? 'Create accounts and manage staff details in this workspace.' : 'Manage staff details in this workspace. Invite new people from Staff management.' : 'Manage accounts that can administer all workspaces.'}</p>
       </div>
       {canManage && !creating && !editing && (ctx
-        ? <Link href={path({create:'1'})} className={buttonVariants()}><Plus aria-hidden="true"/>Create user</Link>
+        ? superAdmin ? <Link href={path({create:'1'})} className={buttonVariants()}><Plus aria-hidden="true"/>Create user</Link>
+          : <Link href={'/w/'+ctx.workspace.id+'/settings/team'} className={buttonVariants()}>Open Staff management</Link>
         : <DetailSheet primary title="Invite Super Admin" label={<><Plus aria-hidden="true"/>Invite Super Admin</>}
           description="Choose the workspace the recipient will open after accepting.">
           <PlatformInviteForm workspaces={invitationWorkspaces?.data ?? []}/>
@@ -143,7 +145,6 @@ export default async function PlatformUsers({searchParams}:{
             placeholder="Search managers" triggerLabel="Show reporting managers"
             description={managers===null?'Manager choices are temporarily unavailable. You can set the reporting line in Staff management.':undefined}/>}
           {person?.custom_role_name && <p className={styles.formHelp}>This account uses the <bdi>{person.custom_role_name}</bdi> custom role. Manage its role in Staff management.</p>}
-          {ctx && !superAdmin && !person && <p className={styles.formHelp}>After creating this account, approve it on the platform to let the user sign in.</p>}
         </RecordEditForm>
       </div>
     </section>}

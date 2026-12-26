@@ -14,7 +14,7 @@ export type LeadRowData = {lead:Lead;dueAt:number|null;label?:string;incomplete:
 const countries:Record<string,string>={'20':'EG','966':'SA','971':'AE','965':'KW','974':'QA','973':'BH','968':'OM','962':'JO','961':'LB'}
 const storage='crm-lead-details-v1'
 
-export function detailFields(config:Config):Field[] {
+function detailFields(config:Config):Field[] {
   return config.fields.filter(field=>field.type==='select' && !field.archived)
 }
 
@@ -76,7 +76,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,assi
       </> : <span>Phone hidden</span>}</div>
       <div className={s.leadDue} data-late={late || undefined}>
         <span>{late ? 'Overdue' : dueAt ? 'Next' : 'Status'} · {label}</span>
-        <small>{dueAt ? time(dueAt) : lead.closed ? 'Closed' : 'No next action'}{incomplete && !lead.closed && ' · Missing information'}
+        <small>{dueAt ? time(dueAt) : lead.closed ? 'Closed' : lead.review==='pending' || lead.pending ? 'Waiting for a decision' : 'No next action'}{incomplete && !lead.closed && ' · Missing information'}
           {lead.whatsapp_pending_at && !lead.closed && ' · WhatsApp outcome missing'}{lead.pending && label!=='Needs approval' && ' · Needs approval'}</small>
       </div>
       <div className={s.leadActions}>

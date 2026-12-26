@@ -3,6 +3,7 @@
 import { ConfirmAction } from '@/modules/workspace/record-controls'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { withTimeLimit } from '@/lib/time-limit'
 
 type Device = {
   registration: ServiceWorkerRegistration
@@ -10,11 +11,14 @@ type Device = {
   active: boolean
 }
 
-async function deviceRequest(operation: 'lookup'|'bind'|'remove', endpoint: string, viewer: string) {
+type DeviceOperation = 'lookup'|'bind'|'remove'
+const deviceRequest = (operation: DeviceOperation, endpoint: string, viewer: string) =>
+  withTimeLimit(8000,sendDeviceRequest(operation,endpoint,viewer))
+
+async function sendDeviceRequest(operation: DeviceOperation, endpoint: string, viewer: string) {
   const response = await fetch('/api/notifications/device',{
     method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
     body:JSON.stringify({operation,endpoint,viewer}),
-    signal:AbortSignal.timeout(8000),
   })
   if (!response.ok) throw new Error('Browser push device could not be updated')
   const result: {active: boolean} = await response.json()

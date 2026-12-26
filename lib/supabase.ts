@@ -19,11 +19,19 @@ export function serviceDatabase() {
   })
 }
 
+// Postgres stops a signed-in statement after 8 seconds, so a data request still open at 15 is a lost connection.
+// Account requests keep their own limits: ending one early could drop a session that was just created.
+const limitedFetch:typeof fetch = (input,init) => fetch(input,
+  new URL(input instanceof Request ? input.url : input).pathname.startsWith('/rest/') ? {
+    ...init,signal:AbortSignal.any([AbortSignal.timeout(15_000),...(init?.signal ? [init.signal] : [])]),
+  } : init)
+
 export async function database() {
   const env = supabaseConfig()
   if (!env) redirect('/?setup=1')
   const jar = await cookies()
   return createServerClient<ApplicationDatabase>(env.url, env.key, {
+    global: { fetch: limitedFetch },
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (updates) => {

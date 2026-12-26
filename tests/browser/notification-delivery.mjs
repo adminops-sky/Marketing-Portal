@@ -28,7 +28,7 @@ function postgresRealtime(page) {
         const [join,ref,topic,event,payload] = JSON.parse(String(raw))
         if (event==='phx_join') {
           const bindings = payload.config.postgres_changes.map((binding,index)=>({...binding,id:index+1}))
-          channels.set(topic,{socket,join,bindings})
+          channels.set(topic,{socket,join,bindings,token:payload.access_token})
           socket.send(JSON.stringify([join,ref,topic,'phx_reply',{status:'ok',response:{postgres_changes:bindings}}]))
         } else if (event==='heartbeat' || event==='phx_leave') {
           if (event==='phx_leave') channels.delete(topic)
@@ -73,6 +73,36 @@ test('an expired badge session clears the bell and stops refreshing',async()=>{
   } finally {await browser.close()}
 })
 
+test('a slow inbox offers Retry and never leaves an unhandled rejection',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const page=await browser.newPage({viewport:{width:1280,height:760}})
+    // Extensions that wrap fetch chain on the request without a catch.
+    await page.addInitScript(()=>{
+      const request=window.fetch
+      window.unhandled=[]
+      window.fetch=(...args)=>{
+        const response=request(...args)
+        void response.then(()=>{})
+        return response
+      }
+      window.addEventListener('unhandledrejection',event=>window.unhandled.push(String(event.reason)))
+    })
+    let slow=true
+    await page.route('**/api/notifications?view=*',route=>{
+      if (slow && route.request().url().includes('view=bell')) return
+      return route.fulfill({json:{unread:0,latestUnread:null,items:[],next:null}})
+    })
+    await login(page,platformEmail)
+    await page.getByRole('button',{name:'Notifications',exact:true}).click()
+    await page.getByText('Notifications took too long to load.').waitFor({timeout:20000})
+    assert.deepEqual(await page.evaluate(()=>window.unhandled),[])
+    slow=false
+    await page.getByRole('button',{name:'Retry',exact:true}).click()
+    await page.getByText('No notifications in the last 30 days.').waitFor()
+  } finally {await browser.close()}
+})
+
 test('platform header renders once, refreshes on personal Realtime, deduplicates, and switches accounts',async()=>{
   const browser = await chromium.launch({channel:'chromium'})
   try {
@@ -97,6 +127,8 @@ test('platform header renders once, refreshes on personal Realtime, deduplicates
     await new Promise(resolve=>setTimeout(resolve,300))
     const personal=()=>[...realtime.channels.values()].filter(entry=>entry.bindings.some(binding=>binding.filter==='viewer=eq.'+userId))
     assert.equal(personal().length,1)
+    const {role}=JSON.parse(Buffer.from(personal()[0].token?.split('.')[1] ?? 'e30','base64url'))
+    assert.equal(role,'authenticated','the first join must carry the signed-in token, or Postgres rejects the filter')
     const before=requests
     realtime.wake(userId,secondUserId)
     await new Promise(resolve=>setTimeout(resolve,250))

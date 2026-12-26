@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
+import { LoadFailure } from '@/components/load-failure'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { AlertForm } from './staff-alerts-form'
 import { channelNames, eventNames } from './staff-alerts-types'
@@ -18,7 +19,7 @@ function destination(event:keyof typeof eventNames) {
 export async function StaffAlerts({wid}:{wid:string}) {
   const {db,user} = await requireWorkspace(wid)
   const {data,error} = await db.rpc('crm_staff_alerts',{wid,cmd:{kind:'read'}})
-  if (error || !data) return <p role="alert">Could not load your staff alerts. Refresh to check access.</p>
+  if (error || !data) return <LoadFailure what="Staff alerts" from="CRM staff alerts" error={error}/>
   const ready = await staffChannels(wid,user)
   const channels = Object.keys(channelNames) as (keyof typeof channelNames)[]
   const active = (Object.keys(eventNames) as (keyof typeof eventNames)[]).filter(event=>data.active[event])

@@ -4,7 +4,7 @@ import { workspaceRoles, type Role } from '../modules/workspace/contracts.ts'
 import { appOrigin } from './config.ts'
 
 export const resetPasswordPath = '/auth/reset-password'
-export const recoveryEmail = z.string().trim().toLowerCase().pipe(z.email().max(254))
+const recoveryEmail = z.string().trim().toLowerCase().pipe(z.email().max(254))
 
 export function passwordRecoveryLink(configuredOrigin: string | undefined) {
   const origin = appOrigin(configuredOrigin)

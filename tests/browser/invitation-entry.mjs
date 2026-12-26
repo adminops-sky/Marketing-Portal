@@ -55,3 +55,32 @@ test('default recovery email session stays private and can reset via the isolate
     assert.ok(!(await page.context().cookies()).some(c=>c.name.startsWith('sb-')))
   } finally {await browser.close()}
 })
+
+test('sign-in checks fields, keeps the email after a refusal and never says which address exists',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const page=await browser.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(new URL('/login',origin).href)
+    const submit=page.getByRole('button',{name:'Sign in',exact:true})
+    await submit.click()
+    await page.getByText('Enter your email address.').waitFor()
+    await page.getByText('Enter your password.').waitFor()
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'login-email')
+    const answers=[]
+    for (const email of ['portal-search@fixture.test','nobody@fixture.test']) {
+      await page.goto(new URL('/login',origin).href)
+      await page.locator('#login-email').fill(email)
+      await page.locator('#login-password').fill('not-the-password')
+      await submit.click()
+      answers.push(await page.locator('main [data-slot=alert]').innerText())
+      assert.equal(await page.locator('#login-email').inputValue(),email)
+      assert.equal(await page.locator('#login-password').inputValue(),'')
+      await page.goto(new URL('/auth/forgot-password',origin).href)
+      await page.locator('#recovery-email').fill(email)
+      await page.getByRole('button',{name:'Send reset link'}).click()
+      answers.push(await page.locator('main [data-slot=alert], [data-sonner-toast]').first().innerText())
+    }
+    assert.deepEqual(answers.slice(0,2),answers.slice(2))
+  } finally {await browser.close()}
+})

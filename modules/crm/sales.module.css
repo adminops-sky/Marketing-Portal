@@ -11,7 +11,7 @@
 .nav button[aria-pressed=true],.filters button[aria-pressed=true]{border-color:var(--primary);font-weight:600;background:var(--menu-selection)}
 .nav button:hover,.filters button:hover{background:var(--muted)}
 .toolbar input {max-width:24rem;min-height:40px}
-.toolbar select,.select {max-width:15rem}
+.toolbar select {max-width:15rem}
 .toolbar small {margin-inline-start:auto}
 .desk small,.sheet small,.empty p,.task p {font-size:.81rem;color:var(--muted-text)}
 .filters {align-items:stretch;border:1px solid var(--line);background:var(--surface);border-radius:var(--panel-radius)}

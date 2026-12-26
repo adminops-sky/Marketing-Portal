@@ -128,7 +128,7 @@ test('long bilingual notification history keeps records and paging reachable',as
       const metrics=await list.evaluate(el=>({
         scroll:el.scrollHeight,top:el.scrollTop,height:el.clientHeight,overflow:document.documentElement.scrollWidth-innerWidth,
         lastTop:el.lastElementChild.getBoundingClientRect().top,
-        dateBottom:[...el.querySelectorAll('li:has(> time)')].at(-1).getBoundingClientRect().bottom,
+        dateBottom:[...el.querySelectorAll('li:has(> time:only-child)')].at(-1).getBoundingClientRect().bottom,
         last:el.lastElementChild.getBoundingClientRect().bottom,bottom:el.getBoundingClientRect().bottom,
       }))
       if (output) await page.screenshot({path:resolve(output,'history-'+colorScheme+'-'+width+'.png'),fullPage:true})
