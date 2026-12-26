@@ -5,8 +5,9 @@ import type { PermissionGroup } from '@/lib/access-contracts'
 import { GroupChoices } from './permission-group-controls'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Dialog } from '@base-ui/react/dialog'
-import { KeyRound, UserCog, UserPlus, X } from 'lucide-react'
+import { KeyRound, UserPlus, X } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
@@ -128,26 +129,35 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   </StaffDialog>
 }
 
-export function StaffAccessDialog({ workspace, member, memberName, memberRole, customRole, customRoles, memberDepartment, roles, departments, allowSuperAdmin }: {
-  workspace: string; member: string; memberName: string; memberRole: string; memberDepartment: string;
+export function StaffRoleForm({ workspace, member, memberRole, customRole, customRoles, memberDepartment, roles, departments, allowSuperAdmin }: {
+  workspace: string; member: string; memberRole: string; memberDepartment: string;
   customRole?: RoleOption; customRoles?: RoleOption[]; roles: BuiltinRoleOption[]; departments: Department[]; allowSuperAdmin:boolean
 }) {
-  const [state, action] = useFormAction(updateMemberRole.bind(null,workspace),{})
-  const [role, setRole] = useState(customRole?.role_id ?? memberRole)
+  const [state, action] = useFormAction(async (previous,form) => {
+    const result = await updateMemberRole(workspace,previous,form)
+    // The page reloads this form with the saved role, so a message inside it would disappear.
+    if (result.saved) toast.success('Role saved.')
+    return result
+  },{} as Awaited<ReturnType<typeof updateMemberRole>>)
+  const current = customRole?.role_id ?? memberRole
+  const [role, setRole] = useState(current)
   const [department, setDepartment] = useState(memberDepartment)
+  const changed = role!==current || department!==memberDepartment
 
-  return <StaffDialog title="Edit staff access" description={memberName}
-    label={<><UserCog aria-hidden="true"/>Edit role</>} accessibleLabel={'Edit access for '+memberName}>
-    <form className="form-grid" action={action}>
-      <input type="hidden" name="member" value={member}/>
+  return <form className="panel" action={action} aria-labelledby="member-role-heading">
+    <header className="panel-header"><div><h2 id="member-role-heading">Role and department</h2>
+      <p>The role decides which sections this person opens, who they can give tasks to and who they manage.</p></div></header>
+    <input type="hidden" name="member" value={member}/>
+    <div className="form-grid">
       <StaffAccessFields role={role} roles={allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles} customRoles={customRoles} department={department} departments={departments}
         changeRole={setRole} changeDepartment={setDepartment}/>
       {role==='super_admin' && <p className="notice warning col-span-full">Super Admin grants full access to every workspace and platform settings.</p>}
       {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
-      {state.saved && <p role="status" className="notice success col-span-full">Access updated.</p>}
-      <div className="form-actions"><Submit>Save access</Submit></div>
-    </form>
-  </StaffDialog>
+      <div className="form-actions">
+        <Submit disabled={!changed}>Save role</Submit>
+      </div>
+    </div>
+  </form>
 }
 
 export function StaffPasswordResetDialog({ workspace, member, email }: { workspace: string; member: string; email: string }) {

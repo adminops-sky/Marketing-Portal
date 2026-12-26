@@ -9,7 +9,7 @@ begin
   insert into public.organizations(id,name) values(w,'Notices');
   insert into public.workspaces(id,organization_id,name) values(w,w,'Notices');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,boss,'admin'),(w,rep,'member'),(w,other,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values(w,rep,'sales_agent','{East}'),(w,other,'sales_agent','{East}');
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,rep,'sales_agent','{East}'),(w,other,'sales_agent','{East}');
   perform set_config('request.jwt.claim.sub',boss::text,true);
   perform public.crm_social(w,'{"kind":"configure","channel":"messenger","account":"123","mode":"auto"}');
   perform public.crm_social(w,'{"kind":"configure","channel":"fb_form","account":"123","mode":"auto"}');

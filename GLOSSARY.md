@@ -1,15 +1,23 @@
 # Marketing Portal
 
-The portal runs marketing work and sales follow-up for several companies. Each company has its own workspace.
+The portal helps a marketing agency manage its clients: the marketing work, the sales follow-up and the results. Each company that uses it has its own workspace.
 
 ## Language
 
 **Workspace**:
-One company's separate area. Its leads, roles and settings are never visible from another workspace.
+One company's separate area. Its leads, roles and settings are never visible from another workspace. Only a Super Admin can open every workspace.
 _Avoid_: Tenant, account
 
+**Client**:
+A business that the workspace's company does work for. A workspace can have many clients, or none when the company only sells for itself.
+_Avoid_: Client account, customer, brand
+
+**Super Admin**:
+A person with full access to every workspace, including all leads and settings.
+_Avoid_: Platform admin, platform administrator
+
 **Lead**:
-One sales interest from one person, with its own source, owner and stage. The same person can have several leads.
+One sales interest from one person or business, with its own source, owner and stage. The same person can have several leads.
 _Avoid_: Contact, prospect
 
 **Customer**:
@@ -17,7 +25,7 @@ A person the workspace has converted, by default through a first won deal.
 _Avoid_: Client, buyer
 
 **Deal**:
-The sale attached to a lead: its value, expected closing date and result. A lead has at most one deal.
+One possible sale to a lead, with its own name, value, stage and result. A lead can have several deals.
 _Avoid_: Opportunity, reservation
 
 **Stage**:
@@ -27,6 +35,18 @@ _Avoid_: Status
 **Phase**:
 The group a stage belongs to: New, Contacted, Working, Qualified or Unqualified. Reports and the pipeline group stages by phase.
 _Avoid_: Stage group, status group
+
+**Follow-up**:
+A planned contact with a lead at a set time, by its owner. It ends with an outcome.
+_Avoid_: To-do, task
+
+**Signal**:
+A public post or comment collected from social media, sorted by feeling, topic and intent. It keeps the text and the link, not who wrote it.
+_Avoid_: Mention, lead
+
+**Task**:
+A piece of internal work for one person, with a status and an optional due date. It can name a client, project, campaign, lead or deal.
+_Avoid_: Follow-up, to-do
 
 **Outcome**:
 The recorded result of one call or WhatsApp attempt. An outcome such as "No answer" usually moves the lead to the stage of the same name, but the attempt and the stage are separate facts.
@@ -47,9 +67,9 @@ A named set of lead filters that belongs to the person who saved it.
 _Avoid_: Saved view, segment
 
 **Target**:
-A number a person or sales group should reach in a period, measured from recorded milestones.
+A number a person or team should reach in a period, measured from recorded milestones.
 _Avoid_: Quota, goal
 
-**Sales group**:
-A named set of sales staff used for lead assignment and visibility.
-_Avoid_: Department
+**Team**:
+A named set of people in one workspace who share clients, leads and tasks. A team can sit under another team, and a person can be in several.
+_Avoid_: Sales group, department

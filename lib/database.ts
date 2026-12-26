@@ -90,8 +90,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_saved: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:undefined }
       crm_command: { Args:{wid:string;token:string;cmd:import('../modules/crm/journey').Command}; Returns:{id?:string} }
       crm_record: { Args:{wid:string;lead:string;purpose:'read'}; Returns:import('../modules/crm/journey').Lead | null }
-      crm_queue: { Args:{wid:string}; Returns:{id:string;source:string;interest:string|null;received_at:string}[] }
-      crm_queue_action: { Args:{wid:string;lead:string;action:'claim'|'release'}; Returns:boolean }
       pending_account_workspace_options: { Args:{requested_members:string[]}; Returns:{member_id:string;workspace_id:string;workspace_name:string}[] }
       approve_workspace_account: { Args:{wid:string;member:string}; Returns:undefined }
       portal_search_page: { Args:{wid:string;query_text:string;search_kind:string;result_limit:number;

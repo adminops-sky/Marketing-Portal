@@ -26,3 +26,16 @@ create function auth.role() returns text language sql stable as $$ select coales
 create function auth.email() returns text language sql stable as $$ select auth.jwt()->>'email' $$;
 alter default privileges in schema public grant select,insert,update,delete,truncate,references,trigger on tables to anon,authenticated,service_role;
 alter default privileges in schema public grant usage,select,update on sequences to anon,authenticated,service_role;
+-- Fixtures name a person's CRM role and teams in one row. This saves the role and turns the names into team records, as the app does.
+create schema tests;
+create table tests.crm_access(workspace_id uuid,user_id uuid,role_code text,teams text[],custom_role_id uuid);
+create function tests.save_crm_access() returns trigger language plpgsql as $$ begin
+  insert into public.crm_workspace_access(workspace_id,user_id,role_code,custom_role_id)
+    values(new.workspace_id,new.user_id,new.role_code,new.custom_role_id) on conflict do nothing;
+  insert into private.teams(workspace_id,name) select new.workspace_id,unnest(new.teams) on conflict do nothing;
+  delete from private.team_members where workspace_id=new.workspace_id and user_id=new.user_id;
+  insert into private.team_members(workspace_id,team_id,user_id)
+    select workspace_id,id,new.user_id from private.teams where workspace_id=new.workspace_id and name=any(new.teams);
+  return null;
+end $$;
+create trigger save_crm_access before insert on tests.crm_access for each row execute function tests.save_crm_access();

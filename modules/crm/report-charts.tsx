@@ -19,7 +19,7 @@ export function BreakdownChart({data}:{data:ReportData}) {
   // Agents are credited for results. Inquiries have no personal credit.
   const options:[string,string][]=(Object.keys(reportSeries) as Measure[]).filter(key=>!data.agents || key!=='inquiries').map(key=>[key,reportSeries[key].label])
   if (data.agents) options.push(['held','Meetings'])
-  const currencies=data.agents ? [] : data.revenue.map(r=>r.currency)
+  const currencies=data.agents || !data.revenue ? [] : data.revenue.map(r=>r.currency)
   options.push(...currencies.map(code=>['value:'+code,'Value ('+code+')'] as [string,string]))
   const [choice,setChoice]=useState(options[0][0])
   const measure=options.some(([id])=>id===choice) ? choice : options[0][0]

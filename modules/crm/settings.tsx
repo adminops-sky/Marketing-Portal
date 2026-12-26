@@ -2,17 +2,19 @@
 
 import { saved, useActionError } from './feedback'
 import { useState, useTransition } from 'react'
-import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { FormSelect } from '@/components/ui/filter-select'
 import { saveAccess } from './actions'
-import type { Change, Mode, Role, Settings, Snapshot } from './roles'
-import { agentVisibility, crmStaffAccess, modes, scopes, visibilityFor } from './staff-access'
+import type { Change, Member, Role, Settings, Snapshot } from './roles'
+import { crmStaffAccess, leadsSeen, scopes, teamTree } from './staff-access'
+import { Teams } from './teams'
 import styles from './settings.module.css'
 
 const permissions = {
   create: 'Create leads', contacts: 'View contact details', history: 'Read activity history', whatsapp: 'Open WhatsApp',
-  edit: 'Edit leads', edit_team: 'Edit teammates’ leads', claim: 'Claim from queue',
-  assign: 'Assign and release', approve: 'Resolve conflicts', export: 'Export records', delete: 'Delete and restore leads',
+  edit: 'Edit leads', edit_team: 'Edit teammates’ leads',
+  assign: 'Assign leads', approve: 'Resolve conflicts', export: 'Export records', delete: 'Delete and restore leads',
   fields_view: 'View field values', fields_edit: 'Edit field values', fields_manage: 'Manage field builder',
   reports: 'View aggregate reports', revenue: 'View revenue totals', ai: 'Use AI assistant',
   settings: 'Change settings', integrations: 'Manage integrations', ai_budget: 'Manage AI budgets',
@@ -20,64 +22,57 @@ const permissions = {
 type Permission = keyof typeof permissions
 const requires: Partial<Record<Permission, Permission>> = { create:'contacts', whatsapp:'contacts', fields_edit:'fields_view', edit_team:'edit' }
 const groups: [string, Permission[]][] = [
-  ['Lead access', ['create','contacts','history','whatsapp','edit','edit_team','claim','assign','approve','export','delete']],
+  ['Lead access', ['create','contacts','history','whatsapp','edit','edit_team','assign','approve','export','delete']],
   ['Profile fields', ['fields_view','fields_edit','fields_manage']],
   ['Insights & administration', ['reports','revenue','ai','settings','integrations','ai_budget']],
 ]
 const recordPermissions = new Set<string>([...groups[0][1], 'fields_view', 'fields_edit'])
 type EditorProps = { data: Settings; save: (change: Change) => void }
 
-function Members({ data, save, user, singleMember }: EditorProps & { user: string; singleMember?:boolean }) {
-  const others = singleMember ? data.members : [...crmStaffAccess(data,user).values()].map(entry => entry.member)
+function MemberForm({ data, save, member }: EditorProps & { member: Member }) {
+  const [code, setCode] = useState(member.code ?? '')
+  const [teams, setTeams] = useState(member.teams)
+  const role = data.roles.find(r => r.code === code)
+  const problem = member.administrator ? ''
+    : code === 'team_leader' && teams.length !== 1 ? 'A Team Leader leads one team. Choose one team.'
+    : role?.scope === 'team' && !teams.length ? 'This role needs at least one team.' : ''
+  const changed = code !== (member.code ?? '') || [...teams].sort().join() !== [...member.teams].sort().join()
+  function toggle(name: string, checked: boolean) {
+    setTeams(!checked ? teams.filter(team => team !== name) : code === 'team_leader' ? [name] : [...teams,name])
+  }
+  return <form className={styles.member} onSubmit={event => { event.preventDefault(); save({kind:'member',id:member.id,code:code || null,teams}) }}>
+    <div>
+      <FormSelect label="CRM role" value={code} onValueChange={setCode} options={[
+        {value:'',label:member.administrator ? 'No operational role' : 'No CRM access'},
+        ...data.roles.map(r => ({value:r.code,label:r.name})),
+      ]}/>
+      <p>{member.administrator ? 'Sees all leads in this workspace as an administrator. The role only describes their daily work.'
+        : role ? leadsSeen(role,teams,data.teams)+'.' : 'Cannot open the CRM.'}</p>
+    </div>
+    <fieldset>
+      <legend>Teams</legend>
+      <div className={styles.teamChoices}>{teamTree(data.teams).map(team =>
+        <label key={team.id} style={{'--depth':team.depth} as React.CSSProperties}>
+          <Checkbox checked={teams.includes(team.name)} onCheckedChange={checked => toggle(team.name,checked)}/><bdi>{team.name}</bdi>
+        </label>)}</div>
+    </fieldset>
+    <div className={styles.footer}>
+      <Button type="submit" size="lg" disabled={!changed || !!problem}>Save CRM access</Button>
+      <p>{problem}</p>
+    </div>
+  </form>
+}
+
+function Members({ data, save, user }: EditorProps & { user: string }) {
+  const others = [...crmStaffAccess(data,user).values()].map(entry => entry.member)
   const [id, setId] = useState(others[0]?.id)
   const member = others.find(m => m.id === id)
-  const [code, setCode] = useState(member?.code ?? '')
-  const [teams, setTeams] = useState(member?.teams.join(', ') ?? '')
-  if (!member) return <p>There are no other workspace members. Your own access is protected.</p>
-  const emptyRole = member.administrator ? 'No operational role' : 'No CRM access'
-  const role = data.roles.find(r => r.code === code)
-  const teamList = teams.split(',').map(t => t.trim()).filter(Boolean)
-  const needsTeam = role?.scope === 'team'
-  const invalid = (needsTeam && !teamList.length) || (code === 'team_leader' && teamList.length !== 1)
-  return <div className={styles.split}>
-    <div>
-      <h2>{singleMember ? 'CRM role and visibility' : 'Member access'}</h2>
-      {singleMember ? <p>Changes apply only to this member’s CRM access. Portal permissions stay in place.</p> : <>
-        <p>{data.members.filter(m => m.code || m.administrator).length} of {data.members.length} members have CRM access. Administrative access stays in place when work assignments change.</p>
-        <label className="field">Workspace member
-          <select value={id} onChange={e => {
-            const next = others.find(m => m.id === e.target.value)!
-            setId(next.id)
-            setCode(next.code ?? '')
-            setTeams(next.teams.join(', '))
-          }}>{others.map(m => <option key={m.id} value={m.id}>{m.name}{m.administrator ? ' (administrator)' : ''}</option>)}</select>
-        </label>
-      </>}
-      <label className="field">CRM role
-        <select value={code} onChange={e => setCode(e.target.value)}>
-          <option value="">{member.administrator ? 'No operational role' : 'No CRM access'}</option>
-          {data.roles.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
-        </select>
-      </label>
-      {(member.administrator || (role && role.scope !== 'none')) && <label className="field">CRM groups / teams
-        <input placeholder="East, Central" value={teams} onChange={e => setTeams(e.target.value)} />
-        <small>{code === 'team_leader' ? 'Enter one team.' : 'Separate team names with commas. Use the same spelling and case.'}</small>
-      </label>}
-    </div>
-    <div className={styles.preview}>
-      <h3>Review change</h3>
-      <strong>{member.name}</strong>
-      <p>{data.roles.find(r => r.code === member.code)?.name ?? emptyRole} → {role?.name ?? emptyRole}</p>
-      <p>{member.administrator ? 'Administrator · All CRM features and records' : role ? visibilityFor(role,data.mode,teamList) : 'This removes CRM access in this workspace only.'}</p>
-      {!member.administrator && role?.scope === 'assigned' && <p>
-        {agentVisibility(role,data.mode,teamList)[1]}
-      </p>}
-      {invalid && <p>Check the required team assignment.</p>}
-      <Button disabled={invalid || (!member.administrator && !role && !member.code)} onClick={() => save({
-        kind:'member', id, code:code || null, teams: !member.administrator && role?.scope === 'none' ? [] : teamList,
-      })}>{role || member.administrator ? 'Save access' : 'Revoke CRM access'}</Button>
-    </div>
-  </div>
+  if (!member) return <p>There are no other people in this workspace. You cannot change your own access.</p>
+  return <>
+    <FormSelect label="Person" value={id} onValueChange={setId} className={styles.person}
+      options={others.map(m => ({value:m.id,label:m.name,detail:m.administrator ? 'Administrator' : data.roles.find(r => r.code === m.code)?.name ?? 'No CRM access'}))}/>
+    <MemberForm key={id} data={data} save={save} member={member}/>
+  </>
 }
 
 function RoleEditor({ data, save, initial }: EditorProps & { initial?: Role }) {
@@ -135,46 +130,33 @@ function Roles({ data, save }: EditorProps) {
   </>
 }
 
-function Visibility({ data, save }: EditorProps) {
-  const [mode, setMode] = useState(data.mode)
-  return <>
-    <h2>Visibility mode</h2>
-    <p>Applies to Sales, Telesales and custom roles with assigned lead visibility.</p>
-    <div className={styles.modes}>{(Object.keys(modes) as Mode[]).map(key =>
-      <button key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>
-        <strong>{modes[key][0]} {mode === key && <Check size={16} aria-hidden />}</strong>
-        <span>{modes[key][1]}</span>
-      </button>)}</div>
-    <Button disabled={mode === data.mode} onClick={() => save({kind:'visibility', mode})}>Save visibility</Button>
-  </>
-}
-
 function Changes({ data }: { data: Settings }) {
   function person(id: string) { return data.members.find(m => m.id === id)?.name ?? id }
   function describe(value: Snapshot) {
     if (!value) return 'None'
-    if (typeof value === 'string') return modes[value as Mode]?.[0] ?? value
-    if (value.teams && !value.role_code) return ['No operational role', ...value.teams].join(' · ')
-    if (value.role_code) {
-      const role = data.roles.find(r => r.code === (value.custom_role_id ?? value.role_code))
-      return [role?.name, ...value.teams ?? []].join(' · ')
-    }
-    return [value.name, scopes[value.scope as Role['scope']], ...value.permissions?.map(p => permissions[p as Permission]) ?? []].join(' · ')
+    if (typeof value === 'string') return value
+    if (value.parent !== undefined) return value.name + (value.parent ? ' under ' + value.parent : ', top level')
+    if (value.permissions) return [value.name, scopes[value.scope as Role['scope']], ...value.permissions.map(p => permissions[p as Permission])].join(' · ')
+    return [
+      ...value.role_code === undefined ? [] : [data.roles.find(r => r.code === (value.custom_role_id ?? value.role_code))?.name ?? 'No role'],
+      ...value.teams ? [value.teams.join(', ') || 'No team'] : [],
+    ].join(' · ')
   }
   return <>
     {!data.history.length && <p>No changes recorded yet.</p>}
     {data.history.map((entry,i) => <article key={i}>
       {entry.kind === 'Report export' ? <strong>Report export · {entry.subject}</strong> : <>
-      <strong>{entry.kind === 'member' ? person(entry.subject) : entry.kind === 'role' ? 'Custom role' : entry.kind === 'workflow' ? 'Workflow' : 'Agent visibility'}</strong>
+      <strong>{entry.kind === 'member' ? person(entry.subject) : entry.kind === 'role' ? 'Custom role' : entry.kind === 'workflow' ? 'Workflow' : entry.kind === 'team' ? 'Team' : 'Agent visibility'}</strong>
       <p>{describe(entry.before_value)} → {describe(entry.after_value)}</p></>}
       <small>{entry.actor ? person(entry.actor) : 'Database operator'} · {new Date(entry.changed_at).toISOString().slice(0,16).replace('T',' ')}</small>
     </article>)}
   </>
 }
 
-export function CrmSettings({ wid, user, data, page, singleMember }: {
-  singleMember?:boolean
-  wid: string; user: string; data: Settings; page: 'crmAccess' | 'crmRoles' | 'crmVisibility' | 'crmHistory'
+export function CrmSettings({ wid, user, data, page, member }: {
+  /** Shows the form of this one person instead of the list of people. */
+  member?: Member
+  wid: string; user: string; data: Settings; page: 'crmTeams' | 'crmAccess' | 'crmRoles' | 'crmHistory'
 }) {
   const [pending, start] = useTransition()
   const [message, setMessage] = useActionError()
@@ -188,13 +170,18 @@ export function CrmSettings({ wid, user, data, page, singleMember }: {
       } catch { setMessage('Could not confirm the change. Refresh before trying again.') }
     })
   }
-  return <div className={styles.panel}>
+  async function removeTeam(id: string) {
+    const error = await saveAccess(wid, data.revision, {kind:'team',id,remove:true})
+    if (!error) saved('Team removed.')
+    return error ?? ''
+  }
+  return <div className={styles.panel+(member ? ' '+styles.inside : '')}>
     {pending && <div role="status">Saving…</div>}
     {message && <p role="alert" className="p-4">{message}</p>}
     <fieldset disabled={pending} key={data.revision} className={styles.body}>
-      {page === 'crmAccess' && <Members singleMember={singleMember} data={data} save={save} user={user} />}
+      {member ? <MemberForm data={data} save={save} member={member}/> : page === 'crmAccess' && <Members data={data} save={save} user={user}/>}
+      {page === 'crmTeams' && <Teams data={data} save={save} remove={removeTeam}/>}
       {page === 'crmRoles' && <Roles data={data} save={save} />}
-      {page === 'crmVisibility' && <Visibility data={data} save={save} />}
       {page === 'crmHistory' && <Changes data={data} />}
     </fieldset>
   </div>

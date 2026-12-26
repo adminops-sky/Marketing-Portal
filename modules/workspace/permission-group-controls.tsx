@@ -96,7 +96,7 @@ export function GroupAssignment({wid,member,groups}:{wid:string;member:string;gr
   // React resets action forms on success. Preview must preserve exactly the
   // checked controls that the next submission will serialize.
   return <form action={submit} onReset={event=>event.preventDefault()}
-    className="panel mb-4 grid gap-3 p-4" aria-label="Member permission groups">
+    className="panel grid gap-3 p-4" aria-label="Member permission groups">
     <GroupChoices groups={groups} onSelect={setSelection}/>
     <p className="text-sm text-muted-foreground">Preview the resulting section access. Removing a group can restore blocked permissions.</p>
     {state.error && <p className="notice warning" role="alert">{state.error}</p>}

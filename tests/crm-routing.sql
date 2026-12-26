@@ -14,7 +14,7 @@ begin
   insert into public.workspaces(id,organization_id,name) values(w,w,'One'),(other_w,w,'Two');
   insert into public.workspace_members(workspace_id,user_id,role) values
     (w,boss,'admin'),(other_w,boss,'admin'),(w,backup,'member'),(w,rep,'member'),(w,peer,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values
     (w,rep,'sales_agent','{East}'),(w,peer,'telesales','{West}'),(w,backup,'sales_manager','{East,West}');
   perform set_config('request.jwt.claim.sub',boss::text,true);
   workflow:=private.crm_rules(w);
@@ -101,7 +101,7 @@ begin
   perform private.crm_routing_action(w,jsonb_build_object('kind','routing','routing',cfg));
   -- Exercise routing on distinct inquiries, independently of duplicate review.
   insert into private.crm_capture values(w,'separate',90,false);
-  update public.crm_workspace_access set teams='{East,West}' where workspace_id=w and user_id=peer;
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,peer,'sales_agent','{East,West}');
   inquiry:=(public.crm_command(w,gen_random_uuid(),payload)->>'id')::uuid;
   first_pick:=(public.crm_record(w,inquiry,'read')->>'owner_id')::uuid;
   inquiry:=(public.crm_command(w,gen_random_uuid(),payload)->>'id')::uuid;

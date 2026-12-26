@@ -40,7 +40,7 @@ export function RecordIdentity({ name, jobTitle, email, facts, avatar, own }: {
   </div>
 }
 
-type Page = 'profile' | 'details' | 'access' | 'crm'
+type Page = 'profile' | 'details' | 'access'
 
 /** The same header on every page about one person: who they are, and the pages this viewer may open.
     `list` is the query of the staff list the viewer came from. */
@@ -60,8 +60,7 @@ export async function MemberRecord({ ctx, member, page, list = '', from = 'staff
   const pages:[Page,string,string][] = manages ? [
     ['profile','Profile',memberProfilePath(ctx.workspace.id,member,'staff',list)],
     ...(ctx.role==='owner' ? [['details','Details',open('details')] satisfies [Page,string,string]] : []),
-    ...(mayEditMember(ctx,member,person.member_role) ? [['access','Permissions',open('access')] satisfies [Page,string,string]] : []),
-    ...(crm?.roster?.has(member) ? [['crm','CRM access',open('crm')] satisfies [Page,string,string]] : []),
+    ...(mayEditMember(ctx,member,person.member_role) || crm?.roster?.has(member) ? [['access','Access',open('access')] satisfies [Page,string,string]] : []),
   ] : []
   const back = workspaceViewPath(ctx.workspace.id,from)+(from==='staff' && list ? '?'+list : '')
   return <>

@@ -2,7 +2,7 @@
 select setseed(0.42), set_config('demo.ws',demo.ident('ws',1)::text,false);
 
 update public.workspace_members set access_level='full' where access_level is null;
-insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams)
+insert into tests.crm_access(workspace_id,user_id,role_code,teams)
   select demo.ident('ws',1),demo.ident('person',1,n),role,teams from (values
     (1,'management',array['East','West','North']),(4,'management',array['East','West','North']),(6,'sales_manager',array['East','West','North']),
     (7,'team_leader',array['East']),(8,'sales_agent',array['East']),(9,'sales_agent',array['West']),(10,'sales_agent',array['North'])

@@ -1,14 +1,13 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
 import { CrmSummary } from '@/modules/crm/disclosure'
 import { cache } from 'react'
-import { ArrowUpRight, Eye, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { LoadFailure } from '@/components/load-failure'
 import type { LoadError } from '@/lib/load-problem'
 import { crmAccess, type WorkspaceSession } from '@/modules/crm/access'
 import { CrmSettings } from '@/modules/crm/settings'
-import { crmStaffAccess, modes, visibilityFor } from '@/modules/crm/staff-access'
+import { crmStaffAccess, scopes } from '@/modules/crm/staff-access'
 import { workspaceViewPath } from './navigation'
 
 export const staffCrm=cache(async (ctx:WorkspaceSession)=>{
@@ -29,15 +28,17 @@ export async function StaffCrmEditor({ctx,member}:{ctx:WorkspaceSession;member:s
   const crm=await staffCrm(ctx)
   if (crm?.unavailable) return <CrmUnavailable error={crm.error}/>
   const access=crm?.roster.get(member)
-  if (!crm || !access) notFound()
+  if (!crm || !access) return null
   const wid=ctx.workspace.id
-  return <>
-    <CrmSettings key={member} wid={wid} user={ctx.user} page="crmAccess" singleMember
-      data={{...crm.data,members:[access.member],history:[]}}/>
-    <Link href={workspaceViewPath(wid,'roles')+'#crm-roles'} className="quiet-link mt-4 inline-flex">
-      Manage CRM roles and visibility
-    </Link>
-  </>
+  return <section className="panel scroll-mt-24" id="crm-access" aria-labelledby="crm-access-heading">
+    <header className="panel-header flex-wrap">
+      <div><h2 id="crm-access-heading">CRM role and teams</h2>
+        <p>The CRM role is separate from the workspace role. Teams decide which leads a Manager or Team Leader sees.</p></div>
+      <Link href={workspaceViewPath(wid,'crmTeams')} className={buttonVariants({variant:'outline',size:'sm'})}>Manage teams</Link>
+    </header>
+    <CrmSettings key={member} wid={wid} user={ctx.user} page="crmAccess" member={access.member}
+      data={{...crm.data,members:[],history:[]}}/>
+  </section>
 }
 
 export async function WorkspaceCrmRoles({ctx}:{ctx:WorkspaceSession}) {
@@ -51,15 +52,14 @@ export async function WorkspaceCrmRoles({ctx}:{ctx:WorkspaceSession}) {
   return <section className="panel scroll-mt-24" id="crm-roles" aria-labelledby="crm-roles-heading">
     <header className="panel-header flex-wrap gap-3">
       <div>
-        <h2 id="crm-roles-heading">CRM roles and visibility</h2>
-        <p>Assign CRM roles and sales groups independently of portal roles. Admins retain full CRM access.</p>
+        <h2 id="crm-roles-heading">CRM roles</h2>
+        <p>A CRM role is separate from the workspace role. Owners and Admins have full CRM access.</p>
       </div>
-      <Link className={buttonVariants({variant:'outline',size:'sm'})} href={workspaceViewPath(wid,'crmAccess')}>Assign CRM access<ArrowUpRight aria-hidden/></Link>
+      <div className="flex flex-wrap gap-2">
+        <Link className={buttonVariants({variant:'outline',size:'sm'})} href={workspaceViewPath(wid,'crmTeams')}>Teams</Link>
+        <Link className={buttonVariants({variant:'outline',size:'sm'})} href={workspaceViewPath(wid,'crmAccess')}>Assign CRM access</Link>
+      </div>
     </header>
-    <details className="border-t">
-      <CrmSummary icon={<Eye/>} meta={<span className="badge">{modes[data.mode][0]}</span>}>Agent visibility</CrmSummary>
-      <CrmSettings wid={wid} user={ctx.user} page="crmVisibility" data={{...data,members:[]}}/>
-    </details>
     <details className="border-t">
       <CrmSummary icon={<ShieldCheck/>} meta={data.roles.length+' roles'}>CRM role builder</CrmSummary>
       <ul className="grid divide-y border-t text-sm">
@@ -67,7 +67,7 @@ export async function WorkspaceCrmRoles({ctx}:{ctx:WorkspaceSession}) {
           const count=assigned.get(role.code)??0
           return <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" key={role.code}>
             <strong className="min-w-0 flex-1 basis-48 wrap-anywhere"><bdi>{role.name}</bdi></strong>
-            <span className="text-muted-foreground">{visibilityFor(role,data.mode)}</span>
+            <span className="text-muted-foreground">{scopes[role.scope]}</span>
             <span className="tabular-nums">{count} assigned</span>
           </li>
         })}

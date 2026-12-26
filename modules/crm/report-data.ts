@@ -12,7 +12,8 @@ export type AgentRow = {
 export type ReportData = {
   zone:string; by:Breakdown; canExport:boolean; money:boolean
   from:string|null; to:string|null; unit:'day'|'week'|'month'
-  totals:Counts; before:Counts|null; revenue:Money
+  /** `revenue` is null for someone who may not see revenue. */
+  totals:Counts; before:Counts|null; revenue:Money|null
   trend:(Counts & {day:string})[]
   rows:(Counts & {label:string; revenue:Money})[]
   agents?:AgentRow[]
@@ -52,7 +53,7 @@ export function reportCsv(data:ReportData,filters:string) {
     ['Period',data.from ?? '',data.to ?? '',data.zone],
     ['Filters',filters],
     ['Inquiries','Qualified','Accepted handoffs','Won',...(data.money ? ['Won value'] : [])],
-    [t.inquiries,t.qualified,t.handoffs,t.won,...(data.money ? [money(data.revenue)] : [])],
+    [t.inquiries,t.qualified,t.handoffs,t.won,...(data.revenue ? [money(data.revenue)] : [])],
     [],headers,...rows,
     [],['Meetings scheduled','Confirm attendance','Held','Missing feedback','No-show','Cancelled'],
     [m.scheduled,m.unconfirmed,m.held,m.missing,m.noShow,m.cancelled],

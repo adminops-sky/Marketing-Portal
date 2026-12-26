@@ -26,9 +26,9 @@ export const crmViews = {
   crmRouting: { path: 'crm/routing', label: 'Lead assignment', description: 'Set routing rules, fallback teams, approval hours and backup managers.' },
   crmSources: { path: 'crm/sources', label: 'Lead sources', description: 'Manage verified website forms and webhook senders for this workspace.' },
   crmMatching: { path: 'crm/matching', label: 'Duplicate rules', description: 'Choose which inquiries to suggest when reviewing a repeat contact.' },
-  crmAccess: { path: 'crm/access', label: 'CRM access', description: 'Assign workspace members to CRM roles and sales groups.' },
+  crmTeams: { path: 'crm/teams', label: 'Teams', description: 'Group people into teams, and put a team under another one. Managers see every team below theirs.' },
+  crmAccess: { path: 'crm/access', label: 'CRM access', description: 'Give each person a CRM role and their teams.' },
   crmRoles: { path: 'crm/roles', label: 'CRM roles', description: 'Choose which records and actions each role can access.' },
-  crmVisibility: { path: 'crm/visibility', label: 'Agent visibility', description: 'Set how agents see leads beyond their own assignments.' },
   crmFields: { path: 'crm/fields', label: 'Profile fields', description: 'Customize lead and customer information and who can edit it.' },
   crmPipelines: { path: 'crm/pipeline-settings', label: 'Pipeline settings', description: 'Define stages, entry rules and qualification criteria.' },
   crmCalls: { path: 'crm/call-settings', label: 'Call settings', description: 'Set contact deadlines and required details for each call outcome.' },
@@ -42,7 +42,7 @@ export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers
 export const crmIntakePages = ['crmReview','crmApprovals','crmDuplicates','crmImports','crmBatches'] as const
 export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp','crmAlerts'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
-export const crmSettingsPages = ['crmAccess','crmRoles','crmVisibility','crmHistory','crmDeleted'] as const
+export const crmSettingsPages = ['crmTeams','crmAccess','crmRoles','crmHistory','crmDeleted'] as const
 export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'|'crmTargets'>
 
 export function isCrmPage(view: string): view is CrmPage {
@@ -57,8 +57,8 @@ export function pagesFor(viewer: Viewer | null): CrmPage[] {
     switch (page) {
       case 'crmTeamToday': return viewer.scope === 'team' || viewer.scope === 'workspace'
       case 'crmDeals': return viewer.scope !== 'none' && (can('revenue') || can('edit'))
-      case 'crmDeleted': return viewer.code==='crm_admin' || can('delete')
-      case 'crmLeads': return viewer.scope!=='none' || viewer.code==='crm_admin'
+      case 'crmDeleted': return !!viewer.recycle || can('delete')
+      case 'crmLeads': return viewer.scope!=='none' || !!viewer.recycle
       case 'crmCustomers': return viewer.scope !== 'none' && can('contacts')
       case 'crmApprovals': return can('approve') && can('assign') && ['team','workspace'].includes(viewer.scope)
       case 'crmAutomation': case 'crmRouting': return can('settings')
@@ -69,7 +69,7 @@ export function pagesFor(viewer: Viewer | null): CrmPage[] {
       case 'crmAssistant': return can('ai')
       case 'crmAiSettings': return can('ai_budget')
       case 'crmReports': return can('reports')
-      case 'crmAccess': case 'crmRoles': case 'crmVisibility': case 'crmHistory': return can('roles')
+      case 'crmTeams': case 'crmAccess': case 'crmRoles': case 'crmHistory': return can('roles')
       case 'crmFields': return can('fields_manage')
       case 'crmPipelines': case 'crmCalls': case 'crmFeedback': return can('settings')
       default: return viewer.scope !== 'none'

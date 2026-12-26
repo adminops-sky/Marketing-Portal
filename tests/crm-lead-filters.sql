@@ -13,7 +13,7 @@ begin
   insert into public.workspaces(id,organization_id,name) values(w,w,'Filters');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,boss,'admin'),(w,ann,'member'),(w,viewer,'member');
   insert into private.crm_roles(workspace_id,id,name,scope,permissions) values(w,watcher,'Watcher','team','{contacts,history}');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams,custom_role_id) values(w,ann,'sales_agent','{East}',null),(w,viewer,'custom','{East}',watcher);
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams,custom_role_id) values(w,ann,'sales_agent','{East}',null),(w,viewer,'custom','{East}',watcher);
   insert into public.crm_leads(workspace_id,id,team,owner_id,source,interest,received_at)
     select w,id,'East',ann,'Meta',case n when 1 then 'Family villa' when 2 then ' family VILLA ' else 'Studio' end,now()-interval '90 days'
     from unnest(ids) with ordinality x(id,n);

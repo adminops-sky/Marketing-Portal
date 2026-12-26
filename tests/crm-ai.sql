@@ -8,7 +8,7 @@ begin
   insert into public.organizations(id,name) values(w,'AI fixture');
   insert into public.workspaces(id,organization_id,name) values(w,w,'Company');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,boss,'admin'),(w,rep,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values(w,rep,'sales_agent','{East}');
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,rep,'sales_agent','{East}');
   perform set_config('request.jwt.claim.sub',boss::text,true);
   set local role authenticated;
   settings:=public.crm_ai(w,'{"kind":"read"}');

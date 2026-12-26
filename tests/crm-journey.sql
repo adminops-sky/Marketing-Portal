@@ -14,8 +14,9 @@ begin
   insert into public.workspaces(id,organization_id,name) values(a,a,'One'),(b,a,'Two');
   insert into public.workspace_members(workspace_id,user_id,role) values
     (a,boss,'admin'),(b,boss,'member'),(a,rep,'member'),(a,peer,'member'),(b,rep,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values
     (a,rep,'sales_agent','{East}'),(a,peer,'sales_agent','{East}'),(b,rep,'sales_agent','{East}');
+  insert into private.teams(workspace_id,name) values(a,'West');
   perform set_config('request.jwt.claim.sub',superuser_id::text,true);
   set local role authenticated;
   if public.crm_context(a)->>'scope' is distinct from 'workspace' then raise exception 'super admin'; end if;

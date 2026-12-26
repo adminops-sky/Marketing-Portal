@@ -14,7 +14,7 @@ begin
   insert into public.workspaces(id,organization_id,name) values(w,w,'One'),(other_w,w,'Two');
   insert into public.workspace_members(workspace_id,user_id,role) values
     (w,boss,'admin'),(other_w,boss,'admin'),(w,backup,'member'),(w,rep,'member'),(w,peer,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values
     (w,rep,'sales_agent','{East}'),(w,peer,'telesales','{West}'),(w,backup,'sales_manager','{East,West}');
   perform set_config('request.jwt.claim.sub',boss::text,true);
   cfg:=private.crm_routing_config(w)||'{"zone":"UTC","fallback":"East","missedAttempt":"review"}';
@@ -27,7 +27,7 @@ begin
   if not exists(select from private.crm_assignment_reviews where workspace_id=w and previous_owner=rep) then raise exception 'No review'; end if;
   update private.crm_journeys set attempt=now() where workspace_id=w and lead_id=lead;
   if exists(select from private.crm_assignment_reviews where workspace_id=w) then raise exception 'Stale review'; end if;
-  update public.crm_workspace_access set teams='{East}' where workspace_id=w and user_id=peer;
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,peer,'sales_agent','{East}');
   cfg:=private.crm_routing_config(w)||'{"missedAttempt":"automatic"}';
   perform private.crm_routing_action(w,jsonb_build_object('kind','routing','routing',cfg));
   update private.crm_journeys set attempt=null, whatsapp_pending_at=now() where workspace_id=w and lead_id=lead;

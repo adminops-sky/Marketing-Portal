@@ -26,7 +26,7 @@ begin
   update auth.users set invited_at=null where id=boss;
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',boss::text,true);
-  if (select count(*) from public.workspace_feature_access(wid) where allowed)<>12
+  if (select count(*) from public.workspace_feature_access(wid) where allowed)<>15
     or exists(select from public.workspace_admin_assignments(wid) where member_id=operator)
     then raise exception 'Admin visibility or platform directory leakage'; end if;
   reviewers:=public.save_permission_group(wid,null,null,'Reviewers','',

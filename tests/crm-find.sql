@@ -9,7 +9,7 @@ begin
   insert into public.organizations(id,name) values(w,'Fixture');
   insert into public.workspaces(id,organization_id,name) values(w,w,'A');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,boss,'admin'),(w,ann,'member'),(w,bob,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values(w,ann,'sales_agent','{East}'),(w,bob,'sales_agent','{East}');
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,ann,'sales_agent','{East}'),(w,bob,'sales_agent','{East}');
   insert into public.crm_leads(workspace_id,id,team,owner_id,source,interest,received_at) values
     (w,fresh,'East',ann,'Website','Laptop','2026-01-31 21:30Z'),(w,called,'East',ann,'Meta','Camera','2026-02-10 10:00Z'),
     (w,won,'East',ann,'Meta','Phone','2026-02-11 10:00Z'),(w,lost,'East',bob,'Website','Tablet','2026-02-12 10:00Z'),

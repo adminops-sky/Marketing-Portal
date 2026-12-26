@@ -9,7 +9,7 @@ begin
   insert into public.workspaces(id,organization_id,name) values(w,w,'One');
   insert into public.workspace_members(workspace_id,user_id,role,display_name) values
     (w,boss,'admin','Manager'),(w,sara,'member','Sara'),(w,omar,'member','Omar'),(w,analyst,'member','Analyst');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values
     (w,sara,'sales_agent','{East}'),(w,omar,'sales_agent','{West}'),(w,analyst,'marketing','{}');
   perform set_config('request.jwt.claim.sub',boss::text,true);
   set local role authenticated;

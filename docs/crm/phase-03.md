@@ -19,16 +19,17 @@ All paths below follow `/w/{workspace}/crm/`. The old CRM root redirects to the 
 | --- | --- |
 | CRM | Team Today · `team-today`, Today · `today`, Leads · `leads`, Customers · `customers`, Pipeline · `pipeline` |
 | CRM | Calendar · `calendar`, Follow-ups · `follow-ups`, Meetings · `meetings`, Sales reports · `reports` |
-| CRM settings | CRM access · `access`, CRM roles · `roles`, Agent visibility · `visibility`, Change history · `history` |
+| CRM settings | Teams · `teams`, CRM access · `access`, CRM roles · `roles`, Change history · `history`, Deleted leads · `deleted` |
 | CRM settings | Profile fields · `fields`, Pipeline settings · `pipeline-settings`, Call settings · `call-settings`, Meeting feedback · `meeting-feedback` |
 
 Today shows personal assignments. Team Today shows the authorized team or workspace. Leads lists all inquiries within the viewer’s scope. Search inside a CRM page filters visible records. Portal search finds permitted feature pages. Record actions and history access are checked by the database.
 
 ## Administration
 
-Phase 03 supersedes the explicit-grant requirement for approved Super Admins and workspace Admins in the earlier guides. They retain administrative access when assigned an operational role and groups. An ordinary workspace owner still needs a CRM grant. The independent CRM Admin role manages configuration without automatic sales record access.
+Phase 03 supersedes the explicit-grant requirement for approved Super Admins and workspace Admins in the earlier guides. They retain administrative access when assigned an operational role and groups. A workspace owner has the same CRM access as an Admin. The independent CRM Admin role manages configuration without automatic sales record access.
 
-- Use **CRM settings → CRM access** to assign sales roles and groups. Use **CRM roles** to build a custom role and **Agent visibility** for assigned, shared queue or team visibility.
+- Use **CRM settings → Teams** to build the team list. Use **CRM access**, or the **Access** page of a person in Staff management, to give a CRM role and teams. Use **CRM roles** to build a custom role.
+- The section levels of a person, role or permission group include CRM leads, CRM reports and CRM settings. They limit a CRM role and never add to it.
 - Use **Workspace settings → Workspace roles → Administrator assignments** for portal roles and permission groups. Assigning duties cannot grant platform administrator status. Workspace Admins manage their own workspace. Platform-only operations remain restricted.
 - Use **Change history** for CRM changes. Refresh before retrying a stale configuration edit.
 

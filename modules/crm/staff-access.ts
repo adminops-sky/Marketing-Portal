@@ -1,23 +1,38 @@
-import type { Member, Mode, Role, Settings } from './roles'
+import type { Member, Role, Settings, Team } from './roles'
 
-export const modes = {
-  assigned: ['Assigned only', 'Agents see their own inquiries and the confirmed customer’s timeline.'],
-  queue: ['Shared queue', 'Agents with claim access can take released leads from their teams. Contact details stay hidden until assignment.'],
-  team: ['Team visibility', 'Agents also see teammates’ assigned leads. Editing a teammate’s work requires separate permission.'],
-} as const
-export const scopes = { none:'No lead records', assigned:'Assigned leads + workspace visibility', team:'Managed teams', workspace:'All workspace leads' }
+export const scopes = { none:'No lead records', assigned:'Only their own leads', team:'Leads of their teams and the teams below', workspace:'All leads in this workspace' }
 
-export function agentVisibility(role: Role, mode: Mode, teams?: readonly string[]) {
-  if (teams?.length === 0 || (mode === 'queue' && !role.permissions.includes('claim'))) return modes.assigned
-  return modes[mode]
+/** Every team right after the team above it, with how deep it sits. */
+export function teamTree(teams: readonly Team[]) {
+  const rows: (Team & {depth:number})[] = []
+  function add(parent: string | null, depth: number) {
+    for (const team of teams) if (team.parent === parent) {
+      rows.push({...team,depth})
+      add(team.id,depth+1)
+    }
+  }
+  add(null,0)
+  return rows
 }
 
-export function visibilityFor(role: Role, mode: Mode, teams?: readonly string[]) {
-  if (role.code==='crm_admin') return 'Delete and restore workspace leads · Contacts hidden'
-  return role.scope === 'assigned' ? agentVisibility(role,mode,teams)[0] : scopes[role.scope]
+/** These teams and every team below them. */
+export function withBelow(teams: readonly Team[], ids: readonly string[]) {
+  const found = new Set(ids)
+  return teamTree(teams).filter(team => {
+    if (team.parent && found.has(team.parent)) found.add(team.id)
+    return found.has(team.id)
+  })
 }
 
-type Access = {member:Member;role:string;visibility:string}
+export function leadsSeen(role: Role, own: readonly string[], teams: readonly Team[]) {
+  if (role.code === 'crm_admin') return 'Can delete and restore leads, with contact details hidden'
+  if (role.scope === 'none' && role.permissions.includes('reports')) return 'Totals only, no lead records'
+  if (role.scope !== 'team') return scopes[role.scope]
+  const seen = withBelow(teams,teams.filter(team => own.includes(team.name)).map(team => team.id))
+  return seen.length ? 'Leads of '+new Intl.ListFormat('en-GB').format(seen.map(team => team.name)) : 'No leads until you choose a team'
+}
+
+type Access = {member:Member;role:string;sees:string}
 
 export function crmStaffAccess(data: Settings, user: string) {
   const administrator = data.members.some(member => member.id === user && member.administrator)
@@ -29,7 +44,7 @@ export function crmStaffAccess(data: Settings, user: string) {
     access.set(member.id,{
       member,
       role:role ? role.name : member.administrator ? 'Administrator' : 'No CRM access',
-      visibility:member.administrator ? scopes.workspace : role ? visibilityFor(role,data.mode,member.teams) : '',
+      sees:member.administrator ? scopes.workspace : role ? leadsSeen(role,member.teams,data.teams) : '',
     })
   }
   return access

@@ -11,24 +11,19 @@ import type { Filter } from './filters'
 export async function saveAccess(wid: string, expected: string, change: Change) {
   const ctx = await requireWorkspace(wid)
   const { viewer } = await crmAccess(ctx)
-  if (viewer?.code !== 'crm_admin') return 'You no longer have access to CRM settings.'
+  if (!viewer?.permissions.includes('roles')) return 'You no longer have access to CRM settings.'
   const { error } = await ctx.db.rpc('crm_update', { wid, expected, change })
   if (error) {
     if (error.code === 'PT409') return 'Access changed while you were editing. Reload to review the latest settings.'
-    if (error.code === '23505') return 'A role already uses this name.'
+    if (error.code === '23505') return 'A '+change.kind+' already uses this name.'
+    if (error.code === '23503') return 'This team is still in use. First move its people, the teams under it, its leads, targets and assignment rules.'
+    if (error.code === 'P0002') return 'This team was removed. Refresh to see the current list.'
+    if (change.kind === 'team') return 'Could not save. Use a team name of up to 50 characters without commas.'
     if (error.code === '42501') return 'Access denied. Refresh to check your current permissions.'
     return 'Could not save. Check the name, teams and permissions.'
   }
   revalidatePath('/w/' + wid, 'layout')
   return null
-}
-
-export async function changeQueue(wid: string, lead: string, action: 'claim' | 'release') {
-  const ctx = await requireWorkspace(wid)
-  const { data, error } = await ctx.db.rpc('crm_queue_action', { wid, lead, action })
-  revalidatePath('/w/' + wid, 'layout')
-  if (error) return 'Could not update the queue. Refresh and try again.'
-  return data ? null : 'This lead is no longer available.'
 }
 
 export async function saveJourney(wid: string, token: string, cmd: import('./journey').Command) {

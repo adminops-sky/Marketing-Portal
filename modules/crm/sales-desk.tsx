@@ -24,12 +24,12 @@ import { TargetProgress, type TargetData } from './targets'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { downloadCsv, leadCsv } from './report-data'
-import { changeQueue, exportInquiries } from './actions'
+import { exportInquiries } from './actions'
 import { useJourney } from './use-journey'
 import { nextAction, schedule, type AgendaItem } from './agenda'
 import { Calendar, Agenda } from './calendar'
 import { SalesResults } from './sales-results'
-import { deadlines, displayTime, editable, missingByStage, movable, moveBlock, type Desk, type Lead, type QueueEntry } from './journey'
+import { deadlines, displayTime, editable, missingByStage, movable, moveBlock, type Desk, type Lead } from './journey'
 import { NewLead, RecordPanel } from './record'
 import { PageHeading } from '@/components/page-heading'
 import { crmViews, type SalesPage } from './pages'
@@ -41,7 +41,7 @@ const InquiryTrend=dynamic(()=>import('./trend').then(m=>m.InquiryTrend))
 
 type Props = {
   routing?:import('./routing-types').RoutingData; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number; targets?:TargetData
-  queue:QueueEntry[]; detail?:Lead|null
+  detail?:Lead|null
 }
 
 // These pages draw leads, or their tasks, as rows of a list. The others have a table, a board or a month.
@@ -51,7 +51,7 @@ function Split({on,children}:{on:boolean;children:ReactNode}) {
   return on ? <div className={s.today}>{children}</div> : children
 }
 
-export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,targets}:Props) {
+export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}:Props) {
   const router=useRouter()
   const {label,description,path:route}=crmViews[page]
   const path='/w/'+wid+'/'+route
@@ -74,16 +74,6 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
       open(lead.id,tab)
       setNotice(tab==='Deal' ? 'Enter the deal value, then mark it won.' : tab==='Profile' ? 'Complete the required details, then move the lead.' : 'Review the qualification first.')
     } else save({kind:'move',id:lead.id,stage})
-  }
-  function queueChange(lead:string,action:'claim'|'release') {
-    setNotice('')
-    start(async ()=>{
-      try {
-        const error=await changeQueue(wid,lead,action)
-        if (error) setNotice(error)
-        else saved(action==='claim'?'Assigned to you.':'Released to the queue.')
-      } catch {setNotice('Could not confirm the assignment. Refresh before retrying.')}
-    })
   }
   const {config}=desk
   const pipeline=config.pipelines.find(p=>p.id===filter.pipeline) ?? config.pipelines[0]
@@ -175,9 +165,6 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
       </FilterBar>
       {isToday && <ViewTiles {...{path,listing}} views={priorities}/>}
       {page==='crmLeads' && <PhaseTabs {...{path,listing,config}}/>}
-      {isToday && queue.length>0 && <section><h2>Shared queue</h2>
-        {queue.map(q=><div key={q.id} className={s.task}>{q.source} · {q.interest} · {Math.max(0,Math.floor((now-Date.parse(q.received_at))/60000))} min waiting
-          <Button disabled={pending} onClick={()=>queueChange(q.id,'claim')}>Claim lead</Button></div>)}</section>}
       {page==='crmCalendar' && listing.total>leads.length && <p className="panel p-3 text-sm" role="status">
         Showing the first {leads.length} of {listing.total.toLocaleString('en-GB')} leads this month. Add a filter to narrow the calendar.</p>}
       {page==='crmDeals' ? <DealsList {...{desk,path,table,bulk,leads,zone,open}} owner={ownerName}/> :
@@ -207,10 +194,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,queue,detail,page,now,ta
             return <LeadRow key={lead.id} {...{row,wid,config,time,now,open,pick}} hidden={details.hidden}
               owner={ownerName(lead)}
               can={{edit,contact,whatsapp:contact && lead.owner_id===user && can('whatsapp'),move:!pending && !lead.legacy && movable(lead,user,viewer.permissions)}}
-              remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(lead) : undefined}>
-              {viewer.mode==='queue' && !lead.owner_id && !lead.pending && !lead.released && can('assign') &&
-                <li><Button variant="outline" disabled={pending} onClick={()=>queueChange(lead.id,'release')}>Release to queue</Button></li>}
-            </LeadRow>
+              remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(lead) : undefined}/>
           })}
         {!listed && !rows.length && <div className={s.empty}><h2>{filtered ? 'No matching records' : 'No leads yet'}</h2>
           <p>{filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}

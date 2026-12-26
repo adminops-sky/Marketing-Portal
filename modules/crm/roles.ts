@@ -14,7 +14,6 @@ export function crmLanding(code: unknown) {
     : null
 }
 
-export type Mode = 'assigned' | 'queue' | 'team'
 export type Role = {
   code: string
   name: string
@@ -22,14 +21,16 @@ export type Role = {
   permissions: readonly string[]
   builtin: boolean
 }
-export type Viewer = Role & { teams: readonly string[]; mode: Mode; administrator?: boolean; duty?: string }
+/** `recycle`: may delete and restore any lead without seeing its contact details. */
+export type Viewer = Role & { teams: readonly string[]; administrator?: boolean; duty?: string; recycle?: boolean }
+export type Team = { id: string; name: string; parent: string | null }
 export type Member = { administrator?: boolean; id: string; name: string; code: string | null; teams: string[] }
 export type Snapshot = {
   name?: string; scope?: string; permissions?: string[]
-  role_code?: string; custom_role_id?: string; teams?: string[]
+  role_code?: string | null; custom_role_id?: string; teams?: string[]; parent?: string | null
 } | string | null
 export type Settings = {
-  revision: string; mode: Mode; roles: Role[]; members: Member[]
+  revision: string; teams: Team[]; roles: Role[]; members: Member[]
   history: {
     changed_at: string; actor: string | null; kind: string; subject: string
     before_value: Snapshot; after_value: Snapshot
@@ -38,7 +39,9 @@ export type Settings = {
 export type Change =
   | { kind: 'role'; id: string | null; name: string; scope: Role['scope']; permissions: string[] }
   | { kind: 'member'; id: string; code: string | null; teams: string[] }
-  | { kind: 'visibility'; mode: Mode }
+  | { kind: 'team'; name: string; parent: string | null }
+  | { kind: 'team'; id: string; parent: string | null }
+  | { kind: 'team'; id: string; remove: true }
 
 export function crmDestination(viewer: Viewer | null) {
   if (!viewer) return null

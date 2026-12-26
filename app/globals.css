@@ -662,7 +662,8 @@ td { color:var(--muted-text); }
 .portal-shell[data-slot=sidebar-wrapper] { height:100dvh; min-height:0; overflow:hidden; }
 .shell-main { min-height:0; }
 .shell-main > .topbar { flex:none; }
-.workspace-scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scroll-padding-block:1rem; scrollbar-gutter:stable; }
+/* Positioned, so hidden inputs inside stay in this scroll area instead of stretching the app frame. */
+.workspace-scroll { position:relative; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scroll-padding-block:1rem; scrollbar-gutter:stable; }
 :is(html,.workspace-scroll,.portal-scroll,.portal-shell [data-sidebar=content],.menu-popup,.record-confirmation) {
   --scroll-thumb:color-mix(in oklab,var(--primary) 36%,var(--muted-foreground));
   scrollbar-width:thin;

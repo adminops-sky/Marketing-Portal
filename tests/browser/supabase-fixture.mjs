@@ -113,7 +113,7 @@ async function readBody(request) {
 
 if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href) {
   const crm = {
-    mode:'assigned',revision:numbered('c8100000',1),history:[],
+    revision:numbered('c8100000',1),history:[],
     members:[{id:userId,name:'Mariam Hassan',teams:[],code:'marketing'}],
     roles:[
       ['crm_admin','CRM Admin','none', ['roles','settings']],
@@ -276,7 +276,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       if (route.endsWith('/crm_context')) {
         const code = {member:'sales_agent', manager:'sales_manager', analyst:'marketing', admin:'crm_admin'}[actor]
         const role = crm.roles.find(r=>r.code===code)
-        return json(response,role ? {...role,mode:'assigned',teams:[]} : null)
+        return json(response,role ? {...role,teams:[],recycle:code==='crm_admin'} : null)
       }
       return json(response,{code:'42501'},403)
     }
@@ -481,7 +481,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       if (wid===groupWorkspace && ['owner','admin'].includes(actor)) return json(response,[{feature:'staff',allowed:true,access_level:'full'}])
       if (actor) return json(response,[{feature:'projects',allowed:true,access_level:['owner','admin','manager'].includes(actor) ? 'full' : 'view'}])
       const features=authorized.user.email===email ? (wid===largeWorkspace ? ['projects','listening','reports'] : ['projects','listening'])
-        : ['portfolio','listening','reports','projects','tasks','campaigns','time','accounts','assets','integrations','team','staff']
+        : ['portfolio','listening','reports','projects','tasks','campaigns','time','accounts','assets','integrations','team','staff','crm_leads','crm_reports','crm_settings']
       return json(response,features.map(feature=>({feature,allowed:true,access_level:'full'})))
     }
     if (name==='add_time_note') return response.writeHead(204).end()

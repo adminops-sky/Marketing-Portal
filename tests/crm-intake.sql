@@ -9,7 +9,7 @@ begin
   insert into public.organizations(id,name) values(w,'Test');
   insert into public.workspaces(id,organization_id,name) values(w,w,'One'),(other,w,'Two'),(archive,w,'History');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,boss,'admin'),(other,boss,'admin'),(archive,boss,'admin'),(w,rep,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values(w,rep,'telesales','{East}');
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,rep,'telesales','{East}');
   perform set_config('request.jwt.claim.sub',rep::text,true);
   set local role authenticated;
   if public.crm_context(w)->>'name' is distinct from 'Telesales' then raise exception 'role'; end if;

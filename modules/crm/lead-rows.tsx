@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { BulkPick } from '@/components/bulk-actions'
@@ -60,11 +60,11 @@ export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[
   </DropdownMenu>
 }
 
-export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pickable,assign,remove,children}:{
+export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pickable,assign,remove}:{
   row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;time:(value:string|number)=>string;now:number
   can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;pick:(lead:Lead,stage:string)=>void
   /** Keeps room for a checkbox, also on a lead this person cannot change, so the columns line up. */
-  pickable:boolean;assign?:()=>void;remove?:boolean;children?:ReactNode
+  pickable:boolean;assign?:()=>void;remove?:boolean
 }) {
   const {lead,dueAt,label,incomplete}=row
   const name=lead.contact?.name || lead.source
@@ -132,7 +132,6 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
         <li key={field.id}><span>{field.label}</span> <strong>{String(lead.fields![field.id])}</strong></li>)}
       {show('deal') && dealValue(lead) && <li><Handshake size={13} aria-hidden/><strong>{dealValue(lead)}</strong></li>}
       <li><button type="button" onClick={log('Timeline')}><History size={13} aria-hidden/>Timeline</button></li>
-      {children}
     </ul>
   </article>
 }

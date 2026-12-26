@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { useFormStatus } from 'react-dom'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useFormAction } from '@/hooks/use-form-action'
 import { workspaceFeatures, type WorkspaceFeature } from './features'
@@ -35,7 +36,12 @@ export function StaffFeatureForm({ workspace, member, staffRole, canSetLevels, r
   workspace: string; member: string; staffRole: boolean; canSetLevels: boolean; rows: MemberFeatureAccess[]
   functions: {section:string;target:string;label:string;blocked:string[]}[]
 }) {
-  const [state, submit] = useFormAction(updateMemberFeatures.bind(null,workspace,member),{})
+  const [state, submit] = useFormAction(async (previous,form) => {
+    const result = await updateMemberFeatures(workspace,member,previous,form)
+    // The page reloads this form with the saved settings, so a message inside it would disappear.
+    if (result.saved) toast.success('Permissions saved.')
+    return result
+  },{} as Awaited<ReturnType<typeof updateMemberFeatures>>)
   const [choices, setChoices] = useState<Partial<Record<WorkspaceFeature, Choice>>>({})
   const [sectionLevels,setSectionLevels] = useState<Partial<Record<WorkspaceFeature,string>>>({})
   const [actionChanges,setActionChanges] = useState<Record<string,boolean>>({})
@@ -107,7 +113,6 @@ export function StaffFeatureForm({ workspace, member, staffRole, canSetLevels, r
       <SaveFeatures changed={changed}/>
       {changed && <Button type="button" variant="ghost" size="lg" onClick={()=>{setChoices({});setSectionLevels({});setActionChanges({})}}>Reset changes</Button>}
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {state.saved && !changed && <p role="status" className="text-sm text-muted-foreground">Permissions saved.</p>}
     </footer>
   </form>
 }

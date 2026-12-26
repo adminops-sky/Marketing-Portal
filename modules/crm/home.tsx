@@ -68,7 +68,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     return <>{heading}{page==='crmWhatsapp' ? <WhatsappSettings wid={wid}/> :
       page==='crmAlerts' ? <StaffAlerts wid={wid}/> : <SocialPage platform={ctx.platformAdmin} wid={wid} review={page==='crmReview'} db={db}/>}</>
   }
-  if (page === 'crmAccess' || page === 'crmRoles' || page === 'crmVisibility' || page === 'crmHistory') {
+  if (page === 'crmTeams' || page === 'crmAccess' || page === 'crmRoles' || page === 'crmHistory') {
     if (lead !== undefined) notFound()
     const settings = await db.rpc('crm_settings', { wid })
     if (settings.error || !settings.data) return failure(settings)
@@ -104,10 +104,9 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (lead && (capture || routing || imports)) notFound()
   const intakePage = capture || routing || imports
   const optionsOnly=workflow || imports || routing
-  const [desk, detail, queue, intake, options, targets] = await Promise.all([
+  const [desk, detail, intake, options, targets] = await Promise.all([
     capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page,filter:{...filter,size:String(size)},page_index:index}),
     lead ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
-    today && viewer.mode==='queue' && viewer.permissions.includes('claim') ? db.rpc('crm_queue', {wid}) : null,
     intakePage || today || (!workflow && viewer.permissions.includes('assign'))
       ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary',...(page==='crmBatches' && {index,size})}}) : null,
     optionsOnly ? db.rpc('crm_workflow_options',{wid}) : null,
@@ -125,7 +124,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (desk?.error?.code==='23514' && Object.keys(filter).length) return <>{heading}<div className="panel grid gap-2 p-4" role="alert">
     <p>One of these filters is not valid.</p><Link className="quiet-link" href={'/w/'+wid+'/'+crmViews[page].path}>Clear filters</Link></div></>
   const settings=options?.data??desk?.data
-  if (!settings || options?.error || desk?.error || detail?.error || queue?.error) return failure(options,desk,detail,queue)
+  if (!settings || options?.error || desk?.error || detail?.error) return failure(options,desk,detail)
   if (routing && data) {
     const group=page==='crmApprovals' ? team : undefined
     return <>{heading}<Routing {...{wid,page,group,data}} config={settings.config}/></>
@@ -142,5 +141,5 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   return <>{missing.map(([what,result])=>result?.error &&
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
   <SalesDesk routing={data} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
-    desk={desk.data} detail={detail?.data} queue={queue?.data ?? []} now={new Date().getTime()} /></>
+    desk={desk.data} detail={detail?.data} now={new Date().getTime()} /></>
 }

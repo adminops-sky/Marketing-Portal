@@ -14,7 +14,7 @@ begin
   insert into public.workspaces(id,organization_id,name) values(w,w,'One'),(other_w,w,'Two');
   insert into public.workspace_members(workspace_id,user_id,role) values
     (w,boss,'admin'),(other_w,boss,'admin'),(w,backup,'member'),(w,rep,'member'),(w,peer,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values
     (w,rep,'sales_agent','{East}'),(w,peer,'sales_agent','{East}'),(w,backup,'sales_manager','{East,West}');
   perform set_config('request.jwt.claim.sub',boss::text,true);
   cfg:=public.crm_automation(w,'{"kind":"read"}')->'config'||'{"enabled":true,"start":"either"}';
@@ -78,14 +78,14 @@ begin
     'name','Test','phone','+12025550107','optOut',true));
   if exists(select from private.crm_tasks where workspace_id=w and lead_id=first_pick and state='scheduled')
     then raise exception 'Opt-out left a pending reminder'; end if;
-  update public.crm_workspace_access set teams='{West}' where workspace_id=w and user_id=peer;
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,peer,'sales_agent','{West}');
   for i in 1..3 loop
     perform public.crm_command(w,gen_random_uuid(),payload||jsonb_build_object('id',second_pick));
   end loop;
   perform public.process_crm_automation();
   if not exists(select from private.crm_assignment_reviews where workspace_id=w and lead_id=second_pick
     and previous_owner=rep and reason='No eligible follow-up replacement') then raise exception 'No fallback review'; end if;
-  update public.crm_workspace_access set teams='{East}' where workspace_id=w and user_id=peer;
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,peer,'sales_agent','{East}');
   routing:=private.crm_routing_config(w)||'{"rules":[
     {"field":"interest","value":"One","team":"East","name":"By interest","active":true},
     {"field":"source","value":"Manual","team":"East","name":"By source","active":true}]}';

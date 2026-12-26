@@ -12,7 +12,7 @@ insert into public.workspace_members(workspace_id,user_id,role,department_code)
   select 'c1000000-0000-4000-8000-000000000001',id,case name when 'boss' then 'owner' when 'agent' then 'member' when 'blocked' then 'member' when 'custom' then 'member' else name end,
     case when name not in ('boss','admin','md') then 'DG' end from people;
 insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values('c1000000-0000-4000-8000-000000000001',pg_temp.p('blocked'),'{"tasks":false}');
-insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values('c1000000-0000-4000-8000-000000000001',pg_temp.p('agent'),'sales_agent','{East}');
+insert into tests.crm_access(workspace_id,user_id,role_code,teams) values('c1000000-0000-4000-8000-000000000001',pg_temp.p('agent'),'sales_agent','{East}');
 insert into public.projects(id,workspace_id,name) values('c1000000-0000-4000-8000-000000000002','c1000000-0000-4000-8000-000000000001','Work');
 insert into public.tasks(id,workspace_id,project_id,title,assignee,created_by,status) values
   ('c1000000-0000-4000-8000-000000000003','c1000000-0000-4000-8000-000000000001','c1000000-0000-4000-8000-000000000002','Own work',pg_temp.p('manager'),pg_temp.p('manager'),'review');
@@ -64,7 +64,7 @@ begin
     or not exists(select from private.crm_assignment_reviews where lead_id=lead and reason='Owner left' and destination='East') then raise exception 'Open lead stranded'; end if;
   if not exists(select from public.crm_leads where id=won and owner_id=pg_temp.p('agent')) then raise exception 'Closed lead lost its owner'; end if;
   -- Deleting the whole workspace still works.
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values(w,pg_temp.p('lead'),'sales_agent','{East}');
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,pg_temp.p('lead'),'sales_agent','{East}');
   update public.crm_leads set owner_id=pg_temp.p('lead') where id=lead;
   delete from public.tasks where workspace_id=w; delete from public.projects where workspace_id=w;
   delete from public.workspaces where id=w;

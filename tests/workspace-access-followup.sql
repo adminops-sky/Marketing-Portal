@@ -222,7 +222,7 @@ begin
   if exists(select 1 from public.member_permission_groups(wid,employee,jsonb_build_object(editor,2),'{}',true)
     where feature='time' and allowed) then raise exception 'Custom role ceiling ignored'; end if;
   perform set_config('request.jwt.claim.sub',pg_temp.access_id('analyst')::text,true);
-  if (select count(*) from jsonb_object_keys(prior_access)) <> 12 or prior_access is distinct from
+  if (select count(*) from jsonb_object_keys(prior_access)) <> 15 or prior_access is distinct from
     (select jsonb_object_agg(feature,jsonb_build_array(allowed,access_level)) from public.workspace_feature_access(wid))
     then raise exception 'Group operations changed an unrelated member'; end if;
 end $$;

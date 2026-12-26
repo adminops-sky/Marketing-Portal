@@ -29,7 +29,7 @@ test('only explicit CRM roles have a destination', () => {
 
 test('custom roles use their own scope and cannot impersonate administrators', () => {
   const role = {code:'41ce8613-e20d-4200-9059-d3cf568ed284', name:'CRM Admin', builtin:false,
-    scope:'none', permissions:['reports'], mode:'assigned', teams:[]} as const
+    scope:'none', permissions:['reports'], teams:[]} as const
   assert.equal(crmDestination(role)?.title, 'Reports')
   assert.equal(crmDestination({...role, scope:'team'})?.title, 'Team Today')
   assert.equal(crmDestination({...role, code:'crm_admin'}), null)
@@ -52,7 +52,7 @@ test('CRM pages have unique links and labels in their own sidebar groups', () =>
 })
 
 test('CRM page access follows record scope and permissions even on direct links', () => {
-  const agent = {name:'Agent',builtin:true,code:'sales_agent',scope:'assigned',mode:'assigned',teams:[],permissions:[]} as const
+  const agent = {name:'Agent',builtin:true,code:'sales_agent',scope:'assigned',teams:[],permissions:[]} as const
   const crm = pagesFor(agent)
   assert.equal(crm[0],'crmToday')
   for (const view of ['crmTeamToday','crmRoles','crmAccess','crmCustomers','crmReports','crmPipelines','crmAssistant','crmAiSettings','crmSocial','crmWhatsapp','crmReview'] as const)
@@ -67,10 +67,19 @@ test('CRM page access follows record scope and permissions even on direct links'
 })
 
 test('Deleted leads requires CRM administration or delegated deletion',()=>{
-  const viewer={name:'Sales',builtin:true,code:'sales_agent',scope:'assigned',mode:'assigned',teams:[],permissions:[]} as const
+  const viewer={name:'Sales',builtin:true,code:'sales_agent',scope:'assigned',teams:[],permissions:[]} as const
   assert.ok(!pagesFor(viewer).includes('crmDeleted'))
   assert.ok(pagesFor({...viewer,permissions:['delete']}).includes('crmDeleted'))
-  const admin=pagesFor({...viewer,code:'crm_admin',scope:'none',permissions:['roles']})
+  const admin=pagesFor({...viewer,code:'crm_admin',scope:'none',permissions:['roles'],recycle:true})
   assert.ok(admin.includes('crmDeleted') && admin.includes('crmLeads'))
   assert.ok(!admin.includes('crmCustomers'))
+})
+
+test('a CRM Admin whose sections are limited loses the pages of those sections',()=>{
+  const viewer={name:'CRM Admin',builtin:true,code:'crm_admin',scope:'none',teams:[],permissions:['roles','settings']} as const
+  const noLeads=pagesFor({...viewer,recycle:false})
+  assert.ok(!noLeads.includes('crmLeads') && !noLeads.includes('crmDeleted'))
+  for (const page of ['crmTeams','crmAccess','crmRoles','crmHistory','crmPipelines'] as const) assert.ok(noLeads.includes(page),page)
+  const leadsOnly=pagesFor({...viewer,permissions:[],recycle:true})
+  assert.deepEqual(leadsOnly,['crmLeads','crmDeleted','crmAlerts'])
 })

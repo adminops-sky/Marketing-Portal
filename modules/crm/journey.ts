@@ -56,7 +56,6 @@ export type Desk = {
 }
 export type Command = {kind:string;id?:string;[key:string]:unknown}
 export type Save = (command:Command,done?:(id?:string)=>void)=>void
-export type QueueEntry = Pick<Lead,'id'|'source'|'received_at'> & {interest:string|null}
 
 export function applicable(field:Field, answers:Answers) {
   if (field.archived) return false

@@ -11,6 +11,9 @@ export const workspaceFeatures = {
   integrations: { label: 'Integrations', description: 'Connector access and permitted credential and budget controls.' },
   team: { label: 'Team directory', description: 'Workspace members and departments.' },
   staff: { label: 'Staff management', description: 'Admin tools for access, roles, and invitations.' },
+  crm_leads: { label: 'CRM leads', description: 'Leads, customers, deals and follow-ups. It limits a CRM role and never adds to it.' },
+  crm_reports: { label: 'CRM reports', description: 'Sales totals and revenue, as far as the CRM role allows.' },
+  crm_settings: { label: 'CRM settings', description: 'Stages, fields, assignment, integrations, teams and CRM roles.' },
 } as const
 
 export type WorkspaceFeature = keyof typeof workspaceFeatures

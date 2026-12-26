@@ -14,8 +14,8 @@ begin
   insert into public.organizations(id,name) values(a,'CRM');
   insert into public.workspaces(id,organization_id,name) values(a,a,'Strada'),(b,a,'Bauto');
   insert into public.workspace_members(workspace_id,user_id,role) values
-    (a,boss,'member'),(a,rep,'owner'),(a,peer,'member'),(a,mgr,'member'),(b,rep,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
+    (a,boss,'member'),(a,rep,'member'),(a,peer,'member'),(a,mgr,'member'),(b,rep,'member');
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values
     (a,boss,'crm_admin','{}'),(a,rep,'sales_agent','{East}'),(a,peer,'sales_agent','{East}'),
     (a,mgr,'sales_manager','{East,South}'),(b,rep,'sales_agent','{East}');
   insert into public.crm_leads(workspace_id,id,team,owner_id,source,interest) values
@@ -36,7 +36,7 @@ begin
   perform public.crm_update(a,(settings->>'revision')::uuid,
     '{"kind":"role","name":"Campaign analyst","scope":"none","permissions":["reports"]}');
   begin
-    perform public.crm_update(a,(settings->>'revision')::uuid,'{"kind":"visibility","mode":"team"}');
+    perform public.crm_update(a,(settings->>'revision')::uuid,'{"kind":"team","name":"North"}');
     raise exception 'stale write accepted';
   exception when sqlstate 'PT409' then null; end;
   settings := public.crm_settings(a);
@@ -48,27 +48,12 @@ begin
   if result#>>'{contact,phone}' is distinct from '111' or result#>>'{timeline,0,kind}' is distinct from 'call'
     or jsonb_array_length(result->'timeline')<>1 then raise exception 'linked history %',result; end if;
   begin
-    perform public.crm_update(a,(settings->>'revision')::uuid,'{"kind":"visibility","mode":"team"}');
-    raise exception 'portal owner bypass';
+    perform public.crm_update(a,(settings->>'revision')::uuid,'{"kind":"team","name":"North"}');
+    raise exception 'sales changed access';
   exception when insufficient_privilege then null; end;
-  perform set_config('request.jwt.claim.sub',boss::text,true);
-  perform public.crm_update(a,(settings->>'revision')::uuid,'{"kind":"visibility","mode":"team"}');
-  perform set_config('request.jwt.claim.sub',rep::text,true);
-  if (select count(*) from public.crm_leads where workspace_id=a)<>2 or public.crm_record(a,other,'whatsapp') is not null
-    or public.crm_record(a,other,'edit') is not null or public.crm_record(a,other,'fields_edit') is not null
-    then raise exception 'team visibility'; end if;
-  perform set_config('request.jwt.claim.sub',boss::text,true);
-  perform public.crm_update(a,(public.crm_settings(a)->>'revision')::uuid,'{"kind":"visibility","mode":"queue"}');
   perform set_config('request.jwt.claim.sub',mgr::text,true);
   if exists(select from public.crm_leads where id=remote_id) or public.crm_record(a,other,'edit') is null
-    or not public.crm_queue_action(a,free_id,'release')
-    or public.crm_queue_action(a,pending_id,'release') then raise exception 'release'; end if;
-  perform set_config('request.jwt.claim.sub',rep::text,true);
-  if jsonb_array_length(public.crm_queue(a))<>1 or public.crm_record(a,free_id,'read') is not null
-    or not public.crm_queue_action(a,free_id,'claim') then raise exception 'queue'; end if;
-  perform set_config('request.jwt.claim.sub',peer::text,true);
-  if public.crm_queue_action(a,free_id,'claim') or public.crm_record(a,free_id,'read') is not null then
-    raise exception 'double claim'; end if;
+    or public.crm_record(a,free_id,'read') is null then raise exception 'manager scope'; end if;
   perform set_config('request.jwt.claim.sub',boss::text,true);
   perform public.crm_update(a,(public.crm_settings(a)->>'revision')::uuid,
     jsonb_build_object('kind','member','id',rep,'code',custom,'teams','[]'::jsonb));
@@ -112,14 +97,14 @@ begin
   if public.crm_record(a,mine,'read') is not null then raise exception 'former owner retained timeline'; end if;
   perform set_config('request.jwt.claim.sub',boss::text,true);
   perform public.crm_update(a,(public.crm_settings(a)->>'revision')::uuid,
-    jsonb_build_object('kind','member','id',rep,'code',null));
+    jsonb_build_object('kind','member','id',rep,'code',null,'teams','[]'::jsonb));
   if jsonb_array_length(public.crm_settings(a)->'history')<5 then raise exception 'history'; end if;
   perform set_config('request.jwt.claim.sub',rep::text,true);
   if public.crm_record(a,free_id,'read') is not null or public.crm_context(a) is not null or public.crm_context(b)->>'code' is distinct from 'sales_agent'
     or public.crm_record(b,mine,'read')#>>'{contact,phone}' is distinct from '333' then raise exception 'revocation'; end if;
   reset role;
   if private.crm_project(a,rep,free_id,'notification') is not null or private.crm_project(a,rep,free_id,'background') is not null
-    or not exists(select from public.workspace_members where workspace_id=a and user_id=rep and role='owner')
+    or not exists(select from public.workspace_members where workspace_id=a and user_id=rep and role='member')
     then raise exception 'worker/portal isolation'; end if;
 end $$;
 rollback;

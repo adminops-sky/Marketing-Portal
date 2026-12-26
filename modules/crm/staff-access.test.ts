@@ -1,39 +1,64 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Settings } from './roles.ts'
-import { crmStaffAccess } from './staff-access.ts'
+import { crmStaffAccess, leadsSeen, teamTree, withBelow } from './staff-access.ts'
 
+const role=(code:string,scope:'none'|'assigned'|'team'|'workspace',permissions:string[]=[],builtin=true)=>({code,name:code,scope,builtin,permissions})
 const settings:Settings={
-  revision:'v1',mode:'queue',history:[],
+  revision:'v1',history:[],
+  teams:[
+    {id:'e',name:'East',parent:'s'},{id:'ea',name:'East A',parent:'e'},{id:'g',name:'General',parent:null},
+    {id:'s',name:'Sales',parent:null},{id:'w',name:'West',parent:'s'},
+  ],
   roles:[
-    {code:'sales_agent',name:'Sales',scope:'assigned',builtin:true,permissions:['claim']},
-    {code:'reviewer',name:'Reviewer',scope:'assigned',builtin:false,permissions:[]},
-    {code:'crm_admin',name:'CRM Admin',scope:'none',builtin:true,permissions:['roles']},
+    {...role('sales_agent','assigned'),name:'Sales'},{...role('crm_admin','none',['roles']),name:'CRM Admin'},
+    {...role('sales_manager','team'),name:'Manager'},
   ],
   members:[
     {id:'admin',name:'Admin',administrator:true,code:'sales_agent',teams:['West']},
     {id:'rep',name:'Agent',code:'sales_agent',teams:['East']},
-    {id:'custom',name:'Custom',code:'reviewer',teams:['East']},
+    {id:'boss',name:'Boss',code:'sales_manager',teams:['East']},
     {id:'none',name:'No access',code:null,teams:[]},
     {id:'editor',name:'Editor',code:'crm_admin',teams:[]},
   ],
 }
 
+test('teams are listed under the team above them',()=>{
+  assert.deepEqual(teamTree(settings.teams).map(team=>[team.name,team.depth]),
+    [['General',0],['Sales',0],['East',1],['East A',2],['West',1]])
+})
+
+test('a team brings every team below it, but not the team beside it',()=>{
+  assert.deepEqual(withBelow(settings.teams,['e']).map(team=>team.name),['East','East A'])
+  assert.deepEqual(withBelow(settings.teams,['s','ea']).map(team=>team.name),['Sales','East','East A','West'])
+  assert.deepEqual(withBelow(settings.teams,[]),[])
+})
+
+test('the access text says which leads a role shows',()=>{
+  const sees=(one:ReturnType<typeof role>,...teams:string[])=>leadsSeen(one,teams,settings.teams)
+  assert.equal(sees(role('sales_manager','team'),'East','General'),'Leads of General, East and East A')
+  assert.equal(sees(role('sales_manager','team')),'No leads until you choose a team')
+  assert.equal(sees(role('sales_agent','assigned'),'East'),'Only their own leads')
+  assert.equal(sees(role('marketing','none',['reports'])),'Totals only, no lead records')
+  assert.equal(sees(role('reviewer','none',[],false)),'No lead records')
+  assert.equal(sees(role('auditor','workspace',[],false)),'All leads in this workspace')
+  assert.equal(sees(role('crm_admin','none',['roles'])),'Can delete and restore leads, with contact details hidden')
+})
+
 test('staff shows operational duties separately from administrative access',()=>{
   const roster=crmStaffAccess(settings,'admin')
   assert.equal(roster.get('admin')?.role,'Sales')
-  assert.equal(roster.get('admin')?.visibility,'All workspace leads')
-  assert.equal(roster.get('rep')?.visibility,'Shared queue')
-  assert.equal(roster.get('custom')?.visibility,'Assigned only')
+  assert.equal(roster.get('admin')?.sees,'All leads in this workspace')
+  assert.equal(roster.get('rep')?.sees,'Only their own leads')
+  assert.equal(roster.get('boss')?.sees,'Leads of East and East A')
   assert.equal(roster.get('none')?.role,'No CRM access')
-  assert.equal(roster.get('editor')?.visibility,'Delete and restore workspace leads · Contacts hidden')
+  assert.equal(roster.get('none')?.sees,'')
   assert.equal(roster.has('absent'),false)
 })
 
 test('CRM role editors cannot change their own role or administrator duties',()=>{
-  const roster=crmStaffAccess({...settings,mode:'team'},'editor')
-  assert.equal(roster.get('rep')?.visibility,'Team visibility')
-  assert.equal(roster.get('custom')?.visibility,'Team visibility')
+  const roster=crmStaffAccess(settings,'editor')
+  assert.equal(roster.has('rep'),true)
   assert.equal(roster.has('editor'),false)
   assert.equal(roster.has('admin'),false)
 })

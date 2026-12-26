@@ -16,7 +16,7 @@ begin
     (w,boss,'admin','Manager'),(w,sara,'member','Sara'),(w,ahmed,'member','Ahmed'),(w,marketing,'member','Analyst');
   insert into private.crm_roles(workspace_id,id,name,scope,permissions)
     values(w,role_id,'Agent reports','assigned','{reports,edit,contacts}');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams,custom_role_id) values
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams,custom_role_id) values
     (w,sara,'custom','{East}',role_id),(w,ahmed,'sales_agent','{East}',null),(w,marketing,'marketing','{}',null);
   perform set_config('request.jwt.claim.sub',boss::text,true);
   set local role authenticated;

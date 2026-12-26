@@ -40,7 +40,7 @@ async function PermissionGroupCatalog({ctx,member,roles}:{ctx:Context;member?:st
   const { groups } = result
   if (member) {
     const active=groups.filter(group=>!group.archived)
-    if (!active.length) return <section className="panel mb-4">
+    if (!active.length) return <section className="panel">
       <div className="panel-header flex-wrap gap-3">
         <div><h2>Permission groups</h2>
           <p>Create groups to add duties without changing the member’s primary role.</p>

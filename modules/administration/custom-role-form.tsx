@@ -58,7 +58,8 @@ export function CustomRoleForm({workspace,roleId,role}:{
         }}
         level={eligible?{
           name:feature+'-level',value:selected,
-          options:[{value:'default',label:'Role ceiling ('+customRoleAccessLabels[access]+')'},...allowedLevels],
+          // The CRM role decides what someone does in the CRM, so the ceiling of a workspace role does not limit it.
+          options:[{value:'default',label:feature.startsWith('crm_')?'As the CRM role allows':'Role ceiling ('+customRoleAccessLabels[access]+')'},...allowedLevels],
           onValueChange:value=>setLevels(current=>({...current,[feature]:value})),
         }:undefined}/>
     })}
@@ -111,7 +112,7 @@ export function BuiltinRolePermissions({workspace,role,policy}:{
       <input type="checkbox" name="read_only" value="yes" checked={readOnly} onChange={event=>setReadOnly(event.target.checked)}
         className="mt-0.5 size-4! min-h-4! shrink-0 p-0! accent-primary"/>
       <span><strong className="block text-sm">Limit this role to viewing</strong>
-        <small className="text-muted-foreground">Disable changes in all sections and stop active timers for affected members.</small></span>
+        <small className="text-muted-foreground">Disable changes in all sections outside the CRM and stop active timers for affected members.</small></span>
     </label>
     {workspaceFeatureKeys.map(feature=>{
       const configured=sections[feature]

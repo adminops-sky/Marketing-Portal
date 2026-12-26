@@ -12,7 +12,7 @@ begin
   insert into public.workspaces(id,organization_id,name) values(a,a,'Strada'),(b,a,'Bauto');
   insert into public.workspace_members(workspace_id,user_id,role) values
     (a,boss,'admin'),(b,boss,'admin'),(a,rep,'member'),(a,peer,'member'),(b,rep,'member');
-  insert into public.crm_workspace_access(workspace_id,user_id,role_code,teams) values
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values
     (a,rep,'sales_agent','{East}'),(a,peer,'sales_agent','{East}'),(b,rep,'sales_agent','{East}');
   set local role authenticated;
   foreach wid in array array[a,b] loop
