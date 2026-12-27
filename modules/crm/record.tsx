@@ -10,6 +10,7 @@ import { SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet
 import { applicable, deadlines, displayTime, editable, missing, missingByStage, movable, type Answers, type Desk, type Field, type Lead, type Save } from './journey'
 import type { Viewer } from './roles'
 import { nextAction } from './agenda'
+import { ratingLabels } from './filters'
 import { dealValue, detailFields } from './lead-rows'
 import { PhoneNumber } from './phone-number'
 import { OpenWhatsApp, WhatsAppLog } from './whatsapp'
@@ -317,9 +318,10 @@ function TimelineDetail({name,value,kind,desk}:{name:string;value:unknown;kind:s
   const time=['verifiedAt','due','ends','previousEnd','callback'].includes(name) ||
     (name==='previous' && kind==='meeting rescheduled')
   const labels:Record<string,string>={ends:'End',previousEnd:'Previous end',callback:'Callback',place:'Venue',
-    attendees:'Invited',attended:'Attended',stage:'Stage',from:'Previous stage',mode:'Format',followup:'Follow-up'}
+    attendees:'Invited',attended:'Attended',stage:'Stage',from:'Previous stage',mode:'Format',followup:'Follow-up',
+    rating:'Rating',added:'Added',removed:'Removed',...(kind==='rating' && {previous:'Before'})}
   return <div>{labels[name] ?? name} · {time ? displayTime(String(value),desk.zone) :
-    typeof value==='object' ? JSON.stringify(value) : String(value)}</div>
+    typeof value==='object' ? JSON.stringify(value) : kind==='rating' ? ratingLabels[String(value)] ?? String(value) : String(value)}</div>
 }
 
 export function RecordPanel(props:Existing & {initialTab?:string;pick:(lead:Lead,stage:string)=>void;add:()=>void;wid:string;routing?:RoutingData}) {

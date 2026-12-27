@@ -118,7 +118,7 @@ begin
     raise exception 'Workspace Admin issued a Super Admin invitation';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000001',true);
-  perform public.save_workspace_builtin_permissions(wid,'admin','{}',true);
+  perform public.save_workspace_builtin_section_access(wid,'admin','{}',true,'{}',public.read_workspace_builtin_permissions(wid,'admin'));
   perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000002',true);
   perform set_config('request.path','/tasks',true);
   begin
@@ -142,15 +142,15 @@ begin
     perform public.redeem_workspace_invite(super_code);
     raise exception 'Invitation could be redeemed again';
   exception when insufficient_privilege then null; end;
-  perform public.save_workspace_builtin_permissions(wid,'admin','{}',false);
-  perform public.save_workspace_builtin_permissions(wid,'member','{}',true);
+  perform public.save_workspace_builtin_section_access(wid,'admin','{}',false,'{}',public.read_workspace_builtin_permissions(wid,'admin'));
+  perform public.save_workspace_builtin_section_access(wid,'member','{}',true,'{}',public.read_workspace_builtin_permissions(wid,'member'));
   perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000004',true);
   if public.redeem_workspace_invite(staff_code) is distinct from wid then raise exception 'Staff joined wrong workspace'; end if;
   if not exists(select 1 from public.projects where name='Historical project')
     or exists(select 1 from public.workspaces where name='Unrelated workspace') then
     raise exception 'Staff workspace data was blank or unscoped'; end if;
   perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000002',true);
-  perform public.save_workspace_builtin_permissions(wid,'member','{}',false);
+  perform public.save_workspace_builtin_section_access(wid,'member','{}',false,'{}',public.read_workspace_builtin_permissions(wid,'member'));
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   if not exists(select 1 from public.staff_reporting_lines(wid,array[staff_id])
     where reports_to=admin_id) then raise exception 'Reports to was not saved'; end if;

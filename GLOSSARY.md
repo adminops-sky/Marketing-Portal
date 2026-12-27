@@ -66,6 +66,18 @@ An open lead I own on which I have recorded no activity since it was assigned to
 **No next action**:
 An open lead with no scheduled follow-up or meeting. A lead with an overdue follow-up still has a next action.
 
+**Rating**:
+How promising people on the team think a lead is: Hot, Qualified, Warm, Not qualified or Cold. A lead without one has no rating. It is an opinion and never moves the lead to another stage.
+_Avoid_: Score, quality, stage
+
+**Tag**:
+A short label from the workspace's own list that groups leads across stages and teams. People who lead a team can add a name to the list; everyone else chooses from it.
+_Avoid_: Label, list, classification
+
+**Board**:
+The open leads of one pipeline drawn as one column per stage. It is a view of the lead list, with the same filters.
+_Avoid_: Pipeline page, kanban
+
 **Saved filter**:
 A named set of lead filters that belongs to the person who saved it.
 _Avoid_: Saved view, segment

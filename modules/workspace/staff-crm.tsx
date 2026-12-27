@@ -37,7 +37,7 @@ export async function StaffCrmEditor({ctx,member}:{ctx:WorkspaceSession;member:s
       <Link href={workspaceViewPath(wid,'crmTeams')} className={buttonVariants({variant:'outline',size:'sm'})}>Manage teams</Link>
     </header>
     <CrmSettings key={member} wid={wid} user={ctx.user} page="crmAccess" member={access.member}
-      data={{...crm.data,members:[],history:[]}}/>
+      data={{...crm.data,members:[]}}/>
   </section>
 }
 

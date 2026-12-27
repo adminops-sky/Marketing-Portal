@@ -71,7 +71,7 @@ begin
   perform pg_temp.refused(a,jsonb_build_object('kind','member','id',mgr,'code','sales_manager','teams','[]'::jsonb),'23514');
   if not exists(select from jsonb_array_elements(public.crm_settings(a)->'members') m
     where m->>'id'=designer::text and m->'teams'='["North"]' and m->>'code' is null) then raise exception 'Team without a CRM role'; end if;
-  if not exists(select from jsonb_array_elements(public.crm_settings(a)->'history') h
+  if not exists(select from jsonb_array_elements(public.crm_change_log(a,0,100)->'rows') h
     where h->>'subject'=rep::text and h->'after_value'->'teams'='["Deep","South"]') then raise exception 'Team change not recorded'; end if;
 
   foreach place in array array['Sales','North','Deep','South','General'] loop

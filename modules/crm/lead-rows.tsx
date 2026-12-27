@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, UserRound } from 'lucide-react'
+import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, Tag, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { BulkPick } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuCheckboxItemIndicator, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { Config, Field, Lead } from './journey'
+import type { Command, Config, Field, Lead } from './journey'
 import { money } from './report-data'
+import { RatingPicker, TagMenu, TagNames } from './labels'
 import { DeleteLead } from './recycle'
 import { StagePicker } from './stage-picker'
 import { PhoneNumber } from './phone-number'
@@ -50,7 +51,7 @@ export function useLeadDetails() {
 }
 
 export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[];toggle:(id:string)=>void}) {
-  const items=[['id','ID'],['interest','Interests'],['source','Source'],['created','Created At'],['owner','Assignees'],['deal','Deal value'],
+  const items=[['id','ID'],['rating','Rating'],['tags','Tags'],['interest','Interests'],['source','Source'],['created','Created At'],['owner','Assignees'],['deal','Deal value'],
     ...detailFields(config).map(field=>[field.id,field.label])]
   return <DropdownMenu>
     <DropdownMenuTrigger className={buttonVariants({variant:'outline'})}><SlidersHorizontal aria-hidden/>Details</DropdownMenuTrigger>
@@ -61,11 +62,13 @@ export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[
   </DropdownMenu>
 }
 
-export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pickable,assign,remove}:{
+export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pickable,assign,remove,label:mark}:{
   row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;time:(value:string|number)=>string;now:number
   can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;pick:(lead:Lead,stage:string)=>void
   /** Keeps room for a checkbox, also on a lead this person cannot change, so the columns line up. */
   pickable:boolean;assign?:()=>void;remove?:boolean
+  /** Rating and tags, for people who may edit this lead. Closed leads keep them too. */
+  label?:{tags:string[];create:boolean;save:(command:Command)=>void}
 }) {
   const {lead,dueAt,label,incomplete}=row
   const name=lead.contact?.name || lead.source
@@ -122,7 +125,12 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
         const url=new URL('/w/'+wid+'/crm/leads',location.origin)
         url.searchParams.set('lead',lead.id)
         await navigator.clipboard.writeText(url.href).then(()=>toast.success('Lead link copied.'),()=>toast.error('Could not copy the link.'))
-      }}>#{lead.id.slice(0,8)}<Copy size={12} aria-hidden/></button></li>}
+      }}>#{lead.number ?? lead.id.slice(0,8)}<Copy size={12} aria-hidden/></button></li>}
+      {show('rating') && (mark || lead.rating) && <li><RatingPicker value={lead.rating} name={name} pick={mark && (rating=>mark.save({kind:'rating',id:lead.id,rating}))}/></li>}
+      {show('tags') && (mark || !!lead.tags?.length) && <li>{mark
+        ? <TagMenu className={s.tags} tags={mark.tags} create={mark.create} value={lead.tags ?? []} title={'Tags for '+name} label={(lead.tags?.join(', ') || 'No tags')+'. Change the tags of '+name}
+          save={change=>mark.save({kind:'tags',id:lead.id,...change})}>{lead.tags?.length ? <TagNames tags={lead.tags}/> : <><Tag size={13} aria-hidden/>Add tags</>}</TagMenu>
+        : <span className={s.tags}><TagNames tags={lead.tags!}/></span>}</li>}
       {show('interest') && lead.contact && <li><Heart size={13} aria-hidden/><bdi>{lead.interest}</bdi></li>}
       {show('source') && <li><Megaphone size={13} aria-hidden/><bdi>{lead.source}</bdi></li>}
       {show('created') && <li>Created <time dateTime={lead.received_at}>{time(lead.received_at)}</time></li>}

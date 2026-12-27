@@ -2,25 +2,29 @@
 
 import { useState } from 'react'
 import { BulkBar, countOf, useBulk } from '@/components/bulk-actions'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import type { BulkRow } from '@/lib/bulk'
+import { Tag } from 'lucide-react'
 import { changeLeadStates, saveJourneys } from './actions'
+import { ratingLabels } from './filters'
 import type { Desk } from './journey'
+import { TagMenu } from './labels'
 import { Ownership } from './record'
 import { StagePicker } from './stage-picker'
 import s from './sales.module.css'
 
 type Props={wid:string;desk:Desk;user:string}
 
-export function LeadBulkBar({remove,...props}:Props & {assign:boolean;move:boolean;remove:boolean}) {
-  return <BulkBar actions={remove ? [{label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,props.wid,false),
-    confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}] : []}>
+export function LeadBulkBar({remove,...props}:Props & {assign:boolean;move:boolean;create:boolean;remove:boolean}) {
+  return <BulkBar actions={[...(props.move ? [{label:'Rating',done:'rated',run:(rows:BulkRow[],rating:string)=>saveJourneys(props.wid,{kind:'rating',rating},rows),
+    options:[...Object.entries(ratingLabels).map(([value,label])=>({value,label})),{value:'',label:'No rating'}]}] : []),...(remove ? [{label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,props.wid,false),
+    confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}] : [])]}>
     <Controls {...props}/>
   </BulkBar>
 }
 
-function Controls({wid,desk,user,assign,move}:Props & {assign:boolean;move:boolean}) {
+function Controls({wid,desk,user,assign,move,create}:Props & {assign:boolean;move:boolean;create:boolean}) {
   const {selected,pending,change}=useBulk()
   const [assigning,setAssigning]=useState(false)
   // Each pipeline has its own stages, so leads from two pipelines cannot move together.
@@ -29,6 +33,8 @@ function Controls({wid,desk,user,assign,move}:Props & {assign:boolean;move:boole
   return <>
     {assign && <Button size="lg" disabled={pending} onClick={()=>setAssigning(true)}>Assign</Button>}
     {stages && <StagePicker stages={stages} disabled={pending} pick={stage=>change(rows=>saveJourneys(wid,{kind:'move',stage},rows),'moved')}/>}
+    {move && <TagMenu tags={desk.listing.tags ?? []} create={create} title="Add or remove tags" disabled={pending} className={buttonVariants({variant:'outline',size:'lg'})}
+      save={tags=>change(rows=>saveJourneys(wid,{kind:'tags',...tags},rows),tags.add.length ? 'tagged' : 'updated')}><Tag aria-hidden/>Tags</TagMenu>}
     <AssignSheet {...{wid,desk,user}} rows={assigning ? selected : []} close={()=>setAssigning(false)}/>
   </>
 }

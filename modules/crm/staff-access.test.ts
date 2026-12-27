@@ -5,7 +5,7 @@ import { crmStaffAccess, leadsSeen, teamTree, withBelow } from './staff-access.t
 
 const role=(code:string,scope:'none'|'assigned'|'team'|'workspace',permissions:string[]=[],builtin=true)=>({code,name:code,scope,builtin,permissions})
 const settings:Settings={
-  revision:'v1',history:[],
+  revision:'v1',
   teams:[
     {id:'e',name:'East',parent:'s'},{id:'ea',name:'East A',parent:'e'},{id:'g',name:'General',parent:null},
     {id:'s',name:'Sales',parent:null},{id:'w',name:'West',parent:'s'},

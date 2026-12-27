@@ -105,7 +105,7 @@ begin
   -- A page that was opened before the rename would bring the old name back.
   perform pg_temp.refused(format('select private.crm_routing_action(%L,%L)',a,jsonb_build_object('kind','routing','routing',cfg)),'PT409');
   if (select parent_id from private.teams where id=east) is not null then raise exception 'Rename moved the team'; end if;
-  if not exists(select from jsonb_array_elements(public.crm_settings(a)->'history') h
+  if not exists(select from jsonb_array_elements(public.crm_change_log(a,0,100)->'rows') h
     where h#>>'{before_value,name}'='East' and h#>>'{after_value,name}'='New Cairo') then raise exception 'Rename not in the history'; end if;
   perform pg_temp.refused(format('select pg_temp.change(%L,%L)',a,jsonb_build_object('kind','team','id',east,'name','general')),'23505');
   perform pg_temp.refused(format('select pg_temp.change(%L,jsonb_build_object(''kind'',''team'',''name'',''Main'',''id'',(select id from private.teams where workspace_id=%L and name=''General'')))',a,a),'23514');

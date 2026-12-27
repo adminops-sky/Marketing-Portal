@@ -100,7 +100,7 @@ begin
   perform set_config('request.jwt.claim.sub',boss::text,true);
   perform public.crm_update(a,(public.crm_settings(a)->>'revision')::uuid,
     jsonb_build_object('kind','member','id',rep,'code',null,'teams','[]'::jsonb));
-  if jsonb_array_length(public.crm_settings(a)->'history')<5 then raise exception 'history'; end if;
+  if (public.crm_change_log(a,0,10)->>'total')::int<5 then raise exception 'history'; end if;
   perform set_config('request.jwt.claim.sub',rep::text,true);
   if public.crm_record(a,free_id,'read') is not null or public.crm_context(a) is not null or public.crm_context(b)->>'code' is distinct from 'sales_agent'
     or public.crm_record(b,mine,'read')#>>'{contact,phone}' is distinct from '333' then raise exception 'revocation'; end if;

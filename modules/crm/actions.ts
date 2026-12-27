@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation'
 import { eachRecord, type BulkRow } from '@/lib/bulk'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { crmAccess, tooMany } from './access'
+import { canRecycle } from './pages'
 import type { Change } from './roles'
 import type { Filter } from './filters'
 
@@ -45,7 +46,7 @@ function journeyError(error:{code:string;message:string}) {
 }
 
 export async function saveJourneys(wid:string, cmd:import('./journey').Command, rows:BulkRow[]) {
-  if (!['transfer','move'].includes(cmd?.kind)) notFound()
+  if (!['transfer','move','rating','tags'].includes(cmd?.kind)) notFound()
   const {db}=await requireWorkspace(wid)
   const why:Record<string,string>={}
   const result=await eachRecord(rows,async({id})=>{
@@ -83,8 +84,8 @@ export async function reminderCount(wid:string) {
 
 export async function changeLeadState(wid:string,id:string,deletedAt:string|null) {
   const ctx=await requireWorkspace(wid)
-  const {pages}=await crmAccess(ctx)
-  if (!pages.includes('crmDeleted')) return 'Your role cannot manage deleted leads.'
+  const {viewer}=await crmAccess(ctx)
+  if (!viewer || !canRecycle(viewer)) return 'Your role cannot manage deleted leads.'
   const cmd=deletedAt===null ? {kind:'delete',id} : {kind:'restore',id,deletedAt}
   const {data,error}=await ctx.db.rpc('crm_recycle',{wid,cmd})
   if (error || !data || !('id' in data) || data.id!==id) {
@@ -99,8 +100,8 @@ export async function changeLeadState(wid:string,id:string,deletedAt:string|null
 
 export async function changeLeadStates(wid:string,restore:boolean,rows:BulkRow[]) {
   const ctx=await requireWorkspace(wid)
-  const {pages}=await crmAccess(ctx)
-  if (!pages.includes('crmDeleted')) notFound()
+  const {viewer}=await crmAccess(ctx)
+  if (!viewer || !canRecycle(viewer)) notFound()
   const result=await eachRecord(rows,async({id,version})=>{
     const {data,error}=await ctx.db.rpc('crm_recycle',{wid,cmd:restore ? {kind:'restore',id,deletedAt:version ?? ''} : {kind:'delete',id}})
     return error?.code ?? (data && 'id' in data && data.id===id ? undefined : 'P0002')

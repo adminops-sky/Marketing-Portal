@@ -10,6 +10,8 @@ test('filters survive the address and ignore unknown or repeated values',()=>{
   assert.equal(filterQuery({}),'')
   assert.equal(filterQuery(readFilter({q:'a',size:'100',p:'3'})),'?q=a&size=100','a changed filter keeps the size and drops the page')
   assert.deepEqual(readFilter({size:'5000'}),{})
+  assert.deepEqual(readFilter({as:'board'}),{as:'board'})
+  assert.deepEqual(readFilter({as:'cards'}),{},'the list is the only other view')
 })
 
 test('only a search that is part of a phone number explains the 9 digits',()=>{
@@ -20,8 +22,8 @@ test('only a search that is part of a phone number explains the 9 digits',()=>{
 test('date pairs become one inclusive range',()=>{
   const form=new FormData()
   for (const [key,value] of [['received.from','2026-01-01'],['received.to',''],['closed.from',''],['closed.to',''],['stage','new'],['meeting','next7']]) form.set(key,value)
-  for (const flag of ['late','no_deals']) form.append('has',flag)
-  assert.deepEqual(formFilter(form),{stage:'new',received:'2026-01-01..',meeting:'next7',has:'late,no_deals'})
+  for (const [key,value] of [['has','late'],['has','no_deals'],['rating','hot'],['rating','none'],['tag','VIP'],['tag','New Cairo']]) form.append(key,value)
+  assert.deepEqual(formFilter(form),{stage:'new',received:'2026-01-01..',meeting:'next7',has:'late,no_deals',rating:'hot,none',tag:'VIP,New Cairo'})
   assert.equal(describeRange('next7'),'next 7 days')
   assert.equal(describeRange('2026-01-01..'),'from 1 Jan 2026')
   assert.equal(describeRange('2026-01-01..2026-01-01'),'1 Jan 2026')

@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { FormSelect } from '@/components/ui/filter-select'
 import { FixedTable } from '@/components/data-table'
 import { saveAccess } from './actions'
-import type { Change, Member, PhoneLog, Role, Settings, Snapshot } from './roles'
+import type { Change, ChangeLog, Member, PhoneLog, Role, Settings, Snapshot } from './roles'
 import { crmStaffAccess, leadsSeen, scopes, teamTree } from './staff-access'
 import { Teams } from './teams'
 import styles from './settings.module.css'
@@ -134,7 +134,7 @@ function Roles({ data, save }: EditorProps) {
 
 const openedFrom = { lead: 'Deleted lead', review: 'Duplicate review', form: 'Capture review' }
 
-function Changes({ wid, data, log }: { wid: string; data: Settings; log?: PhoneLog | null }) {
+function Changes({ wid, data, log, changes }: { wid: string; data: Settings; log?: PhoneLog | null; changes?: ChangeLog['rows'] }) {
   function stamp(at: string) { return new Date(at).toISOString().slice(0,16).replace('T',' ') }
   function person(id: string) { return data.members.find(m => m.id === id)?.name ?? 'Super Admin or former member ('+id.slice(0,8)+')' }
   function describe(value: Snapshot) {
@@ -159,8 +159,8 @@ function Changes({ wid, data, log }: { wid: string; data: Settings; log?: PhoneL
     </article>)}
   </>
   return <>
-    {!data.history.length && <p>No changes recorded yet.</p>}
-    {data.history.map((entry,i) => <article key={i}>
+    {!changes?.length && <p>No changes recorded yet.</p>}
+    {changes?.map((entry,i) => <article key={i}>
       {entry.kind === 'Report export' ? <strong>Report export · {entry.subject}</strong> : <>
       <strong>{entry.kind === 'member' ? person(entry.subject) : entry.kind === 'role' ? 'Custom role' : entry.kind === 'workflow' ? 'Workflow' : entry.kind === 'team' ? 'Team' : 'Agent visibility'}</strong>
       <p>{describe(entry.before_value)} → {describe(entry.after_value)}</p></>}
@@ -169,8 +169,9 @@ function Changes({ wid, data, log }: { wid: string; data: Settings; log?: PhoneL
   </>
 }
 
-export function CrmSettings({ wid, user, data, log, page, member }: {
-  log?: PhoneLog | null
+export function CrmSettings({ wid, user, data, log, changes, page, member }: {
+  /** The page of the log that is open: opened numbers, or changes. */
+  log?: PhoneLog | null; changes?: ChangeLog['rows']
   /** Shows the form of this one person instead of the list of people. */
   member?: Member
   wid: string; user: string; data: Settings; page: 'crmTeams' | 'crmAccess' | 'crmRoles' | 'crmHistory'
@@ -199,7 +200,7 @@ export function CrmSettings({ wid, user, data, log, page, member }: {
       {member ? <MemberForm data={data} save={save} member={member}/> : page === 'crmAccess' && <Members data={data} save={save} user={user}/>}
       {page === 'crmTeams' && <Teams data={data} save={save} act={changeTeam}/>}
       {page === 'crmRoles' && <Roles data={data} save={save} />}
-      {page === 'crmHistory' && <Changes wid={wid} data={data} log={log} />}
+      {page === 'crmHistory' && <Changes wid={wid} data={data} log={log} changes={changes} />}
     </fieldset>
   </div>
 }

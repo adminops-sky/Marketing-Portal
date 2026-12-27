@@ -3,14 +3,14 @@ import { pageSizes } from '../../lib/page-size.ts'
 // Filters live in the address, so a list can be bookmarked, shared or saved. crm_find checks every value again.
 export const dateRanges = {
   assigned:'Assignment range', last:'Last action range', activity:'Activity range', received:'Creation Date Range',
-  meeting:'Meeting Date Range', feedback:'Meeting Feedbacks Date Range',
+  meeting:'Meeting Date Range', feedback:'Meeting Feedbacks Date Range', sourced:'Source Date Range',
 } as const
 export const dealRanges = { qualified:'Qualified', expected:'Expected close', closed:'Closed' } as const
 const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet','period','by','sort',
-  'interest','previous','creator','campaign','from','due','has','size',
+  'interest','previous','creator','campaign','from','due','has','size','tag','rating','sourced_by','as',
   ...Object.keys(dateRanges),...Object.keys(dealRanges)] as FilterKey[]
 export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'|'sort'
-  | 'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'
+  | 'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'|'tag'|'rating'|'sourced_by'|'as'
   | keyof typeof dateRanges | keyof typeof dealRanges
 export type Filter = Partial<Record<FilterKey,string>>
 
@@ -24,7 +24,8 @@ export type View = keyof typeof viewLabels
 export const sortLabels:Record<string,string> = {
   '':'Newest first', oldest:'Oldest first', assigned:'Assigned recently', assigned_oldest:'Assigned longest ago',
 }
-export const stateLabels:Record<string,string> = {open:'Open',won:'Won',lost:'Lost',handoff:'Handed off'}
+export const stateLabels:Record<string,string> = {open:'Open',won:'Won',lost:'Lost',handoff:'Handed off',deleted:'Deleted'}
+export const ratingLabels:Record<string,string> = {hot:'Hot',qualified:'Qualified',warm:'Warm',not_qualified:'Not qualified',cold:'Cold'}
 
 export const dueLabels:Record<string,string> = {
   late:'Late/Delay', today:'Todays', tomorrow:'Tomorrows', upcoming:'Upcoming', completed:'Completed',
@@ -36,6 +37,9 @@ export const flagLabels:Record<string,string> = {
   late:'Has Late ToDos', whatsapp:'With Whatsapp Message', no_whatsapp:'No Whatsapp Message', unanswered:'Never Answered',
 }
 
+/** Choices that say how a list is drawn, not which leads it holds. */
+export const display:readonly FilterKey[] = ['as','month','sort','size']
+
 /** Why a short number may find nothing: only your own leads can be found by part of their number. */
 export const shortNumber=(term='')=>/^[+\d ()-]*\d[+\d ()-]*$/.test(term) && term.replace(/\D/g,'').length<9
   ? 'To find someone else’s lead by phone, enter at least 9 digits of the number.' : ''
@@ -45,6 +49,8 @@ export function readFilter(query:Record<string,string|string[]|undefined>):Filte
     const value=query[key]
     if (key==='view' && !Object.hasOwn(viewLabels,String(value))) return []
     if (key==='size' && !pageSizes.some(size=>String(size)===value)) return []
+    if (key==='as' && value!=='board') return []
+    // shortcut: a choice of many long tags is cut at 200 characters, like every value. Send tag ids if teams need more.
     return typeof value==='string' && value.trim() ? [[key,value.trim().slice(0,200)]] : []
   }))
 }

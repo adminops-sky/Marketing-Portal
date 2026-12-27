@@ -6,9 +6,7 @@ export const crmViews = {
   crmAiSettings: { path:'crm/ai-settings', label:'AI settings', description:'Choose which tools, data and spending limits apply to this workspace.' },
   crmToday: { path: 'crm/today', label: 'Today', description: 'Prioritize first contact, follow-ups and meetings assigned to you.' },
   crmLeads: { path: 'crm/leads', label: 'Leads', description: 'Find accessible inquiries and update their progress.' },
-  crmDeleted: { path:'crm/deleted', label:'Deleted leads', description:'Review removed inquiries and restore them with their original history.' },
   crmCustomers: { path: 'crm/customers', label: 'Customers', description: 'Review customer history and open previous inquiries.' },
-  crmPipeline: { path: 'crm/pipeline', label: 'Pipeline', description: 'Track open inquiries by stage and move deals forward.' },
   crmDeals: { path: 'crm/deals', label: 'Deals', description: 'Review open deal values, expected closing dates and won or lost outcomes.' },
   crmCalendar: { path: 'crm/calendar', label: 'Calendar', description: 'Review contact deadlines, follow-ups and meetings in workspace time.' },
   crmFollowUps: { path: 'crm/follow-ups', label: 'Follow-ups', description: 'Open a lead to complete or reschedule the next contact.' },
@@ -34,20 +32,23 @@ export const crmViews = {
   crmCalls: { path: 'crm/call-settings', label: 'Call settings', description: 'Set contact deadlines and required details for each call outcome.' },
   crmAutomation: { path:'crm/automation', label:'Follow-up automation', description:'Preview retries, manager reviews and reassignments for unreachable leads.' },
   crmFeedback: { path: 'crm/meeting-feedback', label: 'Meeting feedback', description: 'Choose the questions agents must answer after each meeting.' },
-  crmHistory: { path: 'crm/history', label: 'Change history', description: 'Review the latest 100 changes to CRM access and settings, and every hidden phone number people opened. Times are in UTC.' },
+  crmHistory: { path: 'crm/history', label: 'Change history', description: 'Review every change to CRM access and settings, and every hidden phone number people opened. Times are in UTC.' },
 } as const
 
 export type CrmPage = keyof typeof crmViews
-export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmPipeline','crmDeals','crmCalendar','crmFollowUps','crmMeetings','crmTargets','crmReports','crmAssistant'] as const
+export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmDeals','crmCalendar','crmFollowUps','crmMeetings','crmTargets','crmReports','crmAssistant'] as const
 export const crmIntakePages = ['crmReview','crmApprovals','crmDuplicates','crmImports','crmBatches'] as const
 export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp','crmAlerts'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
-export const crmSettingsPages = ['crmTeams','crmAccess','crmRoles','crmHistory','crmDeleted'] as const
+export const crmSettingsPages = ['crmTeams','crmAccess','crmRoles','crmHistory'] as const
 export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'|'crmTargets'>
 
 export function isCrmPage(view: string): view is CrmPage {
   return Object.hasOwn(crmViews, view)
 }
+
+/** Deleting leads, and finding and restoring the deleted ones. The database checks each lead again. */
+export const canRecycle = (viewer: Viewer) => !!viewer.recycle || viewer.permissions.includes('delete')
 
 // First permitted page is the destination for old /crm links.
 export function pagesFor(viewer: Viewer | null): CrmPage[] {
@@ -57,7 +58,6 @@ export function pagesFor(viewer: Viewer | null): CrmPage[] {
     switch (page) {
       case 'crmTeamToday': return viewer.scope === 'team' || viewer.scope === 'workspace'
       case 'crmDeals': return viewer.scope !== 'none' && (can('revenue') || can('edit'))
-      case 'crmDeleted': return !!viewer.recycle || can('delete')
       case 'crmLeads': return viewer.scope!=='none' || !!viewer.recycle
       case 'crmCustomers': return viewer.scope !== 'none' && can('contacts')
       case 'crmApprovals': return can('approve') && can('assign') && ['team','workspace'].includes(viewer.scope)

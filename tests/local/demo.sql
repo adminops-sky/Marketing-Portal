@@ -90,6 +90,15 @@ insert into private.social_snapshots(account_id,day,observed_at,metrics,content)
       'published',now()-k*4*interval '1 day','likes',480-k*70,'comments',52-k*8,'shares',31-k*5,'saves',26-k*3,'views',size/3-k*900)) from generate_series(1,5) k)
   from (select *,case provider when 'facebook' then 18400 when 'instagram' then 26900 else 21300 end size from private.social_accounts
     where demo and workspace_id=demo.ident('ws',1)) a cross join generate_series(0,59) i;
+-- Ratings, tags and repeat inquiries, for the filters of the leads list.
+with numbered as (select id,row_number() over(order by received_at desc,id) n from public.crm_lead_records where workspace_id=demo.ident('ws',1))
+  update public.crm_lead_records l set rating=(array['hot','warm','cold','qualified','not_qualified'])[n%7] from numbered where l.workspace_id=demo.ident('ws',1) and l.id=numbered.id;
+insert into private.tags(workspace_id,name) select demo.ident('ws',1),unnest(array['VIP','Investor','Payment plan','Needs Arabic','شقق']);
+insert into private.crm_lead_tags(workspace_id,lead_id,tag_id) select l.workspace_id,l.id,t.id from public.crm_lead_records l
+  join (select *,row_number() over(order by name) k from private.tags where workspace_id=demo.ident('ws',1)) t on t.workspace_id=l.workspace_id
+  where l.number%(k*3)=1;
+insert into private.crm_lead_sources(workspace_id,lead_id,source,campaign,received_at,added_by) select workspace_id,id,'Referral','Referral drive',now()-number%20*interval '1 day',owner_id
+  from public.crm_lead_records where workspace_id=demo.ident('ws',1) and number%9=0 and owner_id is not null;
 drop table demo_leads;
 
 -- Enough campaigns to page, sort and filter.

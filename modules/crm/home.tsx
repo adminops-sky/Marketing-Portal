@@ -9,10 +9,10 @@ import { z } from 'zod'
 import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
-import { pageSize, slicePage } from '@/lib/page-size'
+import { pageSize } from '@/lib/page-size'
 import type { LoadError } from '@/lib/load-problem'
 import type { WorkspaceSession } from './access'
-import { crmViews, type CrmPage } from './pages'
+import { canRecycle, crmViews, type CrmPage } from './pages'
 import type { Viewer } from './roles'
 import { WorkflowSettings } from './config-editor'
 import { Imports } from './imports'
@@ -43,14 +43,16 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const heading = <PageHeading title={label} description={description}/>
   const failure = (...results:({error:LoadError} | null | undefined)[]) =>
     <>{heading}<LoadFailure what={label} from={'CRM '+page} error={results.find(result=>result?.error)?.error}/></>
-  if (page==='crmDeleted' || (page==='crmLeads' && viewer.scope==='none')) {
+  const deleted=page==='crmLeads' && filter.state==='deleted'
+  if (deleted && !canRecycle(viewer)) notFound()
+  if (page==='crmLeads' && viewer.scope==='none') {
     if (lead !== undefined) notFound()
-    const deleted=page==='crmDeleted'
     const {data,error}=await db.rpc('crm_recycle',{wid,cmd:{kind:deleted?'deleted':'active',term,page:index,size}})
     if (error || !data || !('rows' in data)) return failure({error})
     // The last lead of the last page was restored or deleted.
-    if (index && !data.rows.length) redirect(path+filterQuery({q:term,size:filter.size}))
-    return <>{deleted ? heading : <PageHeading title="Leads" description="Manage inquiries by reference, source and group. Contact details are hidden for this role."/>}
+    if (index && !data.rows.length) redirect(path+filterQuery({q:term,state:filter.state,size:filter.size}))
+    return <>{deleted ? <PageHeading title="Deleted leads" description="Review removed inquiries and restore them with their original history."/>
+      : <PageHeading title="Leads" description="Manage inquiries by reference, source and group. Contact details are hidden for this role."/>}
       <LeadRecovery {...{wid,deleted,term,index,data}} contacts={viewer.permissions.includes('contacts')}/></>
   }
   if (page==='crmReports' || page==='crmAutomation') {
@@ -71,20 +73,20 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (page === 'crmTeams' || page === 'crmAccess' || page === 'crmRoles' || page === 'crmHistory') {
     if (lead !== undefined) notFound()
     const opened=page==='crmHistory' && filter.by==='phones'
-    const [settings,log] = await Promise.all([db.rpc('crm_settings', { wid }),
-      opened ? db.rpc('crm_phone_log',{wid,page_index:index,page_size:size}) : null])
-    if (settings.error || !settings.data || log?.error) return failure(settings,log)
-    const history=page==='crmHistory' && !opened ? settings.data.history : []
-    const {rows,page:current}=slicePage(history,index+1,size)
+    const part={wid,page_index:index,page_size:size}
+    const [settings,log,changes] = await Promise.all([db.rpc('crm_settings', { wid }),
+      opened ? db.rpc('crm_phone_log',part) : null,page==='crmHistory' && !opened ? db.rpc('crm_change_log',part) : null])
+    if (settings.error || !settings.data || log?.error || changes?.error) return failure(settings,log,changes)
+    const shown=log?.data ?? changes?.data
     const numbers=log?.data?.rows.flatMap(row=>row.lead ?? []) ?? []
     // Row security answers only for leads this person can open, so the others stay plain text.
     const {data:leads}=numbers.length ? await db.from('crm_lead_records').select('id,number').eq('workspace_id',wid).is('deleted_at',null).in('number',numbers) : {data:null}
     return <>{heading}
       {page==='crmHistory' && <nav className="segmented interior" aria-label="Log">{([['','Access and settings'],['phones','Opened phone numbers']] as const).map(([by,name])=>
         <Link key={by} aria-current={opened===!!by ? 'page' : undefined} href={path+filterQuery({by,size:filter.size})}>{name}</Link>)}</nav>}
-      <CrmSettings wid={wid} user={user} page={page} data={{...settings.data,history:rows}}
+      <CrmSettings wid={wid} user={user} page={page} data={settings.data} changes={changes?.data?.rows}
         log={log?.data && {...log.data,rows:log.data.rows.map(row=>({...row,id:leads?.find(lead=>lead.number===row.lead)?.id}))}}/>
-      {log?.data ? pager(log.data.total,log.data.page+1) : pager(history.length,current)}</>
+      {shown && pager(shown.total,shown.page+1)}</>
   }
 
   if (lead !== undefined && (typeof lead !== 'string' || !z.uuid().safeParse(lead).success || viewer.scope === 'none')) notFound()
@@ -115,7 +117,8 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const intakePage = capture || routing || imports
   const optionsOnly=workflow || imports || routing
   const [desk, detail, intake, options, targets] = await Promise.all([
-    capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page,filter:{...filter,size:String(size)},page_index:index}),
+    // The board is the open leads of one pipeline. The database still knows it by its old name.
+    capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page==='crmLeads' && filter.as==='board' && !deleted ? 'crmPipeline' : page,filter:{...filter,size:String(size)},page_index:index}),
     lead ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
     intakePage || today || (!workflow && viewer.permissions.includes('assign'))
       ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary',...(page==='crmBatches' && {index,size})}}) : null,
@@ -146,10 +149,17 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     return <>{heading}<WorkflowSettings wid={wid} page={page} config={settings.config} roles={settings.roles}/></>
   }
   if (!desk?.data) return failure(desk)
+  const {order}=desk.data.listing
+  // The last lead of the last page was restored.
+  if (deleted && index && !order.length) redirect(path+filterQuery(filter))
+  const removed=deleted && order.length ? await db.rpc('crm_recycle',{wid,cmd:{kind:'deleted',ids:order,size:100}}) : null
+  if (removed?.error) return failure(removed)
+  const entries=removed?.data && 'rows' in removed.data ? removed.data.rows : []
   const missing = [['Targets',targets],['Approvals and alerts',intake]] as const
   if (lead && !detail?.data) notFound()
   return <>{missing.map(([what,result])=>result?.error &&
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
   <SalesDesk routing={data} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
+    deleted={deleted ? order.flatMap(id=>entries.find(row=>row.id===id) ?? []) : undefined}
     desk={desk.data} detail={detail?.data} now={new Date().getTime()} /></>
 }

@@ -33,7 +33,7 @@ export type Reminder = {
   }
 }
 export type Lead = {
-  id:string; source:string; interest:string; legacy?:boolean; owner_id:string|null; team:string; pending:boolean; released:boolean
+  id:string; number?:number; rating?:string|null; tags?:string[]; source:string; interest:string; legacy?:boolean; owner_id:string|null; team:string; pending:boolean; released:boolean
   pipeline:string; stage:string; person?:string; customerSince?:string; convertedBy?:string
   /** `hidden` stands in for `phone` when someone else owns the lead. */
   contact?:{name:string;phone?:string;hidden?:string;optOut:boolean}; fields?:Answers
@@ -45,7 +45,7 @@ export type Lead = {
 export type DailyCount={day:string;measure:'inquiries'|'qualifications'|'handoffs';source:string|null;count:number}
 export type Desk = {
   listing:{
-    total:number;page:number;size:number;order:string[];teams:string[];sources:string[];interests?:string[];activity:DailyCount[];asOf:string
+    total:number;page:number;size:number;order:string[];teams:string[];sources:string[];interests?:string[];tags?:string[];activity:DailyCount[];asOf:string
     views:Record<View,number>;stages:{pipeline:string;stage:string;count:number}[]
     deals:{state:string;currency:string|null;count:number;amount:number|null}[]|null
     filter:Filter;saved:{id:string;name:string;filter:Filter}[]

@@ -3,14 +3,18 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ListFilter, Search, X } from 'lucide-react'
+import { Columns3, List, ListFilter, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { DatePickerField } from '@/components/ui/date-picker'
+import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { saveFilter } from './actions'
 import { saved, useActionError } from './feedback'
-import { dateRanges, dealRanges, describeRange, dueLabels, filterQuery, flagLabels, formFilter, periods, stateLabels, type Filter, type FilterKey, type View } from './filters'
+import { dateRanges, dealRanges, describeRange, display, dueLabels, filterQuery, flagLabels, formFilter, periods, ratingLabels, stateLabels, type Filter, type FilterKey, type View } from './filters'
 import type { Desk } from './journey'
+import { Rating } from './labels'
 import type { SalesPage } from './pages'
 import { StageMenu, ViewMenu } from './lead-views'
 import { byPhase, phases, type Phase } from './stages'
@@ -18,8 +22,12 @@ import s from './sales.module.css'
 
 const saveable:readonly SalesPage[]=['crmLeads','crmDeals']
 
-export function FilterBar({wid,page,path,desk,contacts,history,wide,views,children}:{
+export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,board,views,children}:{
   wid:string; page:SalesPage; path:string; desk:Desk; contacts:boolean; history:boolean; wide:boolean; views?:View[]; children?:React.ReactNode
+  /** May find and restore deleted leads. */
+  recycle:boolean
+  /** The leads page drawn as columns: one pipeline, and only open leads. */
+  board:boolean
 }) {
   const router=useRouter()
   const {listing,config,staff}=desk
@@ -31,17 +39,18 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,views,childr
   // Databases without migration 20261226170000 send no interests and reject the filters it added, so those stay hidden.
   const extended=!!listing.interests
   const past=extended && history
-  const deals=page==='crmDeals'
+  const deals=page==='crmDeals', leads=page==='crmLeads'
   const go=(next:Filter)=>start(()=>router.push(path+filterQuery(next),{scroll:false}))
   const pipeline=config.pipelines.find(p=>p.id===filter.pipeline) ?? (config.pipelines.length===1 ? config.pipelines[0] : undefined)
   const owner=(id:string)=>id==='me' ? 'Me' : id==='none' ? 'Unassigned' : staff.find(m=>m.id===id)?.name ?? 'Former member'
   const stages=[...new Map(config.pipelines.flatMap(p=>p.stages).map(st=>[st.id,st.name]))]
   const describe:Partial<Record<FilterKey,(value:string)=>string>>={
     team:v=>'Assignees Groups: '+v, source:v=>'Sources: '+v, reason:v=>'Reason: '+v, state:v=>stateLabels[v] ?? v,
+    rating:v=>'Rating: '+v.split(',').map(id=>ratingLabels[id] ?? 'No rating').join(', '), tag:v=>'Tags: '+v.split(',').join(', '), sourced_by:v=>'Source Added By: '+owner(v),
     owner:v=>'Assignees: '+owner(v), quiet:v=>'No Activity Since: '+describeRange(v+'..'+v),
     previous:v=>'Assigned from: '+owner(v), creator:v=>'Creators: '+owner(v), interest:v=>'Interests: '+v, campaign:v=>'Campaigns: '+v,
     due:v=>'Due Type: '+(dueLabels[v] ?? v), from:v=>'From Stages: '+(stages.find(([id])=>id===v)?.[1] ?? v),
-    ...(page==='crmPipeline' ? {} : {pipeline:v=>config.pipelines.find(p=>p.id===v)?.name ?? v}),
+    ...(board ? {} : {pipeline:v=>config.pipelines.find(p=>p.id===v)?.name ?? v}),
     stage:v=>'Stages: '+(v.startsWith('phase:') ? phases[v.slice(6) as Phase] ?? v : (pipeline ?? config.pipelines.find(p=>p.stages.some(st=>st.id===v)))?.stages.find(st=>st.id===v)?.name ?? v),
     ...Object.fromEntries(Object.entries({...dateRanges,...dealRanges}).map(([key,label])=>[key,(v:string)=>label+': '+describeRange(v)])),
   }
@@ -50,7 +59,7 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,views,childr
   const chips=[...(Object.keys(describe) as FilterKey[]).filter(key=>filter[key] && !(wide && key==='owner' && filter.owner==='me'))
     .map(key=>({text:describe[key]!(filter[key]!),without:{[key]:undefined,...(key==='pipeline' && {stage:undefined})}})),
     ...flags.map(flag=>({text:flagLabels[flag] ?? flag,without:{has:flags.filter(other=>other!==flag).join(',')}}))]
-  const clear:Filter={pipeline:page==='crmPipeline' ? filter.pipeline : undefined,month:filter.month,sort:filter.sort,size:filter.size}
+  const clear:Filter={...Object.fromEntries(display.map(key=>[key,filter[key]])),pipeline:board ? filter.pipeline : undefined}
   const active=Object.keys(filter).some(key=>filter[key as FilterKey] && !(key in clear && clear[key as FilterKey]))
 
   function change(cmd:Parameters<typeof saveFilter>[1],message:string) {
@@ -77,18 +86,22 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,views,childr
           <Link key={id} prefetch={false} scroll={false} aria-current={(filter.owner ?? '')===id ? 'true' : undefined}
             href={path+filterQuery({...filter,owner:id})}>{label}</Link>)}
       </div>}
-      {today && listing.teams.length>1 && <select aria-label="Filter by group" value={filter.team ?? ''} disabled={pending}
-        onChange={event=>go({...filter,team:event.target.value})}>
-        <option value="">All groups</option>{listing.teams.map(t=><option key={t}>{t}</option>)}
-      </select>}
+      {today && listing.teams.length>1 && <FormSelect hideLabel label="Filter by group" className={s.inlineSelect} value={filter.team ?? ''} disabled={pending}
+        onValueChange={team=>go({...filter,team})} options={[{value:'',label:'All groups'},...listing.teams.map(option)]}/>}
+      {leads && filter.state!=='deleted' && <div className="segmented" role="group" aria-label="Show as">
+        {([['','List',List],['board','Board',Columns3]] as const).map(([id,label,Icon])=>
+          <Link key={id} className="gap-1.5" prefetch={false} scroll={false} aria-current={(filter.as ?? '')===id ? 'true' : undefined}
+            // The board always names its pipeline. With one pipeline that is no choice to keep.
+            href={path+filterQuery({...filter,as:id,pipeline:config.pipelines.length>1 ? filter.pipeline : undefined})}><Icon size={15} aria-hidden/><span className="max-sm:sr-only">{label}</span></Link>)}
+      </div>}
       {views && <ViewMenu {...{path,listing,views}}/>}
-      {page==='crmLeads' && <StageMenu {...{path,listing,config}}/>}
+      {leads && !board && <StageMenu {...{path,listing,config}}/>}
       {!today && <Button variant="outline" onClick={()=>setOpen(true)}><ListFilter aria-hidden/>Filters{chips.length>0 && ' · '+chips.length}</Button>}
       {children}
     </div>
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 empty:hidden">
     {(chips.length>0 || active) && <ul className="flex flex-wrap items-center gap-2" aria-label="Active filters">
-      {chips.map(({text,without})=><li key={text}><Link className="badge gap-1.5 normal-case" prefetch={false} scroll={false}
+      {chips.map(({text,without})=><li key={text}><Link className="badge gap-1.5 normal-case!" prefetch={false} scroll={false}
         aria-label={'Remove filter '+text} href={path+filterQuery({...filter,...without})}>
         <bdi>{text}</bdi><X size={13} aria-hidden/></Link></li>)}
       {active && <li><Link className="quiet-link text-sm" scroll={false} href={path+filterQuery(clear)}>Clear filters</Link></li>}
@@ -107,7 +120,7 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,views,childr
         event.preventDefault()
         change({kind:'save',page,name:String(new FormData(event.currentTarget).get('name')).trim(),filter:{...filter,size:undefined}},'Filter saved.')
       }}>
-        <input name="name" required maxLength={60} pattern=".*\S.*" className="max-w-44" aria-label="Filter name" placeholder="Name this filter"/>
+        <Input name="name" required maxLength={60} pattern=".*\S.*" className="max-w-44" aria-label="Filter name" placeholder="Name this filter"/>
         <Button type="submit" variant="outline" disabled={pending}>Save filter</Button>
       </form>}
     </div>}
@@ -115,42 +128,53 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,views,childr
     {error && <p role="alert">{error}</p>}
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent className={s.sheet}>
-        <form className={s.content+' '+s.form} onSubmit={event=>{
+        <form key={filterQuery(filter)} className={s.content+' '+s.form} onSubmit={event=>{
           event.preventDefault()
           setOpen(false)
-          go({q:filter.q,view:filter.view,month:filter.month,sort:filter.sort,size:filter.size,
-            // Links from Pipeline and reports set these two, and only Deals shows a control for them.
-            ...(!deals && {state:filter.state,qualified:filter.qualified}),...formFilter(new FormData(event.currentTarget))})
+          go({q:filter.q,view:filter.view,...Object.fromEntries(display.map(key=>[key,filter[key]])),
+            // Links from the board and reports set these two. Only Deals shows a control for both.
+            ...(!deals && {qualified:filter.qualified}),...((board || !leads && !deals) && {state:filter.state}),...formFilter(new FormData(event.currentTarget))})
         }}>
           <SheetHeader><SheetTitle>Filters</SheetTitle><SheetDescription>Dates use workspace time and include both days.</SheetDescription></SheetHeader>
-          <div className={s.pair}>
-            <StageFields config={config} filter={filter} board={page==='crmPipeline'}/>
-            {wide && <label>Assignees<select name="owner" defaultValue={filter.owner}>
-              <option value="">My Team</option><option value="me">Me</option><option value="none">Unassigned</option>
-              {staff.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
-            {wide && past && <Choice label="Assigned from" name="previous" value={filter.previous} options={people}/>}
-            {listing.teams.length>1 && <label>Assignees Groups<select name="team" defaultValue={filter.team}>
-              <option value="">All groups</option>{listing.teams.map(t=><option key={t}>{t}</option>)}</select></label>}
-            <label>Sources<select name="source" defaultValue={filter.source}>
-              <option value="">All sources</option>{listing.sources.map(v=><option key={v}>{v}</option>)}</select></label>
+          <fieldset><legend>Lead</legend><div className={s.pair}>
+            <StageFields config={config} filter={filter} board={board}/>
+            {(deals || leads && !board) && <Choice label="Status" name="state" value={filter.state} any="Any status"
+              options={Object.entries(stateLabels).filter(([id])=>id!=='deleted' || leads && recycle)}/>}
             {listing.interests && <Choice label="Interests" name="interest" value={filter.interest} options={listing.interests.map(v=>[v,v])}/>}
             {extended && <Choice label="Due Type" name="due" value={filter.due} options={Object.entries(dueLabels)}/>}
-            {wide && past && <Choice label="Creators" name="creator" value={filter.creator} options={people}/>}
-            {past && <label>Campaigns<input name="campaign" maxLength={200} defaultValue={filter.campaign} placeholder="Any part of the name"/></label>}
             {past && <Choice label="From Stages" name="from" value={filter.from} options={stages}/>}
-            {deals && <label>Status<select name="state" defaultValue={filter.state}>
-              <option value="">Any status</option>{Object.entries(stateLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
-          </div>
-          {deals && <>
-            <label>Outcome reason<input name="reason" maxLength={200} defaultValue={filter.reason} placeholder="Budget, location…"/></label>
-            <Ranges labels={dealRanges} filter={filter}/>
-          </>}
-          <Ranges labels={Object.fromEntries(Object.entries(dateRanges).filter(([key])=>past || !['last','feedback'].includes(key)))} filter={filter}/>
-          {extended && <fieldset><legend>Only leads that match</legend><div className={s.pair}>
-            {Object.entries(flagLabels).filter(([id])=>history || !id.endsWith('whatsapp')).map(([id,label])=><label key={id} className={s.check}>
-              <input type="checkbox" name="has" value={id} defaultChecked={flags.includes(id)}/>{label}</label>)}
+          </div></fieldset>
+          <fieldset><legend>Rating</legend><div className={s.checks}>
+            {[...Object.keys(ratingLabels),'none'].map(id=><label key={id} className={s.check}><Checkbox name="rating" value={id} defaultChecked={filter.rating?.split(',').includes(id)}/>
+              {id==='none' ? 'No rating' : <Rating value={id}/>}</label>)}
+          </div></fieldset>
+          {!!listing.tags?.length && <fieldset><legend>Tags</legend><p className="mb-2 text-xs text-muted-foreground">Finds leads with any of the tags you choose.</p><div className={s.checks+' '+s.tagList}>
+            {listing.tags.map(tag=><label key={tag} className={s.check}><Checkbox name="tag" value={tag} defaultChecked={filter.tag?.toLowerCase().split(',').includes(tag.toLowerCase())}/><bdi>{tag}</bdi></label>)}
           </div></fieldset>}
-          <DatePickerField label="No Activity Since" name="quiet" defaultValue={filter.quiet}/>
+          {(wide || listing.teams.length>1) && <fieldset><legend>People</legend><div className={s.pair}>
+            {wide && <Choice label="Assignees" name="owner" value={filter.owner} any="My Team" options={[['me','Me'],['none','Unassigned'],...people]}/>}
+            {listing.teams.length>1 && <Choice label="Assignees Groups" name="team" value={filter.team} any="All groups" options={listing.teams.map(v=>[v,v])}/>}
+            {wide && past && <Choice label="Assigned from" name="previous" value={filter.previous} options={people}/>}
+            {wide && past && <Choice label="Creators" name="creator" value={filter.creator} options={people}/>}
+          </div></fieldset>}
+          <fieldset><legend>Source</legend><div className={s.pair}>
+            <Choice label="Sources" name="source" value={filter.source} any="All sources" options={listing.sources.map(v=>[v,v])}/>
+            {past && <label className="field">Campaigns<Input name="campaign" maxLength={200} defaultValue={filter.campaign} placeholder="Any part of the name"/></label>}
+            {wide && past && <Choice label="Source Added By" name="sourced_by" value={filter.sourced_by} options={people}/>}
+            <Range name="sourced" label={dateRanges.sourced} value={filter.sourced ?? ''}/>
+          </div></fieldset>
+          {deals && <fieldset><legend>Deal</legend><div className="grid gap-3">
+            <label className="field">Outcome reason<Input name="reason" maxLength={200} defaultValue={filter.reason} placeholder="Budget, location…"/></label>
+            <Ranges labels={dealRanges} filter={filter}/>
+          </div></fieldset>}
+          <fieldset><legend>Dates</legend><div className="grid gap-3">
+            <Ranges labels={Object.fromEntries(Object.entries(dateRanges).filter(([key])=>key!=='sourced' && (past || !['last','feedback'].includes(key))))} filter={filter}/>
+            <DatePickerField label="No Activity Since" name="quiet" defaultValue={filter.quiet}/>
+          </div></fieldset>
+          {extended && <fieldset><legend>Only leads that match</legend><div className={s.checks}>
+            {Object.entries(flagLabels).filter(([id])=>history || !id.endsWith('whatsapp')).map(([id,label])=><label key={id} className={s.check}>
+              <Checkbox name="has" value={id} defaultChecked={flags.includes(id)}/>{label}</label>)}
+          </div></fieldset>}
           <div className={s.actions}>
             <Button type="submit">Apply filters</Button>
             <Button variant="outline" onClick={()=>{setOpen(false);go({...clear,q:filter.q})}}>Clear all</Button>
@@ -161,9 +185,12 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,views,childr
   </div>
 }
 
-function Choice({label,name,value,options}:{label:string;name:string;value?:string;options:[string,string][]}) {
-  return <label>{label}<select name={name} defaultValue={value}>
-    <option value="">Any</option>{options.map(([id,text])=><option key={id} value={id}>{text}</option>)}</select></label>
+const option=(value:string)=>({value,label:value})
+
+function Choice({options,value,any='Any',...field}:{label:string;name:string;value?:string;any?:string;options:[string,string][]}) {
+  // A shared or saved filter can hold a value that is no longer in the list.
+  const known=!value || options.some(([id])=>id===value)
+  return <FormSelect {...field} defaultValue={value ?? ''} options={[{value:'',label:any},...(known ? [] : [option(value)]),...options.map(([value,label])=>({value,label}))]}/>
 }
 
 function StageFields({config,filter,board}:{config:Desk['config'];filter:Filter;board:boolean}) {
@@ -171,12 +198,11 @@ function StageFields({config,filter,board}:{config:Desk['config'];filter:Filter;
   const stages=config.pipelines.find(p=>p.id===pipeline)?.stages
   if (board) return <input type="hidden" name="pipeline" value={pipeline}/>
   return <>
-    {config.pipelines.length>1 && <label>Pipeline<select name="pipeline" value={pipeline} onChange={event=>setPipeline(event.target.value)}>
-      <option value="">All pipelines</option>{config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
-    {stages && <label>Stages<select key={pipeline} name="stage" defaultValue={filter.stage}>
-      <option value="">Any stage</option>{byPhase(stages).map(group=><optgroup key={group.phase} label={phases[group.phase]}>
-        <option value={'phase:'+group.phase}>Any {phases[group.phase].toLowerCase()} stage</option>
-        {group.stages.map(st=><option key={st.id} value={st.id}>{st.name}</option>)}</optgroup>)}</select></label>}
+    {config.pipelines.length>1 && <FormSelect label="Pipeline" name="pipeline" value={pipeline} onValueChange={setPipeline}
+      options={[{value:'',label:'All pipelines'},...config.pipelines.map(p=>({value:p.id,label:p.name}))]}/>}
+    {stages && <FormSelect key={pipeline} label="Stages" name="stage" defaultValue={filter.stage ?? ''} options={[{value:'',label:'Any stage'},
+      ...byPhase(stages).flatMap(group=>[{value:'phase:'+group.phase,label:'Any '+phases[group.phase].toLowerCase()+' stage'},
+        ...group.stages.map(st=>({value:st.id,label:st.name,detail:phases[group.phase]}))])]}/>}
   </>
 }
 
@@ -190,9 +216,8 @@ function Range({name,label,value}:{name:string;label:string;value:string}) {
   const [from,to]=value.includes('..') ? value.split('..') : []
   const custom=choice==='custom'
   return <div className={custom ? 'col-span-full grid gap-3' : undefined}>
-    <label>{label}<select name={custom ? undefined : name} value={choice} onChange={event=>setChoice(event.target.value)}>
-      <option value="">Any time</option>{Object.entries(periods).map(([id,text])=><option key={id} value={id}>{text}</option>)}
-      <option value="custom">Choose dates…</option></select></label>
+    <FormSelect label={label} name={custom ? undefined : name} value={choice} onValueChange={setChoice}
+      options={[{value:'',label:'Any time'},...Object.entries(periods).map(([value,label])=>({value,label})),{value:'custom',label:'Choose dates…'}]}/>
     {custom && <div className={s.pair}>
       <DatePickerField label={label+' from'} name={name+'.from'} defaultValue={from}/>
       <DatePickerField label={label+' to'} name={name+'.to'} defaultValue={to}/>

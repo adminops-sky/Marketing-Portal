@@ -13,6 +13,13 @@ const config: NextConfig = {
     // Next 16.4.6's server Fast Refresh can retain stale exports after route and action edits.
     turbopackServerFastRefresh: false,
   },
+  // The board and the deleted leads are views of the leads list. Links and bookmarks to their old pages keep their filters.
+  async redirects() {
+    return [
+      { source:'/w/:workspace/crm/pipeline', destination:'/w/:workspace/crm/leads?as=board', permanent:false },
+      { source:'/w/:workspace/crm/deleted', destination:'/w/:workspace/crm/leads?state=deleted', permanent:false },
+    ]
+  },
   async headers() {
     return [{
       source: '/:path*',

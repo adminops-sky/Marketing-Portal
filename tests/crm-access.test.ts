@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { canOpenWorkspaceView, workspaceSections, workspaceView } from '../modules/workspace/navigation.ts'
 import { featureSearchResults } from '../modules/search/contracts.ts'
-import { crmViews, pagesFor } from '../modules/crm/pages.ts'
+import { canRecycle, crmViews, pagesFor } from '../modules/crm/pages.ts'
 import { crmLanding, crmDestination } from '../modules/crm/roles.ts'
 
 test('CRM is absent from direct access and feature search until explicitly granted', () => {
@@ -68,18 +68,18 @@ test('CRM page access follows record scope and permissions even on direct links'
 
 test('Deleted leads requires CRM administration or delegated deletion',()=>{
   const viewer={name:'Sales',builtin:true,code:'sales_agent',scope:'assigned',teams:[],permissions:[]} as const
-  assert.ok(!pagesFor(viewer).includes('crmDeleted'))
-  assert.ok(pagesFor({...viewer,permissions:['delete']}).includes('crmDeleted'))
+  assert.ok(!canRecycle(viewer))
+  assert.ok(canRecycle({...viewer,permissions:['delete']}))
   const admin=pagesFor({...viewer,code:'crm_admin',scope:'none',permissions:['roles'],recycle:true})
-  assert.ok(admin.includes('crmDeleted') && admin.includes('crmLeads'))
+  assert.ok(admin.includes('crmLeads'))
   assert.ok(!admin.includes('crmCustomers'))
 })
 
 test('a CRM Admin whose sections are limited loses the pages of those sections',()=>{
   const viewer={name:'CRM Admin',builtin:true,code:'crm_admin',scope:'none',teams:[],permissions:['roles','settings']} as const
   const noLeads=pagesFor({...viewer,recycle:false})
-  assert.ok(!noLeads.includes('crmLeads') && !noLeads.includes('crmDeleted'))
+  assert.ok(!noLeads.includes('crmLeads'))
   for (const page of ['crmTeams','crmAccess','crmRoles','crmHistory','crmPipelines'] as const) assert.ok(noLeads.includes(page),page)
   const leadsOnly=pagesFor({...viewer,permissions:[],recycle:true})
-  assert.deepEqual(leadsOnly,['crmLeads','crmDeleted','crmAlerts'])
+  assert.deepEqual(leadsOnly,['crmLeads','crmAlerts'])
 })

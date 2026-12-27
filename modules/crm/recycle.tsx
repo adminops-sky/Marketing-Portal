@@ -21,10 +21,11 @@ type Entry = {
   interest:string|null; receivedAt:string; deletedAt:string|null; deletedBy:string|null
   closed:string|null
 }
+export type DeletedLead = Entry
 export type RecoveryPage = {rows:Entry[];total:number;size:number}
 
 export function RecoveryLink({wid}:{wid:string}) {
-  return <Link className={buttonVariants({variant:'outline'})} href={'/w/'+wid+'/'+crmViews.crmDeleted.path}>
+  return <Link className={buttonVariants({variant:'outline'})} href={'/w/'+wid+'/'+crmViews.crmLeads.path+filterQuery({state:'deleted'})}>
     <Trash2 aria-hidden/>Deleted leads
   </Link>
 }
@@ -59,41 +60,47 @@ function RestoreLead({wid,row}:{wid:string;row:Entry}) {
 }
 
 const date=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})
+export const recoveryPick=(row:Entry)=>({id:row.id,name:(row.name || row.source)+' · '+row.id.slice(0,8),version:row.deletedAt ?? undefined})
+export const restoreAction=(wid:string)=>({label:'Restore',done:'restored',run:changeLeadStates.bind(null,wid,true)})
+
+export function RecoveryRow({wid,row}:{wid:string;row:Entry}) {
+  return <div className={s.recoveryRow}>
+    <span data-pick><BulkPick id={row.id}/></span>
+    <div><strong className="record-number"><bdi>{row.name || row.interest || row.source}</bdi></strong>
+      <div><PhoneNumber wid={wid} id={row.id} contact={row} name={row.name || row.source}/></div>
+      <small>{row.source}{row.name && row.interest && ' · '+row.interest}</small>
+      <small>Ref {row.id.slice(0,8)}{row.closed && ' · '+row.closed}</small></div>
+    <div><small>Owner</small>{row.owner || 'No owner listed'}<small>{row.team}</small></div>
+    <div className="text-sm">{row.deletedAt?'Deleted':'Received'}<small>{date.format(new Date(row.deletedAt || row.receivedAt))}</small>
+      {row.deletedBy && <small>By {row.deletedBy}</small>}</div>
+    {row.deletedAt ? <RestoreLead wid={wid} row={row}/> :
+      <DeleteLead wid={wid} id={row.id} name={row.source+' · '+row.id.slice(0,8)} interest={row.interest}/>}
+  </div>
+}
+
 export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
   wid:string;deleted:boolean;data:RecoveryPage;term:string;index:number;contacts:boolean
 }) {
-  const leads='/w/'+wid+'/'+crmViews.crmLeads.path
-  const path=deleted ? '/w/'+wid+'/'+crmViews.crmDeleted.path : leads
-  const href=(p:number,size=data.size)=>path+filterQuery({q:term,size:String(size)},p-1)
-  return <BulkRows noun="lead" rows={data.rows.map(row=>({id:row.id,name:(row.name || row.source)+' · '+row.id.slice(0,8),version:row.deletedAt ?? undefined}))}><section className={s.desk}>
+  const path='/w/'+wid+'/'+crmViews.crmLeads.path, state=deleted ? 'deleted' : undefined
+  const href=(p:number,size=data.size)=>path+filterQuery({q:term,state,size:String(size)},p-1)
+  return <BulkRows noun="lead" rows={data.rows.map(recoveryPick)}><section className={s.desk}>
     <div className={s.toolbar}>
       <form key={term} action={path} role="search" className={s.recoverySearch}>
         <input type="search" name="q" maxLength={120} defaultValue={term} aria-label={deleted?'Search deleted leads':'Search leads'}
           placeholder={contacts?'Name, phone or source':'Source or reference'}/>
-        <input type="hidden" name="size" value={data.size}/>
+        <input type="hidden" name="size" value={data.size}/>{deleted && <input type="hidden" name="state" value="deleted"/>}
         <Button type="submit" variant="outline">Search</Button>
-        {term && <Link className="quiet-link" href={path+filterQuery({size:String(data.size)})}>Clear search</Link>}
+        {term && <Link className="quiet-link" href={path+filterQuery({state,size:String(data.size)})}>Clear search</Link>}
       </form>
-      {deleted ? <Link href={leads} className={buttonVariants({variant:'outline'})}><ArrowLeft aria-hidden/>Back to leads</Link> : <RecoveryLink wid={wid}/>}
+      {deleted ? <Link href={path} className={buttonVariants({variant:'outline'})}><ArrowLeft aria-hidden/>Back to leads</Link> : <RecoveryLink wid={wid}/>}
     </div>
     <TablePanel fill label="Lead list"><ListRows key={href(index+1)} label={deleted?'Deleted leads':'Leads'} page={index+1} size={data.size}
       head={<><BulkPickAll/><small className={s.zone}>Times in UTC</small></>}
       foot={<><Pagination label="Lead pages" page={index+1} size={data.size} total={data.total} href={href} sizeHref={n=>href(1,n)}/>
-        <BulkBar actions={[deleted ? {label:'Restore',done:'restored',run:changeLeadStates.bind(null,wid,true)}
+        <BulkBar actions={[deleted ? restoreAction(wid)
           : {label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,wid,false),
             confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}]}/></>}>
-      {data.rows.map(row=><div className={s.recoveryRow} key={row.id}>
-        <span data-pick><BulkPick id={row.id}/></span>
-        <div><strong className="record-number"><bdi>{row.name || row.interest || row.source}</bdi></strong>
-          <div><PhoneNumber wid={wid} id={row.id} contact={row} name={row.name || row.source}/></div>
-          <small>{row.source}{row.name && row.interest && ' · '+row.interest}</small>
-          <small>Ref {row.id.slice(0,8)}{row.closed && ' · '+row.closed}</small></div>
-        <div><small>Owner</small>{row.owner || 'No owner listed'}<small>{row.team}</small></div>
-        <div className="text-sm">{row.deletedAt?'Deleted':'Received'}<small>{date.format(new Date(row.deletedAt || row.receivedAt))}</small>
-          {row.deletedBy && <small>By {row.deletedBy}</small>}</div>
-        {deleted ? <RestoreLead wid={wid} row={row}/> :
-          <DeleteLead wid={wid} id={row.id} name={row.source+' · '+row.id.slice(0,8)} interest={row.interest}/>}
-      </div>)}
+      {data.rows.map(row=><RecoveryRow key={row.id} {...{wid,row}}/>)}
       {!data.rows.length && <div className={s.empty}>
         <h2>{term?'No matching leads':deleted?'No deleted leads':'No leads yet'}</h2>
         <p>{term?contacts && shortNumber(term) || 'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</p>

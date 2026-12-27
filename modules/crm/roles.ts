@@ -31,7 +31,11 @@ export type Snapshot = {
 } | string | null
 export type Settings = {
   revision: string; teams: Team[]; roles: Role[]; members: Member[]
-  history: {
+}
+/** One page of the changes to access and settings, newest first. */
+export type ChangeLog = {
+  total: number; page: number
+  rows: {
     changed_at: string; actor: string | null; kind: string; subject: string
     before_value: Snapshot; after_value: Snapshot
   }[]

@@ -3,7 +3,7 @@
 import { PipelineBoard } from './pipeline'
 import { AssignSheet, LeadBulkBar } from './lead-bulk'
 import { DetailsMenu, LeadRow, useLeadDetails } from './lead-rows'
-import { RecoveryLink } from './recycle'
+import { RecoveryLink, RecoveryRow, recoveryPick, restoreAction, type DeletedLead } from './recycle'
 import { saved } from './feedback'
 import { CrmSummary } from './disclosure'
 import { useState, type ReactNode } from 'react'
@@ -11,17 +11,18 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
-import { BulkPickAll, BulkRows } from '@/components/bulk-actions'
+import { BulkBar, BulkPickAll, BulkRows } from '@/components/bulk-actions'
 import { ListRows, TablePanel } from '@/components/data-table'
 import { Pagination } from '@/components/pagination'
 import type { TableState } from '@/lib/table-state'
 import { FilterBar } from './filter-bar'
-import { filterQuery, shortNumber, sortLabels, type Filter, type View } from './filters'
+import { display, filterQuery, shortNumber, sortLabels, type Filter, type FilterKey, type View } from './filters'
 import { PhaseTabs, ViewTiles } from './lead-views'
 import { DealsList } from './deals'
 import { CustomersList } from './customers'
 import { TargetProgress, type TargetData } from './targets'
 import { Button } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { downloadCsv, leadCsv } from './report-data'
 import { exportInquiries } from './actions'
@@ -32,7 +33,7 @@ import { SalesResults } from './sales-results'
 import { deadlines, displayTime, editable, missingByStage, movable, moveBlock, type Desk, type Lead } from './journey'
 import { NewLead, RecordPanel } from './record'
 import { PageHeading } from '@/components/page-heading'
-import { crmViews, type SalesPage } from './pages'
+import { canRecycle, crmViews, type SalesPage } from './pages'
 import type { Viewer } from './roles'
 import { Worklist } from './worklist'
 import s from './sales.module.css'
@@ -42,6 +43,8 @@ const InquiryTrend=dynamic(()=>import('./trend').then(m=>m.InquiryTrend))
 type Props = {
   routing?:import('./routing-types').RoutingData; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number; targets?:TargetData
   detail?:Lead|null
+  /** The leads page with the filter "Deleted": these rows take the place of the leads. */
+  deleted?:DeletedLead[]
 }
 
 // These pages draw leads, or their tasks, as rows of a list. The others have a table, a board or a month.
@@ -51,7 +54,18 @@ function Split({on,children}:{on:boolean;children:ReactNode}) {
   return on ? <div className={s.today}>{children}</div> : children
 }
 
-export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}:Props) {
+function DeletedLeads({wid,deleted,filter,listing,path}:{wid:string;deleted:DeletedLead[];filter:Filter;listing:Desk['listing'];path:string}) {
+  return <TablePanel fill label="Lead list"><ListRows key={filterQuery(filter,listing.page)} label="Deleted leads" page={listing.page+1} size={listing.size}
+    head={<><BulkPickAll/><small className={s.zone}>Times in UTC</small></>}
+    foot={<><Pagination label="Lead pages" page={listing.page+1} total={listing.total} size={listing.size}
+      href={n=>path+filterQuery(filter,n-1)} sizeHref={n=>path+filterQuery({...filter,size:String(n)})}/><BulkBar actions={[restoreAction(wid)]}/></>}>
+    {deleted.map(row=><RecoveryRow key={row.id} {...{wid,row}}/>)}
+    {!deleted.length && <div className={s.empty}><h2>{Object.keys(filter).some(key=>key!=='state' && !display.includes(key as FilterKey)) ? 'No matching deleted leads' : 'No deleted leads'}</h2>
+      <p>{shortNumber(filter.q) || 'Deleted leads appear here, and you can restore them with their history.'}</p></div>}
+  </ListRows></TablePanel>
+}
+
+export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets,deleted}:Props) {
   const router=useRouter()
   const {label,description,path:route}=crmViews[page]
   const path='/w/'+wid+'/'+route
@@ -61,6 +75,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
   const {notice,setNotice,pending,start,save}=useJourney(wid)
   const {listing}=desk
   const {filter}=listing
+  const board=page==='crmLeads' && filter.as==='board' && !deleted
   const go=(id?:string)=>router.replace(path+filterQuery(filter,listing.page,id),{scroll:false})
   const change=(next:Filter)=>start(()=>router.push(path+filterQuery({...filter,...next}),{scroll:false}))
   const [recordTab,setRecordTab]=useState<{id:string;tab?:string}>()
@@ -113,18 +128,19 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
   const views:View[]=isToday
     ? ['all',...priorities,...(team ? ['transfers','reviews'] as const : []),'attempt','contact','no_next','missing','whatsapp','attendance','feedback']
     : ['all','untouched','untouched_me','no_next',...(viewer.scope==='assigned' ? [] : ['unassigned'] as const)]
-  const filtered=Object.keys(filter).some(key=>!['pipeline','month','sort','size'].includes(key))
+  const filtered=Object.keys(filter).some(key=>key!=='pipeline' && !display.includes(key as FilterKey))
   const table:TableState={path,size:listing.size,sort:filter.sort ?? '',page:listing.page+1,kept:{},params:{},clear:undefined,
     href:({page='1',...change})=>path+filterQuery({...filter,...change},Number(page)-1)}
   const ownerName=(lead:Lead)=>lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) ?? 'Assigned' : 'Unassigned'
   const assignable=(lead:Lead)=>can('assign') && !lead.pending && !lead.legacy
   const removable=(lead:Lead)=>viewer.administrator || (can('delete') && (lead.owner_id===user || can('edit_team')))
+  const marks=(lead:Lead)=>editable(lead,user,viewer.permissions) && !pending ? {tags:listing.tags ?? [],create:can('edit_team'),save} : undefined
   const pickRow=(lead:Lead)=>({id:lead.id,name:[lead.contact?.name || lead.source,lead.interest].filter(Boolean).join(' · ')})
   // Follow-ups and meetings list tasks, so only the leads behind them can be picked.
   const listed=page!=='crmCalendar' && (agenda || selected) ? new Set(appointments.map(item=>item.lead.id)) : undefined
   const bulk={noun:'lead',
-    rows:leads.filter(lead=>(!listed || listed.has(lead.id)) && (assignable(lead) || movable(lead,user,viewer.permissions) || removable(lead))).map(pickRow),
-    bar:<LeadBulkBar {...{wid,desk,user}} assign={can('assign')} move={can('edit')} remove={leads.some(removable)}/>,
+    rows:leads.filter(lead=>(!listed || listed.has(lead.id)) && (assignable(lead) || editable(lead,user,viewer.permissions) || removable(lead))).map(pickRow),
+    bar:<LeadBulkBar {...{wid,desk,user}} assign={can('assign')} move={can('edit')} create={can('edit_team')} remove={leads.some(removable)}/>,
   }
   function download() {
     setNotice('')
@@ -143,7 +159,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
   return <>
     <PageHeading title={label} description={description} action={can('create') && can('contacts') &&
       <Button onClick={()=>{setNotice('');setCreating(true)}}><Plus/>New lead</Button>}/>
-    <BulkRows noun="lead" rows={rowsOf.includes(page) ? bulk.rows : []}><section className={s.desk}>
+    <BulkRows noun="lead" rows={deleted ? deleted.map(recoveryPick) : rowsOf.includes(page) && !board ? bulk.rows : []}><section className={s.desk}>
       {!creating && !detail && status}
       {isToday && (reviews.length>0 || alerts.length>0) && <aside className="panel flex flex-wrap items-center gap-3 p-3 text-sm">
         {reviews.length>0 && <Link className="font-semibold underline underline-offset-4" href={approvals}>
@@ -156,23 +172,22 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
           </button>)}
       </aside>}
       <FilterBar {...{wid,page,path,desk}} contacts={can('contacts')} history={can('history')} wide={viewer.scope!=='assigned' && !isToday}
-        views={isToday || page==='crmLeads' ? views : undefined}>
-        {page==='crmPipeline' && config.pipelines.length>1 && <select aria-label="Pipeline" value={pipeline.id} disabled={pending}
-          onChange={e=>change({pipeline:e.target.value,stage:undefined})}>
-          {config.pipelines.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>}
+        recycle={canRecycle(viewer)} board={board} views={isToday || (page==='crmLeads' && !board && !deleted) ? views : undefined}>
+        {board && config.pipelines.length>1 && <FormSelect hideLabel label="Pipeline" className={s.inlineSelect} value={pipeline.id} disabled={pending}
+          onValueChange={pipeline=>change({pipeline,stage:undefined})} options={config.pipelines.map(p=>({value:p.id,label:p.name}))}/>}
         {page==='crmCustomers' && exporter}
-        {page!=='crmPipeline' && !rowsOf.includes(page) && <small>{times}</small>}
+        {!rowsOf.includes(page) && <small>{times}</small>}
       </FilterBar>
       {isToday && <ViewTiles {...{path,listing}} views={priorities}/>}
-      {page==='crmLeads' && <PhaseTabs {...{path,listing,config}}/>}
+      {page==='crmLeads' && !board && <PhaseTabs {...{path,listing,config}}/>}
       {page==='crmCalendar' && listing.total>leads.length && <p className="panel p-3 text-sm" role="status">
         Showing the first {leads.length} of {listing.total.toLocaleString('en-GB')} leads this month. Add a filter to narrow the calendar.</p>}
       {page==='crmDeals' ? <DealsList {...{desk,path,table,bulk,leads,zone,open}} owner={ownerName}/> :
         page==='crmCustomers' ? <CustomersList {...{wid,leads,table,zone,open}} total={listing.total} owner={ownerName}/> :
         page==='crmCalendar' ? <Calendar key={filter.month} items={events} month={filter.month!} {...{today,zone}} go={month=>change({month})} open={openEvent}/> :
-        page==='crmPipeline' ? <PipelineBoard key={pipeline.id} {...{rows,listing,pipeline,user,names,pick,open,pending,now,zone}}
-          permissions={viewer.permissions} leadsPath={'/w/'+wid+'/'+crmViews.crmLeads.path}/> :
+        board ? <PipelineBoard key={pipeline.id} {...{rows,listing,pipeline,user,names,pick,open,pending,now,zone}}
+          permissions={viewer.permissions} leadsPath={path}/> :
+        deleted ? <DeletedLeads {...{wid,deleted,filter,listing,path}}/> :
       <Split on={isToday}><TablePanel fill label="Lead list">
         {/* A new page starts at its first lead. */}
         <ListRows key={filterQuery(filter,listing.page)} label={listed ? 'Tasks' : 'Leads'} page={listed ? undefined : listing.page+1} size={listing.size} head={<>
@@ -180,9 +195,9 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
           <small className={s.zone}>{times}</small>
           {!listed && <div className={s.listTools}>
             {page==='crmLeads' && <>
-              <select aria-label="Sort leads" value={filter.sort ?? ''} disabled={pending} onChange={event=>change({sort:event.target.value})}>
-                {Object.entries(sortLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
-              {(viewer.administrator || can('delete')) && <RecoveryLink wid={wid}/>}{exporter}</>}
+              <FormSelect hideLabel label="Sort leads" className={s.inlineSelect} value={filter.sort ?? ''} disabled={pending} onValueChange={sort=>change({sort})}
+                options={Object.entries(sortLabels).map(([value,label])=>({value,label}))}/>
+              {canRecycle(viewer) && <RecoveryLink wid={wid}/>}{exporter}</>}
             <DetailsMenu config={config} {...details}/>
           </div>}</>}
           foot={<><Pagination label="Lead pages" page={listing.page+1} total={listing.total} size={listing.size}
@@ -193,7 +208,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
             const edit=editable(lead,user,viewer.permissions) && !lead.closed && !(lead.pending && !lead.owner_id)
             const contact=edit && !!lead.contact && !lead.contact.optOut && (viewer.administrator || lead.owner_id===user)
             return <LeadRow key={lead.id} {...{row,wid,config,time,now,open,pick}} hidden={details.hidden}
-              owner={ownerName(lead)}
+              owner={ownerName(lead)} label={marks(lead)}
               can={{edit,contact,whatsapp:contact && lead.owner_id===user && can('whatsapp'),move:!pending && !lead.legacy && movable(lead,user,viewer.permissions)}}
               remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(lead) : undefined}/>
           })}

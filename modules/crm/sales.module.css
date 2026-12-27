@@ -254,3 +254,14 @@
 .phase { min-height:1.9rem; padding:.55rem .375rem 0; font-size:.75rem; font-weight:600; color:var(--muted-text); }
 .board h3 { padding-block:.35rem .6rem; }
 .board section[data-empty] { flex:0 0 9.5rem; }
+/* Rating and tags in a row, and the list that changes them. */
+.rating,.rating strong,.leadMeta .tags { display:inline-flex; align-items:center; gap:.35rem; }
+.leadMeta .tags { flex-wrap:wrap; min-height:24px; text-align:start; }
+.leadMeta .tags:is(button):hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
+.tagMenu { width:min(18rem,calc(100vw - 2rem)); font-size:.84rem; }
+.tagList { max-height:min(14rem,40dvh); overflow:auto; overscroll-behavior:contain; }
+.tagList li { display:block; }
+.tagList li .check { display:flex; min-height:32px; }
+.form .checks { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr)); gap:.35rem .75rem; }
+.checks .check { min-height:28px; min-width:0; }
+.inlineSelect { width:auto; }
