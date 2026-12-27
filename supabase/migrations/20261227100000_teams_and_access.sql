@@ -374,4 +374,5 @@ alter table private.crm_admin_duties drop column teams;
 
 revoke all on function private.add_default_team(),private.team_names(uuid,uuid,boolean),private.crm_within_sections(uuid,uuid,jsonb)
   from public,anon,authenticated,service_role;
+drop function pg_temp.patch(regprocedure,text,text);
 notify pgrst,'reload schema';

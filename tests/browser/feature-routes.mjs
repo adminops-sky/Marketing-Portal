@@ -1202,6 +1202,20 @@ test('CRM teams sit under each other, and the access page of a person uses them'
   await page.getByRole('list',{name:'Teams'}).getByText('East A',{exact:true}).waitFor({state:'detached'})
   assert.equal(await page.getByRole('button',{name:'Remove team General'}).count(),0)
 
+  // A renamed team keeps its place, and the teams below it show the new name. General keeps its name.
+  assert.equal(await page.getByRole('button',{name:'Rename team General'}).count(),0)
+  await page.getByRole('button',{name:'Rename team Sales floor'}).click()
+  const rename=page.getByRole('dialog',{name:'Rename team'})
+  await rename.getByLabel('New name',{exact:true}).fill('east')
+  await rename.getByRole('button',{name:'Save name'}).click()
+  await rename.getByRole('alert').filter({hasText:'A team already uses this name.'}).waitFor()
+  assert.equal(await rename.getByLabel('New name',{exact:true}).inputValue(),'east')
+  await rename.getByLabel('New name',{exact:true}).fill('Cairo')
+  await rename.getByRole('button',{name:'Save name'}).click()
+  await rename.waitFor({state:'detached'})
+  await page.getByRole('list',{name:'Teams'}).getByText('Cairo',{exact:true}).waitFor()
+  await page.getByRole('combobox',{name:'Place of East',exact:true}).filter({hasText:'Under Cairo'}).waitFor()
+
   await page.goto(home+'/settings/team')
   await page.getByRole('link',{name:/^(CRM: .+|Assign CRM access) for Test administrator$/}).click()
   const access=page.getByRole('region',{name:'CRM role and teams'})
@@ -1232,8 +1246,11 @@ test('CRM teams sit under each other, and the access page of a person uses them'
   const link=page.getByRole('link',{name:'CRM: Sales for Test administrator',exact:true})
   assert.equal(await link.getAttribute('title'),'All leads in this workspace')
   await page.goto(home+'/crm/history')
-  await page.getByText('East A under East → East A under General',{exact:true}).waitFor()
-  await page.getByText('No role · No team → Sales · East',{exact:true}).waitFor()
+  // Next.js can hold a second, hidden copy of the page outside this area while it loads.
+  const history=page.getByLabel('Workspace content')
+  await history.getByText('East A under East → East A under General',{exact:true}).waitFor()
+  await history.getByText('Sales floor, top level → Cairo, top level',{exact:true}).waitFor()
+  await history.getByText('No role · No team → Sales · East',{exact:true}).waitFor()
 })
 
 test('CRM workspace publishes fields, keeps operational assignments and moves a lead by keyboard',async t=>{

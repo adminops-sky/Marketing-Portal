@@ -21,7 +21,7 @@ create temp table demo_leads as
 alter table demo_leads add phase text;
 update demo_leads d set phase=s->>'phase' from jsonb_array_elements(private.crm_lead_stages()) s where s->>'id'=d.stage;
 
-insert into public.crm_lead_records(workspace_id,id,team,owner_id,source,interest,received_at)
+insert into public.crm_leads(workspace_id,id,team,owner_id,source,interest,received_at)
   select demo.ident('ws',1),id,team,owner_id,source,interest,received_at from demo_leads;
 insert into private.crm_people(workspace_id,id,name,phone,customer_since)
   select demo.ident('ws',1),id,(array['Mona','Karim','Nour','Youssef','Salma','Omar','Laila','Hassan','Dina','Tarek'])[1+n%10]||' '||

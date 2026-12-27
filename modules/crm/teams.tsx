@@ -1,15 +1,20 @@
 'use client'
 
 import { useState } from 'react'
-import { CornerDownRight, Plus } from 'lucide-react'
+import { CornerDownRight, Pencil, Plus } from 'lucide-react'
 import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { useFormAction } from '@/hooks/use-form-action'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import type { Change, Member, Settings, Team } from './roles'
 import { teamTree, withBelow } from './staff-access'
 import styles from './settings.module.css'
+
+/** Saves one change of a team. Answers what went wrong, or nothing. */
+type Act = (change: Change, done: string) => Promise<string>
 
 const above = (teams: readonly Team[]) => [{value:'',label:'Top level'},...teams.map(team => ({value:team.id,label:'Under '+team.name}))]
 
@@ -29,7 +34,26 @@ function AddTeam({ teams, save }: { teams: Team[]; save: (change: Change) => voi
   </form>
 }
 
-function TeamRow({ team, data, save, remove }: { team: Team & {depth:number}; data: Settings; save: (change: Change) => void; remove: (id: string) => Promise<string> }) {
+function RenameTeam({ team, act }: { team: Team; act: Act }) {
+  const [name, setName] = useState(team.name)
+  const [error, submit, pending] = useFormAction(() => act({kind:'team',id:team.id,name:name.trim()},'Team renamed.'), '')
+  return <Popover>
+    <PopoverTrigger render={<Button type="button" size="icon" variant="ghost" className="text-muted-foreground" title="Rename team" aria-label={'Rename team '+team.name}/>}>
+      <Pencil aria-hidden="true"/>
+    </PopoverTrigger>
+    <PopoverContent align="end" className="p-4 text-sm">
+      <PopoverTitle>Rename team</PopoverTitle>
+      <PopoverDescription>Its people, leads, targets and assignment rules follow.</PopoverDescription>
+      <form action={submit} className="grid gap-3">
+        <Field label="New name"><Input value={name} onChange={event => setName(event.target.value)} required maxLength={50}/></Field>
+        {error && <p className="notice warning m-0" role="alert">{error}</p>}
+        <Button type="submit" size="lg" disabled={pending || !name.trim() || name.trim() === team.name}>{pending ? 'Saving…' : 'Save name'}</Button>
+      </form>
+    </PopoverContent>
+  </Popover>
+}
+
+function TeamRow({ team, data, save, act }: { team: Team & {depth:number}; data: Settings; save: (change: Change) => void; act: Act }) {
   const [parent, setParent] = useState(team.parent ?? '')
   const fixed = team.name.toLowerCase() === 'general'
   const below = new Set(withBelow(data.teams,[team.id]).map(row => row.id))
@@ -44,19 +68,19 @@ function TeamRow({ team, data, save, remove }: { team: Team & {depth:number}; da
       {parent !== (team.parent ?? '') && <Button type="button" size="sm" aria-label={'Move '+team.name}
         onClick={() => save({kind:'team',id:team.id,parent:parent || null})}>Move</Button>}
       {fixed ? <span className={styles.noRemoval}/>
-        : <RecordRemovalDialog label="Remove team" accessibleLabel={'Remove team '+team.name} size="icon" triggerVariant="ghost"
-          action={() => remove(team.id)}
-          description={<>Remove <strong className="wrap-anywhere"><bdi>{team.name}</bdi></strong>? A team can go once no people, teams, leads, targets or assignment rules use it.</>}/>}
+        : <><RenameTeam team={team} act={act}/><RecordRemovalDialog label="Remove team" accessibleLabel={'Remove team '+team.name} size="icon" triggerVariant="ghost"
+          action={() => act({kind:'team',id:team.id,remove:true},'Team removed.')}
+          description={<>Remove <strong className="wrap-anywhere"><bdi>{team.name}</bdi></strong>? A team can go once no people, teams, leads, targets or assignment rules use it.</>}/></>}
     </div>
   </li>
 }
 
-export function Teams({ data, save, remove }: { data: Settings; save: (change: Change) => void; remove: (id: string) => Promise<string> }) {
+export function Teams({ data, save, act }: { data: Settings; save: (change: Change) => void; act: Act }) {
   const rows = teamTree(data.teams)
   return <>
     <AddTeam teams={rows} save={save}/>
     <ul className={styles.teamList} aria-label="Teams">
-      {rows.map(team => <TeamRow key={team.id} team={team} data={data} save={save} remove={remove}/>)}
+      {rows.map(team => <TeamRow key={team.id} team={team} data={data} save={save} act={act}/>)}
     </ul>
   </>
 }

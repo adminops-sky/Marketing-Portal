@@ -7,6 +7,7 @@ begin
   update private.account_approvals set approved_at=now() where user_id in (u,outsider);
   insert into public.organizations(id,name) values(w,'Fixture');
   insert into public.workspaces(id,organization_id,name) values(w,w,'A');
+  insert into private.teams(workspace_id,name) values(w,'East'),(w,'North');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,u,'admin');
   perform set_config('request.jwt.claim.sub',u::text,true);
   if public.crm_list_desk(w,'crmLeads','','',0) is distinct from public.crm_desk(w) then raise exception 'Small workspace changed'; end if;

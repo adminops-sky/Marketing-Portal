@@ -10,6 +10,7 @@ begin
   update private.account_approvals set approved_at=now() where user_id in (boss,rep,admin_id);
   insert into public.organizations(id,name) values(w,'Test');
   insert into public.workspaces(id,organization_id,name) values(w,w,'One'),(other,w,'Two');
+  insert into private.teams(workspace_id,name) values(w,'West');
   insert into public.workspace_members(workspace_id,user_id,role) values
     (w,boss,'admin'),(other,boss,'admin'),(w,rep,'member'),(w,admin_id,'member');
   insert into tests.crm_access(workspace_id,user_id,role_code,teams) values

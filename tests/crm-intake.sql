@@ -8,6 +8,7 @@ begin
   update private.account_approvals set approved_at=now() where user_id in (boss,rep);
   insert into public.organizations(id,name) values(w,'Test');
   insert into public.workspaces(id,organization_id,name) values(w,w,'One'),(other,w,'Two'),(archive,w,'History');
+  insert into private.teams(workspace_id,name) values(other,'East');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,boss,'admin'),(other,boss,'admin'),(archive,boss,'admin'),(w,rep,'member');
   insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,rep,'telesales','{East}');
   perform set_config('request.jwt.claim.sub',rep::text,true);

@@ -170,9 +170,9 @@ export function CrmSettings({ wid, user, data, page, member }: {
       } catch { setMessage('Could not confirm the change. Refresh before trying again.') }
     })
   }
-  async function removeTeam(id: string) {
-    const error = await saveAccess(wid, data.revision, {kind:'team',id,remove:true})
-    if (!error) saved('Team removed.')
+  async function changeTeam(change: Change, done: string) {
+    const error = await saveAccess(wid, data.revision, change)
+    if (!error) saved(done)
     return error ?? ''
   }
   return <div className={styles.panel+(member ? ' '+styles.inside : '')}>
@@ -180,7 +180,7 @@ export function CrmSettings({ wid, user, data, page, member }: {
     {message && <p role="alert" className="p-4">{message}</p>}
     <fieldset disabled={pending} key={data.revision} className={styles.body}>
       {member ? <MemberForm data={data} save={save} member={member}/> : page === 'crmAccess' && <Members data={data} save={save} user={user}/>}
-      {page === 'crmTeams' && <Teams data={data} save={save} remove={removeTeam}/>}
+      {page === 'crmTeams' && <Teams data={data} save={save} act={changeTeam}/>}
       {page === 'crmRoles' && <Roles data={data} save={save} />}
       {page === 'crmHistory' && <Changes data={data} />}
     </fieldset>

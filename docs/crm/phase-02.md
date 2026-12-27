@@ -27,7 +27,7 @@ The database logs the grant. Use **CRM settings → CRM access** for subsequent 
 ## Administrator workflow
 
 1. In **CRM roles**, choose a blank role or copy a template. Set record visibility and actions. Field builder management, reading values and editing values are separate permissions. A custom role can be edited in place. Review the list of affected members before saving.
-2. In **Teams**, add the teams of the workspace. A team can sit under another team. A team can be removed once no people, teams, leads, targets or assignment rules use it. Every workspace keeps the team "General". Portal departments are independent.
+2. In **Teams**, add the teams of the workspace. A team can sit under another team. A team can be renamed, and its people, leads, targets, assignment rules and saved filters follow. A team can be removed once no people, teams, leads, targets or assignment rules use it. Every workspace keeps the team "General" under that name. An import row or an assignment rule can only name a team from this page. Portal departments are independent.
 3. In **CRM access**, or on the **Access** page of a person in Staff management, choose a CRM role and teams. A team leader needs exactly one team. A manager needs at least one, and also sees every team below it. Sales and Telesales see their own leads only. The shared queue and the visibility setting were removed in December 2026.
 4. **Change history** shows the latest 100 events with previous and new settings. Settings writes include a workspace revision so a stale form cannot silently overwrite another administrator’s changes.
 

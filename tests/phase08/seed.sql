@@ -8,6 +8,7 @@ select n,gen_random_uuid() id,gen_random_uuid() person,
 from generate_series((select count(*)+1 from public.crm_leads),:size) n;
 insert into private.crm_people(workspace_id,id,name,phone)
   select wid,person,'Customer '||n,'+1999'||lpad(n::text,7,'0') from batch;
+insert into private.teams(workspace_id,name) values(:'wid','East'),(:'other','West') on conflict do nothing;
 insert into public.crm_leads(workspace_id,id,team,owner_id,source,interest,received_at)
   select wid,id,case when n%10=0 then 'West' else 'East' end,agent,
     case when n%2=0 then 'Meta' else 'Website' end,

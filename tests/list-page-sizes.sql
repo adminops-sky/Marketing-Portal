@@ -7,6 +7,7 @@ begin
   insert into private.platform_administrators(user_id) values(boss);
   insert into public.organizations(id,name) values(w,'Fixture');
   insert into public.workspaces(id,organization_id,name) values(w,w,'Sizes');
+  insert into private.teams(workspace_id,name) values(w,'East');
   insert into public.workspace_members(workspace_id,user_id,role) values(w,boss,'admin');
   insert into public.crm_leads(workspace_id,id,team,owner_id,source,interest,received_at)
     select w,gen_random_uuid(),'East',boss,'Website','Item '||i,now()-i*interval '1 minute' from generate_series(1,105) i;

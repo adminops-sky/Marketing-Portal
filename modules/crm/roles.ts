@@ -41,6 +41,7 @@ export type Change =
   | { kind: 'member'; id: string; code: string | null; teams: string[] }
   | { kind: 'team'; name: string; parent: string | null }
   | { kind: 'team'; id: string; parent: string | null }
+  | { kind: 'team'; id: string; name: string }
   | { kind: 'team'; id: string; remove: true }
 
 export function crmDestination(viewer: Viewer | null) {

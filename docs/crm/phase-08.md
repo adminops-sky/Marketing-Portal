@@ -18,7 +18,7 @@ Workspace Admins, Super Admins and CRM Admins can manage deleted leads. The stan
 
 Deletion preserves the original owner, customer link, notes and scheduled work. Restoring a lead can make existing reminders overdue and pending conversions eligible again. Jobs already in flight cannot be recalled. Each change records the actor, workspace and time in the private recovery log.
 
-Migration `20261222145047` keeps active inquiries at `public.crm_leads` through an updatable view. New foreign keys should reference `public.crm_lead_records`. Use `private.crm_activity` for active timelines. The hosted read after migration showed 26 Geely inquiries and no deleted records.
+Migration `20261222145047` keeps active inquiries at `public.crm_leads` through an updatable view. New foreign keys should reference `public.crm_lead_records`. Since migration `20261227200000` that table holds the whole lead: its team, person, stage, answers, client and campaign. `private.crm_journeys` and `private.crm_details` are views on it, kept for older functions, so new code reads the table. `crm_journeys_before` and `crm_details_before` are copies of the old tables and are no longer written. Use `private.crm_activity` for active timelines. The hosted read after migration showed 26 Geely inquiries and no deleted records.
 
 ## Connect one channel at a time
 
