@@ -39,7 +39,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const size = pageSize(filter.size)
   const path = '/w/'+wid+'/'+crmViews[page].path
   const pager = (total:number,current:number) => <Pagination label={label+' pages'} page={current} total={total} size={size}
-    href={n=>path+filterQuery({size:filter.size},n-1)} sizeHref={n=>path+filterQuery({size:String(n)})}/>
+    href={n=>path+filterQuery({by:filter.by,size:filter.size},n-1)} sizeHref={n=>path+filterQuery({by:filter.by,size:String(n)})}/>
   const heading = <PageHeading title={label} description={description}/>
   const failure = (...results:({error:LoadError} | null | undefined)[]) =>
     <>{heading}<LoadFailure what={label} from={'CRM '+page} error={results.find(result=>result?.error)?.error}/></>
@@ -70,11 +70,21 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (page === 'crmTeams' || page === 'crmAccess' || page === 'crmRoles' || page === 'crmHistory') {
     if (lead !== undefined) notFound()
-    const settings = await db.rpc('crm_settings', { wid })
-    if (settings.error || !settings.data) return failure(settings)
-    const history=page==='crmHistory' ? settings.data.history : []
+    const opened=page==='crmHistory' && filter.by==='phones'
+    const [settings,log] = await Promise.all([db.rpc('crm_settings', { wid }),
+      opened ? db.rpc('crm_phone_log',{wid,page_index:index,page_size:size}) : null])
+    if (settings.error || !settings.data || log?.error) return failure(settings,log)
+    const history=page==='crmHistory' && !opened ? settings.data.history : []
     const {rows,page:current}=slicePage(history,index+1,size)
-    return <>{heading}<CrmSettings wid={wid} user={user} data={{...settings.data,history:rows}} page={page}/>{pager(history.length,current)}</>
+    const numbers=log?.data?.rows.flatMap(row=>row.lead ?? []) ?? []
+    // Row security answers only for leads this person can open, so the others stay plain text.
+    const {data:leads}=numbers.length ? await db.from('crm_lead_records').select('id,number').eq('workspace_id',wid).is('deleted_at',null).in('number',numbers) : {data:null}
+    return <>{heading}
+      {page==='crmHistory' && <nav className="segmented interior" aria-label="Log">{([['','Access and settings'],['phones','Opened phone numbers']] as const).map(([by,name])=>
+        <Link key={by} aria-current={opened===!!by ? 'page' : undefined} href={path+filterQuery({by,size:filter.size})}>{name}</Link>)}</nav>}
+      <CrmSettings wid={wid} user={user} page={page} data={{...settings.data,history:rows}}
+        log={log?.data && {...log.data,rows:log.data.rows.map(row=>({...row,id:leads?.find(lead=>lead.number===row.lead)?.id}))}}/>
+      {log?.data ? pager(log.data.total,log.data.page+1) : pager(history.length,current)}</>
   }
 
   if (lead !== undefined && (typeof lead !== 'string' || !z.uuid().safeParse(lead).success || viewer.scope === 'none')) notFound()

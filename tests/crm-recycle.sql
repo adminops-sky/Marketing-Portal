@@ -41,7 +41,7 @@ begin
   if public.crm_record(w,lid,'read') is not null or exists(select from public.crm_leads where id=lid) or exists(select from public.crm_lead_records where id=lid)
     or public.crm_reports(w)#>>'{totals,inquiries}' is distinct from '1'
     or jsonb_array_length(public.crm_desk(w)->'leads')<>1 then raise exception 'Deleted lead still visible';end if;
-  if public.crm_recycle(w,'{"kind":"deleted","term":"example"}')#>>'{rows,0,phone}' is distinct from '+12025550107'
+  if public.crm_recycle(w,'{"kind":"deleted","term":"example"}')#>'{rows,0}' @> '{"phone":null,"hidden":"+120••••••07"}' is not true
     or public.crm_recycle(other,'{"kind":"deleted"}')->'rows' is distinct from '[]'::jsonb then raise exception 'Workspace or contact';end if;
   begin perform public.crm_recycle(other,restore_cmd);raise exception 'Foreign restore';exception when insufficient_privilege then null;end;
   perform public.crm_recycle(w,restore_cmd);

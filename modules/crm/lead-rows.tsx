@@ -10,6 +10,7 @@ import type { Config, Field, Lead } from './journey'
 import { money } from './report-data'
 import { DeleteLead } from './recycle'
 import { StagePicker } from './stage-picker'
+import { PhoneNumber } from './phone-number'
 import { OpenWhatsApp } from './whatsapp'
 import s from './sales.module.css'
 
@@ -68,7 +69,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
 }) {
   const {lead,dueAt,label,incomplete}=row
   const name=lead.contact?.name || lead.source
-  const phone=lead.contact?.phone
+  const phone=lead.contact?.phone || lead.contact?.hidden
   const country=phone?.startsWith('+') && Object.keys(countries).find(code=>phone.startsWith('+'+code))
   const stages=config.pipelines.find(p=>p.id===lead.pipeline)?.stages ?? []
   const stage=stages.find(item=>item.id===lead.stage)
@@ -85,10 +86,9 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
         <strong className="record-number"><bdi>{name}</bdi><ExternalLink size={14} aria-hidden/></strong>
         {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}
       </button>
-      <div className={s.leadPhone}>{phone ? <>
-        {country && <abbr>{countries[country]}</abbr>}<bdi dir="ltr">{phone}</bdi>
-        {outreach && <a href={'tel:'+phone} aria-label={'Call '+name}><Phone size={15} aria-hidden/></a>}
-      </> : <span>Phone hidden</span>}</div>
+      <div className={s.leadPhone}>{lead.contact && phone ? <>
+        {country && <abbr>{countries[country]}</abbr>}<PhoneNumber wid={wid} id={lead.id} contact={lead.contact} name={name} call={outreach}/>
+      </> : <small>{lead.contact ? 'No number' : 'Phone hidden'}</small>}</div>
       <div className={s.leadDue} data-late={late || undefined}>
         <strong>{label}</strong>
         <small>{dueAt!=null ? <><time dateTime={new Date(dueAt).toISOString()}>{time(dueAt)}</time> · {late ? span(now-dueAt)+' late' : 'in '+span(dueAt-now)}</>

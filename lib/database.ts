@@ -24,6 +24,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
   public: Omit<Database['public'], 'Functions' | 'Tables'> & {
     Tables: Omit<Database['public']['Tables'], 'campaigns' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
       portal_notification_wakeups: { Row:{viewer:string;changed_at:string}; Insert:never; Update:never; Relationships:[] }
+      crm_lead_records: { Row:{workspace_id:string;id:string;number:number;deleted_at:string|null}; Insert:never; Update:never; Relationships:[] }
       crm_leads: { Row:{workspace_id:string;id:string;source:string;interest:string|null;received_at:string;
         owner_id:string|null;team:string;pending:boolean;released:boolean}; Insert:never; Update:never; Relationships:[] }
       crm_workspace_access: { Row:{workspace_id:string;user_id:string;role_code:string}; Insert:never; Update:never; Relationships:[] }
@@ -81,6 +82,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_intake: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/intake-types').IntakeData | import('../modules/crm/intake-types').IntakeResult }
       crm_receive: { Args:{secret:string;payload:Record<string,unknown>}; Returns:{status:string} }
       crm_recycle: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/recycle').RecoveryPage | {id:string} }
+      crm_phone: { Args:{wid:string;kind:'lead'|'review'|'form';record:string}; Returns:string }
+      crm_phone_log: { Args:{wid:string;page_index:number;page_size:number}; Returns:import('../modules/crm/roles').PhoneLog }
       crm_context: { Args:{wid:string}; Returns:CrmViewer | null }
       crm_settings: { Args:{wid:string}; Returns:CrmSettings }
       crm_update: { Args:{wid:string;expected:string;change:CrmChange}; Returns:undefined }

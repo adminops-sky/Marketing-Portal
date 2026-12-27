@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireWorkspace } from '@/modules/workspace/session'
+import { tooMany } from './access'
 import { approvedNumbers } from './meta-connections'
 
 export async function openWhatsApp(wid:string,id:string,phone:string) {
@@ -29,6 +30,7 @@ export async function changeWhatsApp(wid:string,form:FormData) {
     })),
   } : {kind,receipt:form.get('receipt'),id:id || undefined,manual}
   const {error}=await db.rpc('crm_wa',{wid,cmd})
+  if (error?.code==='PT429') return tooMany
   if (error) return error.code==='23514' ? error.message : 'Could not save. Refresh and check your access.'
   revalidatePath('/w/'+wid,'layout')
   return null

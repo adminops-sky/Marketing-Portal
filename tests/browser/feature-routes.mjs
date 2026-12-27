@@ -930,7 +930,7 @@ test('CRM workspace role builder previews permissions and saves an aggregate rol
   await page.getByLabel('Start from').selectOption('marketing')
   await page.getByLabel('Role name',{exact:true}).fill('Campaign analyst')
   assert.ok(await page.getByLabel('View aggregate reports').isChecked())
-  assert.ok(await page.getByLabel('Export records').isDisabled())
+  assert.equal(await page.getByLabel('Export records').count(),0)
   for (const width of [1440,390,320]) {
     await page.setViewportSize({width,height:960})
     await page.evaluate(() => document.fonts.ready)
@@ -1634,6 +1634,89 @@ test('CRM bulk actions change the selected leads, keep refused ones and restore 
   await bar.getByRole('button',{name:'Move to stage'}).click()
   await page.getByRole('menuitem',{name:'Cold Call'}).click()
   await page.locator('[data-sonner-toast]').filter({hasText:'2 leads moved.'}).waitFor()
+})
+
+test('CRM hides the number of a lead that is not yours until you open it, and keeps a log',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const crm='/w/'+groupWorkspace+'/crm/'
+  const show=name=>button('Show the phone number of '+name)
+  async function bring(csv) {
+    await page.goto(crm+'imports')
+    await page.getByLabel('Source system').fill('Website')
+    await page.getByLabel('Source account').fill('Hidden numbers')
+    await page.getByLabel('CSV or Excel workbook').setInputFiles({name:'data.csv',mimeType:'text/csv',buffer:Buffer.from('ref,name,phone,interest\n'+csv)})
+    await page.getByLabel('Import mode').selectOption('live')
+    await button('Map columns').click()
+    await button('Preview import').click()
+    await button('Confirm import').click()
+    await page.getByText('Batch report',{exact:true}).waitFor()
+  }
+  await bring('H1,Hidden example,+12025550171,Quotes')
+  await page.goto(crm+'leads?q=Hidden+example')
+  const row=page.getByRole('article',{name:'Hidden example'})
+  await row.getByText('+120••••••71',{exact:true}).waitFor()
+  assert.equal((await page.content()).includes('2025550171'),false)
+  await show('Hidden example').focus()
+  await page.keyboard.press('Enter')
+  const number=row.getByText('+12025550171',{exact:true})
+  await number.waitFor()
+  assert.ok(await number.evaluate(node=>node===document.activeElement),'the keyboard stays at the number')
+
+  // Someone who never saw the number can still correct the name.
+  await row.getByRole('button',{name:/^Hidden example/}).click()
+  const panel=page.getByRole('dialog')
+  await panel.getByText('+120••••••71',{exact:true}).waitFor()
+  await panel.getByRole('button',{name:'Profile',exact:true}).click()
+  assert.equal(await panel.getByLabel('Mobile Number').inputValue(),'')
+  await panel.getByLabel('Full Name').fill('Hidden renamed')
+  await panel.getByRole('button',{name:'Save profile'}).click()
+  await panel.getByRole('heading',{name:'Hidden renamed'}).waitFor()
+  await panel.getByRole('button',{name:'Show the phone number of Hidden renamed'}).click()
+  await panel.getByText('+12025550171',{exact:true}).waitFor()
+  // A corrected number must not leave the old one on screen.
+  await panel.getByLabel('Mobile Number').fill('+1 202 555 0271')
+  await panel.getByRole('button',{name:'Save profile'}).click()
+  await panel.getByRole('button',{name:'Show the phone number of Hidden renamed'}).click()
+  await panel.getByText('+12025550271',{exact:true}).waitFor()
+
+  await page.goto(crm+'leads?q=550271')
+  await page.getByText(/at least 9 digits/).waitFor()
+  await page.goto(crm+'leads?q=2025550271')
+  await page.getByRole('article',{name:'Hidden renamed'}).waitFor()
+
+  await bring('H2,Hidden repeat,+12025550271,Quotes')
+  await page.goto(crm+'duplicates')
+  const match=page.getByRole('article').filter({hasText:'Hidden repeat'})
+  await match.getByText('Same number as the incoming inquiry').waitFor()
+  assert.equal((await page.content()).includes('2025550271'),false)
+  await match.getByRole('button',{name:'Show the phone number of Hidden repeat'}).click()
+  await match.getByText('+12025550271',{exact:true}).waitFor()
+
+  await page.goto(crm+'history')
+  await page.getByRole('link',{name:'Opened phone numbers'}).click()
+  await page.getByRole('article').getByText('Duplicate review',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('article').filter({hasText:'+120••••••71'}).count(),4)
+  await page.getByRole('row',{name:'Test administrator 4 4'}).waitFor()
+  assert.equal((await page.content()).includes('20255502'),false)
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:860})
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    if (output) await page.screenshot({path:resolve(output,'opened-'+width+'.png')})
+  }
+  await page.goto(crm+'history?by=phones&p=9')
+  assert.equal(await page.getByRole('article').count(),4)
+  await page.getByRole('link',{name:/^Lead \d+$/}).first().click()
+  await page.getByRole('dialog').getByRole('heading',{name:'Hidden renamed'}).waitFor()
+  await page.keyboard.press('Escape')
+
+  await page.goto(crm+'leads?q=Hidden+renamed')
+  await button('Delete lead Hidden renamed').click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Delete lead'}).click()
+  await page.locator('[data-sonner-toast]').filter({hasText:'Lead deleted'}).waitFor()
+  await page.goto(crm+'deleted?q=Hidden+renamed')
+  await show('Hidden renamed').click()
+  await page.getByText('+12025550271',{exact:true}).waitFor()
 })
 
 test('CRM admin can cancel deletion, review deleted leads and restore their history',async t=>{

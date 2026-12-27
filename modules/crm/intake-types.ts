@@ -11,10 +11,10 @@ export type ImportBatch = {
   id:string; source:string; account:string; historical:boolean; created_at:string; rows:RowResult[]
   counts:Partial<Record<RowResult['status'],number>>
 }
-export type Prospect = {received?:string; ref?:string; name:string; phone:string; interest:string; campaign?:string; note?:string; followup?:string}
+export type Prospect = {received?:string; ref?:string; name:string; phone?:string; hidden?:string; interest:string; campaign?:string; note?:string; followup?:string}
 export type Dispute = {
   id:string; source:string; account:string; historical:boolean; created_at:string; reason:string; input:Prospect
-  candidates:{id:string;name:string;interest:string;phone:string;source:string;owner:string|null;closed:string|null;at:string}[]
+  candidates:{id:string;name:string;interest:string;phone?:string;hidden?:string;same?:boolean;source:string;owner:string|null;closed:string|null;at:string}[]
 }
 export type IntakeData = RoutingData & {
   batches:ImportBatch[]

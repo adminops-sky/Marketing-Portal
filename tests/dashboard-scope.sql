@@ -105,7 +105,7 @@ set local role authenticated;
 do $$
 declare
   wid uuid := pg_temp.fixture_id('workspace');
-  outside uuid := pg_temp.fixture_id('other_workspace');
+  call text; outside uuid := pg_temp.fixture_id('other_workspace');
   mission jsonb := public.mission_control_summary(wid,false,true,false);
   page jsonb := public.command_center_task_page(wid,null,'all',1);
   period jsonb := public.command_center_period_analytics(wid,'month',(now() at time zone 'Africa/Cairo')::date);
@@ -212,6 +212,14 @@ begin
     perform public.command_center_range_analytics(outside,today,today);
     raise exception 'Foreign range rows visible';
   exception when insufficient_privilege then null; end;
+  -- Each of these answers for a workspace of one's own and refuses for any other.
+  foreach call in array array['overview(%L)','mission_control_summary(%L,false,true,true)','mission_control_period(%L,false,true,true,current_date,current_date)','listening_activity(%L)',
+    'listening_activity_range(%L,current_date,current_date)','time_log(%L,''all'',''mine'',''all'',''all'',1)','time_log_duration(%L,''all'',''mine'',''all'',''all'',1,null,null,false)',
+    'task_time_duration(%L,''all'',''mine'',''all'',1,null,null,false)','time_insights(%L,''all'',''mine'',''all'',''all'',1,null,null,null,null)'] loop
+    execute 'select from public.'||format(call,wid);
+    begin execute 'select from public.'||format(call,outside); raise exception '% answered an outsider',call;
+    exception when insufficient_privilege then null; end;
+  end loop;
   if has_function_privilege('anon','public.mission_control_summary(uuid,boolean,boolean,boolean)','execute')
     or has_function_privilege('anon','public.task_progress_details(uuid,text,boolean)','execute')
     or has_function_privilege('anon','public.command_center_task_page(uuid,uuid,text,integer)','execute')
@@ -279,8 +287,7 @@ begin
     raise exception 'Member changed guidance';
   exception when insufficient_privilege then null; end;
   if (select sum(posts+comments) from public.listening_activity_range(wid,current_date-120,current_date+1))<>1
-    or (select sum(posts+comments) from public.listening_activity_range(pg_temp.fixture_id('other_workspace'),current_date-120,current_date+1))<>0
-    then raise exception 'Wrong listening range totals or workspace scope'; end if;
+    then raise exception 'Wrong listening range totals'; end if;
   if (public.dashboard_listening_activity(wid,(now() at time zone 'Africa/Cairo')::date,
     (now() at time zone 'Africa/Cairo')::date)->'series'->0->>'total')::integer is distinct from 1
     then raise exception 'Personal Listening did not count the member-visible signal'; end if;

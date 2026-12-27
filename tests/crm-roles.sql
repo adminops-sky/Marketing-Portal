@@ -78,9 +78,9 @@ begin
   exception when check_violation then null; end;
   perform public.crm_update(a,(public.crm_settings(a)->>'revision')::uuid,
     jsonb_build_object('kind','role','id',custom,'name','Masked reviewer','scope','assigned',
-      'permissions','["history","export","ai","fields_manage"]'::jsonb));
+      'permissions','["history","ai","fields_manage"]'::jsonb));
   perform set_config('request.jwt.claim.sub',rep::text,true);
-  foreach custom in array array['read','search','export','ai'] loop
+  foreach custom in array array['read','search','ai'] loop
     result := public.crm_record(a,mine,custom);
     if result is null or result ?| array['fields','contact'] or (result#>'{timeline,0}') ? 'fields' then
       raise exception 'masked projection % %',custom,result; end if;

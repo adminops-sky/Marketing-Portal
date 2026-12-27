@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { changeSocial } from './social-actions'
 import { sources, type Channel, type SocialData, type Source } from './social-types'
 import { displayTime } from './journey'
+import { PhoneNumber } from './phone-number'
 import s from './config-editor.module.css'
 
 const groups = [
@@ -89,9 +90,11 @@ export function SocialControls({wid,review,data,accounts,invalid}:Props) {
             {input.excerpt && <blockquote dir="auto">{input.excerpt}</blockquote>}
             {[input.form,input.campaign,input.ad].some(Boolean) && <p>{[input.form&&'Form '+input.form,input.campaign&&'Campaign '+input.campaign,input.ad&&'Ad '+input.ad].filter(Boolean).join(' · ')}</p>}
             {input.sender && <p>Check the original platform for sales interest. Leave the phone blank until the customer shares a number.</p>}
+            {input.hidden && <p>Received number <PhoneNumber wid={wid} kind="form" id={id} contact={input} name={input.name || 'this inquiry'}/></p>}
             {!input.fetchFailed && <div className={s.grid}>
               <label>Contact name<input required={!input.sender} name="name" maxLength={150} defaultValue={input.name}/></label>
-              <label>Phone with country code<input required={!input.sender} name="phone" type="tel" pattern="[+][0-9]{6,15}" defaultValue={input.phone}/></label>
+              <label>Phone with country code<input required={!input.sender && !input.hidden} name="phone" type="tel" pattern="[+][0-9]{6,15}" defaultValue={input.phone}
+                placeholder={input.hidden && 'Leave empty to keep the received number'}/></label>
               <label>Interest<input name="interest" maxLength={200} defaultValue={input.interest}/></label>
             </div>}
             <div className={s.row}>

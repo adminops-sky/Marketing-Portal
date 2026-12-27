@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireWorkspace } from '@/modules/workspace/session'
+import { tooMany } from './access'
 import { rankReports, options, filterKeys, leadFilter, featureKeys, needsLead, parseFilters, suggest, type Feature, type Filters, type Policy, type Run, type Settings } from './assistant'
 import { providerConfig, selectFocus } from './assistant-provider'
 
@@ -11,6 +12,7 @@ export async function savePolicy(wid:string,revision:string,policy:Policy) {
   const config=providerConfig()
   if (policy.mode==='openai' && (!config || policy.reserve<config.minimum)) return 'Configure the model and meet the minimum reservation before enabling OpenAI.'
   const {error}=await db.rpc('crm_ai',{wid,cmd:{kind:'save',revision,policy}})
+  if (error?.code==='PT429') return tooMany
   if (error) return error.code==='PT409'?'Settings have changed. Refresh before saving.':'Check your access, request limit and budget.'
   revalidatePath('/w/'+wid,'layout')
   return null

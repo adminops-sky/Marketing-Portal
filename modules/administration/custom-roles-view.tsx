@@ -100,7 +100,6 @@ function BuiltInRoles({ workspace, roles, editable, protectAdmin=false }: { work
 export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<typeof requireWorkspace>>; editing: unknown }) {
   if (!['admin','owner'].includes(ctx.role) || !ctx.features.includes('staff')) notFound()
   const editable = ctx.sectionLevels.staff==='full'
-  const canConfigure = ctx.platformAdmin || ctx.role==='admin'
   const wid = ctx.workspace.id
   const path = workspaceViewPath(wid,'roles')
   const { data:roles,error } = await ctx.db.rpc('workspace_custom_roles',{wid})
@@ -119,18 +118,17 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
     </Link>
     const builtin = ctx.roleSettingsAvailable && ctx.builtinRoles.find(option=>option.code===editing && option.code!=='owner' && !(ctx.role==='admin' && !ctx.platformAdmin && adminProtected.includes(option.code)))
     if (builtin) {
-      const result = canConfigure ? await ctx.db.rpc('read_workspace_builtin_permissions',{wid,builtin_role:builtin.code}) : null
-      const permissions = builtinRoleEditor.safeParse(result?.data).data
+      const result = await ctx.db.rpc('read_workspace_builtin_permissions',{wid,builtin_role:builtin.code})
+      const permissions = builtinRoleEditor.safeParse(result.data).data
       return <>
         <PageHeading title={'Edit '+builtin.name}
-          description={canConfigure ? 'Manage this built-in role in the current workspace.' : 'Rename this role throughout the workspace.'} action={back}/>
+          description="Manage this built-in role in the current workspace." action={back}/>
         <div className="grid max-w-5xl gap-4">
           <BuiltinRoleForm workspace={wid} role={builtin}/>
           {permissions && <BuiltinRolePermissions workspace={wid} role={builtin} policy={permissions}/>}
-          {result && !permissions && <p role="status" className="notice warning">
+          {!permissions && <p role="status" className="notice warning">
             {result.data && !result.error ? 'Apply the role section access database update to edit permissions.' : 'Role permissions could not load. Reload to try again.'}
           </p>}
-          {!result && <p className="text-sm text-muted-foreground">Section access is managed by administrators.</p>}
         </div>
       </>
     }

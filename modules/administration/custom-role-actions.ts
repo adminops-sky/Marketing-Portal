@@ -106,7 +106,8 @@ export async function setBuiltinRoleArchived(wid: string, role: string, archived
 
 export async function saveBuiltinRolePermissions(wid: string, role: string, expected:BuiltinRoleEditor, _previous: string, form: FormData): Promise<string> {
   const ctx = await requireWorkspaceFeature(wid,'staff','full')
-  if ((!ctx.platformAdmin && (ctx.role!=='admin' || role==='admin')) || !editableBuiltinRole.safeParse(role).success) return editorError('42501')
+  // The database also keeps an Admin away from the Admin and Managing director roles.
+  if ((ctx.role!=='owner' && ctx.role!=='admin') || !editableBuiltinRole.safeParse(role).success) return editorError('42501')
   if (!builtinRoleEditor.safeParse(expected).success) return 'Reopen the role editor to try again.'
   const sections: Record<string,boolean> = {}
   const levels:Record<string,string>={}

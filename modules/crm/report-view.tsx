@@ -18,7 +18,7 @@ const BreakdownChart=dynamic(()=>import('./report-charts').then(m=>m.BreakdownCh
 const number=new Intl.NumberFormat('en-GB')
 
 export function ReportView({data,filter,path,download}:{
-  data:ReportData; filter:Filter; path:string; download:()=>Promise<ReportData|null>
+  data:ReportData; filter:Filter; path:string; download:()=>Promise<ReportData|string|null>
 }) {
   const router=useRouter()
   const [pending,start]=useTransition()
@@ -37,6 +37,7 @@ export function ReportView({data,filter,path,download}:{
     setError()
     start(async()=>{
       const next=await download().catch(()=>null)
+      if (typeof next==='string') return setError(next)
       if (!next?.canExport) return setError('Could not prepare this report. Check your access and try again.')
       downloadCsv('sales-'+next.by+'.csv',reportCsv(next,[period,filter.team,filter.source,pipeline].filter(Boolean).join(' · ')))
       saved('Sales report prepared.')

@@ -8,6 +8,7 @@ import { Check, Copy as CopyIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { intakeAction } from './intake-actions'
 import { displayTime } from './journey'
+import { PhoneNumber } from './phone-number'
 import type { Dispute, IntakeData } from './intake-types'
 import s from './config-editor.module.css'
 
@@ -35,7 +36,7 @@ function Match({wid,entry,send,data}:{wid:string;entry:Dispute;send:Send;data:In
       <div className={s.grid} style={{alignItems:'start'}}>
         <div className={s.stack}>
           <h3>Incoming inquiry</h3>
-          <div><strong>{incoming.name}</strong><p>{incoming.phone}</p></div>
+          <div><strong>{incoming.name}</strong><div><PhoneNumber wid={wid} kind="review" id={entry.id} contact={incoming} name={incoming.name || 'the incoming inquiry'}/></div></div>
           <div>{incoming.interest}<p>{entry.source} · {entry.account} · {incoming.ref || 'No reference'}</p></div>
           {incoming.campaign && <p>{incoming.campaign}</p>}
           {incoming.note && <p>{incoming.note}</p>}
@@ -45,7 +46,8 @@ function Match({wid,entry,send,data}:{wid:string;entry:Dispute;send:Send;data:In
           <label>Compare with<select value={selected} onChange={e=>select(e.target.value)}>
             {entry.candidates.map(c=><option key={c.id} value={c.id}>{c.name} · {c.interest}</option>)}
           </select></label>
-          <div>{existing.phone}<p>{existing.source} · {existing.owner || 'Unassigned'} · {existing.closed || 'Open'}</p></div>
+          <div><PhoneNumber wid={wid} id={existing.id} contact={existing} name={existing.name}/>
+            {existing.same && <p>Same number as the incoming inquiry</p>}<p>{existing.source} · {existing.owner || 'Unassigned'} · {existing.closed || 'Open'}</p></div>
           <Link className="underline underline-offset-4" href={'/w/'+wid+'/crm/leads?lead='+selected}>View record and timeline</Link>
           {canLink && <label>Owner after linking<select value={owner} onChange={e=>{setOwner(e.target.value);setTeam('')}}>
             <option value="">Keep {existing.owner || 'unassigned'}</option>

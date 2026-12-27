@@ -4,6 +4,9 @@ import type { Database } from '@/lib/supabase'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { pagesFor } from './pages'
 
+/** The database allows 60 changes a minute for one person in one workspace. */
+export const tooMany = 'Too many changes. Wait a minute and try again.'
+
 export type WorkspaceSession = Awaited<ReturnType<typeof requireWorkspace>>
 
 /** Can be sent before the workspace is known. Read the answer through `crmAccess`. */

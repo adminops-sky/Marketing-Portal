@@ -11,6 +11,7 @@ import { applicable, deadlines, displayTime, editable, missing, missingByStage, 
 import type { Viewer } from './roles'
 import { nextAction } from './agenda'
 import { dealValue, detailFields } from './lead-rows'
+import { PhoneNumber } from './phone-number'
 import { OpenWhatsApp, WhatsAppLog } from './whatsapp'
 import { StagePicker } from './stage-picker'
 import { byPhase, outcomeStages, phaseOf, phases } from './stages'
@@ -32,6 +33,7 @@ function formValues(e:FormEvent<HTMLFormElement>) {
   e.preventDefault()
   const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string,string>
   if (data.phone) data.phone = data.phone.replace(/[\s()-]/g,'')
+  else delete data.phone // An empty number keeps the saved one.
   return data
 }
 
@@ -56,10 +58,11 @@ export function Ownership({ desk, user, lead, configured }: Pick<Props,'desk'|'u
 }
 
 function ContactInputs({lead}:{lead?:Lead}) {
+  const hidden=lead?.contact?.hidden
   return <>
     <div className={s.pair}>
       <label>Full Name<input required name="name" autoComplete="off" defaultValue={lead?.contact?.name} maxLength={120} /></label>
-      <label>Mobile Number<input required name="phone" type="tel" defaultValue={lead?.contact?.phone} maxLength={24} placeholder="+20…" inputMode="tel" aria-describedby="lead-phone-hint" /><small id="lead-phone-hint">Include the country code.</small></label>
+      <label>Mobile Number<input required={!hidden} name="phone" type="tel" defaultValue={lead?.contact?.phone} maxLength={24} placeholder={hidden ?? '+20…'} inputMode="tel" aria-describedby="lead-phone-hint" /><small id="lead-phone-hint">{hidden ? 'Leave empty to keep the saved number.' : 'Include the country code.'}</small></label>
     </div>
     {lead && <label className={s.check}><input type="checkbox" name="optOut" defaultChecked={lead.contact?.optOut}/>Do not call or message</label>}
   </>
@@ -118,7 +121,7 @@ export function NewLead({ desk,viewer,user,save,done,initialPerson,configured }:
       values:Object.fromEntries(fields.flatMap(f=>answers[f.id]==null || answers[f.id]==='' ? [] : [[f.id,answers[f.id]]]))},done)}>
       {contacts.length>0 && <label>Contact<select name="person" value={person} onChange={e=>setPerson(e.target.value)}>
         <option value="">New contact</option>
-        {contacts.map(l=><option key={l.person} value={l.person}>{l.contact?.name} · {l.contact?.phone}</option>)}
+        {contacts.map(l=><option key={l.person} value={l.person}>{l.contact?.name} · {l.contact?.phone ?? l.contact?.hidden}</option>)}
       </select></label>}
       <fieldset className="grid gap-3">
         <legend>Contact details</legend>
@@ -172,7 +175,7 @@ function Profile({lead,desk,viewer,save}:Existing) {
 }
 
 function Activity({lead,desk,save,viewer,user,preset}:Existing & {preset?:{kind:string;outcome?:string}}) {
-  const contact=!!lead.contact?.phone && !lead.contact.optOut && (lead.owner_id===user || viewer.administrator)
+  const contact=!!(lead.contact?.phone || lead.contact?.hidden) && !lead.contact.optOut && (lead.owner_id===user || viewer.administrator)
   const [kind,setKind]=useState(preset && (contact || preset.kind!=='call') ? preset.kind : contact ? 'call' : 'note')
   const [outcome,setOutcome]=useState(preset?.outcome ?? 'No answer')
   const stages=desk.config.pipelines.find(p=>p.id===lead.pipeline)?.stages.filter(st=>st.id!=='won' && st.id!==lead.stage) ?? []
@@ -325,14 +328,16 @@ export function RecordPanel(props:Existing & {initialTab?:string;pick:(lead:Lead
   const awaitingOwner=lead.pending && !lead.owner_id
   const contact=lead.contact && !awaitingOwner && canEdit && !lead.closed && !lead.contact.optOut && (viewer.administrator || lead.owner_id===user)
   const owner=lead.owner_id===user ? 'You' : props.desk.staff.find(m=>m.id===lead.owner_id)?.name ?? (lead.owner_id ? 'Assigned' : 'Unassigned')
-  const validPhone=/^\+[1-9]\d{5,14}$/.test(lead.contact?.phone ?? '')
+  const demo=lead.source.startsWith('Demo · ')
+  const validPhone=lead.contact?.hidden?.startsWith('+') || /^\+[1-9]\d{5,14}$/.test(lead.contact?.phone ?? '')
   const whatsapp=contact && validPhone && lead.owner_id===user && viewer.permissions.includes('whatsapp')
   const preset=presets[props.initialTab ?? '']
   const stages=props.desk.config.pipelines.find(p=>p.id===lead.pipeline)?.stages ?? []
   const time=(value?:string|number|null)=>value && displayTime(value,props.desk.zone)
   const next=nextAction(lead,lead.closed || lead.contact?.optOut ? {attempt:null,contact:null} : deadlines(lead,props.desk.config),Date.parse(props.desk.listing.asOf),
     stages.find(stage=>stage.id===lead.stage)?.name)
-  const facts=[['Mobile Number',lead.contact?.phone],['Assignees',owner],['Assignees Groups',lead.team],['Next action',next.dueAt!=null && next.label+' · '+time(next.dueAt)],
+  const facts=[['Mobile Number',(lead.contact?.phone || lead.contact?.hidden) && <PhoneNumber wid={wid} id={lead.id} contact={lead.contact}
+    name={lead.contact.name} call={contact && !lead.contact.phone && !demo}/>],['Assignees',owner],['Assignees Groups',lead.team],['Next action',next.dueAt!=null && next.label+' · '+time(next.dueAt)],
     ['Created At',time(lead.received_at)],['Assigned',time(lead.assigned_at)],['Qualified',time(lead.qualified_at)],['Deal value',dealValue(lead)],
     ...detailFields(props.desk.config).map(field=>[field.label,lead.fields?.[field.id]]),['ID',lead.id.slice(0,8)]].filter(([,value])=>value)
   const [tab,setTab]=useState(preset ? 'Activity' : props.initialTab==='Deal' ? 'Progress' : props.initialTab ?? (lead.closed ? 'Progress' : whatsapp && lead.whatsapp_pending_at ? 'WhatsApp' : 'Activity'))
@@ -343,9 +348,9 @@ export function RecordPanel(props:Existing & {initialTab?:string;pick:(lead:Lead
     </SheetHeader>
     <div className={s.actions}>
       {!lead.legacy && movable(lead,user,viewer.permissions) && <StagePicker stages={stages} value={lead.stage} name={lead.contact?.name ?? lead.interest} pick={id=>props.pick(lead,id)}/>}
-      {lead.source.startsWith('Demo · ') && <p>Training record · Outreach disabled</p>}
-      {!lead.source.startsWith('Demo · ') && contact && lead.contact?.phone && <a className={buttonVariants({variant:'outline'})} href={'tel:'+lead.contact?.phone}><Phone/>Call</a>}
-      {whatsapp && !lead.source.startsWith('Demo · ') && <OpenWhatsApp wid={wid} lead={lead} show={()=>setTab('WhatsApp')}/>}
+      {demo && <p>Training record · Outreach disabled</p>}
+      {!demo && contact && lead.contact?.phone && <a className={buttonVariants({variant:'outline'})} href={'tel:'+lead.contact?.phone}><Phone/>Call</a>}
+      {whatsapp && !demo && <OpenWhatsApp wid={wid} lead={lead} show={()=>setTab('WhatsApp')}/>}
       {lead.contact && !validPhone && !lead.contact.optOut && <p>{canEdit ?
         'Add an international number starting with + in Profile.' : 'Ask the owner to add an international number.'}</p>}
       {lead.contact?.optOut && <strong>Contact opted out</strong>}

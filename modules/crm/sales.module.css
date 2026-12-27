@@ -63,7 +63,7 @@
 .form legend {font-weight:bold;margin-bottom:.6rem}
 .form details,.task {border-top:1px solid var(--line);padding-block:1rem}
 .task .actions,.task .form {margin-block:.65rem}
-.pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}
+.pair {display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}
 @container (max-width:42rem){
   .toolbar small {margin:0}
   .nav button,.filters button {padding:.5rem;font-size:.82rem}
@@ -195,8 +195,15 @@
 .leadName:hover strong { text-decoration:underline; text-underline-offset:3px; }
 .leadPhone { display:flex; align-items:center; gap:.5rem; min-height:36px; padding-inline:.6rem; border:1px solid var(--line); background:var(--surface); font-size:.82rem; min-width:0; }
 .leadPhone abbr { color:var(--muted-text); font-size:.72rem; font-weight:600; }
-.leadPhone > span { color:var(--muted-text); }
-.leadPhone a { display:grid; place-items:center; margin-inline-start:auto; min-width:24px; min-height:24px; color:var(--primary); }
+.leadPhone > small { color:var(--muted-text); font-size:inherit; }
+.leadPhone .number { flex:1; }
+.leadPhone .number a { margin-inline-start:auto; }
+.number { display:inline-flex; align-items:center; gap:.5rem; min-width:0; }
+.number button { display:inline-flex; align-items:center; gap:.4rem; min-height:24px; white-space:nowrap; cursor:pointer; }
+.number button:hover { text-decoration:underline; text-underline-offset:3px; }
+.number button:disabled { opacity:.6; cursor:progress; }
+.number a { display:grid; place-items:center; min-width:24px; min-height:24px; }
+.number :is(a,svg) { flex:none; color:var(--primary); }
 .leadDue { display:grid; gap:.15rem; min-width:0; font-size:.82rem; }
 .leadDue strong { font-weight:600; }
 .leadDue[data-late] :is(strong,small) { color:var(--destructive); }
@@ -233,6 +240,7 @@
   .leadPhone abbr,.leadName svg { display:none; }
   .leadActions { flex-wrap:wrap; margin-block-start:.35rem; }
   .leadActions > :is(button,a),.leadPhone a { width:44px; height:44px; }
+  .leadPhone .number button { min-height:44px; }
   .stagePicker { min-height:44px; }
   .listTools { flex:1 0 100%; }
   .phases { grid-template-columns:repeat(3,minmax(0,1fr)); }

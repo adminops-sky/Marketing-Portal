@@ -60,8 +60,8 @@ begin
    'b6500000-0000-4000-8000-000000000002','all','all',null,null,false)) is distinct from 3000
    then raise exception 'The running timer was included in saved time'; end if;
  perform set_config('request.jwt.claim.sub','b6100000-0000-4000-8000-000000000002',true);
- if (public.task_time_duration(wid,'all','visible','all',1,null,null,false)->'summary'->>'tasks')::int<>0
-   then raise exception 'Foreign user obtained task aggregate'; end if;
+ begin perform public.task_time_duration(wid,'all','visible','all',1,null,null,false); raise exception 'Foreign user obtained task aggregate';
+ exception when insufficient_privilege then null; end;
  if exists(select 1 from public.tasks_with_logged_time(wid,null,null,null,'all','all',null,null,false))
    then raise exception 'Foreign user obtained task board totals'; end if;
 end $$;

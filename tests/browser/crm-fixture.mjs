@@ -28,12 +28,18 @@ export async function crmFixture(name,body,actor) {
     ['crm_export_leads',['ids']],['crm_report',['filter','download']],['crm_targets',['cmd']],['crm_automation',['cmd']],
     ['crm_social',['cmd']],['crm_wa',['cmd']],['crm_staff_alerts',['cmd']],
     ['crm_intake',['cmd']],['crm_context',[]],['crm_settings',[]],['crm_find',['section','filter','page_index']],['crm_saved',['cmd']],['crm_workflow_options',[]],
-    ['crm_record',['lead','purpose']],['crm_command',['token','cmd']],['crm_update',['expected','change']],
+    ['crm_record',['lead','purpose']],['crm_phone',['kind','record']],['crm_phone_log',['page_index','page_size']],['crm_command',['token','cmd']],['crm_update',['expected','change']],
   ]).get(name)
   if (!args) throw Error('Unsupported CRM fixture operation')
   const values = [body.wid,...args.map(k=>body[k] ?? (k==='month' ? '' : k==='download' ? false : undefined))]
   const result = await db.query('select public.'+name+'('+values.map((_,i)=>'$'+(i+1)).join(',')+') as data',values)
   return result.rows[0].data
+}
+
+// The one CRM table the portal reads directly, under its row rules.
+export async function crmLeadNumbers(wid) {
+  const db=await databases.get(wid)
+  return db ? (await db.query('select id,number from public.crm_lead_records where workspace_id=$1 and deleted_at is null',[wid])).rows : []
 }
 
 // Only the fixture server's isolated service session can invoke these three RPCs.

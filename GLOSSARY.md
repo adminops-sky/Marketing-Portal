@@ -20,6 +20,10 @@ _Avoid_: Platform admin, platform administrator
 One sales interest from one person or business, with its own source, owner and stage. The same person can have several leads.
 _Avoid_: Contact, prospect
 
+**Hidden number**:
+A phone number shown only by its start and last two digits, because the reader does not own the lead. Opening it is logged.
+_Avoid_: Masked phone, private number
+
 **Customer**:
 A person the workspace has converted, by default through a first won deal.
 _Avoid_: Client, buyer

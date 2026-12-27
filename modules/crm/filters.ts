@@ -36,6 +36,10 @@ export const flagLabels:Record<string,string> = {
   late:'Has Late ToDos', whatsapp:'With Whatsapp Message', no_whatsapp:'No Whatsapp Message', unanswered:'Never Answered',
 }
 
+/** Why a short number may find nothing: only your own leads can be found by part of their number. */
+export const shortNumber=(term='')=>/^[+\d ()-]*\d[+\d ()-]*$/.test(term) && term.replace(/\D/g,'').length<9
+  ? 'To find someone else’s lead by phone, enter at least 9 digits of the number.' : ''
+
 export function readFilter(query:Record<string,string|string[]|undefined>):Filter {
   return Object.fromEntries(keys.flatMap(key=>{
     const value=query[key]

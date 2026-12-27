@@ -107,15 +107,14 @@ begin
       where t->>'kind'='followup' and (t->>'due')::timestamptz='2026-01-24 13:00Z'::timestamptz)
       then raise exception 'follow-up used the wrong time zone'; end if;
     perform public.crm_update(wid,(public.crm_settings(wid)->>'revision')::uuid,
-      '{"kind":"role","name":"Masked reviewer","scope":"assigned","permissions":["history","export","ai"]}');
+      '{"kind":"role","name":"Masked reviewer","scope":"assigned","permissions":["history","ai"]}');
     select r->>'code' into strict role_id from jsonb_array_elements(public.crm_settings(wid)->'roles') r
       where r->>'name'='Masked reviewer';
     perform public.crm_update(wid,(public.crm_settings(wid)->>'revision')::uuid,
       jsonb_build_object('kind','member','id',rep,'code',role_id,'teams',array['East']));
     perform set_config('request.jwt.claim.sub',rep::text,true);
-    if public.crm_export_leads(wid,array[lid])#>>'{0,name}' is not null
-      or public.crm_export_leads(wid,array[lid])#>>'{0,phone}' is not null then raise exception 'Unmasked export'; end if;
-    foreach purpose in array array['read','search','export','ai'] loop
+    begin perform public.crm_export_leads(wid,array[lid]); raise exception 'Exported without the right'; exception when insufficient_privilege then null; end;
+    foreach purpose in array array['read','search','ai'] loop
       entry:=public.crm_record(wid,lid,purpose);
       if entry is null or exists(select from jsonb_array_elements(entry->'tasks') t where t ?| array['note','appointment','feedback'])
         or exists(select from jsonb_array_elements(entry->'timeline') x where x->'event'<>'{}') then

@@ -251,6 +251,10 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       state:'complete',created_at:day+'T09:00:00Z',credits:0,rows_saved:0,approval_triggered:false,scheduled:false,parent_signal_id:null,
     }] : [])
     if (route==='/rest/v1/crm_leads') return json(response,[])
+    if (route==='/rest/v1/crm_lead_records') {
+      const {crmLeadNumbers}=await import('./crm-fixture.mjs')
+      return json(response,actor==='admin' ? await crmLeadNumbers(url.searchParams.get('workspace_id')?.slice(3)) : [])
+    }
     if (route.startsWith('/rest/v1/rpc/crm_')) {
       const body=await readBody(request)
       const {wid,lead}=body

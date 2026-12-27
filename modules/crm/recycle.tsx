@@ -11,12 +11,13 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { changeLeadState, changeLeadStates } from './actions'
 import { useActionError } from './feedback'
-import { filterQuery } from './filters'
+import { filterQuery, shortNumber } from './filters'
 import { crmViews } from './pages'
+import { PhoneNumber } from './phone-number'
 import s from './sales.module.css'
 
 type Entry = {
-  id:string; name:string|null; phone:string|null; source:string; team:string; owner:string|null
+  id:string; name:string|null; phone:string|null; hidden?:string|null; source:string; team:string; owner:string|null
   interest:string|null; receivedAt:string; deletedAt:string|null; deletedBy:string|null
   closed:string|null
 }
@@ -84,7 +85,7 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
       {data.rows.map(row=><div className={s.recoveryRow} key={row.id}>
         <span data-pick><BulkPick id={row.id}/></span>
         <div><strong className="record-number"><bdi>{row.name || row.interest || row.source}</bdi></strong>
-          {row.phone && <small dir="ltr">{row.phone}</small>}
+          <div><PhoneNumber wid={wid} id={row.id} contact={row} name={row.name || row.source}/></div>
           <small>{row.source}{row.name && row.interest && ' · '+row.interest}</small>
           <small>Ref {row.id.slice(0,8)}{row.closed && ' · '+row.closed}</small></div>
         <div><small>Owner</small>{row.owner || 'No owner listed'}<small>{row.team}</small></div>
@@ -95,7 +96,7 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
       </div>)}
       {!data.rows.length && <div className={s.empty}>
         <h2>{term?'No matching leads':deleted?'No deleted leads':'No leads yet'}</h2>
-        <p>{term?'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</p>
+        <p>{term?contacts && shortNumber(term) || 'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</p>
       </div>}
     </ListRows></TablePanel>
   </section></BulkRows>

@@ -16,7 +16,7 @@ import { ListRows, TablePanel } from '@/components/data-table'
 import { Pagination } from '@/components/pagination'
 import type { TableState } from '@/lib/table-state'
 import { FilterBar } from './filter-bar'
-import { filterQuery, sortLabels, type Filter, type View } from './filters'
+import { filterQuery, shortNumber, sortLabels, type Filter, type View } from './filters'
 import { PhaseTabs, ViewTiles } from './lead-views'
 import { DealsList } from './deals'
 import { CustomersList } from './customers'
@@ -130,6 +130,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
     setNotice('')
     start(async()=>{
       const data=await exportInquiries(wid,leads.map(lead=>lead.id)).catch(()=>null)
+      if (typeof data==='string') return setNotice(data)
       if (!data) return setNotice('The list or your access changed. Refresh before exporting.')
       downloadCsv('inquiries.csv',leadCsv(data))
       saved('Inquiry export prepared.')
@@ -168,7 +169,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
       {page==='crmCalendar' && listing.total>leads.length && <p className="panel p-3 text-sm" role="status">
         Showing the first {leads.length} of {listing.total.toLocaleString('en-GB')} leads this month. Add a filter to narrow the calendar.</p>}
       {page==='crmDeals' ? <DealsList {...{desk,path,table,bulk,leads,zone,open}} owner={ownerName}/> :
-        page==='crmCustomers' ? <CustomersList {...{leads,table,zone,open}} total={listing.total} owner={ownerName}/> :
+        page==='crmCustomers' ? <CustomersList {...{wid,leads,table,zone,open}} total={listing.total} owner={ownerName}/> :
         page==='crmCalendar' ? <Calendar key={filter.month} items={events} month={filter.month!} {...{today,zone}} go={month=>change({month})} open={openEvent}/> :
         page==='crmPipeline' ? <PipelineBoard key={pipeline.id} {...{rows,listing,pipeline,user,names,pick,open,pending,now,zone}}
           permissions={viewer.permissions} leadsPath={'/w/'+wid+'/'+crmViews.crmLeads.path}/> :
@@ -197,7 +198,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets}
               remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(lead) : undefined}/>
           })}
         {!listed && !rows.length && <div className={s.empty}><h2>{filtered ? 'No matching records' : 'No leads yet'}</h2>
-          <p>{filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}
+          <p>{viewer.scope!=='assigned' && shortNumber(filter.q) ? shortNumber(filter.q) : filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}
         </ListRows></TablePanel>
       {isToday && <div className={'portal-scroll '+s.side} role="region" aria-label="Targets and trends" tabIndex={0}>
         {targets && <TargetProgress wid={wid} data={targets} team={team}/>}

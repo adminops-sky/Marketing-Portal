@@ -35,7 +35,8 @@ export type Reminder = {
 export type Lead = {
   id:string; source:string; interest:string; legacy?:boolean; owner_id:string|null; team:string; pending:boolean; released:boolean
   pipeline:string; stage:string; person?:string; customerSince?:string; convertedBy?:string
-  contact?:{name:string;phone:string;optOut:boolean}; fields?:Answers
+  /** `hidden` stands in for `phone` when someone else owns the lead. */
+  contact?:{name:string;phone?:string;hidden?:string;optOut:boolean}; fields?:Answers
   whatsapp_pending_at?:string|null
   attempt_due?:string; contact_due?:string; historical?:boolean; assigned_at:string|null; received_at:string; attempt?:string; connected?:string; review?:string; submitted_by?:string
   qualified_at?:string; handoff_at?:string; closed?:string; deal?:{value?:number;currency?:string;expected?:string;actual?:string;reason?:string}

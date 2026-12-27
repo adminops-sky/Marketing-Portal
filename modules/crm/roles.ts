@@ -36,6 +36,12 @@ export type Settings = {
     before_value: Snapshot; after_value: Snapshot
   }[]
 }
+/** Who opened which hidden number, one page of it, and how many each person opened today and in total.
+    `lead` is the lead's number; `id` is there when this person can open it. */
+export type PhoneLog = {
+  total: number; page: number; people: { actor: string; today: number; total: number }[]
+  rows: { at: string; actor: string; kind: 'lead' | 'review' | 'form'; phone: string; lead: number | null; id?: string }[]
+}
 export type Change =
   | { kind: 'role'; id: string | null; name: string; scope: Role['scope']; permissions: string[] }
   | { kind: 'member'; id: string; code: string | null; teams: string[] }

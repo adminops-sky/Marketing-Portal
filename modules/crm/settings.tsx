@@ -1,12 +1,14 @@
 'use client'
 
 import { saved, useActionError } from './feedback'
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormSelect } from '@/components/ui/filter-select'
+import { FixedTable } from '@/components/data-table'
 import { saveAccess } from './actions'
-import type { Change, Member, Role, Settings, Snapshot } from './roles'
+import type { Change, Member, PhoneLog, Role, Settings, Snapshot } from './roles'
 import { crmStaffAccess, leadsSeen, scopes, teamTree } from './staff-access'
 import { Teams } from './teams'
 import styles from './settings.module.css'
@@ -14,7 +16,7 @@ import styles from './settings.module.css'
 const permissions = {
   create: 'Create leads', contacts: 'View contact details', history: 'Read activity history', whatsapp: 'Open WhatsApp',
   edit: 'Edit leads', edit_team: 'Edit teammates’ leads',
-  assign: 'Assign leads', approve: 'Resolve conflicts', export: 'Export records', delete: 'Delete and restore leads',
+  assign: 'Assign leads', approve: 'Resolve conflicts', delete: 'Delete and restore leads',
   fields_view: 'View field values', fields_edit: 'Edit field values', fields_manage: 'Manage field builder',
   reports: 'View aggregate reports', revenue: 'View revenue totals', ai: 'Use AI assistant',
   settings: 'Change settings', integrations: 'Manage integrations', ai_budget: 'Manage AI budgets',
@@ -22,7 +24,7 @@ const permissions = {
 type Permission = keyof typeof permissions
 const requires: Partial<Record<Permission, Permission>> = { create:'contacts', whatsapp:'contacts', fields_edit:'fields_view', edit_team:'edit' }
 const groups: [string, Permission[]][] = [
-  ['Lead access', ['create','contacts','history','whatsapp','edit','edit_team','assign','approve','export','delete']],
+  ['Lead access', ['create','contacts','history','whatsapp','edit','edit_team','assign','approve','delete']],
   ['Profile fields', ['fields_view','fields_edit','fields_manage']],
   ['Insights & administration', ['reports','revenue','ai','settings','integrations','ai_budget']],
 ]
@@ -79,7 +81,7 @@ function RoleEditor({ data, save, initial }: EditorProps & { initial?: Role }) {
   const editing = initial && !initial.builtin
   const [name, setName] = useState(editing ? initial.name : '')
   const [scope, setScope] = useState<Role['scope']>(initial?.scope ?? 'none')
-  const [selected, setSelected] = useState(initial?.permissions.filter(p => p !== 'roles') ?? [])
+  const [selected, setSelected] = useState(initial?.permissions.filter(p => Object.hasOwn(permissions, p)) ?? [])
   const affected = editing ? data.members.filter(m => m.code === initial.code) : []
   function toggle(permission: Permission) {
     setSelected(selected.includes(permission)
@@ -130,30 +132,45 @@ function Roles({ data, save }: EditorProps) {
   </>
 }
 
-function Changes({ data }: { data: Settings }) {
-  function person(id: string) { return data.members.find(m => m.id === id)?.name ?? id }
+const openedFrom = { lead: 'Deleted lead', review: 'Duplicate review', form: 'Capture review' }
+
+function Changes({ wid, data, log }: { wid: string; data: Settings; log?: PhoneLog | null }) {
+  function stamp(at: string) { return new Date(at).toISOString().slice(0,16).replace('T',' ') }
+  function person(id: string) { return data.members.find(m => m.id === id)?.name ?? 'Super Admin or former member ('+id.slice(0,8)+')' }
   function describe(value: Snapshot) {
     if (!value) return 'None'
     if (typeof value === 'string') return value
     if (value.parent !== undefined) return value.name + (value.parent ? ' under ' + value.parent : ', top level')
-    if (value.permissions) return [value.name, scopes[value.scope as Role['scope']], ...value.permissions.map(p => permissions[p as Permission])].join(' · ')
+    if (value.permissions) return [value.name, scopes[value.scope as Role['scope']], ...value.permissions.map(p => permissions[p as Permission] ?? 'Export records')].join(' · ')
     return [
       ...value.role_code === undefined ? [] : [data.roles.find(r => r.code === (value.custom_role_id ?? value.role_code))?.name ?? 'No role'],
       ...value.teams ? [value.teams.join(', ') || 'No team'] : [],
     ].join(' · ')
   }
+  if (log) return !log.total ? <p>Nobody has opened a hidden phone number yet.</p> : <>
+    <FixedTable label="Opened numbers per person">
+      <thead><tr><th scope="col">Person</th><th scope="col">Today in Cairo</th><th scope="col">In total</th></tr></thead>
+      <tbody>{log.people.map(row => <tr key={row.actor}><th scope="row"><bdi>{person(row.actor)}</bdi></th><td>{row.today}</td><td>{row.total}</td></tr>)}</tbody>
+    </FixedTable>
+    {log.rows.map((entry,i) => <article key={i}>
+      <strong>{person(entry.actor)} opened <bdi dir="ltr">{entry.phone}</bdi></strong>
+      <p>{!entry.lead ? openedFrom[entry.kind] : entry.id ? <Link className="quiet-link" href={'/w/'+wid+'/crm/leads?lead='+entry.id}>Lead {entry.lead}</Link> : 'Lead '+entry.lead}</p>
+      <small>{stamp(entry.at)}</small>
+    </article>)}
+  </>
   return <>
     {!data.history.length && <p>No changes recorded yet.</p>}
     {data.history.map((entry,i) => <article key={i}>
       {entry.kind === 'Report export' ? <strong>Report export · {entry.subject}</strong> : <>
       <strong>{entry.kind === 'member' ? person(entry.subject) : entry.kind === 'role' ? 'Custom role' : entry.kind === 'workflow' ? 'Workflow' : entry.kind === 'team' ? 'Team' : 'Agent visibility'}</strong>
       <p>{describe(entry.before_value)} → {describe(entry.after_value)}</p></>}
-      <small>{entry.actor ? person(entry.actor) : 'Database operator'} · {new Date(entry.changed_at).toISOString().slice(0,16).replace('T',' ')}</small>
+      <small>{entry.actor ? person(entry.actor) : 'Database operator'} · {stamp(entry.changed_at)}</small>
     </article>)}
   </>
 }
 
-export function CrmSettings({ wid, user, data, page, member }: {
+export function CrmSettings({ wid, user, data, log, page, member }: {
+  log?: PhoneLog | null
   /** Shows the form of this one person instead of the list of people. */
   member?: Member
   wid: string; user: string; data: Settings; page: 'crmTeams' | 'crmAccess' | 'crmRoles' | 'crmHistory'
@@ -182,7 +199,7 @@ export function CrmSettings({ wid, user, data, page, member }: {
       {member ? <MemberForm data={data} save={save} member={member}/> : page === 'crmAccess' && <Members data={data} save={save} user={user}/>}
       {page === 'crmTeams' && <Teams data={data} save={save} act={changeTeam}/>}
       {page === 'crmRoles' && <Roles data={data} save={save} />}
-      {page === 'crmHistory' && <Changes data={data} />}
+      {page === 'crmHistory' && <Changes wid={wid} data={data} log={log} />}
     </fieldset>
   </div>
 }

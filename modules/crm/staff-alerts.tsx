@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
 import { LoadFailure } from '@/components/load-failure'
 import { requireWorkspace } from '@/modules/workspace/session'
+import { tooMany } from './access'
 import { AlertForm } from './staff-alerts-form'
 import { channelNames, eventNames } from './staff-alerts-types'
 import { staffChannels } from './staff-alerts-worker'
@@ -28,6 +29,7 @@ export async function StaffAlerts({wid}:{wid:string}) {
     'use server'
     const {db} = await requireWorkspace(wid)
     const {error} = await db.rpc('crm_staff_alerts',{wid,cmd})
+    if (error?.code==='PT429') return tooMany
     if (error) return error.code==='PT409' ? 'Settings changed. Refresh before saving again.' :
       'Could not save. Check your workspace access and try again.'
     revalidatePath('/w/'+wid+'/crm/alerts')

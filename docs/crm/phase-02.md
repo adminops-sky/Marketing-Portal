@@ -29,12 +29,21 @@ The database logs the grant. Use **CRM settings → CRM access** for subsequent 
 1. In **CRM roles**, choose a blank role or copy a template. Set record visibility and actions. Field builder management, reading values and editing values are separate permissions. A custom role can be edited in place. Review the list of affected members before saving.
 2. In **Teams**, add the teams of the workspace. A team can sit under another team. A team can be renamed, and its people, leads, targets, assignment rules and saved filters follow. A team can be removed once no people, teams, leads, targets or assignment rules use it. Every workspace keeps the team "General" under that name. An import row or an assignment rule can only name a team from this page. Portal departments are independent.
 3. In **CRM access**, or on the **Access** page of a person in Staff management, choose a CRM role and teams. A team leader needs exactly one team. A manager needs at least one, and also sees every team below it. Sales and Telesales see their own leads only. The shared queue and the visibility setting were removed in December 2026.
-4. **Change history** shows the latest 100 events with previous and new settings. Settings writes include a workspace revision so a stale form cannot silently overwrite another administrator’s changes.
+4. **Change history** shows the latest 100 events with previous and new settings. Its **Opened phone numbers** page shows every hidden number people opened, in pages: who, which lead and when. Settings writes include a workspace revision so a stale form cannot silently overwrite another administrator’s changes.
+
+## Phone numbers and export
+
+- The owner of a lead sees its full number. Everyone else with contact access, administrators included, sees the start and the last two digits. A click on the number shows it, and the database logs the click. The log keeps the hidden form only. One person can open 100 numbers a day in all workspaces together, counted from midnight in Cairo. The page **Opened phone numbers** also counts how many each person opened today and in total.
+- One person can make 60 CRM changes and 10 exports a minute in one workspace, like in the rest of the portal. Imports are not counted.
+- A search by part of a number finds only the searcher's own leads. For other leads it needs at least 9 digits.
+- Saving a profile with an empty number keeps the saved one.
+- Only Super Admins, Owners and Admins can export leads or reports. A custom role cannot hold that right. Every export is logged in Change history.
 
 ## Data boundaries
 
 - The caller's session resolves CRM access for navigation, direct routes and portal feature search. A saved link at `/w/{workspace}/crm?lead={uuid}` performs a fresh record check. The lead list filters the newest 100 visible rows by source or interest.
 - Only list-safe fields belong in `public.crm_leads`. RLS guards these rows. Keep contacts, field values and confirmed links in private storage. Populate customer IDs only for confirmed matches. Losing the last assignment removes the related timeline unless another scope grants access.
+- Every table in `public` and `private` has row security, and `tests/row-rules.sql` fails when a new one has none. `tests/crm-isolation.sql` checks what each role can read, change and export.
 - `crm_record` returns a purpose-specific projection for the signed-in user. It checks contact and field visibility again for search, export and AI. Admin changes use guarded RPCs. Future mutations must enforce the appropriate action inside the transaction.
 - Future database workers must call the internal `private.crm_project` with the intended recipient or initiating user at execution time. Notification and background checks return only identifiers for a current owner. A null result cancels delivery. The browser cannot supply a different actor. No provider, export job, AI model or notification sender was connected in this phase.
 - The role builder stores workspace-wide field capabilities. Individual field definitions, field-specific rules, the full sales timeline and manual lead entry belong to the manual lead journey in Phase 03. The existing sample worklists remain labeled previews for empty sales views.

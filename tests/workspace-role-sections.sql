@@ -30,9 +30,15 @@ declare
   employee uuid:=pg_temp.rid('employee'); snapshot jsonb; saved uuid; group_id uuid;
 begin
   perform set_config('request.jwt.claim.sub',pg_temp.rid('owner')::text,true);
+  -- An owner may change every built-in role except their own, in their own workspace.
+  perform public.save_workspace_builtin_section_access(wid,'member','{}',false,'{"time":"view"}',public.read_workspace_builtin_permissions(wid,'member'));
+  perform public.save_workspace_builtin_section_access(wid,'admin','{}',true,'{}',public.read_workspace_builtin_permissions(wid,'admin'));
+  if (public.read_workspace_builtin_permissions(wid,'admin')->>'readOnly')::boolean is not true then raise exception 'Owner could not change the Admin role'; end if;
+  perform public.save_workspace_builtin_section_access(wid,'admin','{}',false,'{}',public.read_workspace_builtin_permissions(wid,'admin'));
+  perform public.save_workspace_builtin_section_access(wid,'member','{}',false,'{}',public.read_workspace_builtin_permissions(wid,'member'));
   begin
-    perform public.save_workspace_builtin_section_access(wid,'member','{}',false,'{"time":"view"}',null);
-    raise exception 'Workspace owner managed built-in platform policy';
+    perform public.save_workspace_builtin_permissions(wid,'owner','{}',true);
+    raise exception 'Owner changed the Owner role';
   exception when insufficient_privilege then null; end;
   group_id:=public.save_permission_group(wid,null,null,'Time collaborators','', '{"time":{"level":"full","blocked":[]}}',false);
   perform public.member_permission_groups(wid,employee,jsonb_build_object(group_id,1),'{}',true);
@@ -87,7 +93,7 @@ begin
 end $$;
 reset role;
 do $$ begin
-  if (select count(*) from private.workspace_role_access_audit where workspace_id=pg_temp.rid('team'))<>4
+  if (select count(*) from private.workspace_role_access_audit where workspace_id=pg_temp.rid('team'))<>8
     or not exists(select from private.workspace_role_access_audit where workspace_id=pg_temp.rid('team')
       and actor_id=pg_temp.rid('operator') and role_key='member'
       and before_settings->'levels'='{}'::jsonb and after_settings->'levels'->>'time'='view')

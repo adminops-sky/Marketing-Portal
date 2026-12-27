@@ -15,7 +15,8 @@ export async function SalesReports({wid,filter}:{wid:string;filter:Filter}) {
   const chosen={period,by,team,source,pipeline}
   async function download() {
     'use server'
-    return (await readReport(wid,chosen,true)).data
+    const {data,error}=await readReport(wid,chosen,true)
+    return error?.code==='PT429' ? 'Too many exports. Wait a minute and try again.' : data
   }
   const {data,error}=await readReport(wid,chosen)
   if (error?.code==='23514' && Object.keys(filter).length) return <div className="panel grid gap-2 p-4" role="alert"><p>One of these filters is not valid.</p>

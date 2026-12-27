@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeRange, filterQuery, formFilter, readFilter } from './filters.ts'
+import { describeRange, filterQuery, formFilter, readFilter, shortNumber } from './filters.ts'
 
 test('filters survive the address and ignore unknown or repeated values',()=>{
   const filter={q:'camera & lens',view:'untouched',received:'2026-01-01..2026-01-31'}
@@ -10,6 +10,11 @@ test('filters survive the address and ignore unknown or repeated values',()=>{
   assert.equal(filterQuery({}),'')
   assert.equal(filterQuery(readFilter({q:'a',size:'100',p:'3'})),'?q=a&size=100','a changed filter keeps the size and drops the page')
   assert.deepEqual(readFilter({size:'5000'}),{})
+})
+
+test('only a search that is part of a phone number explains the 9 digits',()=>{
+  for (const term of ['0100','+20 (10) 123','12345678']) assert.match(shortNumber(term),/at least 9 digits/)
+  for (const term of [undefined,'','- ','Mona','Tower 12','123456789','+20 101 234 567']) assert.equal(shortNumber(term),'')
 })
 
 test('date pairs become one inclusive range',()=>{
