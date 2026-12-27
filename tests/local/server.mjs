@@ -65,7 +65,7 @@ function split(text) {
   }
   return parts.filter(Boolean)
 }
-const operators={eq:'=',neq:'<>',gt:'>',gte:'>=',lt:'<',lte:'<=',cs:'@>',cd:'<@',ilike:'ilike',like:'like'}
+const operators={eq:'=',neq:'<>',gt:'>',gte:'>=',lt:'<',lte:'<=',cs:'@>',cd:'<@',ilike:'ilike',like:'like',match:'~'}
 function condition(alias,column,expression) {
   const at=expression.indexOf('.'), op=expression.slice(0,at), value=expression.slice(at+1), field=alias+'.'+name(column)
   if (op==='not') return 'not ('+condition(alias,column,value)+')'

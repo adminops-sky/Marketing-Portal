@@ -1,30 +1,28 @@
 import { FixedTable } from '@/components/data-table'
 import { Button, buttonVariants } from '@/components/ui/button'
 import Link from 'next/link'
-import { ArrowUpRight } from 'lucide-react'
 import { z } from 'zod'
-import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
-import { Empty } from '@/components/fields'
+import { BulkBar, BulkPickAll, BulkRows } from '@/components/bulk-actions'
+import { Empty, Field } from '@/components/fields'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { PageHeading } from '@/components/page-heading'
+import { Pagination } from '@/components/pagination'
 import { FilterForm } from '@/components/filter-form'
-import { Submit } from '@/components/submit'
-import { cn } from '@/lib/utils'
+import { formatPortalTime } from '@/lib/portal-time'
+import { tableState } from '@/lib/table-state'
 import { DirectorySelect } from '@/modules/workspace/directory-select'
-import { collectionProviders, projectNames, projects } from '@/modules/workspace/data'
-import { workspaceAction } from '@/modules/workspace/actions'
+import { collectionProviders, projectNames, projects, signals } from '@/modules/workspace/data'
 import { sourceAdmins } from '@/modules/workspace/contracts'
-import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
-import { platformNames } from './scrapecreators'
+import { LabelsButton } from './label-settings'
+import { canRemoveSignals, canSetLabels, signalAbilities } from './signal-access'
+import { sentimentChoices, signalName } from './signal-labels'
+import { SignalRow } from './signal-row'
 import { signalSentimentLabel } from './signal-sentiment'
-import { sourceProviderName } from './collection-providers'
-import { classifyWorkRecord } from './work-classification-actions'
-import { builtInCompetitorClassifications, classificationProviderNames, competitorClassificationCatalog } from './work-classification'
-import { removeListeningRecord } from './removal-actions'
+import { builtInCompetitorClassifications, competitorClassificationCatalog } from './work-classification'
 import { changeRecords } from '@/modules/workspace/bulk-changes'
-import { formatPortalTime } from '@/lib/portal-time'
 import styles from './competitor-watch.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
@@ -37,40 +35,13 @@ const voiceResult = z.object({
 const number = new Intl.NumberFormat('en')
 const percent = new Intl.NumberFormat('en',{style:'percent',maximumFractionDigits:1})
 
-function EvidenceLinks({rows,path,names}: {rows:z.infer<typeof breakdown>;path:string;names?:ReadonlyMap<string,string>}) {
+function EvidenceLinks({rows,href,names}: {rows:z.infer<typeof breakdown>;href:(id:string)=>string;names?:ReadonlyMap<string,string>}) {
   if (!rows.length) return <span className={styles.noEvidence}>No matched comments</span>
   return <ul className={styles.evidenceLinks}>
-    {rows.map(row=><li key={row.label}><Link href={path+'?id='+row.evidence_id}>
+    {rows.map(row=><li key={row.label}><Link href={href(row.evidence_id)}>
       <span>{signalSentimentLabel(row.label,names)}</span><strong>{number.format(row.total)}</strong>
     </Link></li>)}
   </ul>
-}
-
-const columns = 'id,post_category,content,url,observed_at,published_at,reactions,comment_count,shares,views,metrics_observed_at,review_status,sources!inner(name,brand_name,platform,provider,listening_purpose,eligibility)'
-const categoryColumns = `${columns},ai_category_provider,ai_post_category` as const
-
-async function competitorPosts(ctx: Context, projectId: string, days: number|null, category: string, source: string|undefined, includeAI: boolean, filterDismissed: boolean) {
-  const signals = ctx.db.from('signals')
-  let posts = (includeAI ? signals.select(categoryColumns) : signals.select(columns))
-      .eq('workspace_id',ctx.workspace.id).eq('project_id',projectId).eq('evidence_kind','post')
-      .eq('sources.listening_purpose','competitor')
-  if (days!==null) posts = posts.gte('observed_at',new Date(Date.now()-days*86400000).toISOString())
-  if (source) posts = posts.eq('source_id',source)
-  if (filterDismissed) posts = posts.is('competitor_dismissed_at',null)
-  if (category) posts = posts.eq('post_category',category)
-  return posts.order('observed_at',{ascending:false}).order('id').limit(50)
-}
-
-async function competitorStream(ctx: Context, projectId: string, days: number|null, category: string, source: string|undefined) {
-  for (const categoriesReady of [true,false]) {
-    const stream = await competitorPosts(ctx,projectId,days,category,source,categoriesReady,true)
-    if (!['42703','PGRST204'].includes(stream.error?.code ?? '')) return { stream, categoriesReady, removalsReady:true }
-    if (stream.error?.message.includes('competitor_dismissed_at')) break
-  }
-  const legacy = await competitorPosts(ctx,projectId,days,category,source,true,false)
-  const categoriesReady = !['42703','PGRST204'].includes(legacy.error?.code ?? '')
-  const stream = categoriesReady ? legacy : await competitorPosts(ctx,projectId,days,category,source,false,false)
-  return { stream, categoriesReady, removalsReady:false }
 }
 
 export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query}) {
@@ -85,59 +56,51 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
   const names=await projectNames(ctx,[selected??null,fallback??null],projectRows)
   const id=selected && names.has(selected) ? selected : fallback && names.has(fallback) ? fallback : projectRows[0]?.id ?? fallback
   const project=id ? {id,name:names.get(id)??'Source project'} : null
-  const choices=projectRows.slice(0,100)
-  if (project && !choices.some(row=>row.id===project.id)) choices.unshift(project)
+  const projectChoices=projectRows.slice(0,100)
+  if (project && !projectChoices.some(row=>row.id===project.id)) projectChoices.unshift(project)
   const source = z.uuid().safeParse(query.source).data
   const category = query.category==='Other post' ? 'Other' : categories.find(definition=>definition.name===query.category)?.name ?? ''
   const days = query.days==='all' ? null : query.days==='7' ? 7 : query.days==='90' ? 90 : 30
   const windowFilter = days===null ? 'all' : String(days)
-  const canManageCategories = ctx.listeningWrite && ctx.sectionLevels.listening === 'full'
-    && ['owner','admin','manager','analyst'].includes(ctx.role)
+  const term = typeof query.q==='string' ? query.q.slice(0,120) : ''
+  const path = workspaceViewPath(ctx.workspace.id,'competitors')
+  const table = tableState(path,query,{filters:{q:term,category,source:source??''},hash:'#posts',
+    keep:{...(project && {project:project.id}),...(days!==30 && {days:windowFilter})}})
+  const here = new URLSearchParams({...table.params,...(table.page>1 && {page:String(table.page)})})
   const heading = <PageHeading title="Competitor Watch"
     description="Compare brand mentions and review publishing activity across the sources in a project."
-    action={canManageCategories && <Link className={buttonVariants({variant:'outline',size:'lg',className:styles.filterButton})}
-      href={'/w/'+ctx.workspace.id+'/listening/signals?settings=classification#competitor-categories'}>
-      Manage post categories <ArrowUpRight data-icon="inline-end" aria-hidden="true"/>
-    </Link>}/>
+    action={canSetLabels(ctx) && <LabelsButton ctx={ctx} path={path} params={here} tab="categories" asked={query.settings}/>}/>
   if (!project) return <>{heading}<section className="panel"><Empty title="No projects">Create a project and register its competitor accounts.</Empty></section></>
-  const canCollect = ctx.listeningWrite && sourceAdmins.includes(ctx.role)
-  const [voice, { stream, categoriesReady, removalsReady }, readiness, sentimentCatalog] = await Promise.all([
+  const [voice, posts, readiness, sentimentCatalog] = await Promise.all([
     ctx.db.rpc('facebook_voice',{wid:ctx.workspace.id,pid:project.id,days:days??90}),
-    competitorStream(ctx,project.id,days,category,source),
-    canCollect ? collectionProviders(ctx) : null,
+    signals(ctx,{term,source,days,competitor:{project:project.id,category},page:table.page,size:table.size}),
+    sourceAdmins.includes(ctx.role) ? collectionProviders(ctx) : null,
     ctx.db.rpc('signal_sentiment_catalog',{wid:ctx.workspace.id}),
   ])
-  if (voice.error || stream.error) throw new Error('Competitor evidence is unavailable.')
+  if (voice.error) throw new Error('Competitor evidence is unavailable.')
   const shares = voiceResult.parse(voice.data)
   const sentimentNames = new Map(sentimentCatalog.data?.map(option=>[option.code,option.name]))
-  const signalsPath = '/w/'+ctx.workspace.id+'/listening/signals'
-  const collectComments = workspaceAction.bind(null,ctx.workspace.id,'collect-comments')
-  const canRemove = removalsReady && ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && sourceAdmins.includes(ctx.role)
+  const canRemove = canRemoveSignals(ctx), can = signalAbilities(ctx,readiness), choices = sentimentChoices(sentimentCatalog.data)
+  // A signal opened from here leads back to these rows.
+  const open = (id:string) => workspaceViewPath(ctx.workspace.id,'signals')+'?'+new URLSearchParams([['from','competitors'],...here,['id',id]])
+  const hidden = (values:Record<string,string>) => Object.entries(values).map(([name,value])=>value && <input key={name} type="hidden" name={name} value={value}/>)
   return <>{heading}
-    <FilterForm action={workspaceViewPath(ctx.workspace.id,'competitors')} className={'panel '+styles.filters} aria-label="Filter competitor posts">
+    <FilterForm action={path} className={'panel '+styles.filters} aria-label="Choose a project and period">
+      {hidden({q:term,category,size:table.kept.size ?? ''})}
       <DirectorySelect key={project.id} scope="projects" wid={ctx.workspace.id} name="project" selected={project.id}
-        items={choices} more={projectRows.length>100}/>
+        items={projectChoices} more={projectRows.length>100}/>
       <FormSelect label="Observation window" name="days" defaultValue={windowFilter}
         options={[...[7,30,90].map(days=>({value:String(days),label:'Last '+days+' days'})),{value:'all',label:'All dates'}]}/>
-      <FormSelect label="Post category" name="category" defaultValue={category}
-        options={[{value:'',label:'All categories'}, ...categories.map(({name,description})=>({value:name,label:name,detail:description}))]}/>
-      <Button type="submit" size="lg" className={styles.filterButton}>Apply filters</Button>
+      <Button type="submit" variant="outline" size="lg" className={styles.filterButton}>Apply</Button>
     </FilterForm>
     <section className={'panel '+styles.voice} aria-labelledby="facebook-voice">
       <header className="panel-header"><h2 id="facebook-voice">Facebook share of voice</h2>{days===null && <span className="badge">Last 90 days</span>}</header>
-      {shares.denominator>0 && <ul className={styles.brandShares} aria-label="Share of brand mentions" data-work-chart>
-        {shares.brands.map(brand=><li key={brand.brand}>
-          <bdi>{brand.brand}</bdi>
-          <span>{number.format(brand.mentions)} · <strong>{percent.format(brand.mentions/shares.denominator)}</strong></span>
-          <meter min={0} max={shares.denominator} value={brand.mentions} aria-hidden="true"/>
-        </li>)}
-      </ul>}
       <dl className={styles.coverage}>
         <div><dt>Distinct posts and comments</dt><dd>{number.format(shares.evidence)}</dd></div>
         <div><dt>Brand mentions</dt><dd>{number.format(shares.denominator)}</dd></div>
         <div><dt>Registered Facebook sources</dt><dd>{number.format(shares.sources.length)}</dd></div>
       </dl>
-      {shares.denominator ? <FixedTable label="Comment evidence by brand"><thead><tr><th scope="col">Brand</th><th scope="col">Mentions</th>
+      {shares.denominator ? <FixedTable label="Share of voice by brand"><thead><tr><th scope="col">Brand</th><th scope="col">Mentions</th>
         <th scope="col">Share</th><th scope="col">Comment sentiment</th>
         <th scope="col">Audience discussion</th></tr></thead><tbody>
         {shares.brands.map(brand=>{
@@ -145,9 +108,9 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
           return <tr key={brand.brand}>
             <th scope="row"><bdi>{brand.brand}</bdi></th>
             <td>{number.format(brand.mentions)}</td>
-            <td><strong>{percent.format(share)}</strong></td>
-            <td><EvidenceLinks rows={brand.sentiment} path={signalsPath} names={sentimentNames}/></td>
-            <td><EvidenceLinks rows={brand.audience} path={signalsPath}/></td>
+            <td className={styles.share}><strong>{percent.format(share)}</strong><meter min={0} max={1} value={share} aria-hidden="true"/></td>
+            <td><EvidenceLinks rows={brand.sentiment} href={open} names={sentimentNames}/></td>
+            <td><EvidenceLinks rows={brand.audience} href={open}/></td>
           </tr>
         })}
       </tbody></FixedTable> : <Empty title="No matching brand mentions">The collected Facebook evidence in this window contains no tracked brand names.</Empty>}
@@ -157,53 +120,25 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
         <p>Facebook sources · {shares.sources.join(', ')||'None registered'}</p>
       </details>
     </section>
-    <div className="panel-header"><div><h2>Competitor posts</h2><p>{source ? 'Selected source · ' : ''}Up to 50 posts, newest first.</p></div>
-      {source && <Link className={buttonVariants({variant:'outline'})}
-        href={'?'+new URLSearchParams({project:project.id,days:windowFilter,category})}>Show all sources</Link>}
-    </div>
-    {stream.data.length ? <BulkRows noun="post" rows={canRemove ? stream.data.map(post=>({id:post.id,
-      name:post.sources.brand_name+' · '+(post.content.trim().slice(0,80) || formatPortalTime(post.published_at??post.observed_at))})) : []}>
-      <div className="mb-2"><BulkPickAll label="Select all posts"/></div><div className="signal-list">{stream.data.map(post=>{
-      const candidate = 'ai_post_category' in post && post.ai_post_category===post.post_category ? post.ai_category_provider : null
-      const provider = candidate==='gemini' || candidate==='openai' || candidate==='anthropic' ? candidate : null
-      const collector = readiness?.get(post.sources.provider)
-      return <article className="panel signal-record" key={post.id}>
-      <header><div><strong>{post.sources.brand_name} · {post.sources.name}</strong><small>{platformNames[post.sources.platform as keyof typeof platformNames]} · {sourceProviderName(post.sources.provider)} · {post.published_at ? 'Published' : 'Observed'} <time dateTime={post.published_at??post.observed_at}>{formatPortalTime(post.published_at??post.observed_at)}</time></small></div>
-        <div className="chips"><span className={'badge '+(['Launch','Service','Announcement','Events'].includes(post.post_category??'')?'badge-green':'')}>{post.post_category}</span>{provider && <span className="badge">{classificationProviderNames[provider]}</span>}<span className="badge">{post.review_status}</span><BulkPick id={post.id}/></div></header>
-      <p dir="auto">{post.content||'Post text unavailable'}</p>
-      <dl className="metadata">{Object.entries({Reactions:post.reactions,Comments:post.comment_count,Shares:post.shares,Views:post.views}).map(([metric,value])=><div key={metric}><dt>{metric}</dt><dd>{value?.toLocaleString('en')??'Unavailable'}</dd></div>)}</dl>
-      <footer className={styles.postFooter}>
-        <small className={styles.metricsObserved}>{post.metrics_observed_at
-          ? <>Metrics observed <time dateTime={post.metrics_observed_at}>{formatPortalTime(post.metrics_observed_at)}</time></>
-          : 'Metric observation date unavailable'}</small>
-        <div className={styles.postControls}>
-          <Link className={buttonVariants({size:'lg',className:styles.reviewEvidence})} href={signalsPath+'?id='+post.id}>Review evidence</Link>
-          <Link className={buttonVariants({variant:'outline',size:'lg'})} href={signalsPath+'?parent='+post.id}>View comments</Link>
-          {collector?.configured && !collector.retry_at && post.url && post.sources.eligibility==='approved' &&
-            <form action={collectComments}>
-              <input type="hidden" name="signal" value={post.id}/>
-              <input type="hidden" name="origin" value="competitors"/>
-              <input type="hidden" name="project" value={project.id}/>
-              <input type="hidden" name="days" value={windowFilter}/>
-              <input type="hidden" name="category" value={category}/>
-              {source && <input type="hidden" name="source_filter" value={source}/>}
-              <Submit secondary>Collect comments</Submit>
-            </form>}
-          {post.url && <a className={cn(buttonVariants({variant:'outline',size:'lg'}))} href={post.url} rel="noreferrer" target="_blank">
-            Open post <ArrowUpRight data-icon="inline-end" aria-hidden="true"/>
-          </a>}
-          {categoriesReady && ctx.sectionLevels.listening!=='view' && ctx.listeningWrite && post.content.trim() && post.sources.eligibility==='approved' &&
-            <form action={classifyWorkRecord.bind(null,ctx.workspace.id,'competitor',post.id,{project:project.id,days:windowFilter,category,...(source && {source})})}>
-              <Submit secondary>{provider ? 'Reclassify with AI' : 'Classify with AI'}</Submit>
-            </form>}
-          {canRemove && <RecordRemovalDialog label="Remove post" accessibleLabel={'Remove post from '+post.sources.name} triggerVariant="ghost"
-            description="Remove this post from Competitor Watch for everyone in this workspace? Existing evidence links and collection records are kept."
-            action={removeListeningRecord.bind(null,ctx.workspace.id,'competitor',post.id)}/>}
-        </div>
-      </footer>
-    </article>})}</div>
+    <div className={styles.posts} id="posts"><h2>Competitor posts</h2><p className="result-count">{number.format(posts.total)} {posts.total===1 ? 'post' : 'posts'}{source ? ' from the selected source' : ''}, newest first</p></div>
+    <FilterForm action={path+'#posts'} className={'panel '+styles.filters} aria-label="Filter competitor posts">
+      {hidden({...table.kept,source:source??''})}
+      <Field label="Search posts"><Input key={term} name="q" type="search" maxLength={120} dir="auto" defaultValue={term} placeholder="Search in English or Arabic"/></Field>
+      <FormSelect key={category} label="Post category" name="category" defaultValue={category}
+        options={[{value:'',label:'All categories'}, ...categories.map(({name,description})=>({value:name,label:name,detail:description}))]}/>
+      <div className={styles.filterActions}><Button type="submit" size="lg" className={styles.filterButton}>Apply filters</Button>
+        {table.clear && <Link className={buttonVariants({variant:'ghost',size:'lg'})} href={table.clear}>Clear filters</Link>}</div>
+    </FilterForm>
+    {posts.rows.length ? <BulkRows noun="post" rows={canRemove ? posts.rows.map(post=>({id:post.id,
+      name:signalName(post,true)+' · '+(post.content.trim().slice(0,80) || formatPortalTime(post.published_at??post.observed_at))})) : []}>
+      <div className="my-2"><BulkPickAll label="Select this page"/></div>
+      <div className="signal-list">{posts.rows.map(post=><SignalRow key={post.id} wid={ctx.workspace.id} signal={post} href={open(post.id)} back={here.toString()}
+        sentiments={choices} can={can(post)} competitors/>)}</div>
       <BulkBar actions={[{label:'Remove',done:'removed',run:changeRecords.bind(null,ctx.workspace.id,'removePosts'),
         confirm:'They leave Competitor Watch for everyone in this workspace. Existing evidence links and collection records are kept.'}]}/>
-    </BulkRows> : <section className="panel"><Empty title="No competitor posts">Register a competitor source for this project or choose a longer window.</Empty></section>}
+    </BulkRows> : <section className="panel mt-2"><Empty title="No competitor posts">{table.clear ? 'Change or clear the filters, or choose a longer window.'
+      : 'Register a competitor source for this project or choose a longer window.'}</Empty></section>}
+    <Pagination label="Competitor post pages" page={posts.page} total={posts.total} size={table.size}
+      href={n=>table.href({page:String(n)})} sizeHref={n=>table.href({size:String(n)})}/>
   </>
 }

@@ -103,6 +103,14 @@ const largeSources=Array.from({length:101},(_,i)=>({
   platform:'facebook_page',provider:'fixture',eligibility:'approved',reference:'fixture'+(i+1),
   listening_purpose:'community',last_success_at:null,continuation_available:false,next_collection_at:null,
 }))
+// The last one was reported with every number, the others without shares and views.
+const largeSignals=Array.from({length:12},(_,i)=>({
+  id:numbered('c7c00000',i+1),source_id:largeSources[0].id,content:'السعر ٥٠٠٠ جنيه '+(i+1),url:'https://www.facebook.com/fixture/posts/'+(i+1),
+  sentiment:'neutral',review_status:'pending',observed_at:day+'T09:00:00Z',published_at:day+'T08:00:00Z',reactions:i,comment_count:2,
+  shares:i===11 ? 3 : null,views:i===11 ? 900 : null,metrics_observed_at:day+'T09:00:00Z',evidence_kind:'post',parent_signal_id:null,alert_type:null,
+  segment:null,topic:'price',summary:null,classification_method:'keyword',post_category:'Other',ai_post_category:null,ai_category_provider:null,
+  sources:{listening_purpose:'community',name:'Source 001',brand_name:'',platform:'facebook_page',provider:'fixture',eligibility:'approved'},
+}))
 const largeReports=Array.from({length:51},(_,i)=>({
   id:numbered('c7900000',i+1),title:'Report '+String(i+1).padStart(3,'0'),
   created_at:new Date(Date.parse(day)-i*86400000).toISOString(),period_start:day,period_end:day,
@@ -319,6 +327,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       id:numbered('c7400000',i+1),object_name:'File '+String(i+1).padStart(3,'0')+'.pdf',
       byte_size:1024,created_at:day+'T09:00:00Z',object_revision:numbered('c7500000',i+1),
     })))
+    if (route==='/rest/v1/signals' && large && !['parent_signal_id','source_id'].some(filter=>url.searchParams.has(filter)))
+      return pageRows(response,url,largeSignals)
     if (route==='/rest/v1/campaigns' && large) {
       const status=url.searchParams.get('status'), name=url.searchParams.get('name') ?? ''
       // Searching for "slow" or "broken" stands in for a slow or failing database.
@@ -407,6 +417,12 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       return json(response,{queue:[],timers:[],running:0,paused:0,
         trend:days.map((day,i)=>({day,active:i===0?active:0,review:0,finished:0})),
         review:{active,in_review:0,finished:0,rated:0,rating_points:0,ratings:[]}})
+    }
+    if (name==='review_signal') {
+      const {sid,polarity,review}=await readBody(request), row=largeSignals.find(signal=>signal.id===sid)
+      if (!row) return json(response,{code:'P0002'},400)
+      Object.assign(row,{sentiment:polarity,review_status:review})
+      return json(response,null)
     }
     if (name==='listening_activity' && platform && (await readBody(request)).wid===largeWorkspace)
       return json(response,[1,2,3].map(i=>({day:'2026-01-0'+i,posts:i,comments:i+1,reactions:i*2,shares:null})))

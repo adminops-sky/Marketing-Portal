@@ -212,23 +212,67 @@ test('dashboard stays inside the viewport during chart resize and in forced colo
 
 test('listening dashboards lead with full-width observations and visible evidence',async t=>{
   const page=await signIn(t,platformEmail)
-  for(const [path,selector,title] of [
-    ['/listening','[data-slot=chart]','Topic clusters'],
-    ['/listening/competitors','[data-work-chart]','Comment evidence by brand'],
-  ]){
-    await page.goto('/w/'+largeWorkspace+path)
-    const main=page.locator('#workspace-main')
-    const plot=main.locator(selector).first()
-    const evidence=main.getByRole(path.endsWith('competitors')?'table':'heading',{name:title})
-    await plot.waitFor()
-    await evidence.waitFor()
-    for(const width of [1440,390]){
-      await page.setViewportSize({width,height:900})
-      const box=await plot.boundingBox()
-      assert.ok(box.width>=(await main.boundingBox()).width*.8)
-      assert.ok(box.y+box.height<=(await evidence.boundingBox()).y)
-    }
-    if(path.endsWith('competitors')) await plot.getByText('75%').waitFor()
+  await page.goto('/w/'+largeWorkspace+'/listening')
+  const main=page.locator('#workspace-main')
+  const plot=main.locator('[data-slot=chart]').first()
+  const evidence=main.getByRole('heading',{name:'Topic clusters'})
+  await plot.waitFor()
+  await evidence.waitFor()
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:900})
+    const box=await plot.boundingBox()
+    assert.ok(box.width>=(await main.boundingBox()).width*.8)
+    assert.ok(box.y+box.height<=(await evidence.boundingBox()).y)
+  }
+  // Competitor Watch draws each share once, inside the table.
+  await page.goto('/w/'+largeWorkspace+'/listening/competitors')
+  const share=main.getByRole('table',{name:'Share of voice by brand'}).getByRole('row',{name:/Studio A/})
+  await share.getByText('75%').waitFor()
+  assert.equal(await main.locator('meter').count(),2)
+  assert.equal(await share.locator('meter').evaluate(meter=>meter.value),.75)
+})
+
+test('a review is saved in place, and a signal leads back to the same rows',async t=>{
+  const page=await signIn(t,platformEmail)
+  const list='/w/'+largeWorkspace+'/listening/signals?q=5000&period=30d&page=2', address=()=>{ const {pathname,search}=new URL(page.url()); return pathname+search }
+  const errors=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.goto(list)
+  const first=page.getByRole('article').first(), last=page.getByRole('article').last()
+  await first.getByRole('button',{name:/^Pending\. Change the status/}).click()
+  await page.getByRole('menuitem',{name:'Important',exact:true}).click()
+  await page.getByText('Review saved.',{exact:true}).waitFor()
+  await first.getByRole('button',{name:/^Neutral\. Change the sentiment/}).click()
+  await page.getByRole('menuitem',{name:'Negative',exact:true}).click()
+  await first.getByRole('button',{name:/^Negative/}).waitFor()
+  assert.equal(address(),list)
+  await page.reload()
+  await first.getByRole('button',{name:/^Important/}).waitFor()
+  await first.getByRole('button',{name:/^Negative/}).waitFor()
+  // A number nobody reported is left out, never shown as 0.
+  assert.equal(await first.getByText(/^(Shares|Views)/).count(),0)
+  await last.getByText('Views 900').waitFor()
+  await last.getByRole('link',{name:'Source 001'}).click()
+  await page.getByRole('heading',{level:1,name:'Facebook Page post'}).waitFor()
+  await page.getByText('No comments collected',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('complementary',{name:'Signal details'}).getByText('900').count(),1)
+  await page.getByRole('link',{name:'Back to Signals'}).click()
+  await page.getByText('12 matching signals').waitFor()
+  assert.deepEqual([...new URL(page.url()).searchParams].sort(),[...new URL(list,origin).searchParams].sort())
+  await page.goto('/w/'+largeWorkspace+'/listening/competitors')
+  await page.getByRole('article').first().waitFor()
+  assert.deepEqual(errors,[])
+})
+
+test('topics and labels open in one sheet from both pages, and closing keeps the filters',async t=>{
+  const page=await signIn(t,platformEmail)
+  for (const [path,tab] of [['signals?q=5000','Topics'],['competitors?q=5000','Post categories']]) {
+    await page.goto('/w/'+largeWorkspace+'/listening/'+path)
+    await page.getByRole('button',{name:'Topics and labels'}).click()
+    await page.getByRole('dialog',{name:'Topics and labels'}).getByRole('tab',{name:tab,exact:true,selected:true}).waitFor()
+    await page.keyboard.press('Escape')
+    await page.waitForURL(url=>!url.searchParams.has('settings') && url.searchParams.get('q')==='5000')
+    await page.getByRole('dialog').waitFor({state:'hidden'})
   }
 })
 

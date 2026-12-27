@@ -82,15 +82,20 @@ insert into public.sources(id,workspace_id,project_id,name,platform,reference,pr
     (3,'Harbour residences Instagram','instagram','demo.harbour','owned','Harbour residences'),(4,'Rival homes','facebook_page','demo.rival','competitor','Rival homes'),
     (5,'Property talk','tiktok','demo.talk','community','')) x(n,name,platform,reference,purpose,brand);
 insert into public.signals(id,workspace_id,project_id,source_id,external_id,content,search_text,url,published_at,observed_at,metrics_observed_at,reactions,comment_count,shares,
-    sentiment,review_status,evidence_kind,segment,topic,alert_type,classification_method)
+    sentiment,review_status,evidence_kind,segment,topic,alert_type,classification_method,views)
   select demo.ident('signal',1,n),demo.ident('ws',1),demo.ident('project',1,1),demo.ident('source',1,1+n%5),'demo-'||n,body,lower(body),
-    'https://www.facebook.com/demo/posts/'||n,posted,posted+interval '1 hour',posted+interval '1 hour',5+(n*37)%240,n%31,n%13,
+    'https://www.facebook.com/demo/posts/'||n,posted,posted+interval '1 hour',posted+interval '1 hour',5+(n*37)%240,n%31,case when n%5 in (1,3) then n%13 end,
     (array['positive','neutral','inquiry','positive','negative','unclassified','neutral','inquiry'])[1+n%8],
     (array['pending','reviewed','important','reviewed','resolved'])[1+n%5],'post',(array['Buyers','Investors','Owners'])[1+n%3],
-    (array['Prices','Delivery dates','Service','Location'])[1+n%4],case when n%23=0 then 'complaint' end,'rules'
-  from (select n,now()-power(random(),1.4)*60*interval '1 day' posted,(array['Has anyone visited the new Harbour homes this month?',
+    (array['Prices','Delivery dates','Service','Location'])[1+n%4],case when n%23=0 then 'complaint' end,'rules',case when n%5=4 then 900+n*17 end
+  from (select n,now()-power(random(),1.4)*60*interval '1 day' posted,(array['Has anyone visited Harbour residences this month?',
     'The payment plan was explained clearly. Good experience.','Still waiting for my delivery date. Nobody called back.',
-    'What is the price of a two-bedroom unit?','The new entrance looks great.','Comparing three projects near the coast.'])[1+n%6] body
+    'What is the price of a two-bedroom unit?','The new entrance of Rival homes looks great.','Comparing three projects near the coast.',
+    'خدمة ممتازة وتعامل محترم من فريق البيع','مسؤول المبيعات لم يرد على الرسائل','السعر ٥٠٠٠ جنيه للمتر والتسليم خلال سنة',
+    'We visited three projects last weekend. The first one had good views, but the finishing was not ready. '||
+    'The second was close to the school and the price was fair. The third one is still under construction, and the sales team could not give us a date. '||
+    'We asked about the payment plan, the parking and the maintenance fees, and we are still waiting for a written answer to all three questions. '||
+    'If anyone bought here before, please tell us how long the delivery really took and whether the yearly fees changed later.'])[1+(n/5)%10] body
     from generate_series(1,260) n) s;
 insert into public.signals(id,workspace_id,project_id,source_id,external_id,content,search_text,observed_at,published_at,sentiment,review_status,evidence_kind,parent_signal_id)
   select demo.ident('comment',1,n),demo.ident('ws',1),demo.ident('project',1,1),demo.ident('source',1,1+n%5),'demo-comment-'||n,'I have the same question.','i have the same question.',

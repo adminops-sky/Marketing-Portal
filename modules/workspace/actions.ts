@@ -3,19 +3,19 @@ import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { collectionPlatforms, validateReference } from '@/modules/listening/scrapecreators'
-import { signalSentiment } from '@/modules/listening/signal-sentiment'
+import { listQuery } from '@/modules/listening/signal-labels'
 import { collectQueuedPage } from '@/modules/listening/web-collection'
 import { serviceDatabase } from '@/lib/supabase'
-import { campaignManagers, listeningPurposes, listeningRoles, managers, reviews, sourceAdmins } from './contracts'
+import { campaignManagers, listeningPurposes, listeningRoles, managers, sourceAdmins } from './contracts'
 import { campaignInput, projectInput, reportInput, taskStatusInput } from './inputs'
 import { requireWorkspace, requireWorkspaceFeature } from './session'
 import { canOpenWorkspaceView, workspaceViewPath, type WorkspaceView } from './navigation'
 
-const commands = ['project', 'campaign', 'source', 'source-schedule', 'collect', 'collect-comments', 'signal-review', 'report'] as const
+const commands = ['project', 'campaign', 'source', 'source-schedule', 'collect', 'collect-comments', 'report'] as const
 type Command = typeof commands[number]
 const view: Record<Command, WorkspaceView> = {
   project: 'projects', campaign: 'campaigns', source: 'sources',
-  collect: 'sources', 'signal-review': 'signals', report: 'reports',
+  collect: 'sources', report: 'reports',
   'source-schedule': 'sources', 'collect-comments': 'signals',
 }
 
@@ -53,13 +53,7 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
   const destination = competitorComments ? 'competitors' : view[command]
   if (!canOpenWorkspaceView(destination, role, features)) notFound()
   const path = workspaceViewPath(wid,destination)
-  const query = new URLSearchParams()
-  if (competitorComments) {
-    if (z.uuid().safeParse(fields.project).success) query.set('project',String(fields.project))
-    if (z.uuid().safeParse(fields.source_filter).success) query.set('source',String(fields.source_filter))
-    if (fields.days==='7' || fields.days==='90' || fields.days==='all') query.set('days',fields.days)
-    if (typeof fields.category==='string' && fields.category.length<=20) query.set('category',fields.category)
-  }
+  const query = command==='collect-comments' ? listQuery(fields.back) : new URLSearchParams()
   const fail = (notice: string = 'invalid'): never => {
     query.set('notice', notice)
     redirect(path + '?' + query)
@@ -73,7 +67,7 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
   }
   const id = (key: string) => value(z.uuid(), fields[key])
   if (sectionLevels[command==='project'?'projects':command==='campaign'?'campaigns':command==='report'?'reports':'listening']==='view') return fail('permission')
-  if (['source','source-schedule','collect','collect-comments','signal-review','report'].includes(command) && !listeningWrite) return fail('permission')
+  if (['source','source-schedule','collect','collect-comments','report'].includes(command) && !listeningWrite) return fail('permission')
   const budget = await db.rpc('take_workspace_budget',{wid,operation_name:'mutation'})
   if (budget.error) return fail('server')
   if (!budget.data) return fail('rate')
@@ -118,7 +112,6 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
     case 'collect-comments': {
       allowed(sourceAdmins)
       const post_id = id('signal')
-      if (!competitorComments) query.set('id',post_id)
       if (!serviceDatabase()) return fail('collectionServerSetup')
       ;({ error, data:collectionRun } = await db.rpc('queue_web_collection', {
         wid, sid:null, parent_id:post_id, use_checkpoint:false,
@@ -132,15 +125,6 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
       const local_time = cadence === 'daily' || cadence === 'once' ? value(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), fields.time) : null
       const local_date = cadence === 'once' ? value(z.iso.date(), fields.date) : null
       ;({ error } = await db.rpc('save_source_collection_schedule', { wid, sid:id('source'), cadence, every_minutes, local_time, local_date }))
-      break
-    }
-    case 'signal-review': {
-      allowed([...listeningRoles, 'lead'])
-      const sid = id('signal')
-      if (fields.focus === 'yes') query.set('id',sid)
-      ;({ error } = await db.rpc('review_signal', { wid, sid,
-        polarity: value(signalSentiment, fields.sentiment), review: value(z.enum(reviews), fields.review),
-      }))
       break
     }
     case 'report': {

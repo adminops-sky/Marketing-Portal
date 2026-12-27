@@ -1,6 +1,6 @@
 'use server'
 
-import { notFound, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
@@ -75,44 +75,42 @@ export async function addSignalTopic(wid:string,name:string) {
   return {topic:data}
 }
 
-export async function changeCompetitorCategory(wid: string, operation: 'add' | 'edit' | 'delete',
-  originalName: string, expectedDescription: string, form: FormData) {
+// Said beside the form that was refused, so what was typed stays.
+const refusals:Record<string,string> = {
+  PT429:'Too many changes. Try again in a minute.', '42501':'Your workspace role cannot change labels.',
+  PGRST202:'Install the latest workspace database migration to save changes.',
+}
+const refusal = (code:string,own:Record<string,string>) => own[code] ?? refusals[code] ?? 'The change could not be saved. Try again.'
+
+export async function changeCompetitorCategory(wid:string, operation:'add'|'edit'|'delete',
+  originalName:string, expectedDescription:string, _state:string, form:FormData) {
   const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening', 'full')
   if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
 
-  const path = workspaceViewPath(wid, 'signals')
   const { error } = await db.rpc('change_competitor_category', {
     wid, operation, original_name: originalName, expected_description: expectedDescription,
     category_name: String(form.get('name') ?? '').trim(),
     category_description: String(form.get('description') ?? '').trim(),
   })
-  if (error) {
-    const notices: Record<string,string> = {
-      '23505':'categoryDuplicate', '23514':'categoryInvalid', PT409:'categoryChanged', PT422:'categoryLimit',
-      PT429:'rate', '42501':'permission', PGRST202:'migration',
-    }
-    redirect(path+'?settings=classification&notice='+(notices[error.code] ?? 'server')+'#classification')
-  }
-  revalidatePath(path)
-  revalidatePath(workspaceViewPath(wid,'competitors'))
-  redirect(path+'?settings=classification&notice=saved#classification')
+  if (error) return refusal(error.code,{
+    '23505':'A category with this name already exists.', '23514':'Enter a unique category name and description. Built-in names are reserved.',
+    PT409:'This category changed since you opened it. Review the latest version and try again.', PT422:'This workspace has reached its limit of 50 custom categories.',
+  })
+  revalidatePath('/w/'+wid,'layout')
+  return ''
 }
 
 export async function changeSignalSentiment(wid:string, operation:'add'|'edit'|'delete',
-  code:string, expectedName:string, form:FormData) {
+  code:string, expectedName:string, _state:string, form:FormData) {
   const {db,role,listeningWrite} = await requireWorkspaceFeature(wid,'listening','full')
   if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
-  const path = workspaceViewPath(wid,'signals')
   const {error} = await db.rpc('change_signal_sentiment',{
     wid,operation,sentiment_code:code,expected_name:expectedName,sentiment_name:String(form.get('name')??'').trim(),
   })
-  if (error) {
-    const notices:Record<string,string> = {
-      '23505':'sentimentDuplicate','23514':'sentimentInvalid',PT409:'sentimentChanged',PT422:'sentimentLimit',
-      PT429:'rate','42501':'permission',PGRST202:'migration',
-    }
-    redirect(path+'?settings=classification&notice='+(notices[error.code]??'server')+'#classification')
-  }
+  if (error) return refusal(error.code,{
+    '23505':'A sentiment with this name already exists.','23514':'Use a unique sentiment name of up to 60 characters.',
+    PT409:'This sentiment was changed. Review the latest version and try again.',PT422:'This workspace can have up to 50 custom sentiments.',
+  })
   revalidatePath('/w/'+wid,'layout')
-  redirect(path+'?settings=classification&notice=saved#classification')
+  return ''
 }

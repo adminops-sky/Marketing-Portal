@@ -2,7 +2,7 @@ import 'server-only'
 import { cache } from 'react'
 import type { Database } from '@/lib/supabase'
 import type { LoadError } from '@/lib/load-problem'
-import { normalizeSearch } from '@/modules/listening/scrapecreators'
+import { searchPatterns } from '@/modules/listening/scrapecreators'
 import type { ModelProvider } from '@/modules/listening/classify'
 import { canAdministerAccounts, requireWorkspace } from './session'
 import { durationBounds } from './duration-filter'
@@ -216,36 +216,41 @@ export async function sourceCollectionStatuses(ctx: Context) {
   return new Map(result.data.map(run=>[run.source_id,run]))
 }
 
+const signalColumns = `id,source_id,content,url,sentiment,review_status,observed_at,published_at,reactions,comment_count,shares,views,
+  metrics_observed_at,evidence_kind,parent_signal_id,alert_type,segment,topic,summary,classification_method,post_category,ai_post_category,
+  ai_category_provider,sources!inner(listening_purpose,name,brand_name,platform,provider,eligibility)` as const
+
+/** Posts and comments. With `competitor`, only the posts of a project's competitors. A list without it leaves them out. */
 export async function signals(ctx: Context, filters: {
-  term?: string; sentiment?: string; source?: string; id?: string; topic?: string;
-  evidence?: string; segment?: string; flag?: string; parent?: string; recent?: boolean; priority?: boolean; page: number; size: number
+  term?: string; sentiment?: string; source?: string; id?: string; topic?: string; evidence?: string; segment?: string; flag?: string
+  parent?: string; days?: number|null; priority?: boolean; competitor?: {project:string;category:string}; page: number; size: number
 }) {
-  const {size} = filters
-  let query = ctx.db.from('signals')
-    .select('id,project_id,source_id,content,url,sentiment,review_status,observed_at,published_at,reactions,comment_count,shares,metrics_observed_at,evidence_kind,parent_signal_id,alert_type,segment,topic,summary,classification_method,sources!inner(listening_purpose,name,provider,eligibility)',{count:'exact'})
-    .eq('workspace_id',ctx.workspace.id)
-  if (!filters.id && !filters.parent) query = query.neq('sources.listening_purpose','competitor')
-  if (filters.id) query = query.eq('id', filters.id)
-  if (filters.parent) query = query.eq('parent_signal_id', filters.parent)
-  if (filters.sentiment) query = query.eq('sentiment', filters.sentiment)
-  if (filters.source) query = query.eq('source_id', filters.source)
-  if (filters.evidence) query = query.eq('evidence_kind', filters.evidence)
-  if (filters.segment === 'unassigned') query = query.or('segment.is.null,segment.eq.unassigned')
-  else if (filters.segment) query = query.eq('segment', filters.segment)
-  if (filters.flag) query = query.eq('alert_type', filters.flag)
-  if (filters.recent) query = query.gte('observed_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
-  if (filters.topic === 'unclassified') query = query.is('topic',null)
-  else if (filters.topic) query = query.eq('topic',filters.topic)
-  if (filters.term) {
-    const needle = normalizeSearch(filters.term).replace(/[\\%_]/g, ch => '\\' + ch)
-    if (needle) query = query.ilike('search_text', '%' + needle + '%')
-  }
-  const offset = (filters.page - 1) * size
-  if (filters.priority) query = query.order('priority_score',{ascending:false})
-  const result = await query.order('observed_at',{ascending:false}).order('id').range(offset,offset+size-1)
+  const {competitor} = filters
+  const result = await directoryPage(filters.page,filters.size,(from,to)=>{
+    let query = ctx.db.from('signals').select(signalColumns,{count:'exact'}).eq('workspace_id',ctx.workspace.id)
+    if (competitor) {
+      query = query.eq('project_id',competitor.project).eq('evidence_kind','post').eq('sources.listening_purpose','competitor').is('competitor_dismissed_at',null)
+      if (competitor.category) query = query.eq('post_category',competitor.category)
+    } else if (!filters.id && !filters.parent) query = query.neq('sources.listening_purpose','competitor')
+    if (filters.id) query = query.eq('id', filters.id)
+    if (filters.parent) query = query.eq('parent_signal_id', filters.parent)
+    if (filters.sentiment) query = query.eq('sentiment', filters.sentiment)
+    if (filters.source) query = query.eq('source_id', filters.source)
+    if (filters.evidence) query = query.eq('evidence_kind', filters.evidence)
+    if (filters.segment === 'unassigned') query = query.or('segment.is.null,segment.eq.unassigned')
+    else if (filters.segment) query = query.eq('segment', filters.segment)
+    if (filters.flag) query = query.eq('alert_type', filters.flag)
+    if (filters.days) query = query.gte('observed_at', new Date(Date.now() - filters.days * 86_400_000).toISOString())
+    if (filters.topic === 'unclassified') query = query.is('topic',null)
+    else if (filters.topic) query = query.eq('topic',filters.topic)
+    for (const pattern of searchPatterns(filters.term ?? '')) query = query.regexMatch('search_text',pattern)
+    if (filters.priority) query = query.order('priority_score',{ascending:false})
+    return query.order('observed_at',{ascending:false}).order('id').range(from,to)
+  })
   if (result.error) throw new Error('Signals are unavailable.')
-  return { rows: result.data, total: result.count ?? 0 }
+  return result
 }
+export type Signal = Awaited<ReturnType<typeof signals>>['rows'][number]
 
 export async function reports(ctx: Context, page:number, size:number) {
   const result = await directoryPage(page,size,(from,to)=>ctx.db.from('reports')

@@ -1,12 +1,14 @@
 .filters {
-  display:grid; grid-template-columns:minmax(0,1.45fr) repeat(2,minmax(0,1fr)) max-content;
+  display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) max-content;
   align-items:end; gap:.75rem; padding:1rem; min-inline-size:0;
 }
 .filters > div { min-inline-size:0; }
 .filterButton { min-block-size:var(--control-height); }
+.filterActions { display:flex; flex-wrap:wrap; gap:.5rem; }
 @media (max-width:62rem) {
   .filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .filters > button { justify-self:start; }
+  .filters > .filterActions { grid-column:1/-1; }
 }
 @media (max-width:34rem) {
   .filters { grid-template-columns:minmax(0,1fr); }
@@ -17,11 +19,10 @@
 .coverage dt { color:var(--muted-text); font-size:.8rem; }
 .coverage dd { order:-1; margin:0; font-size:.92rem; font-weight:650; font-variant-numeric:tabular-nums; }
 .voice :is(td,th),.voice tr::before { vertical-align:top; }
-.brandShares { display:grid; gap:1rem; padding:0 1rem 1.25rem; font-size:.875rem; }
-.brandShares li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.375rem 1rem; overflow-wrap:anywhere; }
-.brandShares span { font-variant-numeric:tabular-nums; color:var(--muted-text); }
-.brandShares strong { color:var(--text); }
-.brandShares meter { grid-column:1/-1; block-size:.75rem; }
+.share { min-inline-size:9rem; }
+.share meter { display:block; inline-size:100%; block-size:.5rem; margin-block-start:.375rem; }
+.posts { scroll-margin-block-start:5rem; margin-block-start:1.75rem; }
+.posts h2 { font-size:1.0625rem; font-weight:650; }
 .evidenceLinks { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; font-size:.8rem; font-weight:400; }
 .evidenceLinks a { display:flex; align-items:baseline; gap:.4rem; color:var(--muted-text); text-underline-offset:.18em; }
 .evidenceLinks a:hover, .evidenceLinks a:focus-visible { color:var(--text); text-decoration:underline; }
@@ -30,17 +31,3 @@
 .methodology { border-block-start:1px solid var(--line); padding:.75rem 1rem; }
 .methodology summary { cursor:pointer; color:var(--primary); font-size:.83rem; font-weight:600; }
 .methodology p { margin:.55rem 0 0; max-inline-size:75ch; }
-.postFooter {
-  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
-  gap:.5rem 1rem; padding-block-start:.75rem; border-block-start:1px solid var(--line);
-}
-.metricsObserved { font-size:.75rem; font-variant-numeric:tabular-nums; }
-.postControls {
-  display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .5rem; min-inline-size:0;
-  font-size:.8125rem; font-weight:500;
-}
-.postControls :is(a,button) { font:inherit; }
-.reviewEvidence:hover { background-color:color-mix(in oklab, var(--primary), var(--foreground) 8%); }
-@media (pointer:coarse) {
-  .postControls :is(a,button) { min-block-size:2.75rem; }
-}

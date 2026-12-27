@@ -13,7 +13,8 @@ const errorNotice:Record<string,string> = {PGRST202:'migration',PT429:'rate','42
 
 export async function classifyWorkRecord(wid:string,kind:'competitor'|'campaign',id:string,filters:Record<string,string>) {
   const ctx = await requireWorkspaceFeature(wid,kind==='competitor' ? 'listening' : 'campaigns','editor')
-  const path = workspaceViewPath(wid,kind==='competitor' ? 'competitors' : 'campaigns')
+  // A post can also be classified on its own page, whose address names it.
+  const path = workspaceViewPath(wid,kind==='campaign' ? 'campaigns' : filters.id ? 'signals' : 'competitors')
   const finish = (notice:string):never => redirect(path+'?'+new URLSearchParams({...filters,notice}))
   if (!z.uuid().safeParse(id).success) return finish('invalid')
   const args = {wid,record_kind:kind,target_id:id}

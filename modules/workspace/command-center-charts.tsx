@@ -1,5 +1,6 @@
 "use client";
 
+import { sentimentColors } from "@/modules/listening/signal-labels";
 import { trendCurve } from "@/lib/trend-curve";
 import {
   Bar,
@@ -37,14 +38,7 @@ const categoryColors: Record<string, string> = {
   active: "var(--task-chart-active)",
   "in review": "var(--primary)",
   finished: "var(--task-chart-finished)",
-  positive: "#43836d",
-  negative: "#b65f59",
-  neutral: "#708297",
-  inquiry: "#527fb0",
-  sarcasm: "#926c99",
-  noise: "#8f7a55",
-  unclear: "#688f97",
-  unclassified: "#94918d",
+  ...sentimentColors,
 };
 
 type Props = {

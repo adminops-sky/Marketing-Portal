@@ -3,17 +3,22 @@ import { z } from 'zod'
 export const collectionPlatforms = ['instagram', 'facebook_page', 'facebook_group', 'tiktok'] as const
 export type Platform = typeof collectionPlatforms[number]
 
-export const platformNames: Record<Platform, string> = {
-  instagram: 'Instagram',
-  facebook_page: 'Facebook Page',
-  facebook_group: 'Facebook group',
-  tiktok: 'TikTok',
-}
-
 export function normalizeSearch(text: string) {
   return text.normalize('NFKC').toLowerCase()
-    .replace(/[\u064b-\u065f\u0670\u0640]/g, '')
+    // Vowel marks, the stretching line, and hidden marks that only set the direction or keep letters apart.
+    .replace(/[\u064b-\u065f\u0670\u0640\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').trim().replace(/\s+/g, ' ')
+}
+
+// People type these letters in more than one way. The search accepts each of them, so the stored text stays as it is: the
+// categories of competitor posts are read from it.
+const sameLetter: Record<string, string> = { ه:'هة', ة:'هة', و:'وؤ', ي:'يئ', ؤ:'وؤيئ', ئ:'وؤيئ' }
+for (const [digit, arabic] of [...'٠١٢٣٤٥٦٧٨٩'].entries()) sameLetter[digit] = sameLetter[arabic] = digit + arabic
+
+/** One pattern for each word of a search. A record matches when its search text has all of them, in any order. */
+export function searchPatterns(term: string) {
+  return normalizeSearch(term).split(' ').filter(Boolean).map(word => [...word]
+    .map(char => sameLetter[char] ? '[' + sameLetter[char] + ']' : char.replace(/[\\^$.*+?()[\]{}|]/, '\\$&')).join(''))
 }
 
 export function validateReference(platform: Platform, value: string) {

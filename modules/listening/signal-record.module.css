@@ -1,0 +1,55 @@
+/* One post or comment in a list. The name is the link and covers the whole row, and the controls lie above it. */
+.signal { position:relative; display:grid; grid-template-columns:minmax(0,1fr); gap:.625rem; padding:.875rem 1rem .75rem; }
+.signal:has(input[type=checkbox]:checked) { background:var(--menu-selection); }
+.signal > header { display:flex; flex-wrap:wrap; align-items:center; gap:.375rem .75rem; }
+.signal small { color:var(--muted-text); font-size:.78rem; font-variant-numeric:tabular-nums; }
+.name { min-inline-size:0; overflow-wrap:anywhere; }
+.name strong { font-weight:600; }
+.name::after { content:''; position:absolute; inset:0; }
+.name:hover strong { text-decoration:underline; text-underline-offset:3px; }
+.name:focus-visible { outline:none; }
+.name:focus-visible::after { outline:2px solid var(--primary); outline-offset:-2px; }
+.signal :is(.state,.text > button,.actions > *),.signal > header > input,.signal > footer > :is(a,button) { position:relative; z-index:1; }
+.state { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-inline-start:auto; }
+
+/* As wide as its text, so a short Arabic line stays with the row instead of at the far edge. */
+.text { inline-size:fit-content; max-inline-size:min(100%,80ch); font-size:.9rem; }
+.text p { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+.text p[data-open] { display:block; }
+.text button { margin-block-start:.25rem; min-block-size:1.5rem; color:var(--primary); font-size:.8125rem; font-weight:600; }
+.text button:hover { text-decoration:underline; text-underline-offset:3px; }
+
+.facts { display:flex; flex-wrap:wrap; gap:.25rem 1.25rem; margin:0; padding:0; list-style:none; color:var(--muted-text); font-size:.8125rem; }
+.facts strong { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+
+.signal > footer { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; font-size:.8125rem; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; margin-inline-start:auto; }
+.actions[data-buttons] { gap:.5rem; margin-inline-start:0; }
+.signal > footer > p { flex-basis:100%; }
+
+.choice {
+  display:inline-flex; align-items:center; gap:.5rem; min-block-size:2rem; max-inline-size:100%; padding:.25rem .625rem;
+  border:1px solid var(--line); border-radius:var(--control-radius); color:var(--text); font-size:.8125rem; font-weight:550; text-align:start; overflow-wrap:anywhere;
+}
+.choice[data-static] { min-block-size:0; padding:0; border:0; }
+.choice:not([data-static]):hover,.choice[aria-expanded=true] { background:var(--tint); }
+.choice svg { flex:none; color:var(--muted-text); }
+
+/* The page of one signal. On a phone the facts come right after the text, before the comments. */
+.full { padding:0 1rem 1rem; max-inline-size:75ch; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
+.comments { display:grid; grid-template-columns:minmax(0,1fr); gap:.64rem; scroll-margin-block-start:5rem; }
+.comments > header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; }
+@media (min-width:64rem) {
+  .page { grid-template-rows:auto 1fr; }
+  .page > aside { grid-area:1 / 2 / span 2 / auto; }
+}
+/* On a phone the buttons of a row sit in the corner of the card, like in every list. */
+@media (max-width:47.99rem) {
+  .signal .actions { position:absolute; inset:.5rem .5rem auto auto; gap:0; }
+  .signal > header > .name { flex:1 1 60%; padding-inline-end:4.5rem; }
+  .signal > header > small { flex-basis:100%; }
+  .state { margin-inline-start:0; }
+}
+@media (pointer:coarse) {
+  .choice:not([data-static]),.signal > footer > a,.text button { min-block-size:2.75rem; }
+}

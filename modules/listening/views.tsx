@@ -1,6 +1,6 @@
 import { DirectorySelect } from '@/modules/workspace/directory-select'
 import Link from 'next/link'
-import { ArrowRight, ArrowUpRight, AudioLines, CalendarClock, CheckCircle2, ChevronDown, CircleAlert, CircleMinus, Clock3, Database, LoaderCircle, Pencil, Play, Plus, ShieldAlert, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, AudioLines, CalendarClock, CheckCircle2, ChevronDown, CircleAlert, CircleMinus, Clock3, Database, LoaderCircle, Pencil, Play, Plus, ShieldAlert } from 'lucide-react'
 import { z } from 'zod'
 import { FixedTable } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
@@ -18,17 +18,19 @@ import { deleteWorkspaceRecord, editListeningSource } from '@/modules/workspace/
 import { DeleteRecordDialog, RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { CollectionUsage, collectionBudgetStatus } from './collection-usage'
-import { listeningPurposes, listeningRoles, reviews, sentiments, sourceAdmins, taskManagers } from '@/modules/workspace/contracts'
+import { listeningPurposes, reviews, sourceAdmins } from '@/modules/workspace/contracts'
 import { collectionProviders, projects, sourceDirectory, signals, sourceCollectionStatuses, sources, syncRuns } from '@/modules/workspace/data'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { ProjectField } from '@/modules/workspace/work-views'
-import { collectionPlatforms, platformNames } from './scrapecreators'
-import { CopySignalSummary, SignalsLiveBanner } from './realtime'
-import { keywordRulesSchema, signalSegments, signalTopicName, signalTopics } from './classify'
-import { signalTopicLabel } from './topic-label'
-import { CategorySettings, SentimentSettings } from './category-settings'
-import { KeywordSettings } from './keyword-settings'
+import { collectionPlatforms } from './scrapecreators'
+import { SignalsLiveBanner } from './realtime'
+import { signalSegments, signalTopicName } from './classify'
+import { LabelsButton } from './label-settings'
+import { canRemoveSignals, canReviewSignals, canSetLabels, signalAbilities } from './signal-access'
+import { SignalDetail } from './signal-detail'
+import { platformNames, sentimentChoices, signalTopicLabel } from './signal-labels'
+import { SignalRow } from './signal-row'
 import { signalSentiment, signalSentimentLabel } from './signal-sentiment'
 import { removeCollectionHistory, removeListeningRecord } from './removal-actions'
 import { BulkBar, BulkPick, BulkPickAll, BulkRows, type BulkAction } from '@/components/bulk-actions'
@@ -215,8 +217,9 @@ export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
 }
 
 export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
-  const wid = ctx.workspace.id
   const id = nullableId(query.id)
+  if (id) return <SignalDetail ctx={ctx} query={query} id={id}/>
+  const wid = ctx.workspace.id
   const parent = nullableId(query.parent)
   const term = onlyString(query.q).slice(0,120)
   const sentiment = signalSentiment.safeParse(onlyString(query.sentiment)).data
@@ -228,70 +231,39 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const flag = z.enum(alertTypes).safeParse(onlyString(query.flag)).data
   const period = onlyString(query.period) === '30d' ? '30d' : ''
   const recentFirst = onlyString(query.order)==='recent'
-  const page = Math.min(1000, pageNumber(query.page))
   const size = pageSize(query.size)
   const kept = sizeParam(size)
-  const admin = sourceAdmins.includes(ctx.role)
-  const canRemove = admin && ctx.listeningWrite && ctx.sectionLevels.listening === 'full'
-  const canCreateTask = taskManagers.includes(ctx.role) && ctx.features.includes('tasks')
-  const canConfigure = ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && ['owner','admin','manager','analyst'].includes(ctx.role)
-  const [result,sourceChoices,readiness,alerts,settings,catalog,sentimentCatalog,topicCatalog] = await Promise.all([
-    signals(ctx,{term,sentiment,source,id,topic,evidence,segment,flag,parent,recent:!!period,priority:!recentFirst && !parent,page,size}),
+  const [result,sourceChoices,readiness,alerts,sentimentCatalog,topicCatalog] = await Promise.all([
+    signals(ctx,{term,sentiment,source,topic,evidence,segment,flag,parent,days:period ? 30 : null,priority:!recentFirst && !parent,
+      page:Math.min(1000,pageNumber(query.page)),size}),
     sources(ctx,source),
-    admin ? collectionProviders(ctx) : null,
-    id ? null : ctx.db.rpc('listening_flags',{wid}),
-    canConfigure && !id ? ctx.db.rpc('signal_keyword_rules',{wid}) : null,
-    canConfigure && !id ? ctx.db.rpc('read_competitor_classifications',{wid}) : null,
+    sourceAdmins.includes(ctx.role) ? collectionProviders(ctx) : null,
+    ctx.db.rpc('listening_flags',{wid}),
     ctx.db.rpc('signal_sentiment_catalog',{wid}),
-    id ? null : ctx.db.rpc('workspace_signal_topic_types',{wid}),
+    ctx.db.rpc('workspace_signal_topic_types',{wid}),
   ])
-  const sentimentNames = new Map(sentimentCatalog.data?.map(option=>[option.code,option.name]))
-  const sentimentName = (code:string) => signalSentimentLabel(code,sentimentNames)
-  const builtInSentiments = filterOptions(sentiments,'All sentiments').slice(1)
-  const customOptions = (sentimentCatalog.data??[]).map(option=>({
-    value:option.code,label:option.name,disabled:option.archived,detail:option.archived?'Retired':undefined,
-  }))
-  const rules = settings?.error ? undefined : keywordRulesSchema.safeParse(settings?.data).data
-  const activeAlerts = alerts?.data?.reduce((total, alert) => total + alert.records, 0) ?? 0
-  const emergencyCount = alerts?.data?.filter(alert => alert.flag === 'possible emergency').reduce((total, alert) => total + alert.records, 0) ?? 0
-  const reviewAction = workspaceAction.bind(null,wid,'signal-review')
-  const canReview = ctx.listeningWrite && (listeningRoles.includes(ctx.role) || ctx.role==='lead')
+  const choices = sentimentChoices(sentimentCatalog.data), can = signalAbilities(ctx,readiness)
+  const activeAlerts = alerts.data?.reduce((total, alert) => total + alert.records, 0) ?? 0
+  const emergencyCount = alerts.data?.filter(alert => alert.flag === 'possible emergency').reduce((total, alert) => total + alert.records, 0) ?? 0
   const bulkActions:BulkAction[] = [
-    ...(canReview ? [{label:'Set review status',done:'updated',run:changeRecords.bind(null,wid,'reviewSignals'),options:reviews.map(value=>({value,label:label(value)}))}] : []),
-    ...(canRemove ? [{label:'Remove',done:'removed',run:changeRecords.bind(null,wid,'removeSignals'),
+    ...(canReviewSignals(ctx) ? [{label:'Set review status',done:'updated',run:changeRecords.bind(null,wid,'reviewSignals'),options:reviews.map(value=>({value,label:signalTopicLabel(value)}))}] : []),
+    ...(canRemoveSignals(ctx) ? [{label:'Remove',done:'removed',run:changeRecords.bind(null,wid,'removeSignals'),
       confirm:'They leave the active listening views for everyone in the workspace. Existing work and saved reports are kept.'}] : []),
   ]
-  const collectComments = workspaceAction.bind(null,wid,'collect-comments')
   const path = workspaceViewPath(wid,'signals')
   const sourceRows=sourceChoices.rows
-  const sourceById = new Map(sourceRows.map(item=>[item.id,item]))
   const applied = new URLSearchParams()
-  for (const [key,value] of Object.entries({ q:term,sentiment,source,topic,evidence,segment,flag,period,id,parent,order:recentFirst?'recent':'' })) {
+  for (const [key,value] of Object.entries({ q:term,sentiment,source,topic,evidence,segment,flag,period,parent,order:recentFirst?'recent':'' })) {
     if (value) applied.set(key,value)
   }
-  const href = (next:number) => {
-    const params = new URLSearchParams(applied)
-    if (kept.size) params.set('size',kept.size)
-    if (next > 1) params.set('page',String(next))
-    return params.size ? path+'?'+params : path
-  }
+  const address = (page:number,rows = size) => new URLSearchParams([...applied,...Object.entries({...sizeParam(rows),...(page>1 && {page:String(page)})})])
+  const href = (params:URLSearchParams) => path+(params.size ? '?'+params : '')
+  const here = address(result.page)
   const additionalCount = [topic,evidence,segment,flag,period].filter(Boolean).length
   return <>
-    <PageHeading title="Signals" description="Search collected posts and comments, review sentiment, and follow up." />
+    <PageHeading title="Signals" description="Search collected posts and comments, review sentiment, and follow up. Posts of competitors are in Competitor Watch."
+      action={canSetLabels(ctx) && <LabelsButton ctx={ctx} path={path} params={here} tab="topics" asked={query.settings}/>}/>
     <SignalsLiveBanner workspace={wid} destination={path}/>
-    {canConfigure && !id && <details id="classification" open={query.settings==='classification' || undefined} className={`panel ${styles.classification}`}>
-      <summary><SlidersHorizontal size={17} aria-hidden="true"/><strong>Segmentation settings</strong><ChevronDown size={16} aria-hidden="true"/></summary>
-      <section className={styles.rulesSection} aria-labelledby="signal-keywords">
-        <header><div><h3 id="signal-keywords">Signal topic keywords</h3>
-          <p>Add English or Arabic phrases to guide topic classification for new evidence.</p></div>
-          {ctx.features.includes('integrations') && <Link className="quiet-link" href={workspaceViewPath(wid,'integrations')+'#classification'}>AI settings <ArrowUpRight size={14} aria-hidden="true"/></Link>}
-        </header>
-        {rules ? <KeywordSettings key={wid} workspace={wid} topics={signalTopics} rules={rules}/>
-          : <p role="status">Keyword rules could not be loaded.</p>}
-      </section>
-      <CategorySettings wid={wid} catalog={catalog?.data}/>
-      <SentimentSettings wid={wid} builtIns={builtInSentiments} catalog={sentimentCatalog.data??undefined}/>
-    </details>}
     {activeAlerts > 0 && <aside className={`panel ${styles.alertStrip}`} aria-label="Open crisis flags">
       <ShieldAlert className={styles.alertIcon} size={19} aria-hidden="true"/>
       <div>
@@ -302,21 +274,19 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
         Open crisis watch <ArrowUpRight size={14} aria-hidden="true"/>
       </Link>
     </aside>}
-    {(id || parent) && <Link href={path} className={styles.showAll}>Show all signals</Link>}
-    {parent && <p><Link href={path+'?id='+parent} className={styles.showAll}>Back to post</Link></p>}
+    {parent && <p className={styles.commentsOf}>Only the comments of one post. <Link className="quiet-link" href={path+'?id='+parent}>Back to post</Link> <Link className="quiet-link" href={path}>Show all signals</Link></p>}
     <FilterForm action={path} className={`panel ${styles.filters}`} aria-label="Filter signals">
       {parent && <input type="hidden" name="parent" value={parent}/>}
       {kept.size && <input type="hidden" name="size" value={kept.size}/>}
       <div className={styles.primaryFilters}>
         <Field label="Search content"><Input key={term} name="q" type="search" maxLength={120} dir="auto" defaultValue={term} placeholder="Search in English or Arabic"/></Field>
         <FilterSelect label="Sentiment" name="sentiment" value={sentiment??''} options={[
-          {value:'',label:'All sentiments'}, ...builtInSentiments,
-          ...customOptions.map(option=>({...option,disabled:false})),
-          ...(sentiment?.startsWith('custom_') && !sentimentNames.has(sentiment) ? [{value:sentiment,label:'Custom sentiment'}] : []),
+          {value:'',label:'All sentiments'}, ...choices.map(({value,label,retired})=>({value,label,detail:retired ? 'Retired' : undefined})),
+          ...(sentiment && !choices.some(({value})=>value===sentiment) ? [{value:sentiment,label:'Custom sentiment'}] : []),
         ]}/>
         <DirectorySelect key={source??''} scope="sources" wid={wid} name="source" selected={source}
           more={sourceChoices.more} items={[
-            ...(source && !sourceById.has(source) ? [{id:source,name:'Selected source'}] : []),
+            ...(source && !sourceRows.some(row=>row.id===source) ? [{id:source,name:'Selected source'}] : []),
             ...sourceRows.map(({id,name})=>({id,name})),
           ]}/>
       </div>
@@ -339,59 +309,21 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
         {!parent && <FilterSelect label="Sort signals" hideLabel name="order" value={recentFirst?'recent':''} options={[
           {value:'',label:'Most relevant'},{value:'recent',label:'Newest collected'},
         ]}/>}
-        {applied.size > Number(Boolean(id)) && <Link href={path+(kept.size ? '?size='+kept.size : '')} className={buttonVariants({variant:'ghost', className:styles.button})}>Clear filters</Link>}
+        {applied.size > 0 && <Link href={href(new URLSearchParams(kept))} className={buttonVariants({variant:'ghost', className:styles.button})}>Clear filters</Link>}
         <Button type="submit" size="lg" className={styles.button}>Apply filters</Button>
       </div>
     </FilterForm>
     <p id="signal-results" className="result-count">{result.total.toLocaleString('en')} matching {result.total===1?'signal':'signals'}</p>
-    {result.rows.length ? <BulkRows noun="signal" rows={bulkActions.length && !id ? result.rows.map(row=>({id:row.id,version:row.sentiment,
-      name:(row.sources ?? sourceById.get(row.source_id))?.name+' · '+(row.content?.trim().slice(0,80) || formatPortalTime(row.published_at??row.observed_at))})) : []}>
-      <div className="mb-2"><BulkPickAll/></div><div className="signal-list">{result.rows.map(row=>{
-      const origin = row.sources ?? sourceById.get(row.source_id)
-      return <article className="panel signal-record" key={row.id}>
-        <header><div><strong>{origin?.name??'Source'}</strong><small>{origin?providerNames[origin.provider]:'Provider unavailable'} · {label(row.evidence_kind)} · {row.published_at?'Published':'Observed'} <time dateTime={row.published_at??row.observed_at}>{formatPortalTime(row.published_at??row.observed_at)}</time></small></div>
-          <div className={`chips ${styles.chips}`}>
-            {row.alert_type && <span className="badge signal-alert"><ShieldAlert size={14} aria-hidden="true"/>{row.alert_type}</span>}
-            <span className={'badge sentiment-'+row.sentiment}><bdi>{sentimentName(row.sentiment)}</bdi></span>
-            {row.topic && <span className="badge">{row.topic}</span>}
-            {row.classification_method==='keyword' && <span className="badge">Keyword match</span>}
-            {row.segment && row.segment!=='unassigned' && <span className="badge">{row.segment}</span>}
-            <span className="badge">{label(row.review_status)}</span>
-            <BulkPick id={row.id}/>
-          </div>
-        </header>
-        <p dir="auto">{row.content||'Text unavailable'}</p>
-        {row.summary && <div className="signal-summary"><p dir="auto">{row.summary}</p><CopySignalSummary summary={row.summary}/></div>}
-        <div className="signal-actions"><span>{signalCount(row.reactions,'reaction')}
-          {row.evidence_kind==='post' && <> · {signalCount(row.comment_count,'comment')} · {signalCount(row.shares,'share')}</>}</span>
-          {row.evidence_kind==='post' && <Link className={styles.evidenceLink} href={path+'?parent='+row.id}>View collected comments</Link>}
-          {row.parent_signal_id && <Link className={styles.evidenceLink} href={path+'?id='+row.parent_signal_id}>Parent post</Link>}
-          {row.url ? <a href={row.url} rel="noreferrer" target="_blank" className={styles.evidenceLink}>Open original <ArrowUpRight size={15}/></a> : null}</div>
-        {row.metrics_observed_at && <small className={styles.metricsTime}>Engagement observed <time dateTime={row.metrics_observed_at}>{formatPortalTime(row.metrics_observed_at)}</time></small>}
-        {canReview ? <details className={`record-details ${styles.reviewDisclosure}`}><summary>Review signal <ChevronDown size={14} aria-hidden="true"/></summary>
-          <form action={reviewAction} className="form-grid"><input type="hidden" name="signal" value={row.id}/>{id && <input type="hidden" name="focus" value="yes"/>}
-            <FormSelect label="Sentiment" name="sentiment" defaultValue={row.sentiment} options={[
-              ...builtInSentiments, ...customOptions.filter(option=>!option.disabled || option.value===row.sentiment)
-                .map(option=>({...option,disabled:false})),
-              ...(row.sentiment.startsWith('custom_') && !sentimentNames.has(row.sentiment) ? [{value:row.sentiment,label:sentimentName(row.sentiment)}] : []),
-            ]}/>
-            <FormSelect label="Review status" name="review" defaultValue={row.review_status} options={reviews.map(value=>({value,label:label(value)}))}/>
-            <div className="form-actions"><Submit secondary>Save review</Submit></div>
-          </form></details> : null}
-        <div className="signal-followups">
-          {canCreateTask && <Link className={styles.showAll}
-            href={workspaceViewPath(wid,'tasks')+'?create=1&signal='+row.id+'#new-task'}>Create task from signal <ArrowUpRight size={15}/></Link>}
-          {admin && ctx.listeningWrite && row.evidence_kind==='post' && row.url && origin?.eligibility==='approved' &&
-            readiness?.get(origin.provider)?.configured && !readiness.get(origin.provider)?.retry_at &&
-            <form action={collectComments}><input type="hidden" name="signal" value={row.id}/><Submit secondary>Collect comments</Submit></form>}
-          {canRemove && <RecordRemovalDialog label="Remove signal" accessibleLabel={'Remove signal from '+(origin?.name??'this source')}
-            description="Remove this evidence from active listening views for everyone in the workspace? Existing work and saved reports will still be available."
-            action={removeListeningRecord.bind(null,wid,'signals',row.id)}/>}
-        </div>
-      </article>
-    })}</div><BulkBar actions={bulkActions}/></BulkRows> : <section className="panel"><Empty title="No matching signals">Change the filters or collect evidence from an approved source.</Empty></section>}
-    <Pagination label="Signal pages" page={page} total={Math.min(result.total,size*1000)} size={size} href={n=>href(n)+'#signal-results'}
-      sizeHref={n=>path+'?'+new URLSearchParams([...applied,['size',String(n)]])+'#signal-results'}/>
+    {result.rows.length ? <BulkRows noun="signal" rows={bulkActions.length ? result.rows.map(row=>({id:row.id,version:row.sentiment,
+      name:row.sources.name+' · '+(row.content.trim().slice(0,80) || formatPortalTime(row.published_at??row.observed_at))})) : []}>
+      <div className="mb-2"><BulkPickAll/></div>
+      <div className="signal-list">{result.rows.map(row=><SignalRow key={row.id} wid={wid} signal={row} sentiments={choices} can={can(row)}
+        href={path+'?'+new URLSearchParams([...here,['id',row.id]])} back={here.toString()}/>)}</div>
+      <BulkBar actions={bulkActions}/></BulkRows>
+      : <section className="panel"><Empty title="No matching signals">Change the filters or collect evidence from an approved source.{term && !parent && <>{' '}
+        Posts of competitors are not in this list. <Link className="quiet-link" href={workspaceViewPath(wid,'competitors')+'?'+new URLSearchParams({q:term,days:'all'})+'#posts'}>Search Competitor Watch</Link></>}</Empty></section>}
+    <Pagination label="Signal pages" page={result.page} total={Math.min(result.total,size*1000)} size={size} href={n=>href(address(n))+'#signal-results'}
+      sizeHref={n=>href(address(1,n))+'#signal-results'}/>
   </>
 }
 
