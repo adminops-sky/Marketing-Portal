@@ -46,7 +46,7 @@ Use the local Base UI controls in `components/ui` and shared field labels. Keep 
 | Content and metadata | `--text` follows foreground and `--muted-text` follows muted foreground. Retest metadata on tinted as well as plain surfaces. |
 | Actions and state | Pair `--primary` with `--primary-text`. Pair status color with words. Use `--ring` for focus. |
 | Layers | Use popover tokens, `--overlay-shadow` and `--overlay-scrim`. Constrain overlays to available space and scroll their content. |
-| Dates | Use DatePickerField for a date and Calendar for a month grid. Weeks start on Monday. Calendar cells keep their own styles instead of the record table styles. |
+| Dates | Use DatePickerField for a date and Calendar for a month grid. A RecordField of type datetime-local opens the same calendar with a time under it. Never show the browser's own calendar. Weeks start on Monday. Calendar cells keep their own styles instead of the record table styles. |
 | Loading problems | Use LoadFailure. It names what failed, says who can fix it, shows the error code with Try again, and logs the cause on the server. |
 | Dropdowns | Use FormSelect for form values and DropdownMenu for actions and navigation. Keep selected options marked, keyboard focus visible, and popup width and height within the space reported by Base UI. Long options may wrap inside the popup while trigger values stay on one line. |
 

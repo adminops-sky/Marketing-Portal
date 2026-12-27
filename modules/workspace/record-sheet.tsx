@@ -1,10 +1,11 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useId, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { DateControl } from '@/components/ui/date-picker'
 import { FormTouched } from '@/components/ui/form-touched'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -122,18 +123,28 @@ export function RecordActions({submit,cancel,children}:{submit:ReactNode;cancel?
   </div>
 }
 
-/** A labelled text, number, date or phone field that says under itself what is wrong. */
+// Fills a field the way typing does, so its form and everything that listens to it hear about the change.
+function typeInto(field:HTMLInputElement,value:string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value)
+  field.dispatchEvent(new Event('input',{bubbles:true}))
+}
+
+/** A labelled text, number, date or phone field that says under itself what is wrong. A date with a time opens the portal's calendar. */
 export function RecordField({label,hint,multiline,value,defaultValue,onChange,...input}:Omit<ComponentProps<'input'>,'id'> & {label:string;hint?:ReactNode;multiline?:boolean}) {
   const id=useId()
   const [error,setError]=useState('')
   // Until someone types here, the field follows the saved value, so a newer one is never overwritten with an old one.
   const [typed,setTyped]=useState<string>()
+  const field=useRef<HTMLInputElement>(null)
   const props={...input,id,'aria-invalid':error ? true : undefined,'aria-describedby':[hint && id+'-hint',error && id+'-error'].filter(Boolean).join(' ') || undefined}
   const check=(field:HTMLInputElement|HTMLTextAreaElement)=>setError(field.validity.valueMissing ? 'Fill in this field.' : field.validationMessage)
+  const single=!multiline && <Input {...props} ref={field} value={value ?? typed ?? defaultValue ?? ''} onInvalid={event=>check(event.currentTarget)}
+    onChange={event=>{ setError('');setTyped(event.target.value);onChange?.(event) }}/>
   return <div className="field">
     <label htmlFor={id}>{label}{input.required && <span aria-hidden> *</span>}</label>
     {multiline ? <textarea rows={3} {...props as ComponentProps<'textarea'>} value={typed ?? defaultValue ?? ''} onInvalid={event=>check(event.currentTarget)} onChange={event=>{ setError('');setTyped(event.target.value) }}/>
-      : <Input {...props} value={value ?? typed ?? defaultValue ?? ''} onInvalid={event=>check(event.currentTarget)} onChange={event=>{ setError('');setTyped(event.target.value);onChange?.(event) }}/>}
+      : input.type==='datetime-local' ? <DateControl time label={label} min={input.min?.toString()} max={input.max?.toString()} disabled={input.disabled}
+        readValue={()=>field.current?.value ?? ''} onSelect={date=>{ if (field.current) typeInto(field.current,date) }}>{single}</DateControl> : single}
     {hint && <small id={id+'-hint'}>{hint}</small>}
     {error && <small id={id+'-error'} role="alert">{error}</small>}
   </div>

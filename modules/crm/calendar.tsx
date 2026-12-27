@@ -85,8 +85,8 @@ export function Calendar({items,zone,open,today,month:shown,go}:Props & {today:s
       </header>
       <MonthItems value={{byDay,clock}}>
         <MonthGrid mode="single" required hideNavigation showOutsideDays={false} components={monthParts} className="w-full p-0"
-          classNames={{root:'w-full',month:'w-full',month_caption:'hidden',weekdays:'flex border-b',weekday:'flex-1 px-1.5 py-2 text-start text-xs font-medium text-muted-foreground',week:'flex w-full border-b last:border-b-0',
-            day:'min-w-0 flex-1 border-s p-0 first:border-s-0',today:c.today}}
+          classNames={{root:'w-full',month:'w-full',month_caption:'hidden',weekdays:'flex border-b bg-(--canvas)',weekday:'flex-1 px-1.5 py-2 text-start text-xs font-semibold text-muted-foreground',week:'flex w-full border-b last:border-b-0',
+            day:'min-w-0 flex-1 border-s p-0 first:border-s-0',today:c.today,hidden:'bg-(--canvas)'}}
           month={local(shown+'-01')} today={local(today)} selected={all ? undefined : local(selected)}
           onMonthChange={next=>{if (next.getMonth()!==local(shown+'-01').getMonth()) shift(next<local(shown+'-01') ? -1 : 1)}}
           onDayClick={(_,__,event)=>pick((event.currentTarget as HTMLElement).dataset.date!)}/>

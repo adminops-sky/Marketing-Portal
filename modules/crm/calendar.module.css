@@ -10,7 +10,7 @@
 .cell:hover {background:var(--tint)}
 .cell:focus-visible {outline-offset:-2px}
 .cell b {display:grid;place-items:center;min-inline-size:1.5rem;block-size:1.5rem;inline-size:fit-content;font-weight:500}
-.today b {background:var(--text);color:var(--surface);font-weight:650}
+.today b {background:var(--primary);color:var(--primary-text);font-weight:650}
 [data-selected=true] > .cell {background:var(--tint);box-shadow:inset 0 0 0 2px var(--primary)}
 .count {display:none;font-size:.6875rem;line-height:1rem;font-weight:600;padding-inline:.25rem;background:var(--menu-selection)}
 .count[data-late] {color:var(--warning)}

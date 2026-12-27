@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useId, useRef, useState, type ReactElement } from 'react'
+import { useContext, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { portalWallTime } from '@/lib/portal-time'
 import { Button } from './button'
@@ -22,26 +22,39 @@ function keyOf(date: Date) {
   return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
 
-export function DatePicker({ id, trigger, value = '', readValue, today, min, max, onSelect }: {
+// The time a day starts with until a person sets one: 10:00, or the next full hour when the day has an earliest time.
+function firstTime(day: string, min?: string) {
+  if (min?.slice(0, 10) !== day) return '10:00'
+  const hour = Number(min.slice(11, 13)) + 1
+  return hour > 23 ? '23:59' : String(hour).padStart(2, '0') + ':00'
+}
+
+type Limits = { min?: string; max?: string }
+
+/** With `time`, values are YYYY-MM-DDTHH:MM and the calendar stays open so the time can be set too. */
+export function DatePicker({ id, trigger, value = '', readValue, today, min, max, time, onSelect }: Limits & {
   id?: string
   trigger: ReactElement
   value?: string
   readValue?: () => string
   today?: string
-  min?: string
-  max?: string
+  time?: boolean
   onSelect: (date: string) => void
 }) {
   const popup = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [current, setCurrent] = useState({ value, today: today ?? '' })
   const now = dayOf(current.today)
-  const from = dayOf(min), to = dayOf(max)
+  const minDay = min?.slice(0, 10), maxDay = max?.slice(0, 10)
+  const [day, clock] = current.value.split('T')
+  const from = dayOf(minDay), to = dayOf(maxDay)
   const year = now?.getFullYear() ?? 2000
-  const canPickToday = current.today && (!min || current.today >= min) && (!max || current.today <= max)
-  function choose(date: string) {
-    onSelect(date)
-    setOpen(false)
+  const canPickToday = current.today && (!minDay || current.today >= minDay) && (!maxDay || current.today <= maxDay)
+  function choose(date: string, at = clock || firstTime(date, min)) {
+    const next = time ? date + 'T' + at : date
+    onSelect(next)
+    if (time) setCurrent(old => ({ ...old, value: next }))
+    else setOpen(false)
   }
 
   return <Popover open={open} onOpenChange={next => {
@@ -52,20 +65,32 @@ export function DatePicker({ id, trigger, value = '', readValue, today, min, max
     <PopoverContent align="end" className="w-auto gap-0 p-0" ref={popup}
       initialFocus={() => popup.current?.querySelector<HTMLButtonElement>('[data-date][tabindex="0"]') ?? true}>
       <PopoverTitle className="sr-only">Choose date</PopoverTitle>
-      <Calendar mode="single" today={now} selected={dayOf(current.value)} defaultMonth={dayOf(current.value) ?? now}
+      <Calendar mode="single" today={now} selected={dayOf(day)} defaultMonth={dayOf(day) ?? (from && now && from > now ? from : now)}
         captionLayout="dropdown" startMonth={from && from.getFullYear() > 1900 ? from : new Date(year - 10, 0)}
         endMonth={to && to.getFullYear() < 9998 ? to : new Date(year + 10, 11)}
         disabled={[...(from ? [{ before: from }] : []), ...(to ? [{ after: to }] : [])]}
         className="[--cell-size:--spacing(9)] pointer-coarse:[--cell-size:--spacing(11)]"
         onSelect={date => { if (date) choose(keyOf(date)) }}/>
-      {canPickToday && <div className="flex justify-end border-t p-1">
-        <Button type="button" size="sm" variant="ghost" onClick={() => choose(current.today)}>Today</Button>
+      {(canPickToday || time) && <div className="flex items-center justify-end gap-1 border-t p-1">
+        {time && <label className={styles.time}>Time
+          <input key={clock ? 'set' : 'empty'} type="time" defaultValue={clock} disabled={!day} onChange={event => { if (event.target.value) choose(day, event.target.value) }}/></label>}
+        {canPickToday && <Button type="button" size="sm" variant="ghost" onClick={() => choose(current.today)}>Today</Button>}
+        {time && <Button type="button" size="sm" onClick={() => setOpen(false)}>Done</Button>}
       </div>}
     </PopoverContent>
   </Popover>
 }
 
-type DateInput = { min?: string; max?: string; required?: boolean; disabled?: boolean; 'aria-invalid'?: boolean } &
+/** A date input, with the portal's calendar in place of the browser's. */
+export function DateControl({ label, disabled, children, ...picker }: Limits & { label: string; disabled?: boolean; time?: boolean; readValue: () => string; onSelect: (date: string) => void; children: ReactNode }) {
+  return <div className={styles.fieldControl}>
+    {children}
+    <DatePicker {...picker} trigger={<Button className={styles.fieldTrigger} type="button" variant="ghost" size="icon" disabled={disabled}
+      aria-label={`Open calendar for ${label.toLowerCase()}`}><CalendarDays aria-hidden="true"/></Button>}/>
+  </div>
+}
+
+type DateInput = Limits & { required?: boolean; disabled?: boolean; 'aria-invalid'?: boolean } &
   ({ defaultValue?: string; value?: undefined; onValueChange?: undefined } | { value: string; onValueChange: (date: string) => void; defaultValue?: undefined })
 
 export function DatePickerField({ label, name, value, onValueChange, ...input }: DateInput & { label: string; name?: string }) {
@@ -74,16 +99,13 @@ export function DatePickerField({ label, name, value, onValueChange, ...input }:
   const touched = useContext(FormTouched)
   return <div className="field">
     <label htmlFor={id}>{label}</label>
-    <div className={styles.fieldControl}>
+    <DateControl label={label} min={input.min} max={input.max} disabled={input.disabled} readValue={() => field.current?.value ?? ''}
+      onSelect={date => {
+        touched()
+        if (onValueChange) onValueChange(date)
+        else if (field.current) field.current.value = date
+      }}>
       <input ref={field} id={id} type="date" name={name} {...input} {...(onValueChange && { value, onChange: event => onValueChange(event.target.value) })}/>
-      <DatePicker min={input.min} max={input.max} readValue={() => field.current?.value ?? ''}
-        trigger={<Button className={styles.fieldTrigger} type="button" variant="ghost" size="icon" disabled={input.disabled}
-          aria-label={`Open calendar for ${label.toLowerCase()}`}><CalendarDays aria-hidden="true"/></Button>}
-        onSelect={date => {
-          touched()
-          if (onValueChange) onValueChange(date)
-          else if (field.current) field.current.value = date
-        }}/>
-    </div>
+    </DateControl>
   </div>
 }

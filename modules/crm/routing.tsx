@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useId, useState, useTransition } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { intakeAction } from './intake-actions'
 import type { Config } from './journey'
@@ -116,9 +117,9 @@ function Calendar({policy,update}:{policy:Policy;update:(patch:Partial<Policy>)=
     </div>
     {!!holidays.length && <div className={s.grid}>{holidays.map((date,i)=>
       <div key={i} className={s.row}>
-        <input aria-label={'Holiday '+(i+1)} type="date" required value={date}
-          onChange={e=>update({holidays:holidays.map((d,j)=>j===i ? e.target.value : d)})}/>
-        <Button type="button" variant="ghost" size="icon" aria-label={'Remove holiday '+(date || i+1)}
+        <div className="min-w-0 flex-1"><DatePickerField label={'Holiday '+(i+1)} required value={date}
+          onValueChange={value=>update({holidays:holidays.map((d,j)=>j===i ? value : d)})}/></div>
+        <Button type="button" variant="ghost" size="icon" className="self-end" aria-label={'Remove holiday '+(date || i+1)}
           onClick={()=>update({holidays:holidays.filter((_,j)=>j!==i)})}><X aria-hidden/></Button>
       </div>
     )}</div>}

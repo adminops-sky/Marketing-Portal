@@ -1,6 +1,9 @@
 .fieldControl { min-inline-size:0; }
 .fieldControl input { min-inline-size:0; }
 .fieldControl .fieldTrigger { display:none; }
+.time { display:flex; align-items:center; gap:.5rem; margin-inline-end:auto; padding-inline-start:.375rem; font-size:.75rem; font-weight:500; }
+.time input { inline-size:auto; min-block-size:1.75rem; padding-block:.125rem; font-size:.75rem; }
+.time input::-webkit-calendar-picker-indicator { display:none; }
 
 @supports selector(input::-webkit-calendar-picker-indicator) {
   .fieldControl { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:stretch; }
