@@ -199,6 +199,8 @@ h2 { font-size:1rem; font-weight:600; }
 .panel-header { display:flex; align-items:flex-start; justify-content:space-between; gap:.8rem; padding:1rem 1rem .75rem; }
 .panel-header p { color:var(--muted-text); font-size:.78rem; margin-top:.28rem; }
 .badge { display:inline-flex; align-items:center; gap:.28rem; min-height:23px; font-size:.73rem; border-radius:var(--control-radius); background:var(--canvas); color:var(--muted-text); padding:.13rem .45rem; font-weight:620; white-space:nowrap; border:1px solid var(--line); text-transform:capitalize; }
+.badge[data-risk="high"] { color:var(--destructive); border-color:currentColor; }
+.badge[data-risk="medium"] { color:var(--warning); }
 .badge-green,.sentiment-positive { background:var(--tint); color:var(--primary); }
 .sentiment-negative { color:var(--warning); }
 .sentiment-sarcasm,.signal-alert { color:var(--warning); }

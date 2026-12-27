@@ -4,12 +4,12 @@ The CRM has its own sidebar section. The active workspace still determines acces
 
 ## Try the journey
 
-1. Sign in to the local portal and choose **Northstar Demo → CRM → Team Today**. Use fictional details. This workspace uses hosted data and saved entries persist.
+1. Sign in to the local portal and choose **Northstar Demo → CRM → Today**. Use fictional details. This workspace uses hosted data and saved entries persist.
 2. Choose **New lead**, enter the contact, source and interest, and check the owner, group and pipeline. The record opens after creation.
 3. Log a call outcome and schedule a follow-up. **Call** opens the device dialer and **Open WhatsApp** hands off to the agent’s app. Opening a link records no successful contact. Enter the actual outcome separately.
 4. Check **Follow-ups** and **Calendar**. Schedule a meeting from a record, mark attendance and enter the required feedback under **Meetings**. A scheduled task can remain actionable after closing the inquiry.
 5. On **Leads**, choose **Board**, then drag a card or use **Move to** and **Move**. Complete required fields and use **Progress** to qualify, submit for review, hand off or record a sale according to the pipeline.
-6. Review **Customers**, open the timeline and start a new inquiry for the same person. Check **Sales reports** for inquiry totals and permitted revenue by pipeline and currency.
+6. Review **Customers**, open the timeline and start a new inquiry for the same person. Check **Report** for inquiry totals and permitted revenue by pipeline and currency.
 
 ## Page map
 
@@ -17,12 +17,12 @@ All paths below follow `/w/{workspace}/crm/`. The old CRM root redirects to the 
 
 | Section | Pages and paths |
 | --- | --- |
-| CRM | Team Today · `team-today`, Today · `today`, Leads · `leads` (list, `?as=board` and `?state=deleted`), Customers · `customers` |
-| CRM | Calendar · `calendar`, Follow-ups · `follow-ups`, Meetings · `meetings`, Sales reports · `reports` |
+| CRM | Today · `today`, Leads · `leads` (list, `?as=board` and `?state=deleted`), Customers · `customers` |
+| CRM | Calendar · `calendar` (`?as=meetings`), Targets · `targets`, Report · `reports` |
 | CRM settings | Teams · `teams`, CRM access · `access`, CRM roles · `roles`, Change history · `history` |
 | CRM settings | Profile fields · `fields`, Pipeline settings · `pipeline-settings`, Call settings · `call-settings`, Meeting feedback · `meeting-feedback` |
 
-Today shows personal assignments. Team Today shows the authorized team or workspace. Leads lists all inquiries within the viewer’s scope, as a list or a board. Deleted leads are the **Deleted** choice of its Status filter, for people who may delete or restore. The old `pipeline` and `deleted` addresses redirect there. A lead can have a rating and up to 20 tags. The Rating and Tags filters find leads with any of the chosen values. Search inside a CRM page filters visible records. Portal search finds permitted feature pages. Record actions and history access are checked by the database.
+Today shows the leads a role can see: a person's own, a team's or the whole workspace. Marketing and Management get the totals of this month instead. The old `team-today`, `follow-ups` and `meetings` addresses redirect to Today and the calendar. Leads lists all inquiries within the viewer’s scope, as a list or a board. Deleted leads are the **Deleted** choice of its Status filter, for people who may delete or restore. The old `pipeline` and `deleted` addresses redirect there. A lead can have a rating and up to 20 tags. The Rating and Tags filters find leads with any of the chosen values. Search inside a CRM page filters visible records. Portal search finds permitted feature pages. Record actions and history access are checked by the database.
 
 ## Administration
 

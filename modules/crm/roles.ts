@@ -1,11 +1,11 @@
 const destinations = {
   crm_admin: { label: 'CRM Admin', title: 'CRM settings' },
-  sales_manager: { label: 'Manager', title: 'Team Today' },
-  team_leader: { label: 'Team Leader', title: 'Team Today' },
+  sales_manager: { label: 'Manager', title: 'Today' },
+  team_leader: { label: 'Team Leader', title: 'Today' },
   telesales: { label: 'Telesales', title: 'Today' },
   sales_agent: { label: 'Sales', title: 'Today' },
-  marketing: { label: 'Marketing', title: 'Reports' },
-  management: { label: 'Management / MD', title: 'Reports' },
+  marketing: { label: 'Marketing', title: 'Today' },
+  management: { label: 'Management / MD', title: 'Today' },
 } as const
 
 export function crmLanding(code: unknown) {
@@ -56,11 +56,9 @@ export type Change =
 
 export function crmDestination(viewer: Viewer | null) {
   if (!viewer) return null
-  if (viewer.administrator) return { title:'Team Today', label:viewer.name }
+  if (viewer.administrator) return { title:'Today', label:viewer.name }
   if (viewer.builtin) return crmLanding(viewer.code)
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(viewer.code)) return null
-  const title = viewer.scope === 'assigned' ? 'Today'
-    : viewer.scope === 'team' || viewer.scope === 'workspace' ? 'Team Today'
-    : viewer.permissions.includes('reports') ? 'Reports' : 'CRM'
+  const title = viewer.scope !== 'none' || viewer.permissions.includes('reports') ? 'Today' : 'CRM'
   return { title, label: viewer.name }
 }

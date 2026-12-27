@@ -1,5 +1,6 @@
 import { DataTable, TablePanel, type Column } from '@/components/data-table'
 import { Empty } from '@/components/fields'
+import { dayText } from '@/lib/portal-time'
 import type { TableState } from '@/lib/table-state'
 import { stateLabels } from './filters'
 import type { Lead } from './journey'
@@ -12,7 +13,6 @@ type Customer={id:string;inquiries:Lead[]}
 export function CustomersList({wid,leads,total,table,zone,owner,open}:{
   wid:string;leads:Lead[];total:number;table:TableState;zone:string;owner:(lead:Lead)=>string;open:(id:string)=>void
 }) {
-  const day=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:zone})
   const people=new Map<string,Lead[]>()
   for (const lead of leads) if (lead.person) people.set(lead.person,[...(people.get(lead.person) ?? []),lead])
   const rows=[...people].map(([id,inquiries])=>({id,inquiries}))
@@ -25,7 +25,7 @@ export function CustomersList({wid,leads,total,table,zone,owner,open}:{
     {label:'Owner',cell:({inquiries})=><bdi>{[...new Set(inquiries.map(owner))].join(', ')}</bdi>},
     {label:'Customer since',cell:({inquiries})=>{
       const since=inquiries.flatMap(lead=>lead.customerSince ?? []).sort()[0]
-      return since ? day.format(new Date(since)) : '—'
+      return since ? dayText(since,zone) : '—'
     }},
   ]
   return <TablePanel fill label="Customers">

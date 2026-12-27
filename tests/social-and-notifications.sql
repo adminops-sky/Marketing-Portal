@@ -47,7 +47,7 @@ begin
   perform set_config('request.jwt.claim.sub',boss::text,true);
   insert into private.crm_tasks(workspace_id,lead_id,kind,due) values(w,lead,'meeting',meeting) returning id into task;
   update private.crm_tasks set due=due+interval '1 day' where id=task;
-  insert into private.crm_targets(workspace_id,month,measure,owner,amount) values(w,date_trunc('month',now())::date,'won',rep,5);
+  insert into private.crm_targets(workspace_id,starts_on,measure,owner,amount) values(w,date_trunc('month',now())::date,'won',rep,5);
   perform set_config('request.jwt.claim.sub',rep::text,true);
   feed:=public.portal_notification_feed('history',null,'all','crm',null,null)->'items';
   if (select count(*) from jsonb_array_elements(feed) e where e->>'action' like 'meeting%')<>1

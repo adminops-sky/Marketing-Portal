@@ -1,5 +1,5 @@
 import type { Filter } from './filters'
-import type { ReportData } from './report-data'
+import type { ReportData, WorkRow } from './report-data'
 
 export const features={
   search:'Smart search', summary:'Lead summary', qualification:'Qualification review',
@@ -13,7 +13,7 @@ export type Settings={policy:Policy;used:number;reserved:number;revision:string}
 export type Facts={
   interest?:string;source?:string;closed?:string;attempted?:boolean;connected?:boolean;stage?:string;pipeline?:string;method?:string
   activity?:{kind:string;at:string}[];eligible?:boolean;missing?:string[];matches?:{id:string;interest:string}[]
-  campaigns?:Omit<ReportData['rows'][number],'revenue'>[];agents?:ReportData['agents']
+  campaigns?:Omit<ReportData['rows'][number],'revenue'>[];agents?:Pick<WorkRow,'label'|'open'|'overdue'>[]
 }
 export type Run={run:string;external:boolean;reserve:number;data:Facts}
 export function needsLead(f:Feature) {return !['search','manager','campaign'].includes(f)}

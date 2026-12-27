@@ -1,0 +1,29 @@
+.steps { display:grid; gap:.9rem; padding:1rem; border-block-start:1px solid var(--line); }
+.steps li { display:grid; grid-template-columns:5.5rem minmax(0,1fr) auto; align-items:center; gap:.2rem .9rem; font-size:.84rem; }
+.steps strong { font-size:1.1rem; font-weight:600; font-variant-numeric:tabular-nums; text-align:end; min-width:3ch; }
+.steps small { grid-column:2/-1; color:var(--muted-text); }
+.bar { height:.7rem; background:var(--canvas); }
+.bar > span { display:block; height:100%; min-width:2px; background:var(--primary); }
+.bar[data-ended] > span { background:var(--muted-text); }
+.figures { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap:1rem; padding:1rem; border-block-start:1px solid var(--line); }
+.figures dt { font-size:.8rem; color:var(--muted-text); }
+.figures dd { font-family:var(--font-heading); font-size:1.35rem; font-weight:600; line-height:1.25; font-variant-numeric:tabular-nums; }
+.figures dd + dd { font-family:inherit; font-size:.76rem; font-weight:400; color:var(--muted-text); }
+.reasons { display:grid; gap:.45rem; padding:1rem; border-block-start:1px solid var(--line); font-size:.84rem; }
+.reasons li { display:flex; justify-content:space-between; gap:1rem; }
+.pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:1rem; align-items:start; }
+.count { text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:4px; }
+.count:hover { text-decoration-color:currentColor; }
+
+/* Saved as a PDF: only the report, on white, with nothing cut off by a scroll area. */
+@media print {
+  .tools { display:none !important; }
+  :global(html):has(.page) { color-scheme:light; }
+  :global(body):has(.page) :global(:is([data-slot="sidebar"],.topbar,.skip-link,[data-sonner-toaster],.workflow-fold)) { display:none !important; }
+  :global(body):has(.page) :global(:is(.portal-shell,.shell-main,.workspace-scroll,.workspace-content,.portal-scroll)) { display:block; height:auto !important; min-height:0 !important; max-height:none !important; padding-block:0 !important; overflow:visible !important; }
+  .page { zoom:.75; }
+  .page :is(section,li,tr) { break-inside:avoid; }
+  .page table { min-width:0 !important; font-size:.72rem; }
+  .page :is(th,td) { min-inline-size:0 !important; padding-inline:.4rem !important; overflow-wrap:break-word; }
+  @page { size:A4; margin:12mm; }
+}

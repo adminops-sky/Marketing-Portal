@@ -16,6 +16,9 @@ const config: NextConfig = {
   // The board and the deleted leads are views of the leads list. Links and bookmarks to their old pages keep their filters.
   async redirects() {
     return [
+      { source:'/w/:workspace/crm/team-today', destination:'/w/:workspace/crm/today', permanent:false },
+      { source:'/w/:workspace/crm/follow-ups', destination:'/w/:workspace/crm/today?view=followups', permanent:false },
+      { source:'/w/:workspace/crm/meetings', destination:'/w/:workspace/crm/calendar?as=meetings', permanent:false },
       { source:'/w/:workspace/crm/pipeline', destination:'/w/:workspace/crm/leads?as=board', permanent:false },
       { source:'/w/:workspace/crm/approvals', destination:'/w/:workspace/crm/needs-review?by=assignments', permanent:false },
       { source:'/w/:workspace/crm/duplicates', destination:'/w/:workspace/crm/needs-review?by=repeats', permanent:false },

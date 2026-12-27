@@ -9,6 +9,7 @@ import { RecordActions, RecordForm, RecordLink, useLeave } from '@/modules/works
 import { deadlineLabels, nextAction } from './agenda'
 import { CrmSummary } from './disclosure'
 import { deadlines, displayTime, editable, movable, moveBlock, type Desk, type Lead, type Reminder, type Save } from './journey'
+import { RiskBadge } from './risk-badge'
 import { RatingPicker, TagMenu, TagNames } from './labels'
 import { Meeting } from './meeting'
 import { PhoneNumber } from './phone-number'
@@ -92,6 +93,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
       {edit ? <TagMenu className={r.tags} tags={desk.listing.tags ?? []} value={tags} create={can('edit_team')} title={'Tags for '+name} label={(tags.join(', ') || 'No tags')+'. Change the tags of '+name}
         save={change=>save({kind:'tags',id:lead.id,...change})}>{tags.length ? <TagNames tags={tags}/> : <><Tag size={13} aria-hidden/>Add tags</>}</TagMenu>
         : tags.length>0 && <span className={r.tags}><TagNames tags={tags}/></span>}
+      {lead.risk && <RiskBadge risk={lead.risk} now={now}/>}
     </div>
     {!lead.closed && <button type="button" className={r.nextStep} data-late={late || undefined} data-none={next.dueAt==null || undefined} onClick={()=>setTab(next.dueAt==null ? (lead.review ? 'Details' : 'Activity') : Object.values(deadlineLabels).includes(next.label!) ? 'Activity' : 'Tasks')}>
       <span><small>Next step</small><strong>{next.dueAt!=null ? next.label : lead.pending || lead.review ? next.label : 'Nothing planned'}</strong></span>

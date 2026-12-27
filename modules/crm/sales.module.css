@@ -133,7 +133,6 @@
 .today,.side { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:1rem; min-width:0; }
 .side { container-type:inline-size; }
 .side:empty { display:none; }
-@container (max-width:34rem) { .side :global(.metrics) { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (min-width:48rem) and (min-height:38rem) {
   :global(.workspace-content) > .desk:has(> .today) { display:flex; flex-direction:column; flex:0 1 auto; min-block-size:0; }
   .desk:has(> .today) > * { flex:none; }
@@ -149,6 +148,12 @@
     .side::after { content:none; }
   }
 }
+.people { width:100%; font-size:.82rem; border-block-start:1px solid var(--line); }
+.people :is(th,td) { padding:.55rem .75rem; text-align:end; font-variant-numeric:tabular-nums; }
+.people :is(th:first-child) { text-align:start; padding-inline-start:1rem; }
+.people thead th { font-size:.74rem; font-weight:500; color:var(--muted-text); vertical-align:bottom; }
+.people tbody tr { border-block-start:1px solid var(--line); }
+.people tbody th { font-weight:500; overflow-wrap:anywhere; }
 .report { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; }
 .report label { display:grid; gap:.3rem; font-size:.78rem; color:var(--muted-text); }
 .report select { min-width:9.5rem; }

@@ -149,7 +149,7 @@ declare s record; l record; c text; answer text; asked int; answered int; record
 begin
   for s in select x.*,pg_temp.space(ws) wid from sees x order by 1,2 loop
     asked:=0; answered:=0;
-    for c in select format('public.crm_find(%L,%L,''{}'',0)',s.wid,x) from unnest(array['crmLeads','crmToday','crmTeamToday','crmCustomers','crmPipeline','crmCalendar','crmFollowUps','crmMeetings','crmDeals']) x
+    for c in select format('public.crm_find(%L,%L,''{}'',0)',s.wid,x) from unnest(array['crmLeads','crmToday','crmCustomers','crmPipeline','crmCalendar','crmDeals']) x
       union all select format('public.crm_record(%L,%L,%L)',s.wid,l2.id,x) from leads l2,unnest(array['read','search','export','edit','ai','whatsapp','assign','approve','delete','fields_edit','notification','background']) x
       union all select format('public.crm_recycle(%L,%L)',s.wid,x) from unnest(array['{"kind":"active","size":100}','{"kind":"deleted"}']) x
       union all select format('public.crm_intake(%L,%L)',s.wid,jsonb_build_object('kind','data','page',x)) from unnest(array['summary','crmRouting','crmApprovals','crmDuplicates','crmNeedsReview','crmImports','crmBatches','crmSources','crmMatching']) x
@@ -162,7 +162,7 @@ begin
         if position(ltrim(l.phone,'+') in regexp_replace(answer,'[ ()-]','','g'))>0 then raise exception '% got the number of lead % from %',s.person,l.name,c; end if;
       end loop;
     end loop;
-    if s.exports and answered<40 then raise exception '% got only % of % answers',s.person,answered,asked; end if;
+    if s.exports and answered<38 then raise exception '% got only % of % answers',s.person,answered,asked; end if;
   end loop;
   if pg_temp.ask('sales',format('public.crm_record(%L,%L,''read'')',wid,pg_temp.lead('one')))#>>'{contact,phone}' is distinct from '+201011111111' then raise exception 'The owner lost the number'; end if;
   record:=pg_temp.ask('manager',format('public.crm_record(%L,%L,''read'')',wid,pg_temp.lead('one')))->'contact';

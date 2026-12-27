@@ -2,7 +2,16 @@ import Link from 'next/link'
 import { LoadFailure } from '@/components/load-failure'
 import { requireWorkspace } from '@/modules/workspace/session'
 import type { Filter } from './filters'
+import { pagesFor } from './pages'
+import { breakdowns } from './report-data'
+import { DealsPanel, listLink, ResultsTable, StepsPanel, type Lists } from './report-parts'
+import { ReportTotals } from './report-totals'
 import { ReportView } from './report-view'
+import type { Viewer } from './roles'
+import { sources } from './social-types'
+import { TargetProgress } from './targets'
+import r from './report.module.css'
+import s from './sales.module.css'
 
 async function readReport(wid:string,filter:Filter,download=false) {
   const {db}=await requireWorkspace(wid)
@@ -10,17 +19,59 @@ async function readReport(wid:string,filter:Filter,download=false) {
   return db.rpc('crm_report',{wid,filter:{...filter,period:filter.period==='all' ? undefined : filter.period},download})
 }
 
-export async function SalesReports({wid,filter}:{wid:string;filter:Filter}) {
-  const {period='last30',by,team,source,pipeline}=filter
+const openLists=(wid:string,viewer:Viewer):Lists=>({root:'/w/'+wid,leads:viewer.scope!=='none',deals:pagesFor(viewer).includes('crmDeals')})
+
+export async function SalesReports({wid,viewer,filter}:{wid:string;viewer:Viewer;filter:Filter}) {
+  const {period='last30',team,source,pipeline}=filter
+  const by=filter.by && Object.hasOwn(breakdowns,filter.by) ? filter.by : 'campaign'
   const chosen={period,by,team,source,pipeline}
   async function download() {
     'use server'
     const {data,error}=await readReport(wid,chosen,true)
     return error?.code==='PT429' ? 'Too many exports. Wait a minute and try again.' : data
   }
-  const {data,error}=await readReport(wid,chosen)
+  const {db}=await requireWorkspace(wid)
+  const [{data,error},targets]=await Promise.all([readReport(wid,chosen),db.rpc('crm_targets',{wid,cmd:{kind:'data'}})])
   if (error?.code==='23514' && Object.keys(filter).length) return <div className="panel grid gap-2 p-4" role="alert"><p>One of these filters is not valid.</p>
     <Link className="quiet-link" href={'/w/'+wid+'/crm/reports'}>Clear filters</Link></div>
-  if (error || !data) return <LoadFailure what="Reports" from="CRM reports" error={error}/>
-  return <ReportView data={data} filter={chosen} path={'/w/'+wid+'/crm/reports'} download={download}/>
+  if (error || !data) return <LoadFailure what="Report" from="CRM reports" error={error}/>
+  return <><ReportView data={data} targets={targets.data ?? undefined} filter={chosen} lists={openLists(wid,viewer)} path={'/w/'+wid+'/crm/reports'} download={download}/>
+    {targets.error && <LoadFailure what="Targets" from="CRM reports" error={targets.error}/>}</>
+}
+
+const month:Filter={period:'month',by:'campaign'}
+
+/** Today of a role that reads totals: this month so far. */
+export async function MonthTotals({wid,viewer}:{wid:string;viewer:Viewer}) {
+  const {db}=await requireWorkspace(wid)
+  const [{data,error},targets]=await Promise.all([readReport(wid,month),db.rpc('crm_targets',{wid,cmd:{kind:'data'}})])
+  if (error || !data) return <LoadFailure what="This month" from="CRM today" error={error}/>
+  const link=listLink(openLists(wid,viewer),month)
+  return <section className={s.desk}>
+    <ReportTotals data={data} link={link}/>
+    <div className={r.pair}><StepsPanel {...{data,link}}/><DealsPanel {...{data,link}}/></div>
+    <ResultsTable data={data}/>
+    {targets.error || !targets.data ? <LoadFailure what="Targets" from="CRM today" error={targets.error}/> : <TargetProgress wid={wid} data={targets.data} team/>}
+  </section>
+}
+
+/** Beside the leads of Today, for someone who answers for revenue. */
+export async function MonthPanels({wid,viewer}:{wid:string;viewer:Viewer}) {
+  const {data,error}=await readReport(wid,month)
+  if (error || !data) return <LoadFailure what="This month" from="CRM today" error={error}/>
+  const link=listLink(openLists(wid,viewer),month)
+  return <><StepsPanel {...{data,link}} title="This month, from new to won"/><DealsPanel {...{data,link}}/></>
+}
+
+/** Social sources whose forms could not become leads. */
+export async function FailedSources({wid}:{wid:string}) {
+  const {db}=await requireWorkspace(wid)
+  const {data,error}=await db.rpc('crm_social',{wid,cmd:{kind:'data'}})
+  if (error) return <LoadFailure what="Social sources" from="CRM today" error={error}/>
+  const failed=data?.channels?.filter(channel=>channel.failure) ?? []
+  return failed.length>0 && <section className="panel" role="alert">
+    <header className="panel-header"><div><h2>Sources with a problem</h2><p>Some forms from here did not become leads.</p></div>
+      <Link className="quiet-link text-sm" href={'/w/'+wid+'/crm/needs-review?by=forms'}>Review and retry</Link></header>
+    <ul className={r.reasons}>{failed.map(({channel,account,label,failure})=><li key={channel+account}><span>{sources[channel]}{label && <>, <bdi>{label}</bdi></>}</span><bdi>{failure}</bdi></li>)}</ul>
+  </section>
 }

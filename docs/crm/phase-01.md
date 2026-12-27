@@ -19,8 +19,8 @@ Phase 01 implements the landing decision. The following permission targets guide
 | CRM role | Landing | Intended visibility and actions |
 | --- | --- | --- |
 | CRM Admin | CRM settings | Manage roles, sources, settings and AI budgets. Require a separate permission for customer data. |
-| Sales Manager | Team Today | Managed teams, workload, assignment, transfers and designated approvals. |
-| Team Leader | Team Today | Own team, follow-ups and in-team reassignments. Only designated approvers can resolve conflicts. |
+| Sales Manager | Today | Managed teams, workload, assignment, transfers and designated approvals. |
+| Team Leader | Today | Own team, follow-ups and in-team reassignments. Only designated approvers can resolve conflicts. |
 | Sales Agent | Today | Assigned leads by default, permitted contact history, outcomes, meetings and next steps. |
 | Marketing | Reports | Campaign totals and quality. No customer details by default. |
 | Management / MD | Reports | Company totals, sales and revenue by currency. No customer details by default. |

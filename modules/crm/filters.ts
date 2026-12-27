@@ -1,4 +1,5 @@
 import { pageSizes } from '../../lib/page-size.ts'
+import { dayText } from '../../lib/portal-time.ts'
 
 // Filters live in the address, so a list can be bookmarked, shared or saved. crm_find checks every value again.
 export const dateRanges = {
@@ -6,23 +7,23 @@ export const dateRanges = {
   meeting:'Meeting Date Range', feedback:'Meeting Feedbacks Date Range', sourced:'Source Date Range',
 } as const
 export const dealRanges = { qualified:'Qualified', expected:'Expected close', closed:'Closed' } as const
-const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet','period','by','sort',
+const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','on','quiet','period','by','sort',
   'interest','previous','creator','campaign','from','due','has','size','tag','rating','sourced_by','as','deal',
   ...Object.keys(dateRanges),...Object.keys(dealRanges)] as FilterKey[]
 export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'|'sort'
-  | 'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'|'tag'|'rating'|'sourced_by'|'as'|'deal'
+  | 'on'|'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'|'tag'|'rating'|'sourced_by'|'as'|'deal'
   | keyof typeof dateRanges | keyof typeof dealRanges
 export type Filter = Partial<Record<FilterKey,string>>
 
 export const viewLabels = {
-  all:'All', new:'New today', followups:'Follow-ups', meetings:'Meetings',
+  all:'All', new:'New today', late:'Late follow-ups', followups:'Follow-ups today', meetings:'Meetings today', high:'High risk', medium:'Medium risk',
   unassigned:'Without Assignment', transfers:'Transfers', reviews:'Qualification reviews',
-  attempt:'First attempt', contact:'Successful contact', untouched:'Untouched', untouched_me:'Untouched by ME',
+  attempt:'Not called yet', contact:'Without contact', untouched:'Untouched', untouched_me:'Untouched by ME',
   no_next:'No Next Action', missing:'Missing info', whatsapp:'WhatsApp pending', attendance:'Attendance', feedback:'Feedback',
 } as const
 export type View = keyof typeof viewLabels
 export const sortLabels:Record<string,string> = {
-  '':'Newest first', oldest:'Oldest first', assigned:'Assigned recently', assigned_oldest:'Assigned longest ago',
+  '':'Newest first', oldest:'Oldest first', risk:'Highest risk first', assigned:'Assigned recently', assigned_oldest:'Assigned longest ago',
 }
 export const stateLabels:Record<string,string> = {open:'Open',won:'Won',lost:'Lost',handoff:'Handed off',deleted:'Deleted'}
 export const ratingLabels:Record<string,string> = {hot:'Hot',qualified:'Qualified',warm:'Warm',not_qualified:'Not qualified',cold:'Cold'}
@@ -34,11 +35,11 @@ export const dueLabels:Record<string,string> = {
 export const flagLabels:Record<string,string> = {
   meeting:'Has Meeting', no_meeting:'Has No Meeting', deals:'Has Deals', no_deals:'Has No Deals',
   meeting_scheduled:'Has Scheduled Meeting', meeting_done:'Has Done Meeting', meeting_canceled:'Has Canceled Meeting',
-  late:'Has Late ToDos', whatsapp:'With Whatsapp Message', no_whatsapp:'No Whatsapp Message', unanswered:'Never Answered',
+  late:'Has Late ToDos', whatsapp:'With Whatsapp Message', no_whatsapp:'No Whatsapp Message', unanswered:'Never Answered', contacted:'Contacted', qualified:'Qualified',
 }
 
 /** Choices that say how a list is drawn, not which leads it holds. */
-export const display:readonly FilterKey[] = ['as','month','sort','size']
+export const display:readonly FilterKey[] = ['as','month','on','sort','size']
 
 /** Why a short number may find nothing: only your own leads can be found by part of their number. */
 export const shortNumber=(term='')=>/^[+\d ()-]*\d[+\d ()-]*$/.test(term) && term.replace(/\D/g,'').length<9
@@ -49,7 +50,7 @@ export function readFilter(query:Record<string,string|string[]|undefined>):Filte
     const value=query[key]
     if (key==='view' && !Object.hasOwn(viewLabels,String(value))) return []
     if (key==='size' && !pageSizes.some(size=>String(size)===value)) return []
-    if (key==='as' && value!=='board') return []
+    if (key==='as' && value!=='board' && value!=='meetings') return []
     // shortcut: a choice of many long tags is cut at 200 characters, like every value. Send tag ids if teams need more.
     return typeof value==='string' && value.trim() ? [[key,value.trim().slice(0,200)]] : []
   }))
@@ -77,10 +78,9 @@ export const periods:Record<string,string> = {
   lastmonth:'Last month', year:'This year', next7:'Next 7 days',
 }
 
-const day=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
 function date(value:string) {
   const at=Date.parse(value)
-  return Number.isNaN(at) ? value : day.format(at)
+  return Number.isNaN(at) ? value : dayText(at,'UTC')
 }
 export function describeRange(value:string) {
   if (Object.hasOwn(periods,value)) return periods[value].toLowerCase()

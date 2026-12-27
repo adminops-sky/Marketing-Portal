@@ -9,6 +9,7 @@ import { ListRows, TablePanel } from '@/components/data-table'
 import { Pagination } from '@/components/pagination'
 import { FilterForm } from '@/components/filter-form'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { dayText } from '@/lib/portal-time'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { changeLeadState, changeLeadStates } from './actions'
 import { useActionError } from './feedback'
@@ -60,7 +61,6 @@ function RestoreLead({wid,row}:{wid:string;row:Entry}) {
   </div>
 }
 
-const date=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})
 export const recoveryPick=(row:Entry)=>({id:row.id,name:(row.name || row.source)+' · '+row.id.slice(0,8),version:row.deletedAt ?? undefined})
 export const restoreAction=(wid:string)=>({label:'Restore',done:'restored',run:changeLeadStates.bind(null,wid,true)})
 
@@ -72,7 +72,7 @@ export function RecoveryRow({wid,row}:{wid:string;row:Entry}) {
       <small>{row.source}{row.name && row.interest && ' · '+row.interest}</small>
       <small>Ref {row.id.slice(0,8)}{row.closed && ' · '+row.closed}</small></div>
     <div><small>Owner</small>{row.owner || 'No owner listed'}<small>{row.team}</small></div>
-    <div className="text-sm">{row.deletedAt?'Deleted':'Received'}<small>{date.format(new Date(row.deletedAt || row.receivedAt))}</small>
+    <div className="text-sm">{row.deletedAt?'Deleted':'Received'}<small>{dayText(row.deletedAt || row.receivedAt,'UTC',{time:true})}</small>
       {row.deletedBy && <small>By {row.deletedBy}</small>}</div>
     {row.deletedAt ? <RestoreLead wid={wid} row={row}/> :
       <DeleteLead wid={wid} id={row.id} name={row.source+' · '+row.id.slice(0,8)} interest={row.interest}/>}

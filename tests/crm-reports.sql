@@ -75,9 +75,17 @@ begin
     exception when insufficient_privilege then null; end;
   begin perform public.crm_reports(other); raise exception 'wrong workspace';
     exception when insufficient_privilege then null; end;
+  -- Sales read the numbers of their own leads, and here they own none. A role without reports is refused.
   perform set_config('request.jwt.claim.sub',ahmed::text,true);
+  if public.crm_reports(w)#>>'{totals,inquiries}'<>'0' then raise exception 'own report'; end if;
+  reset role;
+  update public.crm_workspace_access set role_code='crm_admin' where workspace_id=w and user_id=ahmed;
+  set local role authenticated;
   begin perform public.crm_reports(w); raise exception 'no reports';
     exception when insufficient_privilege then null; end;
+  reset role;
+  update public.crm_workspace_access set role_code='sales_agent' where workspace_id=w and user_id=ahmed;
+  set local role authenticated;
   perform set_config('request.jwt.claim.sub',boss::text,true);
   lead:=(public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','create','name','Second',
     'phone','+201000000001','interest','Two','owner',ahmed,'team','East','source','Meta','campaign','April')) ->>'id')::uuid;

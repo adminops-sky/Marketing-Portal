@@ -3,10 +3,11 @@ const zone = 'Africa/Cairo'
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: zone })
 const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: zone })
-const localClock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+const wallClock = (timeZone: string) => new Intl.DateTimeFormat('en-GB', {
+  timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
+const localClock = wallClock(zone)
 
 export function formatPortalTime(value: string | Date) {
   // ICU versions disagree on the date/time separator and AM/PM spacing.
@@ -21,7 +22,14 @@ export function formatPortalDate(value: string, short = false) {
   return (short ? shortDate : date).format(new Date(value))
 }
 
-export function portalWallTime(value: string | Date) {
-  const parts = Object.fromEntries(localClock.formatToParts(new Date(value)).map(part => [part.type, part.value]))
+/** "9 Sep 2026", or "9 Sep 2026, 14:05" with the time. Use it for every short date: browsers disagree on "Sept" and "at 14:05". */
+export function dayText(value: string | number | Date, timeZone: string, { year = true, time = false } = {}) {
+  if (Number.isNaN(new Date(value).getTime())) return '—'
+  const wall = portalWallTime(value, timeZone), [y, month, day] = wall.day.split('-')
+  return `${Number(day)} ${months[Number(month) - 1]}${year ? ' ' + y : ''}${time ? ', ' + wall.time : ''}`
+}
+
+export function portalWallTime(value: string | number | Date, timeZone = zone) {
+  const parts = Object.fromEntries((timeZone === zone ? localClock : wallClock(timeZone)).formatToParts(new Date(value)).map(part => [part.type, part.value]))
   return { day: parts.year + '-' + parts.month + '-' + parts.day, time: parts.hour + ':' + parts.minute, seconds: parts.second }
 }

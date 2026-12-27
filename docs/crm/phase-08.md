@@ -2,7 +2,7 @@
 
 ## Review Geely Group
 
-Open **CRM → Team Today**. Select 7 or 30 days. The donut counts inquiries by source. Its center equals the Inquiries total above the line chart. Qualifications and handoffs use their own event dates, including milestones on older inquiries. Dates use the workspace time zone. Use the measure buttons and Daily counts for exact values. Empty periods show a message. Curves fall back to monotone or straight segments where natural interpolation would invent peaks.
+Open **CRM → Report** and break it down by source. Its rows add up to the Inquiries total above. Qualified leads and handoffs use their own event dates, including milestones on older inquiries. Dates use the workspace time zone. Use the measure buttons and Daily counts for exact values. Empty periods show a message. Curves fall back to monotone or straight segments where natural interpolation would invent peaks.
 
 After hosted migrations `20261222072202`, `20261222072227` and `20261222080255`, the authenticated Geely Group read matched the prior desk. There were 25 inquiries, 11 qualifications, 6 handoffs and 4 wins. The assistant remained in local mode. No provider account was connected.
 

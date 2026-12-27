@@ -36,7 +36,7 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
   const [open,setOpen]=useState(false)
   const [pending,start]=useTransition()
   const [error,setError]=useActionError()
-  const today=page==='crmToday' || page==='crmTeamToday'
+  const today=page==='crmToday'
   // Databases without migration 20261226170000 send no interests and reject the filters it added, so those stay hidden.
   const extended=!!listing.interests
   const past=extended && history
@@ -88,8 +88,8 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
           <Link key={id} prefetch={false} scroll={false} aria-current={(filter.owner ?? '')===id ? 'true' : undefined}
             href={path+filterQuery({...filter,owner:id})}>{label}</Link>)}
       </div>}
-      {today && listing.teams.length>1 && <FormSelect hideLabel label="Filter by group" className={s.inlineSelect} value={filter.team ?? ''} disabled={pending}
-        onValueChange={team=>go({...filter,team})} options={[{value:'',label:'All groups'},...listing.teams.map(option)]}/>}
+      {today && listing.teams.length>1 && <FormSelect hideLabel label="Filter by team" className={s.inlineSelect} value={filter.team ?? ''} disabled={pending}
+        onValueChange={team=>go({...filter,team})} options={[{value:'',label:'All teams'},...listing.teams.map(option)]}/>}
       {(deals || leads && filter.state!=='deleted') && <div className="segmented" role="group" aria-label="Show as">
         {([['','List',List],['board','Board',Columns3]] as const).map(([id,label,Icon])=>
           <Link key={id} className="gap-1.5" prefetch={false} scroll={false} aria-current={(filter.as ?? '')===id ? 'true' : undefined}

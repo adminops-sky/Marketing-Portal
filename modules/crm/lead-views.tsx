@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { CalendarCheck, ChevronDown, PhoneCall, Sparkles, UserPlus, type LucideIcon } from 'lucide-react'
+import { AlarmClock, CalendarCheck, ChevronDown, PhoneCall, PhoneOff, Sparkles, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react'
 import { PendingLink } from '@/components/pending-link'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuLink, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { filterQuery, viewLabels, type Filter, type View } from './filters'
@@ -9,7 +9,7 @@ import s from './sales.module.css'
 
 type Props = {path:string;listing:Desk['listing'];views:readonly View[]}
 const count=new Intl.NumberFormat('en-GB')
-const icons:Partial<Record<View,LucideIcon>>={new:Sparkles,followups:PhoneCall,meetings:CalendarCheck,unassigned:UserPlus}
+const icons:Partial<Record<View,LucideIcon>>={late:AlarmClock,followups:PhoneCall,attempt:Sparkles,meetings:CalendarCheck,high:TriangleAlert,unassigned:UserPlus,contact:PhoneOff}
 
 function viewHref(path:string,filter:Filter,view:View) {
   return path+filterQuery({...filter,view:view==='all' ? undefined : view})
