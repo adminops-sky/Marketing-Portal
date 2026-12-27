@@ -19,10 +19,11 @@ begin
     from unnest(ids) with ordinality x(id,n);
   insert into private.crm_people(workspace_id,id,name,phone) select w,id,'Person '||n,'+2010000000'||n from unnest(ids) with ordinality x(id,n);
   insert into private.crm_details(workspace_id,lead_id,customer_id) select w,id,id from unnest(ids) id;
-  insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,assigned_at,attempt,connected,deal) values
-    (w,one,one,'sales','working',now(),now(),now(),'{"value":500,"currency":"EGP"}'),
-    (w,two,two,'sales','no-answer',now(),now(),null,'{"reason":"Budget"}'),
-    (w,three,three,'sales','new',now(),null,null,null);
+  insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,assigned_at,attempt,connected) values
+    (w,one,one,'sales','working',now(),now(),now()),
+    (w,two,two,'sales','no-answer',now(),now(),null),
+    (w,three,three,'sales','new',now(),null,null);
+  insert into private.crm_deals(workspace_id,lead_id,name,amount,currency) values(w,one,'Villa',500,'EGP');
   insert into private.crm_activity(workspace_id,lead_id,author_id,kind,occurred_at,event) values
     (w,one,boss,'create',now()-interval '90 days','{"campaign":"Spring Launch"}'),
     (w,one,ann,'move',now(),'{"stage":"Follow Up","from":"Cold Call"}'),
@@ -69,6 +70,8 @@ begin
     "values":{"first-name":"Nour","has-whatsapp":true,"rating":"Hot","city":"Cairo"}}')->>'id')::uuid;
   if public.crm_record(w,made,'read')->'fields'<>'{"first-name":"Nour","has-whatsapp":true,"rating":"Hot","city":"Cairo"}' then
     raise exception 'Lead fields %',public.crm_record(w,made,'read')->'fields'; end if;
+  if public.crm_record(w,made,'read')->>'rating' is distinct from 'hot' or public.crm_find(w,'crmLeads','{"rating":"hot"}',0)#>'{listing,order}' is distinct from jsonb_build_array(made) then
+    raise exception 'The rating of a new lead is missing'; end if;
   begin perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','profile','id',made,'values','{"rating":"Boiling"}'::jsonb));
     raise exception 'Unknown rating accepted'; exception when check_violation then null; end;
 

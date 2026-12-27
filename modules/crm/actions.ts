@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation'
 import { eachRecord, type BulkRow } from '@/lib/bulk'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { crmAccess, tooMany } from './access'
+import { openStages } from './deal-stages'
 import { leadChanged } from './journey'
 import { canRecycle } from './pages'
 import type { Change } from './roles'
@@ -52,6 +53,20 @@ export async function saveJourneys(wid:string, cmd:import('./journey').Command, 
   const why:Record<string,string>={}
   const result=await eachRecord(rows,async({id})=>{
     const {error}=await db.rpc('crm_command',{wid,token:crypto.randomUUID(),cmd:{...cmd,id}})
+    if (error) why[error.code] ??= journeyError(error)
+    return error?.code
+  },why)
+  revalidatePath('/w/' + wid, 'layout')
+  return result
+}
+
+/** Moves deals to an open stage. `leads` holds the lead of each deal. Winning and losing need an answer, so they happen on the deal itself. */
+export async function moveDeals(wid:string,leads:Record<string,string>,rows:BulkRow[],stage:string) {
+  if (!openStages.some(item=>item.id===stage)) notFound()
+  const {db}=await requireWorkspace(wid)
+  const why:Record<string,string>={}
+  const result=await eachRecord(rows,async({id})=>{
+    const {error}=await db.rpc('crm_command',{wid,token:crypto.randomUUID(),cmd:{kind:'deal',id:leads[id],deal:id,stage}})
     if (error) why[error.code] ??= journeyError(error)
     return error?.code
   },why)

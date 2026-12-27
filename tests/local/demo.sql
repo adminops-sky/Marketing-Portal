@@ -28,16 +28,23 @@ insert into private.crm_people(workspace_id,id,name,phone,customer_since)
     (array['Adel','Farid','Samir','Hamdy','Zaki','Nabil','Fouad'])[1+n%7],'+2010'||lpad(n::text,8,'0'),case when stage='won' then now()-interval '3 days' end
   from demo_leads;
 insert into private.crm_details(workspace_id,lead_id,customer_id) select demo.ident('ws',1),id,id from demo_leads;
-insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,assigned_at,attempt,connected,qualified_at,closed,deal)
+insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,assigned_at,attempt,connected,qualified_at,closed)
   select demo.ident('ws',1),id,id,'sales',stage,case when owner_id is not null then received_at end,
     case when phase<>'new' then received_at+(5+n%50)*interval '1 minute' end,
     case when phase in ('working','qualified','unqualified') then received_at+(60+n%50)*interval '1 minute' end,
     case when phase='qualified' or stage='qualified-lost' then least(now(),received_at+interval '1 day') end,
-    case when stage='won' then 'won' when phase='unqualified' then 'lost' end,
-    case when stage='won' then jsonb_build_object('value',900000+n*7000,'currency','EGP','actual',least(now(),received_at+interval '5 days'))
-      when phase='unqualified' then jsonb_build_object('reason',(array['Budget','Location','Bought elsewhere','No response'])[1+n%4],'actual',least(now(),received_at+interval '3 days'))
-      when phase='qualified' then jsonb_build_object('value',700000+n*5000,'currency','EGP','expected',(now()+n%30*interval '1 day')::date::text) end
+    case when stage='won' then 'won' when phase='unqualified' then 'lost' end
   from demo_leads;
+update public.crm_lead_records l set lost_reason=(array['Budget','Location','Bought elsewhere','No response'])[1+n%4] from demo_leads d where d.id=l.id and d.phase='unqualified';
+-- Every qualified lead has a deal, and every third one has a second deal that is still open or was lost.
+insert into private.crm_deals(workspace_id,lead_id,name,amount,currency,stage,expected,closed_at,closed_by,created_at)
+  select demo.ident('ws',1),id,interest,case when stage='won' then 900000+n*7000 else 700000+n*5000 end,'EGP',case when stage='won' then 'won' else (array['new','analysis','proposal','presentation','negotiation'])[1+n%5] end,
+    case when stage<>'won' then (now()+n%30*interval '1 day')::date end,case when stage='won' then least(now(),received_at+interval '5 days') end,case when stage='won' then owner_id end,received_at
+  from demo_leads where phase='qualified';
+insert into private.crm_deals(workspace_id,lead_id,name,amount,currency,stage,expected,closed_at,closed_by,reason,created_at)
+  select demo.ident('ws',1),id,'Parking and storage',case when n%6=0 then 90000 end,case when n%6=0 then 'EGP' end,case when n%6=0 then 'lost' else 'analysis' end,null,
+    case when n%6=0 then least(now(),received_at+interval '6 days') end,case when n%6=0 then owner_id end,case when n%6=0 then 'Price is too high' end,received_at+interval '1 day'
+  from demo_leads where phase='qualified' and n%3=0;
 insert into private.crm_tasks(workspace_id,lead_id,kind,due,ends,state)
   select demo.ident('ws',1),id,case when n%3=0 then 'meeting' else 'followup' end,due,case when n%3=0 then due+interval '1 hour' end,'scheduled'
   from (select *,date_trunc('hour',now())+(n%14-4)*interval '1 day'+(n%9-3)*interval '1 hour' due from demo_leads
@@ -45,7 +52,7 @@ insert into private.crm_tasks(workspace_id,lead_id,kind,due,ends,state)
 insert into private.crm_activity_log(workspace_id,lead_id,author_id,credited_to,kind,occurred_at,field_values)
   select demo.ident('ws',1),l.id,l.owner_id,l.owner_id,k,at,case when k='call' then '{"outcome":"Interested"}' else '{}' end::jsonb
   from demo_leads l join private.crm_journeys j on j.lead_id=l.id cross join lateral (values
-    ('call',j.attempt),('qualified',j.qualified_at),('won',case when j.closed='won' then (j.deal->>'actual')::timestamptz end)) x(k,at)
+    ('call',j.attempt),('qualified',j.qualified_at),('won',(select max(d.closed_at) from private.crm_deals d where d.lead_id=l.id and d.stage='won'))) x(k,at)
   where l.owner_id is not null and at is not null;
 insert into private.crm_targets(workspace_id,month,measure,owner,team,amount,currency)
   select demo.ident('ws',1),date_trunc('month',now() at time zone 'Africa/Cairo')::date,m,o,t,a,c from (values

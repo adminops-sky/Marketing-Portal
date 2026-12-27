@@ -30,19 +30,19 @@ begin
   if r->>'stage'<>'reservation' or r->>'qualified_at'<>stamp then raise exception 'Backward move %',r; end if;
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','move','id',lead,'stage','low-budget'));
   r:=public.crm_record(w,lead,'read');
-  if r->>'closed'<>'lost' or r#>>'{deal,reason}'<>'Low Budget' then raise exception 'Not closed %',r; end if;
+  if r->>'closed'<>'lost' or r->>'lost_reason'<>'Low Budget' then raise exception 'Not closed %',r; end if;
   begin
     perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','call','id',lead,'outcome','Connected','stage','working'));
     raise exception 'Called a closed lead';
   exception when check_violation then null; end;
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','move','id',lead,'stage','re-call'));
   r:=public.crm_record(w,lead,'read');
-  if r->>'closed' is not null or r->'deal'<>'null'::jsonb then raise exception 'Not reopened %',r; end if;
+  if r->>'closed' is not null or r->>'lost_reason' is not null then raise exception 'Not reopened %',r; end if;
   begin
     perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','move','id',lead,'stage','won'));
     raise exception 'Deal closed without a value';
   exception when check_violation then null; end;
-  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','won','id',lead,'value',5,'currency','EGP'));
+  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','deal','name','Deal','stage','won','id',lead,'value',5,'currency','EGP'));
   if public.crm_record(w,lead,'read')->>'stage'<>'won' then raise exception 'Done deal'; end if;
   begin
     perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','move','id',lead,'stage','new'));
@@ -50,7 +50,7 @@ begin
   exception when check_violation then null; end;
 
   other:=(public.crm_command(w,gen_random_uuid(),'{"kind":"create","name":"Fast","phone":"+201000000009","interest":"Fast","team":"East"}')->>'id')::uuid;
-  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','won','id',other,'value',5,'currency','EGP'));
+  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','deal','name','Deal','stage','won','id',other,'value',5,'currency','EGP'));
   if public.crm_record(w,other,'read')->>'qualified_at' is null then raise exception 'Won without a qualification'; end if;
   if public.crm_find(w,'crmLeads','{"stage":"phase:qualified"}',0)#>>'{listing,total}'<>'2'
     or public.crm_find(w,'crmLeads','{"stage":"phase:qualified"}',0)#>>'{listing,views,all}'<>'2'

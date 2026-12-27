@@ -71,7 +71,7 @@ begin
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','qualify','id',first_id));
   if public.crm_record(a,first_id,'read')->>'review' is distinct from 'pending' then raise exception 'review missing'; end if;
   begin
-    perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','lost','reason','lost','id',first_id));
+    perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','move','stage','low-budget','id',first_id));
     raise exception 'pending review closed';
   exception when check_violation then null; end;
   perform set_config('request.jwt.claim.sub',peer::text,true);
@@ -104,7 +104,7 @@ begin
   if result->>'person'=person::text or jsonb_array_length(result->'timeline')<>1 then raise exception 'cross-company history'; end if;
   perform set_config('request.jwt.claim.sub',peer::text,true);
   request_id:=gen_random_uuid();
-  payload:=jsonb_build_object('kind','won','id',first_id,'value',100,'currency','EGP');
+  payload:=jsonb_build_object('kind','deal','name','Deal','stage','won','id',first_id,'value',100,'currency','EGP');
   perform public.crm_command(a,request_id,payload);
   perform public.crm_command(a,request_id,payload);
   result:=public.crm_record(a,second_id,'read');

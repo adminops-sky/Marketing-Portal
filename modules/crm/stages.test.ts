@@ -27,5 +27,7 @@ test('a move stops where the agent must add something first', () => {
   assert.equal(moveBlock({...lead,qualified_at:'2026-01-01'},config,'meeting'),undefined)
   assert.equal(moveBlock({...lead,fields:{budget:5}},config,'meeting'),undefined)
   assert.equal(moveBlock({...lead,fields:{budget:5}},{...config,method:'ai'},'meeting'),'Review')
-  assert.equal(moveBlock(lead,config,'won'),'Deal')
+  assert.equal(moveBlock(lead,config,'won'),'Deals')
+  // A pipeline that ends with a handoff has no deals, so this leads to the handoff under Details.
+  assert.equal(moveBlock(lead,{...config,pipelines:config.pipelines.map(p=>({...p,goal:'handoff' as const}))},'won'),'Review')
 })

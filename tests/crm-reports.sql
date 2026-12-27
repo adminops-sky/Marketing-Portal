@@ -39,7 +39,7 @@ begin
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','accept','id',lead));
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','transfer','id',lead,'team','East','owner',ahmed));
   perform set_config('request.jwt.claim.sub',ahmed::text,true);
-  win:=jsonb_build_object('kind','won','id',lead,'value',100000,'currency','EGP');
+  win:=jsonb_build_object('kind','deal','name','Deal','stage','won','id',lead,'value',100000,'currency','EGP');
   perform public.crm_command(w,token,win);
   perform public.crm_command(w,token,win);
   perform set_config('request.jwt.claim.sub',boss::text,true);
@@ -48,8 +48,8 @@ begin
   update public.crm_leads set received_at='2026-03-02' where workspace_id=w;
   update private.crm_activity set occurred_at=case when kind='won' then '2026-03-31 22:30+00'::timestamptz
     else '2026-03-05'::timestamptz end where workspace_id=w;
-  update private.crm_journeys set qualified_at='2026-03-05',handoff_at='2026-03-05',
-    deal=deal||'{"actual":"2026-03-31T22:30Z"}' where workspace_id=w;
+  update private.crm_journeys set qualified_at='2026-03-05',handoff_at='2026-03-05' where workspace_id=w;
+  update private.crm_deals set closed_at='2026-03-31 22:30Z' where workspace_id=w;
   insert into private.crm_tasks(workspace_id,lead_id,kind,due,state)
     select w,lead,'meeting','2026-03-04',s from unnest(array['held','cancelled','no-show']) s;
   set local role authenticated;
@@ -84,7 +84,7 @@ begin
   perform set_config('request.jwt.claim.sub',ahmed::text,true);
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','call','id',lead,'outcome','Connected'));
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','qualify','id',lead));
-  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','won','id',lead,'value',0,'currency','USD'));
+  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','deal','name','Deal','stage','won','id',lead,'value',0,'currency','USD'));
   perform set_config('request.jwt.claim.sub',boss::text,true);
   report:=public.crm_reports(w);
   if not report @> '{"campaigns":[{"label":"April","won":2,"revenue":[{"currency":"USD","amount":"0"},

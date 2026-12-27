@@ -56,7 +56,7 @@ begin
   perform set_config('request.jwt.claim.sub',pg_temp.p('agent')::text,true);
   lead:=(public.crm_command(w,gen_random_uuid(),'{"kind":"create","name":"Open","phone":"+201000000001","interest":"One","team":"East"}')->>'id')::uuid;
   won:=(public.crm_command(w,gen_random_uuid(),'{"kind":"create","name":"Won","phone":"+201000000002","interest":"Two","team":"East"}')->>'id')::uuid;
-  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','won','id',won,'value',5,'currency','EGP'));
+  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','deal','name','Deal','stage','won','id',won,'value',5,'currency','EGP'));
   perform set_config('request.jwt.claim.sub',pg_temp.p('admin')::text,true);
   perform public.remove_workspace_staff(w,pg_temp.p('agent'));
   reset role;

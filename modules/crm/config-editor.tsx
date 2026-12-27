@@ -106,8 +106,9 @@ function FieldEditor({ field, earlier, roles, published, edit }: {
         onChange={e => edit({ required: e.target.checked })} />Required</label>
     </div>
     {published && <p>To change the type or where answers are stored, archive this field and add another.</p>}
-    {['select', 'multi'].includes(field.type) &&
-      <Lines label="Choices, one per line" values={field.choices} change={choices => edit({ choices })} />}
+    {field.id === 'rating' ? <p>Choices: {field.choices?.join(', ')}. They cannot change, because the leads list uses the same rating.</p>
+      : ['select', 'multi'].includes(field.type) &&
+        <Lines label="Choices, one per line" values={field.choices} change={choices => edit({ choices })} />}
     <div className={s.grid}>
       <label>Show this field<select value={condition?.field ?? ''}
         onChange={e => edit({ when: e.target.value ? { field: e.target.value, equals: '' } : undefined })}>
@@ -351,7 +352,7 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
       </Button></div>
     </>}
     <h3>Stages</h3>
-    <p>The entry stage stays first. Entering any Qualified stage qualifies the lead, an Unqualified stage closes it, and the closed deal stage asks for the deal value.</p>
+    <p>The entry stage stays first. Entering any Qualified stage qualifies the lead, an Unqualified stage closes it, and a lead reaches the closed deal stage by winning a deal.</p>
     <div className={s.group}>
       {stages.map((stage, i) => {
         const pinned = i === 0

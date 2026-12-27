@@ -23,7 +23,7 @@ begin
   perform public.crm_targets(w,jsonb_build_object('kind','save','month',m,'measure','qualified','owner',omar,'amount',1));
   perform set_config('request.jwt.claim.sub',sara::text,true);
   perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','qualify','id',lead));
-  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','won','id',lead,'value',250,'currency','EGP'));
+  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','deal','name','Deal','stage','won','id',lead,'value',250,'currency','EGP'));
   r:=public.crm_targets(w,'{"kind":"data"}');
   -- An agent sees personal and own-group targets, and cannot change them.
   if jsonb_path_query_array(r,'$.rows[*].measure') ? 'qualified' or not r @> '{"canManage":false,"rows":[{"measure":"won","amount":4,"actual":1,"mine":true}]}'

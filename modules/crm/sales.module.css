@@ -42,6 +42,7 @@
 .board article small {display:flex;gap:.35rem;align-items:center;margin-block-start:.3rem;font-size:.75rem}
 .board article small svg {flex:none}
 .board article small[data-overdue] {color:var(--destructive)}
+.board .stagePicker {width:100%}
 .board article .complete,.attention {font-size:.8rem;color:var(--primary);font-weight:550}
 .board article .complete {text-decoration:underline;text-underline-offset:3px;min-height:1.75rem;align-items:center}
 .board article[draggable=true] {cursor:grab}
@@ -167,7 +168,7 @@
 .phases a[aria-current] > span { color:var(--text); font-weight:600; }
 
 .stagePicker {
-  display:inline-flex; align-items:center; justify-content:space-between; gap:.5rem; width:11.5rem; max-width:100%; min-height:36px;
+  display:inline-flex; align-items:center; justify-content:space-between; gap:.5rem; width:12.25rem; max-width:100%; min-height:36px;
   padding:.3rem .65rem; font-size:.82rem; font-weight:600; text-align:start; color:var(--text);
   background:color-mix(in oklab,var(--stage,var(--muted-text)) 12%,var(--surface)); border:1px solid color-mix(in oklab,var(--stage,var(--muted-text)) 45%,var(--surface));
   border-inline-start:4px solid var(--stage,var(--muted-text));
@@ -245,6 +246,11 @@
   .phases { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .phases a { padding:.55rem .65rem; }
 }
+/* The stages of a deal stay on one line, also on a phone, with the names, numbers and amounts level. */
+.phases[data-deals] { grid-template:auto auto auto / none; grid-auto-flow:column; grid-auto-columns:minmax(7.25rem,1fr); overflow-x:auto; }
+.phases[data-deals] a { grid-row:span 3; grid-template-rows:subgrid; }
+.phases small span { display:block; }
+@container (max-width:42rem) { .phases[data-deals] { grid-auto-columns:minmax(8.25rem,1fr); } }
 @container (max-width:19rem) {
   .leadMain { grid-template:"name" "phone" "due" "stage" "actions" / minmax(0,1fr); }
   .leadMain:has(> [data-pick]) { grid-template:"pick name" "phone phone" "due due" "stage stage" "actions actions" / auto minmax(0,1fr); }

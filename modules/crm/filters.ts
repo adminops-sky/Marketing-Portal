@@ -7,10 +7,10 @@ export const dateRanges = {
 } as const
 export const dealRanges = { qualified:'Qualified', expected:'Expected close', closed:'Closed' } as const
 const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','quiet','period','by','sort',
-  'interest','previous','creator','campaign','from','due','has','size','tag','rating','sourced_by','as',
+  'interest','previous','creator','campaign','from','due','has','size','tag','rating','sourced_by','as','deal',
   ...Object.keys(dateRanges),...Object.keys(dealRanges)] as FilterKey[]
 export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'|'sort'
-  | 'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'|'tag'|'rating'|'sourced_by'|'as'
+  | 'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'|'tag'|'rating'|'sourced_by'|'as'|'deal'
   | keyof typeof dateRanges | keyof typeof dealRanges
 export type Filter = Partial<Record<FilterKey,string>>
 

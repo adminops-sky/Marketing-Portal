@@ -53,10 +53,12 @@ begin
     select b,id,'Example '||n,'+1202555'||lpad((200+n)::text,4,'0') from ids returning id),
   leads as (insert into public.crm_leads(workspace_id,id,team,owner_id,source,interest)
     select b,id,'East',boss,'Website','Sales' from people returning id)
-  insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,qualified_at,handoff_at,closed,deal)
+  insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,qualified_at,handoff_at,closed)
     select b,id,id,'sales','qualified',now(),case when n<=30 then now() end,
-      case when n<=8 then 'won' end,jsonb_build_object('value',100,'currency','EGP','actual',now())
+      case when n<=8 then 'won' end
     from ids join leads using(id);
+  insert into private.crm_deals(workspace_id,lead_id,name,amount,currency,stage,closed_at)
+    select b,lead_id,'Deal',100,'EGP','won',now() from private.crm_journeys where workspace_id=b and closed='won';
   perform set_config('request.jwt.claim.sub',boss::text,true);
   set local role authenticated;
   report:=public.crm_reports(b);

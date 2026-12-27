@@ -7,6 +7,7 @@ import { BulkPick } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuCheckboxItemIndicator, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Command, Config, Field, Lead } from './journey'
+import { sells, sumDeals } from './deal-stages'
 import { money } from './report-data'
 import { RatingPicker, TagMenu, TagNames } from './labels'
 import { DeleteLead } from './recycle'
@@ -19,11 +20,13 @@ export type LeadRowData = {lead:Lead;dueAt:number|null;label?:string;incomplete:
 const countries:Record<string,string>={'20':'EG','966':'SA','971':'AE','965':'KW','974':'QA','973':'BH','968':'OM','962':'JO','961':'LB'}
 const storage='crm-lead-details-v1'
 
+/** The choice fields a row shows. The Rating field is the lead's own rating, which the row already has. */
 export function detailFields(config:Config):Field[] {
-  return config.fields.filter(field=>field.type==='select' && !field.archived)
+  return config.fields.filter(field=>field.type==='select' && !field.archived && field.id!=='rating')
 }
 
-export const dealValue=({deal}:Lead)=>deal?.value==null ? '' : money([{currency:deal.currency ?? '',amount:deal.value}]).trim()
+/** What the lead's open and won deals are worth. */
+export const dealValue=({deals}:Lead)=>money(sumDeals(deals?.filter(deal=>deal.stage!=='lost') ?? []))
 
 // The largest unit that fits: "48 days", "3 hours".
 function span(ms:number) {
@@ -104,7 +107,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
         </>}
         {can.whatsapp && outreach && <OpenWhatsApp wid={wid} lead={lead} show={log('WhatsApp')} name={name}/>}
         {can.edit && lead.contact && <Button size="icon" variant="outline" title="Schedule a meeting" aria-label={'Schedule a meeting with '+name} onClick={log('Meeting')}><CalendarPlus aria-hidden/></Button>}
-        {can.edit && <Button size="icon" variant="outline" title="Deal" aria-label={'Open the deal for '+name} onClick={log('Deal')}><Handshake aria-hidden/></Button>}
+        {can.edit && sells(lead,config) && <Button size="icon" variant="outline" title="Deals" aria-label={'Open the deals of '+name} onClick={log('Deals')}><Handshake aria-hidden/></Button>}
         <DropdownMenu>
           <DropdownMenuTrigger className={buttonVariants({size:'icon',variant:'ghost'})} aria-label={'More actions for '+name}><Plus aria-hidden/></DropdownMenuTrigger>
           <DropdownMenuContent>
