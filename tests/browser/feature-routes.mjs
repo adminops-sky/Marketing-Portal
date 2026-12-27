@@ -939,11 +939,11 @@ test('CRM workspace role builder previews permissions and saves an aggregate rol
   await page.getByRole('link',{name:'CRM access',exact:true}).click()
   await page.getByRole('heading',{name:'CRM access',exact:true}).waitFor()
   await page.getByRole('link',{name:'CRM roles',exact:true}).click()
-  await page.getByLabel('Start from').selectOption('sales_agent')
+  await choose(page,'Start from','Copy Sales')
   assert.ok(await page.getByLabel('Open WhatsApp').isChecked())
   await page.getByLabel('View contact details').uncheck()
   assert.ok(await page.getByLabel('Open WhatsApp').isDisabled())
-  await page.getByLabel('Start from').selectOption('marketing')
+  await choose(page,'Start from','Copy Marketing')
   await page.getByLabel('Role name',{exact:true}).fill('Campaign analyst')
   assert.ok(await page.getByLabel('View aggregate reports').isChecked())
   assert.equal(await page.getByLabel('Export records').count(),0)
@@ -958,7 +958,7 @@ test('CRM workspace role builder previews permissions and saves an aggregate rol
   }
   await page.getByRole('button',{name:'Create role',exact:true}).click()
   await page.getByText('Saved to this workspace.').waitFor()
-  await page.getByLabel('Start from').selectOption({label:'Edit Campaign analyst'})
+  await choose(page,'Start from','Edit Campaign analyst')
   assert.equal(await page.getByLabel('Role name',{exact:true}).inputValue(),'Campaign analyst')
 })
 
@@ -966,8 +966,10 @@ test('CRM workspace saved lead links recheck access for each viewer', async t =>
   const page = await signIn(t,'member@roles.test')
   await page.goto(base + '/crm?lead=' + workspace)
   await page.getByRole('dialog').getByText('010-000').waitFor()
+  // A lead that moved away leaves the list in place and says so.
   await page.goto(base + '/crm?lead=' + largeWorkspace)
-  await page.getByRole('heading',{name:'Page unavailable'}).waitFor()
+  await page.getByText('This lead was moved or deleted',{exact:false}).waitFor()
+  assert.equal(await page.getByRole('dialog').count(),0)
   const reports = await signIn(t,'analyst@roles.test')
   await reports.goto(base + '/crm?lead=' + workspace)
   await reports.getByRole('heading',{name:'Page unavailable'}).waitFor()
@@ -1077,14 +1079,14 @@ test('CRM Phase 06 links a call to one appointment, feedback, reports and automa
   await page.getByRole('menuitem',{name:/^feedback\s*1$/i}).click()
   await check('today')
   await page.getByRole('article',{name:'Visit example'}).getByText('Feedback due').waitFor()
-  await button('Visit example').click()
+  await page.getByRole('link',{name:'Visit example',exact:true}).click()
   assert.equal(await panel.getByLabel('Summary').inputValue(),'Requested a call')
   await button('Save feedback').click()
   await panel.getByText('Submitted feedback').waitFor()
   await page.goto(base+'/crm/reports')
   // A choice made before React attaches is lost, which happens on a busy machine.
   for (let attempt=0;attempt<20 && !page.url().includes('by=source');attempt++) {
-    await page.getByLabel('Break down by').selectOption('source')
+    await choose(page,'Break down by','Source')
     await page.waitForURL(/by=source/,{timeout:1500}).catch(()=>{})
   }
   await page.getByRole('table',{name:'Results by source'}).waitFor()
@@ -1126,20 +1128,23 @@ test('CRM Phase 07 reviews all tools without live providers or automatic actions
   await page.goto(base+'/crm/ai-settings')
   // Without a key in Integrations the AI provider cannot be chosen, and the page says who can add one.
   await page.getByText('No provider is set up. Ask a workspace admin to save an API key in Integrations.').waitFor()
-  assert.equal(await page.locator('option[value=openai]').evaluate(option=>option.disabled),true)
-  await page.getByLabel('Processing').selectOption('local')
+  await page.getByRole('combobox',{name:'Processing'}).click()
+  assert.equal(await page.getByRole('option',{name:/^AI provider/}).getAttribute('aria-disabled'),'true')
+  await page.keyboard.press('Escape')
+  await choose(page,'Processing','Rules only')
   await button('Save AI settings').click()
   await page.getByText('Saved.',{exact:true}).waitFor()
   await page.getByRole('link',{name:'Open assistant'}).click()
   await page.getByLabel('Search in English or Arabic').fill('عملاء اليوم')
   await button('Preview filters').click()
   await page.getByRole('heading',{name:'Review filters'}).waitFor()
-  assert.equal(await page.getByRole('combobox',{name:'Received',exact:true}).inputValue(),'Today')
+  assert.equal(await page.getByRole('combobox',{name:'Received',exact:true}).innerText(),'Today')
   await button('Apply filters').click()
   await page.getByRole('heading',{name:/matching inquiries/}).waitFor()
-  for (const feature of ['summary','qualification','next','draft','duplicates','manager','campaign']) {
-    await page.getByLabel('Assistant tool').selectOption(feature)
-    if (feature==='summary') await page.getByRole('combobox',{name:'Inquiry',exact:true}).selectOption({label:'Visit example · Consultation'})
+  for (const [feature,name] of Object.entries({summary:'Lead summary',qualification:'Qualification review',next:'Next action',draft:'Reply draft',
+    duplicates:'Possible duplicates',manager:'Team workload',campaign:'Campaign insights'})) {
+    await choose(page,'Assistant tool',name)
+    if (feature==='summary') await choose(page,'Inquiry','Visit example · Consultation')
     await button('Get suggestion').click()
     await page.getByRole('heading',{name:'Supporting records'}).waitFor()
     assert.equal(await button('Confirm qualification').count(),0)
@@ -1280,7 +1285,7 @@ test('CRM workspace publishes fields, keeps operational assignments and moves a 
   await button('Add section').click()
   await page.getByLabel('Section 3 name').fill('Needs')
   await page.getByLabel('Label',{exact:true}).fill('Budget')
-  await page.getByLabel('Field type').selectOption('number')
+  await choose(page,'Field type','Number')
   await page.getByLabel('Required',{exact:true}).check()
   await button('Preview as sales agent').click()
   await page.getByLabel(/Budget/).waitFor()
@@ -1420,7 +1425,7 @@ test('CRM workspace imports simulated records, holds matches and offers sales ro
   await page.getByLabel('Source account').fill('Sales forms')
   await page.getByLabel('CSV or Excel workbook').setInputFiles({name:'data.csv',mimeType:'text/csv',
     buffer:Buffer.from('ref,name,phone,interest\nA,Repeat,+12025550101,Test drive\nB,Pending,+12025550133,Quotes\nC,Invalid,invalid,Quotes\nD,Same request,+12025550133,quotes\nE,Unclear,+12025550133,')})
-  await page.getByLabel('Import mode').selectOption('live')
+  await choose(page,'Import mode','New, route on import')
   await button('Map columns').click()
   await button('Preview import').click()
   await button('Confirm import').click()
@@ -1485,7 +1490,7 @@ test('CRM workspace social settings and WhatsApp handoff stay inside the active 
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,slug)
     }
   }
-  await page.getByRole('combobox',{name:'Tracking mode'}).selectOption('required')
+  await choose(page,'Tracking mode','Require notes and next step')
   await button('Save tracking settings').click()
   await page.getByText('Saved.',{exact:true}).waitFor()
   await page.goto(base+'/crm/alerts')
@@ -1513,7 +1518,7 @@ test('CRM workspace social settings and WhatsApp handoff stay inside the active 
   await button('Nothing was sent').click()
   await panel.getByText(/WhatsApp was opened on/).waitFor({state:'hidden'})
   await page.goto(base+'/crm/whatsapp')
-  await page.getByRole('combobox',{name:'Tracking mode'}).selectOption('manual')
+  await choose(page,'Tracking mode','One-click manual logging')
   await button('Save tracking settings').click()
   await page.getByText('Saved.',{exact:true}).waitFor()
   await page.goto(base+'/crm/leads')
@@ -1545,20 +1550,18 @@ test('CRM dropdowns use the portal palette and keep keyboard selection on mobile
     await page.setViewportSize({width,height:800})
     await page.emulateMedia({colorScheme})
     await menu.focus()
-    if (await page.evaluate(()=>CSS.supports('appearance','base-select'))) {
-      await menu.press('Space')
-      await page.waitForFunction(()=>!!document.querySelector('select:open'))
-      const colors=await menu.evaluate(el=>{
-        const style=getComputedStyle(el,'::picker(select)')
-        return [style.color,style.backgroundColor,style.borderRadius,style.appearance]
-      })
-      assert.notEqual(colors[0],colors[1])
-      assert.equal(colors[2],'0px')
-      assert.equal(colors[3],'base-select')
-      if(output) await page.screenshot({path:resolve(output,'lyra-menu-'+width+'.png')})
-      await page.keyboard.press('Escape')
-      await page.waitForFunction(()=>!document.querySelector('select:open'))
-    }
+    await menu.press('Space')
+    const list=page.getByRole('listbox')
+    await list.waitFor()
+    const [color,background,radius]=await list.evaluate(node=>{
+      const style=getComputedStyle(node.closest('[data-open]') ?? node)
+      return [style.color,style.backgroundColor,style.borderRadius]
+    })
+    assert.notEqual(color,background)
+    assert.equal(radius,'0px')
+    if(output) await page.screenshot({path:resolve(output,'lyra-menu-'+width+'.png')})
+    await page.keyboard.press('Escape')
+    await list.waitFor({state:'detached'})
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
   }
 })
@@ -1587,9 +1590,9 @@ test('CRM Phase 08 registers a webhook through the portal, pauses capture and de
   const rule=page.locator('form:visible').filter({hasText:'Test acquisition'}).filter({hasText:'Capture rule'})
   await rule.waitFor()
   await page.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Google Ads saved.'}).waitFor()
-  assert.equal(await rule.getByLabel('Capture rule').inputValue(),'off')
+  assert.equal(await rule.getByRole('combobox',{name:'Capture rule'}).innerText(),'Off')
   async function setMode(mode) {
-    await rule.getByLabel('Capture rule').selectOption(mode)
+    await choose(rule,'Capture rule',mode==='off' ? 'Off' : 'Review first')
     await rule.getByRole('button',{name:'Save rule'}).click()
     await rule.getByText(mode==='off'?/· Off/:/· Review/).waitFor()
   }
@@ -1823,6 +1826,29 @@ test('CRM meeting times are chosen in the portal calendar',async t=>{
   assert.equal(await end.inputValue(),(await start.inputValue()).replace('14:30','15:00'))
   await page.keyboard.press('Escape')
   await picker.waitFor({state:'detached'})
+  // A click in the field opens the same calendar, not the one of the browser, and typing goes on beside it.
+  assert.equal(await start.evaluate(field=>new Promise(done=>{
+    // The portal clicks its own calendar button inside this click, so wait for the click of the field.
+    document.addEventListener('click',event=>{ if (event.target===field) done(event.defaultPrevented) })
+    field.click()
+  })),true)
+  await picker.waitFor()
+  await start.focus()
+  await start.fill((await start.inputValue()).replace('-16T','-18T'))
+  assert.equal(await picker.locator('[data-selected-single=true]').innerText(),'18')
+  // The month opens the menu of the portal, and Escape closes that menu first.
+  assert.equal(await picker.locator('select').count(),0)
+  const month=picker.getByRole('combobox',{name:/month/i}), shown=await month.innerText(), other=shown==='Mar' ? 'Apr' : 'Mar'
+  await month.click()
+  await page.getByRole('option',{name:other,exact:true}).click()
+  assert.equal(await month.innerText(),other)
+  await month.click()
+  await page.getByRole('listbox').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('listbox').waitFor({state:'detached'})
+  assert.equal(await picker.count(),1)
+  await page.keyboard.press('Escape')
+  await picker.waitFor({state:'detached'})
   // A picked time counts as typed, so closing asks first.
   await page.keyboard.press('Escape')
   await page.getByRole('alertdialog').getByText('Leave without saving?').waitFor()
@@ -1873,7 +1899,7 @@ test('CRM deals are their own records on the lead, the list and the board',async
 
   await page.goto(crm+'deals?q=Deal+Person')
   const table=page.getByRole('table',{name:'Deals'})
-  await table.getByRole('button',{name:'Corner unit',exact:true}).waitFor()
+  await table.getByRole('link',{name:'Corner unit',exact:true}).waitFor()
   await page.getByRole('navigation',{name:'Deal stages'}).getByRole('link',{name:/^All deals ?2/}).waitFor()
   await page.getByRole('checkbox',{name:/^Select Corner unit/}).check()
   await page.getByRole('group',{name:'Selected deals'}).getByRole('button',{name:'Move to stage'}).click()
@@ -1905,7 +1931,7 @@ test('CRM hides the number of a lead that is not yours until you open it, and ke
     await page.getByLabel('Source system').fill('Website')
     await page.getByLabel('Source account').fill('Hidden numbers')
     await page.getByLabel('CSV or Excel workbook').setInputFiles({name:'data.csv',mimeType:'text/csv',buffer:Buffer.from('ref,name,phone,interest\n'+csv)})
-    await page.getByLabel('Import mode').selectOption('live')
+    await choose(page,'Import mode','New, route on import')
     await button('Map columns').click()
     await button('Preview import').click()
     await button('Confirm import').click()
@@ -1922,9 +1948,20 @@ test('CRM hides the number of a lead that is not yours until you open it, and ke
   await number.waitFor()
   assert.ok(await number.evaluate(node=>node===document.activeElement),'the keyboard stays at the number')
 
+  // The name is a link: Back closes the record, and it can open in a new tab.
+  const link=row.getByRole('link',{name:/^Hidden example/}), panel=page.getByRole('dialog')
+  await link.click()
+  await panel.getByRole('tab',{name:'Details'}).waitFor()
+  assert.match(page.url(),/[?&]lead=/)
+  await page.goBack()
+  await panel.waitFor({state:'hidden'})
+  assert.doesNotMatch(page.url(),/[?&]lead=/)
+  const [tab]=await Promise.all([page.context().waitForEvent('page'),link.click({modifiers:['ControlOrMeta']})])
+  await tab.getByRole('dialog').getByRole('tab',{name:'Details'}).waitFor()
+  await tab.close()
+
   // Someone who never saw the number can still correct the name.
-  await row.getByRole('button',{name:/^Hidden example/}).click()
-  const panel=page.getByRole('dialog')
+  await link.click()
   await panel.getByText('+120••••••71',{exact:true}).waitFor()
   await panel.getByRole('tab',{name:'Details'}).click()
   await panel.getByRole('button',{name:'Edit details'}).click()

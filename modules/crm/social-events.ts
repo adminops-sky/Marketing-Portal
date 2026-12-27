@@ -100,6 +100,15 @@ export function deliveries(provider:string,body:unknown,list:Binding[],auth=''):
   return out
 }
 
+const contactAnswers=['phone_number','full_name','first_name','last_name','interest']
+
+/** The questions a form asks besides the contact, as one readable note. */
+export const otherAnswers=(fields:unknown)=>rows(fields).filter(field=>!contactAnswers.includes(str(field.name)))
+  .flatMap(({name,values})=>{
+    const answer=Array.isArray(values) ? values.map(str).filter(Boolean).join(', ') : ''
+    return answer ? [str(name).replaceAll('_',' ')+': '+answer] : []
+  }).join('\n').slice(0,2000)
+
 export async function fetchForm({binding,payload}:Delivery,secret=process.env.CRM_META_APP_SECRET):Promise<Record<string,string>> {
   if (!['fb_form','ig_form'].includes(binding.channel) || !/^\d+$/.test(payload.ref) || !binding.token ||
     !binding.forms?.includes(payload.form)) throw Error('Invalid form reference')
@@ -120,6 +129,6 @@ export async function fetchForm({binding,payload}:Delivery,secret=process.env.CR
     }
     return {ref:payload.ref,form:payload.form,received:iso(lead.created_time)||payload.received,
       campaign:str(lead.campaign_id),ad:str(lead.ad_id)||payload.ad,phone:field('phone_number'),
-      name:field('full_name')||[field('first_name'),field('last_name')].join(' ').trim(),interest:field('interest')}
+      name:field('full_name')||[field('first_name'),field('last_name')].join(' ').trim(),interest:field('interest'),note:otherAnswers(lead.field_data)}
   } catch {return {...payload,fetchFailed:'true'}}
 }

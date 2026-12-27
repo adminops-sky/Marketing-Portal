@@ -52,7 +52,7 @@
   .scroll { max-block-size:min(40rem,75dvh); }
   .fill .scroll { max-block-size:none; }
   :global(.workspace-scroll):has(.fill) { display:flex; flex-direction:column; }
-  :global(.workspace-content):has(.fill) { flex:1; min-block-size:0; display:flex; flex-direction:column; margin-block:0; padding-block:1.5rem 1rem; }
+  :global(.workspace-content):has(.fill) { flex:1; min-block-size:0; display:flex; flex-direction:column; margin-block:0; padding-block-end:1rem; }
   :global(.workspace-content):has(.fill) > *,:global(.workspace-content) > :has(> .fill) > * { flex:none; }
   :global(.workspace-content) > :has(> .fill) { display:contents; }
   :global(.workspace-content) > :has(> .fill) > * + * { margin-block-start:1rem; }

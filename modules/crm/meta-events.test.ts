@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { seal, unseal, verifyPage, sendConversion, subscribePage } from './meta-events.ts'
+import { otherAnswers } from './social-events.ts'
 
 test('Meta credentials are private, workspace, Page and purpose bound',()=>{
   const key=Buffer.alloc(32,5).toString('base64')
@@ -48,4 +49,11 @@ test('A saved Page is subscribed to forms, comments and messages with its own to
   assert.match(asked,/^POST https:\/\/graph\.facebook\.com\/v\d+\.0\/123\/subscribed_apps$/)
   assert.equal(await subscribePage('123',token,async()=>new Response('{}',{status:403})),false)
   assert.equal(await subscribePage('123',token,async()=>{throw Error('offline')}),false)
+})
+
+test('The other answers of a form are kept as one note',()=>{
+  assert.equal(otherAnswers([{name:'full_name',values:['Mona']},{name:'phone_number',values:['+20']},
+    {name:'preferred_area',values:['New Cairo','Zayed']},{name:'budget',values:[]},{name:'email',values:[' a@example.test ']}]),
+    'preferred area: New Cairo, Zayed\nemail: a@example.test')
+  assert.equal(otherAnswers(undefined),'')
 })

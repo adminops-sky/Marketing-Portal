@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
 import { features, featureKeys, needsLead, filterKeys, options, type Feature, type Filters, type Policy, type Settings } from './assistant'
 import { requestReview, savePolicy, decideReview, searchResults, type Review } from './assistant-actions'
 import { useJourney } from './use-journey'
@@ -49,9 +50,8 @@ export function AiSettings({wid,state,provider,setup,canUse}:Base & {provider?:s
         {canUse && <Link className={link} href={'/w/'+wid+'/crm/assistant'}>Open assistant</Link>}
       </div>
       <div className={s.grid}>
-        <label>Processing<select value={draft.mode} onChange={e=>update({mode:e.target.value as Policy['mode']})}>
-          {Object.entries(modes).map(([k,label])=><option key={k} value={k} disabled={k==='openai' && !provider && state.policy.mode!=='openai'}>{label}</option>)}
-        </select></label>
+        <FormSelect label="Processing" value={draft.mode} onValueChange={mode=>update({mode:mode as Policy['mode']})}
+          options={Object.entries(modes).map(([value,label])=>({value,label,disabled:value==='openai' && !provider && state.policy.mode!=='openai'}))}/>
         <label>Monthly requests<input type="number" required min={1} max={100000} value={draft.limit||''}
           onChange={e=>update({limit:Number(e.target.value)})}/></label>
       </div>
@@ -136,12 +136,9 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
     {policy.mode==='off' || !tools.length ? <p>{policy.mode==='off'?'The assistant is off for this workspace.':'No tools are enabled for this role.'} You can continue working in the CRM.</p> :
     <fieldset disabled={pending} className={s.stack}>
       <div className={s.grid}>
-        <label>Assistant tool<select value={feature} onChange={e=>{clear();choose(e.target.value as Feature)}}>
-          {tools.map(f=><option key={f} value={f}>{features[f]}</option>)}
-        </select></label>
-        {feature!=='search' && <label>Response language<select value={ar?'ar':'en'} onChange={e=>{clear();language(e.target.value==='ar')}}>
-          <option value="en">English</option><option value="ar">العربية</option>
-        </select></label>}
+        <FormSelect label="Assistant tool" value={feature} onValueChange={next=>{clear();choose(next as Feature)}} options={tools.map(value=>({value,label:features[value]}))}/>
+        {feature!=='search' && <FormSelect label="Response language" value={ar?'ar':'en'} onValueChange={next=>{clear();language(next==='ar')}}
+          options={[{value:'en',label:'English'},{value:'ar',label:'العربية'}]}/>}
       </div>
       {needsLead(feature) && <>
         {(total>leads.length || term) && <label>Find an inquiry<input type="search" defaultValue={term} maxLength={120} placeholder="Name, phone or interest"
@@ -151,10 +148,8 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
             const value=e.currentTarget.value.trim()
             router.push(base+'assistant'+(value ? '?q='+encodeURIComponent(value) : ''))
           }}/><small>Press Enter. The list shows the latest {leads.length} matches.</small></label>}
-        <label>Inquiry<select value={selected?.id??''} onChange={e=>{clear();select(e.target.value)}}>
-          <option value="">Choose an inquiry</option>
-          {available.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}
-        </select></label>
+        <FormSelect label="Inquiry" value={selected?.id??''} onValueChange={next=>{clear();select(next)}}
+          options={[{value:'',label:'Choose an inquiry'},...available.map(l=>({value:l.id,label:l.label}))]}/>
         <p>Opted-out contacts are excluded. {feature==='draft'?'Only open inquiries assigned to you can have a reply draft.':feature==='qualification'?'Only open inquiries that are not qualified yet are listed.':''}</p>
       </>}
       {feature==='search' && <label>Search in English or Arabic
@@ -172,14 +167,13 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
           <h3>{review.filters?'Review filters':features[feature]}</h3>
           <small>{review.external?'AI provider · approved suggestions only':'Workspace rules'} · Review within 15 minutes</small>
         </div>
-        {review.filters?<div className={s.grid}>{filterKeys.map(k=><label key={k}>{k==='period'?'Received':k==='source'?'Source':'Status'}
-          <select value={filters[k]??''} onChange={e=>{
+        {review.filters?<div className={s.grid}>{filterKeys.map(k=><FormSelect key={k} label={k==='period'?'Received':k==='source'?'Source':'Status'} value={filters[k]??''}
+          onValueChange={value=>{
             const next={...filters}
-            if (e.target.value) next[k]=e.target.value
+            if (value) next[k]=value
             else delete next[k]
             filter(next)
-          }}><option value="">Any</option>{options(k).map(o=><option key={o}>{o}</option>)}</select>
-        </label>)}</div>:feature==='draft'?<>
+          }} options={[{value:'',label:'Any'},...options(k).map(value=>({value,label:value}))]}/>)}</div>:feature==='draft'?<>
           <label>Review and edit<textarea rows={4} value={draft} dir="auto" onChange={e=>edit(e.target.value)}/></label>
           <div><Button variant="outline" disabled={!draft.trim()} onClick={async()=>{
             try {await navigator.clipboard.writeText(draft);saved('Copied. Nothing was sent.')}

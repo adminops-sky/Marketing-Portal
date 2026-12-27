@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormSelect } from '@/components/ui/filter-select'
 import { FixedTable } from '@/components/data-table'
+import { dayText } from '@/lib/portal-time'
 import { saveAccess } from './actions'
 import type { Change, ChangeLog, Member, PhoneLog, Role, Settings, Snapshot } from './roles'
 import { crmStaffAccess, leadsSeen, scopes, teamTree } from './staff-access'
@@ -91,10 +92,10 @@ function RoleEditor({ data, save, initial }: EditorProps & { initial?: Role }) {
   return <>
     <div className={styles.pair}>
       <label className="field">Role name<input maxLength={60} placeholder="Campaign analyst" value={name} onChange={e => setName(e.target.value)} /></label>
-      <label className="field">Lead visibility<select value={scope} onChange={e => {
-        setScope(e.target.value as Role['scope'])
-        if (e.target.value === 'none') setSelected(selected.filter(p => !recordPermissions.has(p)))
-      }}>{Object.entries(scopes).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <FormSelect label="Lead visibility" value={scope} onValueChange={next => {
+        setScope(next as Role['scope'])
+        if (next === 'none') setSelected(selected.filter(p => !recordPermissions.has(p)))
+      }} options={Object.entries(scopes).map(([value,label]) => ({ value,label }))}/>
     </div>
     {groups.map(([title, list]) => <fieldset key={title}>
       <legend>{title}</legend>
@@ -122,12 +123,8 @@ function Roles({ data, save }: EditorProps) {
   return <>
     <h2>Role builder</h2>
     <p>Copy a default role or edit a custom role. Portal administrators and CRM Admins manage access.</p>
-    <label className="field">Start from
-      <select value={code} onChange={e => setCode(e.target.value)}>
-        <option value="">Blank role</option>
-        {data.roles.map(r => <option key={r.code} value={r.code}>{r.builtin ? 'Copy ' : 'Edit '}{r.name}</option>)}
-      </select>
-    </label>
+    <FormSelect label="Start from" value={code} onValueChange={setCode} options={[{ value:'',label:'Blank role' },
+      ...data.roles.map(r => ({ value:r.code,label:(r.builtin ? 'Copy ' : 'Edit ')+r.name }))]}/>
     <RoleEditor key={code} data={data} save={save} initial={data.roles.find(r => r.code === code)} />
   </>
 }
@@ -135,7 +132,7 @@ function Roles({ data, save }: EditorProps) {
 const openedFrom = { lead: 'Deleted lead', review: 'Repeat inquiry', form: 'New inquiry' }
 
 function Changes({ wid, data, log, changes }: { wid: string; data: Settings; log?: PhoneLog | null; changes?: ChangeLog['rows'] }) {
-  function stamp(at: string) { return new Date(at).toISOString().slice(0,16).replace('T',' ') }
+  const stamp = (at: string) => dayText(at,'Africa/Cairo',{ time:true })
   function person(id: string) { return data.members.find(m => m.id === id)?.name ?? 'Super Admin or former member ('+id.slice(0,8)+')' }
   function describe(value: Snapshot) {
     if (!value) return 'None'

@@ -21,6 +21,9 @@ export const isOpen=(deal:Pick<Deal,'stage'>)=>openStages.some(stage=>stage.id==
 export const lossReasons=['Opted our rival','Price is too high','Junk Lead','Not interested','No requirement','Need only in future',
   'Product not satisfying','No proper follow-up','Appointment missed']
 
+/** The currencies a deal or a target can use. Amounts are never converted. */
+export const currencies=['EGP','SAR','AED','KWD','QAR','BHD','OMR','JOD','USD','EUR','GBP'].map(value=>({value,label:value}))
+
 /** Amounts added up for each currency, in the order they first appear. */
 export function sumDeals(deals:readonly {amount:number|null;currency:string|null}[]) {
   const sums=new Map<string,number>()

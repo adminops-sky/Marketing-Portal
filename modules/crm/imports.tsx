@@ -7,6 +7,7 @@ import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Database, FileSpreadsheet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
 import { intakeAction } from './intake-actions'
 import type { ImportBatch, IntakeData, RowResult } from './intake-types'
 import type { Config } from './journey'
@@ -15,6 +16,7 @@ import type { ImportFilters } from './import-api'
 import { ImportRun } from './import-run'
 import { batchSize, mapRows, matchColumns, objectSheet, readImport, tableFor, targets,
   type ImportRow, type ImportSheet, type Mapping, type Table } from './import-data'
+import { dayText } from '@/lib/portal-time'
 import s from './config-editor.module.css'
 import desk from './sales.module.css'
 
@@ -68,18 +70,14 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
     })
   }}>
     <fieldset disabled={pending} className={s.stack}>
-      <div className={desk.nav}>
-        <button type="button" aria-pressed={!api} onClick={()=>switchMode(false)}><FileSpreadsheet className="inline size-4" /> File upload</button>
-        <button type="button" aria-pressed={api} onClick={()=>switchMode(true)}><Database className="inline size-4" /> Read-only API</button>
+      <div className="segmented interior justify-self-start" role="group" aria-label="Import from">
+        <button type="button" aria-pressed={!api} onClick={()=>switchMode(false)}><FileSpreadsheet size={15} className="me-1.5" aria-hidden/>File upload</button>
+        <button type="button" aria-pressed={api} onClick={()=>switchMode(true)}><Database size={15} className="me-1.5" aria-hidden/>Read-only API</button>
       </div>
       {api ? <>
         <div className={s.grid}>
-          <label>Source account<select name="connection" required>
-            {accounts.map((a,i)=><option key={i} value={i}>{a.source} · {a.account}</option>)}
-          </select></label>
-          <label>Record type<select name="recordType">
-            <option value="all">Customers and leads</option><option value="lead">Leads</option><option value="customer">Customers</option>
-          </select></label>
+          <FormSelect label="Source account" name="connection" required options={accounts.map((a,i)=>({value:String(i),label:a.source,detail:a.account}))}/>
+          <FormSelect label="Record type" name="recordType" options={[{value:'all',label:'Customers and leads'},{value:'lead',label:'Leads'},{value:'customer',label:'Customers'}]}/>
         </div>
         <details className={s.disclosure}>
           <CrmSummary>Filter by date or form</CrmSummary>
@@ -100,14 +98,12 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
           setSheets([])
           if (file) run(async()=>setSheets(await readImport(file)))
         }} /></label>
-        {sheets.length>1 && <label>Worksheet<select name="sheet">{sheets.map(({sheet},i)=><option key={i} value={i}>{sheet}</option>)}</select></label>}
+        {sheets.length>1 && <FormSelect label="Worksheet" name="sheet" options={sheets.map(({sheet},i)=>({value:String(i),label:sheet}))}/>}
         <p>Use the same source and account across files and API imports to recognize repeat records. Exclude inventory and private chats.</p>
       </>}
       <div className={s.mode}>
-      <label>Import mode<select name="mode" aria-describedby="intake-mode-help">
-        <option value="historical">Historical · reminders off</option>
-        <option value="live">New · route on import</option>
-      </select></label>
+      <FormSelect label="Import mode" name="mode" aria-describedby="intake-mode-help"
+        options={[{value:'historical',label:'Historical, reminders off'},{value:'live',label:'New, route on import'}]}/>
       <p id="intake-mode-help">Only new inquiries start routing and response timers. Historical follow-ups need your approval.</p>
       </div>
       <div className={s.footer}>
@@ -115,7 +111,7 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
         <Button type="submit" disabled={pending || (api ? !accounts.length : !sheets.length)}>{pending?'Reading…':api?'Fetch records':'Map columns'}</Button>
       </div>
       {error && <strong role="alert">{error}</strong>}
-      {last && <p>Last completed batch · {last.source} / {last.account} · {recordCount(last)} records · {last.created_at.slice(0,10)}</p>}
+      {last && <p>Last completed batch · {last.source} / {last.account} · {recordCount(last)} records · {dayText(last.created_at,'Africa/Cairo')}</p>}
       <Link className="underline underline-offset-4" href={'/w/'+wid+'/crm/batches'}>Review completed batches</Link>
     </fieldset>
   </form>
@@ -270,13 +266,10 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
             return <div className={s.item} key={header}>
               <div className={s.grid}>
                 <div><b>{header}</b><p>{columns[i].sample || 'No values'} · {columns[i].blank} blank</p></div>
-                <label>CRM field for {header}<select value={mapping[header]} onChange={e=>{
-                  setMapping({...mapping,[header]:e.target.value})
+                <FormSelect label={'CRM field for '+header} value={mapping[header]} onValueChange={next=>{
+                  setMapping({...mapping,[header]:next})
                   setSaved(false)
-                }}>
-                  <option value="">Skip column</option>
-                  {Object.entries(options).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-                </select></label>
+                }} options={[{value:'',label:'Skip column'},...Object.entries(options).map(([value,label])=>({value,label}))]}/>
               </div>
             </div>
           })}
@@ -286,11 +279,9 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
           if (i<0) return null
           const values = [...new Set(table.rows.map(row=>row[i].trim()).filter(Boolean))]
           return values.length>0 && <div className={s.grid} key={key}>
-            {values.map(value=><label key={value}>{options[key]} · {value}
-              <select value={resolved[key+':'+value] ?? ''} onChange={e=>setOverrides({...overrides,[key+':'+value]:e.target.value || value})}>
-                <option value="">Use source ID</option>
-                {items.map((option,i)=><option key={i} value={option.id}>{option.name}</option>)}
-              </select></label>)}
+            {values.map(value=><FormSelect key={value} label={options[key]+' · '+value} value={resolved[key+':'+value] ?? ''}
+              onValueChange={next=>setOverrides({...overrides,[key+':'+value]:next || value})}
+              options={[{value:'',label:'Use source ID'},...items.map(({id,name})=>({value:id,label:name}))]}/>)}
           </div>
         })}
         <div className={s.footer}>
@@ -332,7 +323,7 @@ export function Imports(props:Props) {
     {!data.batches.length && <div className={s.editor}>No import batches yet.</div>}
     {data.batches.map(batch=><details key={batch.id} className={s.editor}>
       <CrmSummary>{batch.source} · {batch.account} · {batch.historical?'Historical':'New inquiries'} · {recordCount(batch).toLocaleString('en-GB')} records
-        <small>{batch.created_at.slice(0,16).replace('T',' ')} · {batch.counts.invalid ?? 0} invalid</small></CrmSummary>
+        <small>{dayText(batch.created_at,'Africa/Cairo',{time:true})} · {batch.counts.invalid ?? 0} invalid</small></CrmSummary>
       <Report wid={wid} rows={batch.rows} counts={recordCount(batch)>batch.rows.length ? batch.counts : undefined} historical={batch.historical} retry={input=>correct(batch,input)}/>
     </details>)}
   </div>

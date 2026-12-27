@@ -9,10 +9,10 @@
 .content [data-slot=sheet-description] { font-size:.875rem; }
 .form small { font-weight:400; }
 .form { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; min-width:0; }
-.form :is(input:not([type=checkbox]),select,textarea) { min-height:40px; min-width:0; font-size:.875rem; }
+.form :is(input:not([type=checkbox]),textarea) { min-height:40px; min-width:0; font-size:.875rem; }
 .actions { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
 @container (max-width:30rem) {
   .content { padding-inline:.9rem; }
-  .form :is(input:not([type=checkbox]),select,textarea) { font-size:1rem; min-height:44px; }
+  .form :is(input:not([type=checkbox]),textarea) { font-size:1rem; min-height:44px; }
   .sheet [data-slot=button] { min-height:44px; }
 }

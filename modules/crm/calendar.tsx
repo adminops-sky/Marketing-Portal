@@ -21,7 +21,7 @@ function Agenda({items,zone,open,oneDay=false}:Props & {oneDay?:boolean}) {
   return items.map(({lead,task,at,label,late,review})=>
     <div key={task?.id ?? lead.id+label} className={c.row}>
       <button className={c.entry} onClick={()=>open(lead.id,review,task && 'Tasks')}>
-      <span className={s.time} data-late={late}><strong className={oneDay ? undefined : 'record-number'}>{oneDay ? portalWallTime(at,zone).time : dayText(at,zone,{time:true})}</strong>
+      <span data-late={late}><strong className={oneDay ? undefined : 'record-number'}>{oneDay ? portalWallTime(at,zone).time : dayText(at,zone,{time:true})}</strong>
         <small>{label}</small></span>
       <span><strong><bdi>{lead.contact?.name ?? lead.source}</bdi></strong>
         <small>{lead.interest}{task?.appointment?.mode==='online' ? ', online' :

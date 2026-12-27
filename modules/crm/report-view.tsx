@@ -8,6 +8,7 @@ import { Download, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FixedTable } from '@/components/data-table'
+import { FormSelect } from '@/components/ui/filter-select'
 import { saved, useActionError } from './feedback'
 import { describeRange, filterQuery, periods, type Filter } from './filters'
 import { breakdowns, downloadCsv, reportCsv, workCells, workHeaders, type ReportData } from './report-data'
@@ -32,8 +33,8 @@ export function ReportView({data,targets,filter,lists,path,download}:{
   const [from,to]=custom && filter.period?.includes('..') ? filter.period.split('..') : []
   const go=(next:Filter)=>start(()=>router.push(path+filterQuery({...filter,...next}),{scroll:false}))
   const pick=(key:keyof Filter,label:string,value:string|undefined,options:[string,string][],every?:string)=>
-    <label>{label}<select value={value ?? ''} disabled={pending} onChange={event=>go({[key]:event.target.value})}>
-      {every && <option value="">{every}</option>}{options.map(([id,text])=><option key={id} value={id}>{text}</option>)}</select></label>
+    <FormSelect label={label} value={value ?? ''} disabled={pending} onValueChange={next=>go({[key]:next})}
+      options={[...(every ? [{value:'',label:every}] : []),...options.map(([value,label])=>({value,label}))]}/>
   const period=filter.period==='all' ? 'All time' : describeRange(filter.period ?? 'last30')
   const pipeline=data.pipelines.find(p=>p.id===filter.pipeline)?.name
 
@@ -50,14 +51,11 @@ export function ReportView({data,targets,filter,lists,path,download}:{
 
   return <section className={s.desk+' '+r.page} aria-busy={pending}>
     <div className={s.report+' '+r.tools}>
-      <label>Period<select value={custom ? 'custom' : filter.period} disabled={pending} onChange={event=>{
-        const value=event.target.value
+      <FormSelect label="Period" value={custom ? 'custom' : filter.period} disabled={pending} onValueChange={value=>{
         setCustom(value==='custom')
         if (value!=='custom') go({period:value})
-      }}>
-        {Object.entries(periods).filter(([id])=>id!=='next7').map(([id,label])=><option key={id} value={id}>{label}</option>)}
-        <option value="all">All time</option><option value="custom">Choose dates…</option>
-      </select></label>
+      }} options={[...Object.entries(periods).filter(([id])=>id!=='next7').map(([value,label])=>({value,label})),
+        {value:'all',label:'All time'},{value:'custom',label:'Choose dates…'}]}/>
       {pick('by','Break down by',data.by,Object.entries(breakdowns))}
       {data.teams.length>1 && pick('team','Team',filter.team,data.teams.map(t=>[t,t]),'All teams')}
       {pick('source','Source',filter.source,data.sources.map(v=>[v,v]),'All sources')}

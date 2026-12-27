@@ -102,9 +102,9 @@ begin
     if exists(select from jsonb_array_elements(public.crm_record(wid,lid,'read')->'tasks') t
       where t->>'kind'='meeting' and t->>'state' in ('held','scheduled')) then raise exception 'stale meeting'; end if;
     perform public.crm_command(wid,gen_random_uuid(),jsonb_build_object('kind','followup','id',lid,'outcome','Meeting scheduled',
-      'due','2026-01-24T15:00','note','Private follow-up'));
+      'due','2037-01-24T15:00','note','Private follow-up'));
     if not exists(select from jsonb_array_elements(public.crm_record(wid,lid,'read')->'tasks') t
-      where t->>'kind'='followup' and (t->>'due')::timestamptz='2026-01-24 13:00Z'::timestamptz)
+      where t->>'kind'='followup' and (t->>'due')::timestamptz='2037-01-24 13:00Z'::timestamptz)
       then raise exception 'follow-up used the wrong time zone'; end if;
     perform public.crm_update(wid,(public.crm_settings(wid)->>'revision')::uuid,
       '{"kind":"role","name":"Masked reviewer","scope":"assigned","permissions":["history","ai"]}');

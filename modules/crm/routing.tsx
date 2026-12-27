@@ -172,7 +172,7 @@ function Settings({wid,initial,config,staff,teams}:{wid:string;initial:Policy;co
       {rules.map((rule,i)=><Rule key={i} {...{rule,config,staff,teams}}
         edit={patch=>update({rules:rules.map((r,j)=>i===j ? {...r,...patch} : r)})}
         remove={()=>update({rules:rules.filter((_,j)=>i!==j)})}/>)}
-      <h2>When nobody calls</h2>
+      <h2 className={s.block+' pt-4'}>When nobody calls</h2>
       <div className={s.grid}>
         <FormSelect label={'No contact attempt after '+config.attemptMinutes+' working minutes'} className="max-w-md" value={policy.missedAttempt ?? 'remind'}
           options={options({automatic:'Move it once, then the Team Leader decides',review:'The Team Leader decides at once',remind:'Keep the owner and remind'})}

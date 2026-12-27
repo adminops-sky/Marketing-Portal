@@ -9,6 +9,7 @@ import {
 } from "react-day-picker"
 
 import { Button, buttonVariants } from "@/components/ui/button"
+import { FormSelect } from "@/components/ui/filter-select"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 
 const icons = { left: ChevronLeft, right: ChevronRight, up: ChevronDown, down: ChevronDown }
@@ -21,6 +22,11 @@ const calendarParts: React.ComponentProps<typeof DayPicker>["components"] = {
     return <Icon aria-hidden="true" className={cn("size-4", className)} />
   },
   DayButton: CalendarDayButton,
+  // Month and year. The library uses a browser menu here, and Safari opens its own for that.
+  Dropdown: ({ options = [], value, onChange, disabled, "aria-label": label = "" }) =>
+    <FormSelect className="relative" label={label} hideLabel disabled={disabled} value={String(value)}
+      options={options.map((option) => ({ ...option, value: String(option.value) }))}
+      onValueChange={(next) => onChange?.({ target: { value: next } } as React.ChangeEvent<HTMLSelectElement>)} />,
 }
 
 function Calendar({
@@ -84,19 +90,8 @@ function Calendar({
           "flex h-(--cell-size) w-full items-center justify-center gap-1.5 text-sm font-medium",
           defaultClassNames.dropdowns
         ),
-        dropdown_root: cn(
-          "relative rounded-(--cell-radius)",
-          defaultClassNames.dropdown_root
-        ),
-        dropdown: cn(
-          "absolute inset-0 bg-popover opacity-0",
-          defaultClassNames.dropdown
-        ),
         caption_label: cn(
-          "font-medium select-none",
-          captionLayout === "label"
-            ? "text-sm"
-            : "flex items-center gap-1 rounded-(--cell-radius) text-sm [&>svg]:size-3.5 [&>svg]:text-muted-foreground",
+          "text-sm font-medium select-none",
           defaultClassNames.caption_label
         ),
         month_grid: cn("w-full border-collapse", defaultClassNames.month_grid),

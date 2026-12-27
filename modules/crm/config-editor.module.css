@@ -9,11 +9,11 @@
   border-radius: var(--panel-radius);
   overflow-wrap: anywhere;
 }
-.editor :is(fieldset, label, input, textarea, select, .stack > *, .grid > *) { min-width: 0; }
-.editor :is(input, textarea, select) { font-weight: 400; }
-.editor :is(input:not([type=checkbox]), textarea, select):disabled { color: var(--muted-text); background-color: var(--muted); }
+.editor :is(fieldset, label, input, textarea, .stack > *, .grid > *) { min-width: 0; }
+.editor :is(input, textarea) { font-weight: 400; }
+.editor :is(input:not([type=checkbox]), textarea):disabled { color: var(--muted-text); background-color: var(--muted); }
 .editor button { max-width: 100%; white-space: normal; height: auto; min-height: 2rem; }
-.editor :is(button, input, textarea, select):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.editor :is(button, input, textarea):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .editor :is(p, small) { color: var(--muted-text); font-size: .8125rem; font-weight: 400; }
 .editor h3 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.02em; }
 .editor legend { font-weight: 600; }
@@ -26,7 +26,7 @@
 .row, .footer { justify-content: space-between; }
 .group { border: 1px solid var(--line); }
 .heading { padding: .75rem; background: var(--muted); align-items: end; }
-.heading > :is(input, label), .row > input:not([type=color]), .expand { flex: 1 1 9rem; min-width: 0; }
+.heading > :is(input, :global(.field)), .row > input:not([type=color]), .expand { flex: 1 1 9rem; min-width: 0; }
 .heading input { font-weight: 600; }
 .order { gap: 0; }
 .item { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .625rem .75rem; }

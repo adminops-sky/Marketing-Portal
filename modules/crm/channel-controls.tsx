@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { SlidersHorizontal, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
 import { updateChannel } from './meta-actions'
 import type { ChannelAccount, MetaStatus, Provider } from './meta-types'
 import s from './config-editor.module.css'
@@ -59,12 +60,8 @@ function ChannelEditor({wid,status,origin,provider,current,onSaved}:Props & {
           <label>{phone?'Phone number ID':provider==='google'?'Customer ID':'Advertiser ID'}
             <input name="account" required inputMode="numeric" readOnly={!!current} maxLength={30} defaultValue={current?.account} placeholder="Digits only"/>
           </label>
-          {phone ? <label>Associated Facebook Page
-            <select name="pageId" defaultValue={current?.pageId??''}>
-              <option value="">Independent number</option>
-              {status.pages.map(p=><option value={p.account} key={p.account}>{p.label ? p.label+' · '+p.account : p.account}</option>)}
-            </select>
-          </label> : <label>Account name<input name="label" maxLength={120} defaultValue={current?.label??''}/></label>}
+          {phone ? <FormSelect label="Associated Facebook Page" name="pageId" defaultValue={current?.pageId??''} options={[{value:'',label:'Independent number'},
+            ...status.pages.map(p=>({value:p.account,label:p.label || p.account,detail:p.label ? p.account : undefined}))]}/> : <label>Account name<input name="label" maxLength={120} defaultValue={current?.label??''}/></label>}
         </div>
         {!phone && <label>Approved lead form IDs<input name="forms" required defaultValue={current?.forms.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>}
         <label>{phone?'WhatsApp access token':provider==='google'?'Webhook key':'Bearer token'}

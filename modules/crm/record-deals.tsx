@@ -7,7 +7,7 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { dayText } from '@/lib/portal-time'
 import { RecordActions, RecordField, RecordForm } from '@/modules/workspace/record-sheet'
-import { dealChanges, dealStage, dealStages, isOpen, lossReasons, openStages, sumDeals, type Deal } from './deal-stages'
+import { currencies, dealChanges, dealStage, dealStages, isOpen, lossReasons, openStages, sumDeals, type Deal } from './deal-stages'
 import { displayTime, missing, type Desk, type Lead, type Save } from './journey'
 import { money } from './report-data'
 import { StagePicker } from './stage-picker'
@@ -70,6 +70,8 @@ function DealEditor({deal,stage:start,name,currency,winnable,save,cancel}:{
   deal?:Deal;stage?:string;name:string;currency:string;winnable:boolean;save:(data:Record<string,string>,done:()=>void)=>void;cancel:()=>void
 }) {
   const [stage,setStage]=useState(start ?? deal?.stage ?? 'new')
+  // An imported deal can have another currency, and it keeps it.
+  const code=deal?.currency ?? currency
   return <RecordForm label={deal ? 'Edit deal' : 'New deal'} save={save}>
     <RecordField label="Deal name" name="name" autoFocus={!start} required maxLength={200} pattern=".*\S.*" title="Enter a name" defaultValue={deal?.name ?? name}/>
     <div className={s.pair}>
@@ -77,7 +79,7 @@ function DealEditor({deal,stage:start,name,currency,winnable,save,cancel}:{
         ...(id==='won' && !winnable && {disabled:true,detail:'Qualify the lead first'})}))}/>
       <DatePickerField label="Expected close" name="expected" defaultValue={deal?.expected ?? undefined}/>
       <RecordField label="Amount" name="value" autoFocus={start==='won'} type="number" min="0" step="0.01" required={stage==='won'} defaultValue={deal?.amount ?? undefined}/>
-      <RecordField label="Currency" name="currency" required pattern="[A-Z]{3}" title="Three capital letters, such as EGP" defaultValue={deal?.currency ?? currency}/>
+      <FormSelect label="Currency" name="currency" defaultValue={code} options={currencies.some(item=>item.value===code) ? currencies : [{value:code,label:code},...currencies]}/>
     </div>
     {stage==='lost' && <LossReason defaultValue={deal?.reason ?? undefined} autoFocus={start==='lost'} required/>}
     {stage==='won' && <p className={r.hint}>{winnable ? 'This moves the lead to Done deal. A won deal cannot be changed afterwards.' : 'Qualify the lead under Details first. Then this deal can be won.'}</p>}

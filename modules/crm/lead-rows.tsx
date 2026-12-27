@@ -1,8 +1,9 @@
 'use client'
 
 import { Person } from '@/modules/workspace/person'
-import { useEffect, useRef, useState } from 'react'
-import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, MessageCircleOff, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, Tag } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import Link from 'next/link'
+import { CalendarPlus, Check, Copy, Handshake, Heart, History, Megaphone, MessageCircleOff, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, Tag } from 'lucide-react'
 import { toast } from 'sonner'
 import { BulkPick } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -22,6 +23,9 @@ import s from './sales.module.css'
 export type LeadRowData = {lead:Lead;dueAt:number|null;label?:string;incomplete:boolean}
 const countries:Record<string,string>={'20':'EG','966':'SA','971':'AE','965':'KW','974':'QA','973':'BH','968':'OM','962':'JO','961':'LB'}
 const storage='crm-lead-details-v1'
+
+/** A real link to a lead, so it also opens in a new tab. On this page it opens the record over the list. */
+export type LeadLink=(id:string,tab?:string)=>ComponentProps<typeof Link>
 
 /** The choice fields a row shows. The Rating field is the lead's own rating, which the row already has. */
 export function detailFields(config:Config):Field[] {
@@ -61,9 +65,9 @@ export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[
   </DropdownMenu>
 }
 
-export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,open,pick,pickable,assign,remove,label:mark}:{
+export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,open,pick,pickable,assign,remove,link,busy,label:mark}:{
   row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;ownerInitial?:string;time:(value:string|number)=>string;now:number
-  can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;pick:(lead:Lead,stage:string)=>void
+  can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;link:ReturnType<LeadLink>;busy?:boolean;pick:(lead:Lead,stage:string)=>void
   /** Keeps room for a checkbox, also on a lead this person cannot change, so the columns line up. */
   pickable:boolean;assign?:()=>void;remove?:boolean
   /** Rating and tags, for people who may edit this lead. Closed leads keep them too. */
@@ -86,13 +90,13 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
   const outreach=can.contact && !!phone && !lead.source.startsWith('Demo · ')
   const flags=[incomplete && !lead.closed && 'Missing information',lead.whatsapp_pending_at && !lead.closed && 'WhatsApp outcome missing',
     lead.pending && label!=='Needs review' && 'Needs review'].filter(flag=>typeof flag==='string')
-  return <article className={s.lead} aria-label={name}>
+  return <article className={s.lead} aria-label={name} aria-busy={busy || undefined}>
     <div className={s.leadMain}>
       {pickable && <span data-pick><BulkPick id={lead.id}/></span>}
-      <button type="button" className={s.leadName} onClick={()=>open(lead.id)}>
-        <strong className="record-number"><bdi>{name}</bdi><ExternalLink size={14} aria-hidden/></strong>
+      <Link {...link} className={s.leadName}>
+        <strong className="record-number"><bdi>{name}</bdi></strong>
         {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}
-      </button>
+      </Link>
       <div className={s.leadPhone}>{lead.contact && phone ? <>
         {country && <abbr>{countries[country]}</abbr>}<PhoneNumber wid={wid} id={lead.id} contact={lead.contact} name={name} call={outreach}/>
       </> : <small>{lead.contact ? 'No number' : 'Phone hidden'}</small>}</div>

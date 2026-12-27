@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { CalendarClock, UserRound } from 'lucide-react'
 import { PendingLink } from '@/components/pending-link'
 import { BulkBar } from '@/components/bulk-actions'
@@ -10,6 +11,7 @@ import { Board } from './board'
 import { dealChanges, dealStage, dealStages, isOpen, openStages, sumDeals, type DealRow } from './deal-stages'
 import { filterQuery } from './filters'
 import { editable, type Desk, type Lead, type Save } from './journey'
+import type { LeadLink } from './lead-rows'
 import type { DealForm } from './record-deals'
 import { money } from './report-data'
 import type { Viewer } from './roles'
@@ -21,9 +23,9 @@ const day=(value:string,timeZone='UTC')=>dayText(value,timeZone)
 const oneLine=(text:string|null)=><span className="whitespace-nowrap">{text || '—'}</span>
 
 /** Every deal as a row, or as a card in the column of its stage. */
-export function DealsList({wid,desk,path,table,board,user,viewer,pending,zone,owner,open,save}:{
-  wid:string;desk:Desk;path:string;table:TableState;board:boolean;user:string;viewer:Viewer;pending:boolean;zone:string
-  owner:(lead:Lead)=>string;open:(id:string,tab:string,deal?:DealForm)=>void;save:Save
+export function DealsList({wid,desk,path,table,board,user,viewer,zone,owner,open,link,save}:{
+  wid:string;desk:Desk;path:string;table:TableState;board:boolean;user:string;viewer:Viewer;zone:string
+  owner:(lead:Lead)=>string;open:(id:string,tab:string,deal?:DealForm)=>void;link:LeadLink;save:Save
 }) {
   const {filter,deals,total}=desk.listing
   const byId=new Map(desk.leads.map(lead=>[lead.id,lead]))
@@ -38,29 +40,29 @@ export function DealsList({wid,desk,path,table,board,user,viewer,pending,zone,ow
     if (openStages.some(item=>item.id===stage)) save({kind:'deal',id:deal.lead,deal:deal.id,stage})
     else open(deal.lead,'Deals',{id:deal.id,stage})
   }
-  const stageOf=(row:Row)=>movable(row) ? <StagePicker flat stages={dealStages} value={row.deal.stage} name={row.deal.name} disabled={pending} pick={stage=>move(row.deal,stage)}/>
+  const stageOf=(row:Row)=>movable(row) ? <StagePicker flat stages={dealStages} value={row.deal.stage} name={row.deal.name} pick={stage=>move(row.deal,stage)}/>
     : <span className={s.stagePicker} data-static style={{'--stage':dealStage(row.deal.stage)?.color} as React.CSSProperties}>{dealStage(row.deal.stage)?.name}</span>
 
   if (board) return <Board label="Deal stages" empty="No deals" lanes={dealStages.map(stage=>({...stage,caption:money(sumDeals(totals(stage.id))),total:count(stage.id),
     items:rows.filter(row=>row.deal.stage===stage.id),more:path+filterQuery({...filter,as:undefined,deal:stage.id})}))}
-    drop={(row,stage)=>{ if (!pending && movable(row)) move(row.deal,stage) }}>{row=>{
+    drop={(row,stage)=>{ if (movable(row)) move(row.deal,stage) }}>{row=>{
       const {deal,lead}=row
-      const allowed=!pending && movable(row)
+      const allowed=movable(row)
       return <article key={deal.id} aria-label={deal.name} draggable={allowed} onDragStart={event=>event.dataTransfer.setData('text/plain',deal.id)}>
-        <button type="button" onClick={()=>open(lead.id,'Deals')}>
+        <Link {...link(lead.id,'Deals')}>
           <strong><bdi>{deal.name}</bdi></strong>
           <bdi>{contact(lead)}</bdi>
           <span className="tabular-nums">{money(sumDeals([deal])) || 'No amount yet'}</span>
           <small><UserRound size={14} aria-hidden/><bdi>{owner(lead)}</bdi></small>
           {(deal.closed_at || deal.expected) && <small><CalendarClock size={14} aria-hidden/>{deal.closed_at ? 'Closed '+day(deal.closed_at,zone) : 'Expected '+day(deal.expected!)}</small>}
-        </button>
+        </Link>
         {allowed && stageOf(row)}
       </article>
     }}</Board>
 
   const columns:Column<Row>[]=[
-    {label:'Deal',cell:({deal,lead})=><><button className="text-start underline-offset-4 hover:underline" type="button" onClick={()=>open(lead.id,'Deals')}>
-      <bdi>{deal.name}</bdi></button><small><bdi>{contact(lead)}</bdi></small></>},
+    {label:'Deal',cell:({deal,lead})=><><Link {...link(lead.id,'Deals')} className="text-start underline-offset-4 hover:underline">
+      <bdi>{deal.name}</bdi></Link><small><bdi>{contact(lead)}</bdi></small></>},
     {label:'Stage',cell:row=><>{stageOf(row)}{row.deal.reason && <small>Reason: <bdi>{row.deal.reason}</bdi></small>}</>},
     {label:'Amount',sort:'value',cell:({deal})=>oneLine(money(sumDeals([deal])))},
     {label:'Expected close',sort:'expected',cell:({deal})=>oneLine(deal.expected && day(deal.expected))},

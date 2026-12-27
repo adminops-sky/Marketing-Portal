@@ -180,7 +180,6 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (removed?.error) return failure(removed)
   const entries=removed?.data && 'rows' in removed.data ? removed.data.rows : []
   const missing = [['Targets',targets],['Needs review',intake]] as const
-  if (lead && !detail?.data) notFound()
   return <>{missing.map(([what,result])=>result?.error &&
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
   <PersonPhotos photos={workspaceAvatarPhotos(ctx,[...desk.data.leads.map(item=>item.owner_id),...(desk.data.listing.people ?? []).map(item=>item.id)].filter(id=>typeof id==='string'))}>
@@ -191,5 +190,5 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
       {viewer.scope!=='assigned' && viewer.permissions.includes('reports') && viewer.permissions.includes('revenue') && <Suspense fallback={panel}><MonthPanels {...{wid,viewer}}/></Suspense>}
     </>}
     deleted={deleted ? order.flatMap(id=>entries.find(row=>row.id===id) ?? []) : undefined}
-    desk={desk.data} detail={detail?.data} now={new Date().getTime()} /></PersonPhotos></>
+    desk={desk.data} detail={detail?.data} gone={!!lead && !detail?.data} now={new Date().getTime()} /></PersonPhotos></>
 }

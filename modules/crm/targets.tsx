@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { saveTarget } from './actions'
+import { currencies } from './deal-stages'
 import { saved, useActionError } from './feedback'
 import { filterQuery } from './filters'
 import { pace, periodTitle, shiftPeriod, targetPeriods, type TargetPeriod } from './target-pace'
@@ -15,6 +16,8 @@ import s from './sales.module.css'
 const measures:Record<string,string>={calls:'Calls',qualified:'Qualified leads',held:'Meetings held',handoffs:'Accepted handoffs',won:'Won deals',revenue:'Won value'}
 type Target={
   id:string;owner:string|null;team:string|null;mine:boolean|null;name:string;measure:string;amount:number;currency:string|null;actual:number
+  /** Won deals in other currencies. They are never added up with this target. */
+  other?:{currency:string;count:number}[]|null
   period:TargetPeriod;start:string;note:string|null
   /** The share of working days before today, and the working days from today on. */
   elapsed:number;left:number
@@ -40,6 +43,7 @@ function Progress({target,named,dated}:{target:Target;named?:boolean;dated?:bool
       {target.elapsed>0 && target.elapsed<1 && <span aria-hidden style={{insetInlineStart:target.elapsed*100+'%'}}/>}</div>
     <small className="text-muted-foreground"><strong className="font-semibold text-foreground">{status || 'Not started'}</strong>
       {status!=='Missed' && status!=='Reached' && <>{', '}{unit}{number.format(expected)} expected by today{perDay!=null && <>, {unit}{number.format(perDay)} needed per working day</>}</>}</small>
+    {target.other?.map(({currency,count})=><small key={currency}>{count} won {count===1 ? 'deal' : 'deals'} in {currency} {count===1 ? 'is' : 'are'} not counted</small>)}
     {target.note && <p className="text-sm"><bdi>{target.note}</bdi></p>}
   </div>
 }
@@ -113,7 +117,7 @@ export function Targets({wid,data}:{wid:string;data:TargetData & {period:TargetP
         <FormSelect label="Measure" value={measure} onValueChange={setMeasure}
           options={Object.entries(measures).filter(([id])=>id!=='revenue' || data.revenue).map(([value,label])=>({value,label}))}/>
         <label className="field">Amount<Input name="amount" type="number" min={1} max={999999999999} step={1} required inputMode="numeric"/></label>
-        {measure==='revenue' && <label className="field">Currency<Input name="currency" required pattern="[A-Z]{3}" maxLength={3} defaultValue="EGP"/></label>}
+        {measure==='revenue' && <FormSelect label="Currency" name="currency" options={currencies}/>}
         <label className="field">Note (optional)<Input name="note" maxLength={500} placeholder="What to focus on"/></label>
         <p className="text-sm text-muted-foreground">Saving the same person or team and measure again replaces the amount and the note.</p>
         <Button type="submit" disabled={pending}>Save target</Button>

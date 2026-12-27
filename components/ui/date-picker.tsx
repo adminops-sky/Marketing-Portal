@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { portalWallTime } from '@/lib/portal-time'
 import { Button } from './button'
@@ -32,13 +32,15 @@ function firstTime(day: string, min?: string) {
 type Limits = { min?: string; max?: string }
 
 /** With `time`, values are YYYY-MM-DDTHH:MM and the calendar stays open so the time can be set too. */
-export function DatePicker({ id, trigger, value = '', readValue, today, min, max, time, onSelect }: Limits & {
+export function DatePicker({ id, trigger, value = '', readValue, today, min, max, time, field, onSelect }: Limits & {
   id?: string
   trigger: ReactElement
   value?: string
   readValue?: () => string
   today?: string
   time?: boolean
+  /** The field this calendar belongs to. Typing in it goes on while the calendar is open. */
+  field?: RefObject<HTMLElement | null>
   onSelect: (date: string) => void
 }) {
   const popup = useRef<HTMLDivElement>(null)
@@ -50,6 +52,14 @@ export function DatePicker({ id, trigger, value = '', readValue, today, min, max
   const from = dayOf(minDay), to = dayOf(maxDay)
   const year = now?.getFullYear() ?? 2000
   const canPickToday = current.today && (!minDay || current.today >= minDay) && (!maxDay || current.today <= maxDay)
+  const typing = () => document.activeElement?.matches('input') && !!field?.current?.contains(document.activeElement)
+  useEffect(() => {
+    const box = field?.current
+    if (!open || !box || !readValue) return
+    const follow = () => setCurrent(old => ({ ...old, value: readValue() }))
+    box.addEventListener('input', follow)
+    return () => box.removeEventListener('input', follow)
+  }, [open, field, readValue])
   function choose(date: string, at = clock || firstTime(date, min)) {
     const next = time ? date + 'T' + at : date
     onSelect(next)
@@ -57,13 +67,14 @@ export function DatePicker({ id, trigger, value = '', readValue, today, min, max
     else setOpen(false)
   }
 
-  return <Popover open={open} onOpenChange={next => {
+  return <Popover open={open} onOpenChange={(next, { event, reason }) => {
+    if (['outside-press', 'focus-out'].includes(reason) && typing() && field?.current?.contains(event.target as Node)) return
     if (next) setCurrent({ value: readValue?.() ?? value, today: today ?? portalWallTime(new Date()).day })
     setOpen(next)
   }}>
     <PopoverTrigger id={id} render={trigger}/>
     <PopoverContent align="end" className="w-auto gap-0 p-0" ref={popup}
-      initialFocus={() => popup.current?.querySelector<HTMLButtonElement>('[data-date][tabindex="0"]') ?? true}>
+      initialFocus={() => typing() ? false : popup.current?.querySelector<HTMLButtonElement>('[data-date][tabindex="0"]') ?? true}>
       <PopoverTitle className="sr-only">Choose date</PopoverTitle>
       <Calendar mode="single" today={now} selected={dayOf(day)} defaultMonth={dayOf(day) ?? (from && now && from > now ? from : now)}
         captionLayout="dropdown" startMonth={from && from.getFullYear() > 1900 ? from : new Date(year - 10, 0)}
@@ -96,9 +107,18 @@ export function DateControl({ label, disabled, children, onSelect, ...picker }: 
     form?.addEventListener('reset', reset)
     return () => form?.removeEventListener('reset', reset)
   })
-  return <div className={styles.fieldControl} ref={box} onInput={mark} onBlur={mark}>
+  // Safari opens its own calendar when the field is clicked, and a phone already when it is tapped. The portal's calendar takes its place.
+  function openCalendar(event: SyntheticEvent<HTMLDivElement>) {
+    const input = event.target as HTMLInputElement
+    // The end of a scroll cannot be cancelled, and it is no tap.
+    if (!input.matches('input') || !event.currentTarget.contains(input) || !event.cancelable) return
+    event.preventDefault()
+    const button = event.currentTarget.querySelector<HTMLButtonElement>('button[aria-expanded=false]')
+    if (!input.readOnly) button?.click()
+  }
+  return <div className={styles.fieldControl} ref={box} onInput={mark} onBlur={mark} onClick={openCalendar} onTouchEnd={openCalendar}>
     {children}
-    <DatePicker {...picker} onSelect={date => { onSelect(date); mark() }} trigger={<Button className={styles.fieldTrigger} type="button" variant="ghost" size="icon" disabled={disabled}
+    <DatePicker {...picker} field={box} onSelect={date => { onSelect(date); mark() }} trigger={<Button className={styles.fieldTrigger} type="button" variant="ghost" size="icon" disabled={disabled}
       aria-label={`Open calendar for ${label.toLowerCase()}`}><CalendarDays aria-hidden="true"/></Button>}/>
   </div>
 }

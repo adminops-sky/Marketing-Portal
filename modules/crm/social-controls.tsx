@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useTransition } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
 import { changeSocial } from './social-actions'
 import { sources, type Channel, type SocialData, type Source } from './social-types'
 import { displayTime } from './journey'
@@ -52,11 +53,8 @@ export function SocialControls({wid,data,accounts,invalid}:Props) {
             <p>{connected?.label || 'Account'} · {account} · {connected ? rule?.mode==='auto'?'Automatic':rule?.mode==='review'?'Review':'Off':'Disconnected'}</p>
             <p>{rule?.last?'Last received '+displayTime(rule.last)+' Cairo':'No submissions received'} · {rule?.pending??0} waiting</p>
           </div>
-          <label>Capture rule<select name="mode" defaultValue={connected?rule?.mode??'off':'off'}>
-            <option value="off">Off</option>
-            <option disabled={!connected} value="review">Review first</option>
-            <option disabled={!connected} value="auto">Create automatically</option>
-          </select></label>
+          <FormSelect label="Capture rule" name="mode" defaultValue={connected?rule?.mode??'off':'off'} options={[{value:'off',label:'Off'},
+            {value:'review',label:'Review first',disabled:!connected},{value:'auto',label:'Create automatically',disabled:!connected}]}/>
           <Button type="submit" variant="outline">Save rule</Button>
         </fieldset>
         {rule?.failure && <p>{rule.failure}. <Link className="underline" href={'/w/'+wid+'/crm/needs-review?by=forms'}>Review and retry</Link></p>}

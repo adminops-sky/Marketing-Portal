@@ -26,7 +26,7 @@ export const crmViews = {
   crmCalls: { path: 'crm/call-settings', label: 'Call settings', description: 'Set contact deadlines and required details for each call outcome.' },
   crmAutomation: { path:'crm/automation', label:'Follow-up automation', description:'Preview retries, manager reviews and reassignments for unreachable leads.' },
   crmFeedback: { path: 'crm/meeting-feedback', label: 'Meeting feedback', description: 'Choose the questions agents must answer after each meeting.' },
-  crmHistory: { path: 'crm/history', label: 'Change history', description: 'Review every change to CRM access and settings, and every hidden phone number people opened. Times are in UTC.' },
+  crmHistory: { path: 'crm/history', label: 'Change history', description: 'Review every change to CRM access and settings, and every hidden phone number people opened. Times are in Cairo time.' },
 } as const
 
 export type CrmPage = keyof typeof crmViews

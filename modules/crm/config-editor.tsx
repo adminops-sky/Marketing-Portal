@@ -4,6 +4,7 @@ import { CrmSummary } from './disclosure'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Eye, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
 import { useJourney } from './use-journey'
 import type { Config, FeedbackField, Field, Method, Pipeline } from './journey'
 import { leadStages, phaseColors, phaseOf, phases, type Phase } from './stages'
@@ -53,6 +54,9 @@ function Lines({ label, values, change }: { label: string; values?: string[]; ch
   </label>
 }
 
+const choicesOf = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }))
+const named = (items: { id: string; name: string }[]) => items.map(({ id, name }) => ({ value: id, label: name }))
+
 function clean(values?: string[]) {
   return values?.map(v => v.trim()).filter(Boolean) ?? []
 }
@@ -62,12 +66,11 @@ function options(field: Field) {
   if (field.type === 'select' || field.type === 'multi') return clean(field.choices)
 }
 
-function Comparison({ field, value, change }: { field: Field; value: string; change: (next: string) => void }) {
+function Comparison({ label, field, value, change }: { label: string; field: Field; value: string; change: (next: string) => void }) {
   const choices = options(field)
-  return choices ? <select value={value} onChange={e => change(e.target.value)}>
-    <option value="">Choose value</option>
-    {choices.map((v, i) => <option key={i} value={v}>{field.type === 'checkbox' ? v === 'true' ? 'Checked' : 'Unchecked' : v}</option>)}
-  </select> : <input type={field.type} step="any" value={value} onChange={e => change(e.target.value)} />
+  return choices ? <FormSelect label={label} value={value} onValueChange={change} placeholder="Choose value"
+    options={choices.map(v => ({ value: v, label: field.type === 'checkbox' ? v === 'true' ? 'Checked' : 'Unchecked' : v }))} />
+    : <label>{label}<input type={field.type} step="any" value={value} onChange={e => change(e.target.value)} /></label>
 }
 
 function RoleAccess({ roles, selected, label, change }: {
@@ -94,14 +97,9 @@ function FieldEditor({ field, earlier, roles, published, edit }: {
   return <div className={s.stack}>
     <div className={s.grid}>
       <label>Label<input value={field.label} onChange={e => edit({ label: e.target.value })} /></label>
-      <label>Answer belongs to<select disabled={published} value={field.target}
-        onChange={e => edit({ target: e.target.value as Field['target'] })}>
-        <option value="lead">Lead</option><option value="contact">Customer</option>
-      </select></label>
-      <label>Field type<select disabled={published} value={field.type}
-        onChange={e => edit({ type: e.target.value as Field['type'] })}>
-        {Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
+      <FormSelect label="Answer belongs to" disabled={published} value={field.target} onValueChange={target => edit({ target: target as Field['target'] })}
+        options={[{ value: 'lead', label: 'Lead' }, { value: 'contact', label: 'Customer' }]} />
+      <FormSelect label="Field type" disabled={published} value={field.type} onValueChange={type => edit({ type: type as Field['type'] })} options={choicesOf(types)} />
       <label className={s.check}><input type="checkbox" checked={!!field.required}
         onChange={e => edit({ required: e.target.checked })} />Required</label>
     </div>
@@ -110,15 +108,11 @@ function FieldEditor({ field, earlier, roles, published, edit }: {
       : ['select', 'multi'].includes(field.type) &&
         <Lines label="Choices, one per line" values={field.choices} change={choices => edit({ choices })} />}
     <div className={s.grid}>
-      <label>Show this field<select value={condition?.field ?? ''}
-        onChange={e => edit({ when: e.target.value ? { field: e.target.value, equals: '' } : undefined })}>
-        <option value="">Always</option>
-        {condition && !source && <option value={condition.field}>Choose an earlier field</option>}
-        {earlier.map(f => <option key={f.id} value={f.id}>When {f.label}</option>)}
-      </select></label>
-      {condition && source && <label>{source.type === 'multi' ? 'Includes' : 'Equals'}
-        <Comparison field={source} value={condition.equals} change={equals => edit({ when: { ...condition, equals } })} />
-      </label>}
+      <FormSelect label="Show this field" value={condition?.field ?? ''} onValueChange={next => edit({ when: next ? { field: next, equals: '' } : undefined })}
+        options={[{ value: '', label: 'Always' }, ...(condition && !source ? [{ value: condition.field, label: 'Choose an earlier field' }] : []),
+          ...earlier.map(f => ({ value: f.id, label: 'When ' + f.label }))]} />
+      {condition && source && <Comparison label={source.type === 'multi' ? 'Includes' : 'Equals'} field={source} value={condition.equals}
+        change={equals => edit({ when: { ...condition, equals } })} />}
     </div>
     <details className={s.access}>
       <CrmSummary>Role access</CrmSummary>
@@ -162,12 +156,10 @@ function Preview({ sections }: { sections: Field[][] }) {
           <input type="checkbox" disabled={disabled} checked={value[0] === 'true'}
             onChange={e => change([String(e.target.checked)])} />{title}
         </label>
+        if (field.type === 'select') return <FormSelect key={field.id} label={title} disabled={disabled} value={value[0] ?? ''} onValueChange={next => change([next])}
+          options={[{ value: '', label: 'Choose an option' }, ...clean(field.choices).map(choice => ({ value: choice, label: choice }))]} />
         return <label key={field.id}>{title}
-          {field.type === 'select' ? <select disabled={disabled} value={value[0] ?? ''} onChange={e => change([e.target.value])}>
-            <option value="">Choose an option</option>
-            {clean(field.choices).map((v, i) => <option key={i}>{v}</option>)}
-          </select> : <input disabled={disabled} type={field.type} step="any"
-            value={value[0] ?? ''} onChange={e => change([e.target.value])} />}
+          <input disabled={disabled} type={field.type} step="any" value={value[0] ?? ''} onChange={e => change([e.target.value])} />
         </label>
       })}</div>
     </fieldset>)}
@@ -243,12 +235,7 @@ function Profile({ sections, roles, config, change }: Pick<Props, 'roles' | 'con
   </>
 }
 
-function MethodOptions() {
-  return <>
-    {Object.entries(methods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-    <option disabled>AI-assisted (unavailable)</option>
-  </>
-}
+const methodChoices = choicesOf(methods)
 
 function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, 'config'>) {
   const { pipelines, method, selection, conversion } = draft
@@ -269,39 +256,27 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
   return <>
     <h3>Workspace defaults</h3>
     <div className={s.grid}>
-      <label>Pipeline selection<select value={selection} onChange={e => update({ selection: e.target.value as Config['selection'] })}>
-        <option value="automatic">Automatic with manager override</option>
-        <option value="manual">Manual</option><option value="default">Default pipeline first</option>
-      </select></label>
-      <label>Default pipeline<select value={pipelines[0].id} onChange={e => {
-        const next = pipelines.find(p => p.id === e.target.value)!
+      <FormSelect label="Pipeline selection" value={selection} onValueChange={next => update({ selection: next as Config['selection'] })}
+        options={[{ value: 'automatic', label: 'Automatic with manager override' }, { value: 'manual', label: 'Manual' }, { value: 'default', label: 'Default pipeline first' }]} />
+      <FormSelect label="Default pipeline" value={pipelines[0].id} options={named(pipelines)} onValueChange={id => {
+        const next = pipelines.find(p => p.id === id)!
         update({ pipelines: [next, ...pipelines.filter(p => p !== next)] })
-      }}>{pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>Qualification<select value={method} onChange={e => update({ method: e.target.value as Method })}>
-        <MethodOptions />
-      </select></label>
-      <label>Convert to customer<select value={conversion} onChange={e => update({
-        conversion: e.target.value as Config['conversion'],
-        conversionPipeline: e.target.value === 'stage' ? pipelines[0].id : undefined,
-        conversionStage: e.target.value === 'stage' ? 'qualified' : undefined,
-      })}>
-        <option value="won">First won sale</option><option value="manual">Manual</option>
-        <option value="stage">On entering a stage</option>
-      </select></label>
+      }} />
+      <FormSelect label="Qualification" value={method} onValueChange={next => update({ method: next as Method })} options={methodChoices} />
+      <FormSelect label="Convert to customer" value={conversion} onValueChange={next => update({
+        conversion: next as Config['conversion'],
+        conversionPipeline: next === 'stage' ? pipelines[0].id : undefined,
+        conversionStage: next === 'stage' ? 'qualified' : undefined,
+      })} options={[{ value: 'won', label: 'First won sale' }, { value: 'manual', label: 'Manual' }, { value: 'stage', label: 'On entering a stage' }]} />
       {conversion === 'stage' && <>
-        <label>Conversion pipeline<select value={conversionPipeline.id}
-          onChange={e => update({ conversionPipeline: e.target.value, conversionStage: 'qualified' })}>
-          {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select></label>
-        <label>Conversion stage<select value={draft.conversionStage} onChange={e => update({ conversionStage: e.target.value })}>
-          {conversionPipeline.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
-        </select></label>
+        <FormSelect label="Conversion pipeline" value={conversionPipeline.id} options={named(pipelines)}
+          onValueChange={id => update({ conversionPipeline: id, conversionStage: 'qualified' })} />
+        <FormSelect label="Conversion stage" value={draft.conversionStage} options={named(conversionPipeline.stages)}
+          onValueChange={conversionStage => update({ conversionStage })} />
       </>}
     </div>
     <div className={s.heading}>
-      <label>Editing pipeline<select value={pipeline.id} onChange={e => setId(e.target.value)}>
-        {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select></label>
+      <FormSelect label="Editing pipeline" value={pipeline.id} onValueChange={setId} options={named(pipelines)} />
       <Button type="button" variant="outline" onClick={addPipeline}><Plus aria-hidden />Add pipeline</Button>
       {!config.pipelines.some(p => p.id === pipeline.id) && <Button type="button" variant="outline"
         disabled={draft.conversionPipeline === pipeline.id} onClick={() => {
@@ -312,14 +287,10 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
     </div>
     <div className={s.grid}>
       <label>Pipeline name<input value={pipeline.name} onChange={e => edit({ name: e.target.value })} /></label>
-      <label>Goal<select value={pipeline.goal} onChange={e => edit({ goal: e.target.value as Pipeline['goal'] })}>
-        <option value="sale">Won sale</option><option value="handoff">Accepted handoff</option>
-        <option value="both">Handoff and sale</option>
-      </select></label>
-      <label>Qualification method<select value={pipeline.method ?? ''}
-        onChange={e => edit({ method: (e.target.value || undefined) as Pipeline['method'] })}>
-        <option value="">Use default ({methods[method]})</option><MethodOptions />
-      </select></label>
+      <FormSelect label="Goal" value={pipeline.goal} onValueChange={goal => edit({ goal: goal as Pipeline['goal'] })}
+        options={[{ value: 'sale', label: 'Won sale' }, { value: 'handoff', label: 'Accepted handoff' }, { value: 'both', label: 'Handoff and sale' }]} />
+      <FormSelect label="Qualification method" value={pipeline.method ?? ''} onValueChange={next => edit({ method: (next || undefined) as Pipeline['method'] })}
+        options={[{ value: '', label: `Use default (${methods[method]})` }, ...methodChoices]} />
     </div>
     {selection === 'automatic' && <Lines label="Match a source or interest, one exact match per line"
       values={pipeline.matches} change={matches => edit({ matches })} />}
@@ -332,16 +303,13 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
         const source = active.find(f => f.id === rule.field)
         const set = (patch: Partial<Criterion>) => edit({ criteria: replace(criteria, index, { ...rule, ...patch }) })
         return <div className={s.grid} key={index}>
-          <label>Field<select value={rule.field} onChange={e => set({ field: e.target.value, op: 'eq', value: '' })}>
-            <option value="">Choose a field</option>
-            {active.map(f => <option key={f.id} value={f.id}>{f.section} / {f.label}</option>)}
-          </select></label>
+          <FormSelect label="Field" value={rule.field} placeholder="Choose a field" onValueChange={field => set({ field, op: 'eq', value: '' })}
+            options={active.map(f => ({ value: f.id, label: f.label, detail: f.section }))} />
           {source && <>
-            <label>Condition<select value={rule.op} onChange={e => set({ op: e.target.value as Criterion['op'] })}>
-              <option value="eq">{source.type === 'multi' ? 'Includes' : 'Equals'}</option>
-              {source.type === 'number' && <><option value="gte">At least</option><option value="lte">At most</option></>}
-            </select></label>
-            <label>Value<Comparison field={source} value={rule.value} change={value => set({ value })} /></label>
+            <FormSelect label="Condition" value={rule.op} onValueChange={op => set({ op: op as Criterion['op'] })}
+              options={[{ value: 'eq', label: source.type === 'multi' ? 'Includes' : 'Equals' },
+                ...(source.type === 'number' ? [{ value: 'gte', label: 'At least' }, { value: 'lte', label: 'At most' }] : [])]} />
+            <Comparison label="Value" field={source} value={rule.value} change={value => set({ value })} />
           </>}
           <Button type="button" variant="outline" onClick={() => edit({ criteria: criteria.filter(c => c !== rule) })}>Remove condition</Button>
         </div>
@@ -365,9 +333,8 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
             <input aria-label={`Stage ${i + 1} name`} value={stage.name} onChange={e => set({ name: e.target.value })} />
             {!pinned && <Order items={stages.slice(1)} index={i - 1} label={stage.name}
               change={items => edit({ stages: [stages[0], ...items] })} />}
-            <select aria-label={`Phase for ${stage.name}`} disabled={fixed} value={phaseOf(stage)} onChange={e => set({ phase: e.target.value as Phase })}>
-              {Object.entries(phases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            <FormSelect hideLabel label={`Phase for ${stage.name}`} disabled={fixed} value={phaseOf(stage)} onValueChange={phase => set({ phase: phase as Phase })}
+              options={choicesOf(phases)} />
             {!['new', 'qualified'].includes(stage.id) && <Button type="button" variant="outline"
               disabled={draft.conversionPipeline === pipeline.id && draft.conversionStage === stage.id}
               onClick={() => edit({ stages: stages.filter(st => st !== stage) })}>Remove stage</Button>}
@@ -452,10 +419,8 @@ function FeedbackEditor({ draft, update }: SettingsProps) {
           </div>
           <div className={s.item}>
             <div className={s.grid}>
-              <label>Answer type<select value={field.choices ? 'choices' : 'text'}
-                onChange={e => edit({ choices: e.target.value === 'choices' ? [] : undefined })}>
-                <option value="text">Text</option><option value="choices">Dropdown</option>
-              </select></label>
+              <FormSelect label="Answer type" value={field.choices ? 'choices' : 'text'} onValueChange={next => edit({ choices: next === 'choices' ? [] : undefined })}
+                options={[{ value: 'text', label: 'Text' }, { value: 'choices', label: 'Dropdown' }]} />
               <label className={s.check}><input type="checkbox" checked={field.required}
                 onChange={e => edit({ required: e.target.checked })} />Required</label>
             </div>

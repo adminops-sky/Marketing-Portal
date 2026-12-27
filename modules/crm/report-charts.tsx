@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
+import { FormSelect } from '@/components/ui/filter-select'
 import { breakdowns, type Measure, type ReportData } from './report-data'
 import { DailyActivity, reportSeries } from './trend'
 
@@ -28,8 +29,7 @@ export function BreakdownChart({data}:{data:ReportData}) {
   return <section className="panel min-w-0" aria-label={label+' by '+breakdowns[data.by].toLowerCase()}>
     <header className="panel-header flex-wrap"><div><h2>Top {breakdowns[data.by].toLowerCase()+'s'}</h2>
       {ranked.length>shown && <p>Showing {shown} of {number.format(ranked.length)}. The table lists the rest.</p>}</div>
-      <select aria-label="Chart measure" value={measure} onChange={event=>setChoice(event.target.value)}>
-        {options.map(([id,text])=><option key={id} value={id}>{text}</option>)}</select>
+      <FormSelect hideLabel label="Chart measure" value={measure} onValueChange={setChoice} options={options.map(([value,label])=>({value,label}))}/>
     </header>
     <div className="border-t p-4">
       {rows.length ? <ChartContainer config={{value:{label,color:'var(--primary)'}}} className="aspect-auto w-full"

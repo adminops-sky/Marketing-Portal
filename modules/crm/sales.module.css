@@ -11,7 +11,6 @@
 .filters button[aria-pressed=true]{border-color:var(--primary);font-weight:600;background:var(--menu-selection)}
 .filters button:hover{background:var(--muted)}
 .toolbar input {max-width:24rem;min-height:40px}
-.toolbar select {max-width:15rem}
 .toolbar small {margin-inline-start:auto}
 .desk small,.sheet small,.empty p,.task p {font-size:.81rem;color:var(--muted-text)}
 .filters {align-items:stretch;border:1px solid var(--line);background:var(--surface);border-radius:var(--panel-radius)}
@@ -34,11 +33,11 @@
 .board section {background:var(--muted);flex:1 0 min(17rem,91%);min-width:0;scroll-snap-align:start;padding:0 .5rem .5rem}
 .board h3 {display:flex;gap:.5rem;align-items:center;padding:.75rem .375rem;font-size:.875rem;font-weight:600}
 .board h3 span {width:.625rem;height:.625rem;flex:none}
-.board article {background:var(--surface);border:1px solid var(--line);padding:.75rem;display:grid;gap:.625rem}
+.board article {position:relative;background:var(--surface);border:1px solid var(--line);padding:.75rem;display:grid;gap:.625rem}
 .board article+article {margin-top:.5rem}
 .board article:hover,.board article:focus-within {border-color:var(--ring)}
-.board article > button:not(.stagePicker) {display:grid;min-width:0;gap:.125rem;text-align:start;font-size:.875rem}
-.board article > button:not(.stagePicker):hover strong {text-decoration:underline;text-underline-offset:3px}
+.board article > :is(a,.complete) {display:grid;min-width:0;gap:.125rem;text-align:start;font-size:.875rem}
+.board article:has(> a:hover) strong {text-decoration:underline;text-underline-offset:3px}
 .board article small {display:flex;gap:.35rem;align-items:center;margin-block-start:.3rem;font-size:.75rem}
 .board article small svg {flex:none}
 .board article small[data-overdue] {color:var(--destructive)}
@@ -48,7 +47,7 @@
 .board article[draggable=true] {cursor:grab}
 @container (max-width:38rem) {
   .boardSummary small {flex:1 1 100%;min-width:0;margin-inline-start:0;white-space:normal}
-  .toolbar input,.toolbar select {max-width:100%;flex:1 1 100%}
+  .toolbar input {max-width:100%;flex:1 1 100%}
 }
 .status:empty{display:none}
 .desk > .status:empty + *{margin-block-start:0}
@@ -59,7 +58,7 @@
 .form,.form fieldset {display:grid;gap:1rem;min-width:0}
 .form label,.board label {display:grid;gap:.4rem;font-size:.84rem;font-weight:550;min-width:0}
 .form .check {display:flex;align-items:center;gap:.5rem}
-.form input:not([type=checkbox]),.form select,.form textarea,.sheet [data-slot=button] {min-height:40px;min-width:0}
+.form input:not([type=checkbox]),.form textarea,.sheet [data-slot=button] {min-height:40px;min-width:0}
 .form button {justify-self:start}
 .form legend {font-weight:bold;margin-bottom:.6rem}
 details > .pair {padding:1rem .875rem 0}
@@ -78,8 +77,8 @@ details > .pair {padding:1rem .875rem 0}
 }
 
 .inquiries { display:grid; gap:.35rem; }
-.inquiries button { text-align:start; text-decoration:underline; text-decoration-color:var(--muted-text); text-underline-offset:.2em; }
-.inquiries button:hover { text-decoration-color:var(--primary); }
+.inquiries a { text-align:start; text-decoration:underline; text-decoration-color:var(--muted-text); text-underline-offset:.2em; }
+.inquiries a:hover { text-decoration-color:var(--primary); }
 .inquiries span { color:var(--muted-text); white-space:nowrap; }
 
 .recoverySearch {
@@ -152,18 +151,18 @@ details > .pair {padding:1rem .875rem 0}
 .people { width:100%; font-size:.82rem; border-block-start:1px solid var(--line); }
 .people :is(th,td) { padding:.55rem .75rem; text-align:end; font-variant-numeric:tabular-nums; }
 .people :is(th:first-child) { text-align:start; padding-inline-start:1rem; }
-.people thead th { font-size:.74rem; font-weight:500; color:var(--muted-text); vertical-align:bottom; }
+.people thead th { overflow-wrap:normal; font-size:.74rem; font-weight:500; color:var(--muted-text); vertical-align:bottom; }
 .people tbody tr { border-block-start:1px solid var(--line); }
 .people tbody th { font-weight:500; overflow-wrap:anywhere; }
 .report { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; }
 .report label { display:grid; gap:.3rem; font-size:.78rem; color:var(--muted-text); }
-.report select { min-width:9.5rem; }
+.report > :global(.field) { min-width:9.5rem; }
 .report > button { min-height:40px; }
 .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr)); gap:.75rem; }
 .target { position:relative; }
 .target progress { display:block; width:100%; height:.5rem; }
 .target > span { position:absolute; inset-block:-3px; width:2px; background:var(--text); box-shadow:0 0 0 1px var(--surface); }
-@container (max-width:38rem) { .report > * { flex:1 1 calc(50% - .75rem); } .report select { min-width:0; width:100%; } }
+@container (max-width:38rem) { .report > * { flex:1 1 calc(50% - .75rem); } .report > :global(.field) { min-width:0; } }
 
 .phases { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5rem),1fr)); background:var(--card); border:1px solid var(--line); }
 .phases a { display:grid; gap:.15rem; padding:.7rem .9rem; border-block-end:3px solid var(--stage,var(--line)); min-width:0; }
@@ -181,11 +180,16 @@ details > .pair {padding:1rem .875rem 0}
 }
 [role=group] > .stagePicker { width:auto; }
 .stagePicker:not([data-static]):not(:disabled):hover { background:color-mix(in oklab,var(--stage,var(--muted-text)) 22%,var(--surface)); }
-.stagePicker:disabled { opacity:.6; }
+.stagePicker:disabled,.lead[aria-busy] .stagePicker { opacity:.6; }
 .stagePicker svg { flex:none; }
 .stageMenu { width:16rem; max-height:min(26rem,var(--available-height,60dvh)); overflow:auto; }
 
-.lead { padding:.85rem 1rem .65rem; }
+/* The name is the link. It covers the whole row or card, and the controls lie above it. */
+.leadName::after,.board article > a::after { content:""; position:absolute; inset:0; }
+.leadName:focus-visible,.board article > a:focus-visible { outline:none; }
+.leadName:focus-visible::after,.board article > a:focus-visible::after { outline:2px solid var(--primary); outline-offset:-2px; }
+.leadMain > :not(.leadName,.leadDue),.leadMeta :is(button,a),.board article > button { position:relative; z-index:1; }
+.lead { position:relative; padding:.85rem 1rem .65rem; }
 .lead:hover { background:var(--tint); }
 .lead:has(input:checked),.recoveryRow:has(input:checked) { background:var(--menu-selection); }
 .lead + .lead { border-top:1px solid var(--line); }
@@ -224,7 +228,6 @@ details > .pair {padding:1rem .875rem 0}
 .leadMeta li > button:not([data-slot]):hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
 .zone { margin-inline-start:auto; }
 .listTools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
-.listTools select { width:auto; }
 .check { display:inline-flex; align-items:center; gap:.5rem; }
 .facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,8.5rem),1fr)); gap:.75rem 1rem; padding:.85rem 1rem; background:var(--muted); border:1px solid var(--line); font-size:.84rem; }
 .facts dt { font-size:.75rem; color:var(--muted-text); }

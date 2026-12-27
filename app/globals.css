@@ -35,7 +35,7 @@
 [data-slot="chart"] .recharts-responsive-container { container-type:inline-size; }
 [data-slot="chart"] .recharts-wrapper { max-inline-size:100cqi; }
 body { margin:0; background:var(--canvas); color:var(--text); font-family:var(--font-geist-sans),system-ui,sans-serif; font-size:.9rem; }
-button, input, textarea, select { font:inherit; }
+button, input, textarea { font:inherit; }
 button { cursor:pointer; }
 @layer base {
   a { color:inherit; text-decoration:none; }
@@ -55,9 +55,14 @@ summary { list-style:none; }
 .workflow-fold[open] > summary > svg { rotate:180deg; }
 .workflow-fold[open] > summary { border-block-end:1px solid var(--line); }
 .summary-text, h1, h2, p, ul { margin:0; }
-input, select, textarea {
+input, textarea {
   width:100%; min-height:var(--control-height); border:1px solid var(--input); border-radius:var(--control-radius);
   background:var(--surface); color:var(--text); padding:.375rem .625rem; font-size:.8125rem;
+}
+/* The part of a date or time that is being typed. */
+input::-webkit-datetime-edit-day-field:focus,input::-webkit-datetime-edit-month-field:focus,input::-webkit-datetime-edit-year-field:focus,
+input::-webkit-datetime-edit-hour-field:focus,input::-webkit-datetime-edit-minute-field:focus,input::-webkit-datetime-edit-ampm-field:focus {
+  background:var(--primary); color:var(--primary-text);
 }
 input[type=checkbox] {
   appearance:none; display:inline-grid; place-items:center; flex:none;
@@ -96,48 +101,8 @@ input[type=file]::file-selector-button {
 input[type=file]::file-selector-button:hover { background:var(--muted); }
 textarea { resize:vertical; }
 input::placeholder { color:var(--muted-text); }
-select {
-  appearance:none; padding-inline-end:2rem; cursor:pointer;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23867970' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat:no-repeat; background-position:right .65rem center;
-}
-select:dir(rtl) { background-position:left .65rem center; }
-select:not(:disabled):hover { border-color:var(--ring); background-color:var(--tint); }
-select:focus-visible, .filter-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
-select option, select optgroup { background:var(--popover); color:var(--popover-foreground); font:inherit; }
-select option:disabled { color:var(--muted-text); }
-@supports (appearance:base-select) {
-  select:not([multiple],[size]), select:not([multiple],[size])::picker(select) { appearance:base-select; }
-  select:not([multiple],[size]) {
-    display:flex; align-items:center; justify-content:space-between; gap:.5rem; min-inline-size:0;
-    background-image:none; padding-inline-end:.625rem; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
-  }
-  select::picker-icon {
-    content:''; flex:none; inline-size:.5rem; block-size:.5rem; margin-inline:.25rem;
-    border-inline-end:1.5px solid var(--muted-text); border-bottom:1.5px solid var(--muted-text);
-    rotate:45deg; translate:0 -2px;
-  }
-  select:dir(rtl)::picker-icon { rotate:-45deg; }
-  select:open { border-color:var(--primary); background-color:var(--menu-selection); }
-  select:open::picker-icon { rotate:225deg; translate:0 2px; }
-  select::picker(select) {
-    inline-size:max(anchor-size(width),min(12rem,85dvw));
-    margin-block:.25rem; padding:.25rem; max-block-size:min(19rem,45dvh); max-inline-size:calc(100dvw - 1.5rem);
-    border:1px solid var(--line); border-radius:var(--panel-radius); box-shadow:var(--overlay-shadow);
-    background:var(--popover); color:var(--popover-foreground); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
-  }
-  select:not([multiple],[size]) option {
-    display:flex; align-items:center; gap:.625rem; min-block-size:var(--control-height); padding:.375rem .625rem;
-    white-space:normal; overflow-wrap:anywhere; font-size:.875rem; font-weight:450; line-height:1.4; cursor:pointer;
-  }
-  select option::checkmark { order:1; margin-inline-start:auto; color:var(--primary); }
-  select:not([multiple],[size]) option:checked { background:var(--menu-selection); font-weight:600; }
-  select option:enabled:hover { background:var(--tint); }
-  select option:focus-visible { background:var(--menu-keyboard); outline:1px solid var(--primary); outline-offset:-1px; }
-  select option:disabled { cursor:default; }
-  @media (pointer:coarse) { select:not([multiple],[size]) option { min-block-size:2.75rem; } }
-}
-:is(input,select,textarea)[aria-invalid=true] { border-color:var(--destructive); }
+.filter-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+:is(input,textarea)[aria-invalid=true] { border-color:var(--destructive); }
 small { color:var(--muted-text); }
 .quiet-link { color:var(--primary); font-weight:650; display:inline-flex; align-items:center; gap:.35rem; }
 .name-link { color:var(--text); font-weight:600; }
@@ -258,7 +223,7 @@ h2 { font-size:1rem; font-weight:600; }
 .form-grid.single { grid-template-columns:minmax(0,1fr); }
 .form-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; grid-column:1/-1; }
 .field { display:grid; gap:.37rem; color:var(--text); font-size:.79rem; font-weight:600; min-width:0; }
-.field input,.field select,.field textarea { font-weight:450; }
+.field input,.field textarea { font-weight:450; }
 .inline-field { display:flex; align-items:center; min-height:2.7rem; gap:.55rem; }
 .form-empty { margin:0 1rem 1rem; color:var(--muted-text); }
 .table-panel { overflow:auto; }
@@ -287,11 +252,10 @@ td { color:var(--muted-text); }
 /* A calendar is a grid of buttons, so it keeps its own utility styles instead of the record table ones. */
 [data-slot=calendar] :is(table,thead,th,td) { padding:revert-layer; border:revert-layer; background:revert-layer; color:revert-layer; font:revert-layer; min-width:revert-layer; text-align:revert-layer; }
 .cell-form { display:flex; align-items:center; gap:.4rem; min-width:135px; }
-.cell-form select,.cell-form [data-slot=button] { min-height:2.2rem; }
+.cell-form [data-slot=button] { min-height:2.2rem; }
 .item-panel p { color:var(--muted-text); font-size:.83rem; }
 .task-toolbar { display:flex; align-items:center; justify-content:space-between; gap:.65rem; flex-wrap:wrap; margin-block-end:.8rem; }
 .task-toolbar form { display:flex; align-items:center; gap:.45rem; max-width:100%; }
-.task-toolbar select { min-height:2.25rem; font-size:.8rem; }
 .task-layout a { display:flex; align-items:center; gap:.4rem; }
 .task-table .task-source { display:table; margin-block-start:.3rem; font-size:.75rem; }
 .segmented { display:inline-flex; flex-wrap:wrap; padding:.125rem; border:1px solid var(--line); border-radius:var(--control-radius); background:var(--canvas); gap:.125rem; }
@@ -756,7 +720,7 @@ button[data-removal-variant=destructive]:is(:hover,[aria-expanded=true]) { backg
   :is(.workspace-menu,.account-popup,.filter-popup) .menu-item,
   .segmented > :is(a,button),.chart-toggle { min-block-size:2.75rem; }
   /* iPhone zooms the page when a field with smaller text gets the focus. */
-  input:not([type=checkbox],[type=radio]),textarea,select,.filter-trigger { font-size:1rem !important; }
+  input:not([type=checkbox],[type=radio]),textarea,.filter-trigger { font-size:1rem !important; }
 }
 @media (prefers-reduced-motion:reduce) {
   .portal-shell *, [data-slot=sidebar-container], .menu-popup { transition-duration:0s !important; animation-duration:0s !important; }

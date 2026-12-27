@@ -39,6 +39,6 @@ export async function SocialPage({wid,db,platform}:{platform:boolean;wid:string;
       appId={app?.appId} dedicated={app?.dedicated} canCopy={platform && !!app?.verification && !app.managed}
       {...{wid,storage,webhook,delivery}}/> : <p role="alert">Facebook Page settings are unavailable. Check the Meta connection migration.</p>}
     {meta.data && !meta.data.demo && <ChannelControls key={wid+'-channels'} wid={wid} status={meta.data} origin={origin??''}/>}
-    <SocialControls key={wid} {...{data,wid,accounts,invalid}}/>
+    <SocialControls key={wid+'-rules'} {...{data,wid,accounts,invalid}}/>
   </div>
 }

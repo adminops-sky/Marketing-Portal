@@ -4,6 +4,7 @@ import { saved, useActionError } from './feedback'
 import Link from 'next/link'
 import { useTransition } from 'react'
 import { Button } from '@/components/ui/button'
+import { FormSelect } from '@/components/ui/filter-select'
 import { displayTime } from './journey'
 import { changeWhatsApp } from './whatsapp-actions'
 import type { WhatsAppData } from './whatsapp-settings'
@@ -25,11 +26,8 @@ export function WhatsAppControls({wid,data}:{wid:string;data:WhatsAppData}) {
   return <section className={s.desk}>
     <form className={s.form+' panel p-5 max-w-3xl'} action={submit}>
       <fieldset disabled={pending}>
-        <label>Tracking mode<select name="mode" defaultValue={data.mode}>
-          <option value="manual">One-click manual logging</option>
-          <option value="required">Require notes and next step</option>
-          <option value="automatic" disabled={!data.numbers.length}>Verified with manual fallback</option>
-        </select></label>
+        <FormSelect label="Tracking mode" name="mode" defaultValue={data.mode} options={[{value:'manual',label:'One-click manual logging'},
+          {value:'required',label:'Require notes and next step'},{value:'automatic',label:'Verified with manual fallback',disabled:!data.numbers.length}]}/>
         <small>Agents send messages in WhatsApp. Only recorded outcomes count toward response times.</small>
         <h2>Approved business numbers</h2>
         <Link className="underline" href={'/w/'+wid+'/crm/social#whatsapp'}>Manage WhatsApp numbers</Link>
@@ -57,15 +55,9 @@ export function WhatsAppControls({wid,data}:{wid:string;data:WhatsAppData}) {
         <fieldset disabled={pending}>
           <legend>{event.outcome==='Sent' ? 'Message sent' : 'Customer replied'} · {displayTime(event.at)} · ID {event.number}</legend>
           <input type="hidden" name="receipt" value={event.id}/>
-          {!!event.candidates.length ? <label>Inquiry or existing activity
-            <select name="match" required defaultValue="">
-              <option value="">Select a match</option>
-              {event.candidates.map(c=><optgroup key={c.id} label={c.label}>
-                {c.reports.map(r=><option key={r.id} value={c.id+'/'+r.id}>Confirm report · {displayTime(r.at)} · {c.label}</option>)}
-                <option value={c.id}>Record new activity · {c.label}</option>
-              </optgroup>)}
-            </select>
-          </label> : <p>No eligible open inquiry. Check the contact and assignment.</p>}
+          {!!event.candidates.length ? <FormSelect label="Inquiry or existing activity" name="match" required placeholder="Select a match"
+            options={event.candidates.flatMap(c=>[...c.reports.map(r=>({value:c.id+'/'+r.id,label:'Confirm report · '+displayTime(r.at),detail:c.label})),
+              {value:c.id,label:'Record new activity',detail:c.label}])}/> : <p>No eligible open inquiry. Check the contact and assignment.</p>}
           <div className={s.actions}>
             {!!event.candidates.length && <Button type="submit" name="kind" value="apply">Apply match</Button>}
             <Button type="submit" name="kind" value="dismiss" variant="outline" formNoValidate>Dismiss event</Button>

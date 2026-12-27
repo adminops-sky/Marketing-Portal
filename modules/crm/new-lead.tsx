@@ -5,13 +5,15 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { RecordActions, RecordField, RecordForm } from '@/modules/workspace/record-sheet'
 import { CrmSummary } from './disclosure'
-import type { Answers, Desk, Save } from './journey'
+import type { Answers, Desk, Lead, Save } from './journey'
 import { ContactInputs, contactValues, FieldInputs, fillable, Ownership } from './record-details'
 import type { Viewer } from './roles'
 import s from './sales.module.css'
 import r from './record.module.css'
 
-type Props={desk:Desk;viewer:Viewer;user:string;initialPerson?:string;configured?:boolean}
+type Props={desk:Desk;viewer:Viewer;user:string;configured?:boolean
+  /** The lead whose person asks again. */
+  from?:Lead|null}
 
 export function NewLead({save,done,...props}:Props & {save:Save;done:(id?:string)=>void}) {
   return <>
@@ -20,9 +22,9 @@ export function NewLead({save,done,...props}:Props & {save:Save;done:(id?:string
   </>
 }
 
-function Fields({desk,viewer,user,initialPerson='',configured}:Props) {
-  const contacts=[...new Map(desk.leads.filter(lead=>lead.person && lead.contact).map(lead=>[lead.person!,lead])).values()]
-  const [person,setPerson]=useState(initialPerson)
+function Fields({desk,viewer,user,from,configured}:Props) {
+  const contacts=[...new Map([...(from ? [from] : []),...desk.leads].filter(lead=>lead.person && lead.contact).map(lead=>[lead.person!,lead])).values()]
+  const [person,setPerson]=useState(from?.person ?? '')
   const [answers,setAnswers]=useState<Answers>({})
   // An existing contact keeps the details already on file.
   const fields=fillable(desk,viewer,answers).filter(field=>!person || field.target==='lead')

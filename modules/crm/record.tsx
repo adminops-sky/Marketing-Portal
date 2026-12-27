@@ -127,7 +127,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
       </TabsContent>
       <TabsContent value="Details" className={r.panel}>
         <Details {...{lead,desk,viewer,user,save}} canEdit={edit} edit={editing} setEdit={setEditing}
-          action={lead.person && can('create') && <Button type="button" variant="ghost" onClick={()=>leave(add)}><Plus aria-hidden/>New inquiry from this person</Button>}>
+          action={lead.person && lead.contact && can('create') && <Button type="button" variant="ghost" onClick={()=>leave(add)}><Plus aria-hidden/>New inquiry from this person</Button>}>
           {routing && lead.person && lead.contact && can('assign') && can('contacts') &&
             <DesignatedOwner wid={wid} lead={lead.id} current={routing.designated[lead.person]} staff={routing.staff.filter(member=>member.agent)}/>}
         </Details>
