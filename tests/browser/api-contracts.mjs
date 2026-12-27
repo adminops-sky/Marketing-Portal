@@ -21,6 +21,7 @@ test('anonymous access, malformed search and inactive workers get safe terminal 
     ['/api/notifications?view=count','GET',204],
     ['/api/notifications?view=bell','GET',401],
     ['/api/workspace-avatar?w=invalid','GET',404],
+    ['/api/workspace-avatar?u=d5000000-0000-4000-8000-000000000001&v=dde00000-1111-4222-8333-012345678901','GET',401],
     ['/api/me/avatar','GET',401],
     ['/api/internal/google/sync','POST',404],
     ['/api/internal/meta/snapshots','POST',401],

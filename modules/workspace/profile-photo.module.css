@@ -128,5 +128,5 @@
   object-fit:cover;
 }
 
-.person { display:inline-flex; align-items:center; gap:.5rem; min-inline-size:0; overflow-wrap:anywhere; }
+.person { display:inline-flex; align-items:center; vertical-align:middle; gap:.5rem; min-inline-size:0; overflow-wrap:anywhere; }
 .person .avatar { font-size:.6875rem; }

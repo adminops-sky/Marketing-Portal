@@ -20,6 +20,8 @@ import { hasPlatformAccess, requireWorkspace } from '@/modules/workspace/session
 import { WorkspaceRemovalControl } from '@/modules/workspace/member-lifecycle-controls'
 import { StaffRowActions } from '@/modules/workspace/staff-row-actions'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
+import { Person, PersonPhotos } from '@/modules/workspace/person'
+import { platformAvatarPhotos, workspaceAvatarPhotos } from '@/modules/workspace/workspace-avatar-photos'
 import { InvitationCancelControl } from '@/modules/workspace/invitation-cancel-control'
 import { AccountRoleFields } from './account-role-fields'
 import { PlatformInviteForm } from './invite-form'
@@ -151,7 +153,7 @@ export default async function PlatformUsers({searchParams}:{
         {!list.error && <span>{list.count ?? 0} total</span>}
       </header>
       {list.error ? <p className={styles.empty} role="alert">Accounts could not load. Refresh to try again.</p> :
-        list.data.length ? <ul className={styles.list+' '+styles.accounts}>
+        list.data.length ? <PersonPhotos photos={ctx ? workspaceAvatarPhotos(ctx,visibleIds) : platformAvatarPhotos(db,visibleIds)}><ul className={styles.list+' '+styles.accounts}>
           {list.data.map(row=>{
             const name=row.display_name || row.email || 'User'
             const scopedRemoval=wid && ctx && superAdmin && row.member_id!==user && actualRoles.has(row.member_id)
@@ -163,7 +165,7 @@ export default async function PlatformUsers({searchParams}:{
             const deletable=row.deletable ? row.email : null
             return <li key={row.member_id} className={styles.userRow}>
               <div>
-                <strong><bdi>{name}</bdi></strong>
+                <strong><Person id={row.member_id} name={name} size={32}/></strong>
                 {row.member_id===user && <span className={styles.selfLabel}>You</span>}
                 {row.email && row.email!==name && <small><bdi>{row.email}</bdi></small>}
                 {row.job_title && <small><bdi>{row.job_title}</bdi></small>}
@@ -194,7 +196,7 @@ export default async function PlatformUsers({searchParams}:{
               </div>}
             </li>
           })}
-        </ul> : <p className={styles.empty}>No accounts to show.</p>}
+        </ul></PersonPhotos> : <p className={styles.empty}>No accounts to show.</p>}
       <Pagination label="Account pages" className={styles.pagination} page={page} total={list.count ?? 0} size={size}
         href={n=>path({...here,page:String(n)})} sizeHref={n=>path({size:String(n)})}/>
     </section>

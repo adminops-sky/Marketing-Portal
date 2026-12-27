@@ -437,6 +437,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Returns: { member_id:string; reports_to:string|null; supervisor_name:string|null; job_title:string|null;
           monthly_hours:number|null; active_accounts:number; logged_seconds:number }[]
       }
+      platform_avatar_photos: {
+        Args: { member_ids:string[] }
+        Returns: { member_id:string; avatar_revision:string; avatar_format:'jpg'|'webp' }[]
+      }
       workspace_avatar_photos: {
         Args: { wid:string; member_ids:string[] }
         Returns: { member_id:string; avatar_revision:string; avatar_format:'jpg'|'webp' }[]
