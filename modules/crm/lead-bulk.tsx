@@ -10,7 +10,7 @@ import { changeLeadStates, saveJourneys } from './actions'
 import { ratingLabels } from './filters'
 import type { Desk } from './journey'
 import { TagMenu } from './labels'
-import { Ownership } from './record'
+import { Ownership } from './record-details'
 import { StagePicker } from './stage-picker'
 import s from './sales.module.css'
 

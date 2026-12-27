@@ -56,6 +56,10 @@ _Avoid_: Follow-up, to-do
 The recorded result of one call or WhatsApp attempt. An outcome such as "No answer" usually moves the lead to the stage of the same name, but the attempt and the stage are separate facts.
 _Avoid_: Stage, status
 
+**Lead file**:
+A document or photo kept with one lead, such as a contract or an ID. Whoever may open the lead and see its contact details may open the file. It never appears on the Files page.
+_Avoid_: Attachment, asset
+
 **Untouched lead**:
 An open lead with no recorded contact attempt by anyone.
 _Avoid_: Fresh lead (that is a stage), cold lead

@@ -2,7 +2,8 @@
 
 import { Select } from '@base-ui/react/select'
 import { Check, ChevronDown } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { FormTouched } from './form-touched'
 import styles from './filter-select.module.css'
 
 type SelectOption = { value: string; label: string; detail?: string; disabled?: boolean }
@@ -42,6 +43,7 @@ function ThemedSelect({
   const input = useRef<HTMLInputElement>(null)
   const [selected, setSelected] = useState(initial)
   const [invalid, setInvalid] = useState(false)
+  const touched = useContext(FormTouched)
   const current = value ?? selected
   const controlled = value !== undefined
   const selectedOption = options.find(option => option.value === current)
@@ -74,6 +76,7 @@ function ThemedSelect({
         if (next === null) return
         if (!controlled) setSelected(next)
         setInvalid(false)
+        touched()
         onValueChange?.(next)
       }}>
       <Select.Trigger ref={trigger} id={triggerId} type="button"

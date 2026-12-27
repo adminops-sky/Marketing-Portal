@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation'
 import { eachRecord, type BulkRow } from '@/lib/bulk'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { crmAccess, tooMany } from './access'
+import { leadChanged } from './journey'
 import { canRecycle } from './pages'
 import type { Change } from './roles'
 import type { Filter } from './filters'
@@ -39,7 +40,7 @@ export async function saveJourney(wid: string, token: string, cmd: import('./jou
 function journeyError(error:{code:string;message:string}) {
   if (error.code === '42501') return 'Access changed or the selected owner is ineligible. Check the CRM role and group.'
   if (error.code === 'PT429') return tooMany
-  if (error.code === 'PT409') return 'Workflow settings changed. Refresh before publishing.'
+  if (error.code === 'PT409') return error.message.startsWith('This lead changed') ? leadChanged : 'Workflow settings changed. Refresh before publishing.'
   if (error.code === '23514' && !error.message.includes('constraint') && error.message !== 'check_violation')
     return error.message
   return 'Could not save. Check the required details and try again.'

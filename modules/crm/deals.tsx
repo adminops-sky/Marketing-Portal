@@ -18,7 +18,7 @@ export function DealsList({desk,path,table,bulk,leads,zone,owner,open}:{
 }) {
   const {filter,deals,total}=desk.listing
   const columns:Column<Lead>[]=[
-    {label:'Contact',cell:lead=><><button className="text-start underline-offset-4 hover:underline" type="button" onClick={()=>open(lead.id,'Progress')}>
+    {label:'Contact',cell:lead=><><button className="text-start underline-offset-4 hover:underline" type="button" onClick={()=>open(lead.id,'Deal')}>
       <bdi>{lead.contact?.name || lead.source}</bdi></button><small><bdi>{lead.interest}</bdi></small></>},
     {label:'Status',cell:lead=><Badge variant={lead.closed==='won' ? 'default' : lead.closed ? 'secondary' : 'outline'}>{stateLabels[lead.closed ?? 'open']}</Badge>},
     {label:'Value',sort:'value',cell:lead=>lead.deal?.value!=null ? [lead.deal.currency,number.format(lead.deal.value)].filter(Boolean).join(' ') : '—'},

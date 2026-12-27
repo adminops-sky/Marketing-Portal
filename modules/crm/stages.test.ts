@@ -23,9 +23,9 @@ test('a move stops where the agent must add something first', () => {
   const lead={pipeline:'sales',stage:'new',fields:{}} as unknown as Lead
   assert.equal(moveBlock(lead,config,'working'),undefined)
   assert.equal(moveBlock(lead,config,'trash'),undefined)
-  assert.equal(moveBlock(lead,config,'meeting'),'Profile')
+  assert.equal(moveBlock(lead,config,'meeting'),'Details')
   assert.equal(moveBlock({...lead,qualified_at:'2026-01-01'},config,'meeting'),undefined)
   assert.equal(moveBlock({...lead,fields:{budget:5}},config,'meeting'),undefined)
-  assert.equal(moveBlock({...lead,fields:{budget:5}},{...config,method:'ai'},'meeting'),'Progress')
+  assert.equal(moveBlock({...lead,fields:{budget:5}},{...config,method:'ai'},'meeting'),'Review')
   assert.equal(moveBlock(lead,config,'won'),'Deal')
 })

@@ -23,6 +23,9 @@ export META_GRAPH_VERSION=''
 export META_SNAPSHOT_CRON_SECRET="$(node -p 'crypto.randomUUID()')"
 unset GOOGLE_SYNC_CRON_SECRET RESEND_API_KEY PORTAL_NOTIFICATION_FROM_EMAIL
 unset GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_CREDENTIAL_KEY META_APP_ID META_APP_SECRET
+# The fixture server also holds the uploaded files.
+export CLOUDINARY_CLOUD_NAME=local CLOUDINARY_API_KEY=local CLOUDINARY_API_SECRET=local
+export CLOUDINARY_URL="cloudinary://local:local@local?upload_prefix=$NEXT_PUBLIC_SUPABASE_URL"
 npm run build
 node tests/browser/supabase-fixture.mjs &
 fixture=$!

@@ -6,7 +6,7 @@ import { DetailsMenu, LeadRow, useLeadDetails } from './lead-rows'
 import { RecoveryLink, RecoveryRow, recoveryPick, restoreAction, type DeletedLead } from './recycle'
 import { saved } from './feedback'
 import { CrmSummary } from './disclosure'
-import { useState, type ReactNode } from 'react'
+import { useState, useTransition, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -23,15 +23,14 @@ import { CustomersList } from './customers'
 import { TargetProgress, type TargetData } from './targets'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { RecordSheet } from '@/modules/workspace/record-sheet'
 import { downloadCsv, leadCsv } from './report-data'
 import { exportInquiries } from './actions'
 import { useJourney } from './use-journey'
 import { nextAction, schedule, type AgendaItem } from './agenda'
 import { Calendar, Agenda } from './calendar'
 import { SalesResults } from './sales-results'
-import { deadlines, displayTime, editable, missingByStage, movable, moveBlock, type Desk, type Lead } from './journey'
-import { NewLead, RecordPanel } from './record'
+import { deadlines, displayTime, editable, leadChanged, missingByStage, movable, moveBlock, type Desk, type Lead } from './journey'
 import { PageHeading } from '@/components/page-heading'
 import { canRecycle, crmViews, type SalesPage } from './pages'
 import type { Viewer } from './roles'
@@ -39,9 +38,13 @@ import { Worklist } from './worklist'
 import s from './sales.module.css'
 
 const InquiryTrend=dynamic(()=>import('./trend').then(m=>m.InquiryTrend))
+// The list loads without the record. Opening a lead asks for the record's code and data at the same time.
+const loadRecord=()=>import('./record')
+const RecordPanel=dynamic(()=>loadRecord().then(m=>m.RecordPanel))
+const NewLead=dynamic(()=>import('./new-lead').then(m=>m.NewLead))
 
 type Props = {
-  routing?:import('./routing-types').RoutingData; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number; targets?:TargetData
+  routing?:import('./routing-types').RoutingData; storage:boolean; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number; targets?:TargetData
   detail?:Lead|null
   /** The leads page with the filter "Deleted": these rows take the place of the leads. */
   deleted?:DeletedLead[]
@@ -65,7 +68,7 @@ function DeletedLeads({wid,deleted,filter,listing,path}:{wid:string;deleted:Dele
   </ListRows></TablePanel>
 }
 
-export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets,deleted}:Props) {
+export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,targets,deleted}:Props) {
   const router=useRouter()
   const {label,description,path:route}=crmViews[page]
   const path='/w/'+wid+'/'+route
@@ -73,13 +76,14 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets,
   const isToday=page==='crmToday' || page==='crmTeamToday'
   const agenda=page==='crmCalendar' || page==='crmFollowUps' || page==='crmMeetings'
   const {notice,setNotice,pending,start,save}=useJourney(wid)
+  const [reloading,reload]=useTransition()
   const {listing}=desk
   const {filter}=listing
   const board=page==='crmLeads' && filter.as==='board' && !deleted
   const go=(id?:string)=>router.replace(path+filterQuery(filter,listing.page,id),{scroll:false})
   const change=(next:Filter)=>start(()=>router.push(path+filterQuery({...filter,...next}),{scroll:false}))
   const [recordTab,setRecordTab]=useState<{id:string;tab?:string}>()
-  const open=(id:string,tab?:string)=>{setNotice('');setRecordTab({id,tab});go(id)}
+  const open=(id:string,tab?:string)=>{void loadRecord();setNotice('');setRecordTab({id,tab});go(id)}
   const [creating,setCreating]=useState(false)
   const details=useLeadDetails()
   const [assigning,setAssigning]=useState<Lead>()
@@ -87,7 +91,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets,
     const tab=moveBlock(lead,desk.config,stage)
     if (tab) {
       open(lead.id,tab)
-      setNotice(tab==='Deal' ? 'Enter the deal value, then mark it won.' : tab==='Profile' ? 'Complete the required details, then move the lead.' : 'Review the qualification first.')
+      setNotice(tab==='Deal' ? 'Enter the deal value, then mark it won.' : tab==='Details' ? 'Complete the required details, then move the lead.' : 'Review the qualification first.')
     } else save({kind:'move',id:lead.id,stage})
   }
   const {config}=desk
@@ -112,7 +116,7 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets,
   const alerts=routing?.alerts.filter(a=>byId.has(a.lead) &&
     (a.kind!=='assigned' || (assignments.get(a.lead) ?? Infinity)<Date.parse(a.at))) ?? []
   const approvals='/w/'+wid+'/crm/approvals'+filterQuery({team:filter.team})
-  const openEvent=(id:string,review?:string)=>review ? router.push(approvals+'#'+review) : open(id)
+  const openEvent=(id:string,review?:string,tab?:string)=>review ? router.push(approvals+'#'+review) : open(id,tab)
   const events=isToday || agenda ? schedule(rows,now,zone,reviews) : []
   // These views list tasks; the others list leads.
   const tasks:Partial<Record<string,(item:AgendaItem)=>boolean>>={
@@ -155,7 +159,8 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets,
   const exporter=can('export') && <Button variant="outline" onClick={download} disabled={!leads.length || pending}>
     Export {leads.length} {leads.length===1?'inquiry':'inquiries'}
   </Button>
-  const status=<p className={s.status} role="status">{pending ? 'Saving…' : notice}</p>
+  const status=<div className={s.status} role="status">{reloading ? 'Loading the latest version…' : pending ? 'Saving…' : notice}
+    {notice===leadChanged && !pending && <Button variant="outline" onClick={()=>reload(()=>{ setNotice('');router.refresh() })}>Load the latest version</Button>}</div>
   return <>
     <PageHeading title={label} description={description} action={can('create') && can('contacts') &&
       <Button onClick={()=>{setNotice('');setCreating(true)}}><Plus/>New lead</Button>}/>
@@ -224,15 +229,10 @@ export function SalesDesk({wid,routing,user,viewer,desk,detail,page,now,targets,
       </Split>}
       {isToday && !filtered && !listing.views.all && !viewer.administrator && viewer.builtin && <details>
         <CrmSummary>View sample worklist</CrmSummary><Worklist team={page==='crmTeamToday'}/></details>}
-      <Sheet open={creating || !!detail} onOpenChange={open=>{if(!open){setNotice('');if (creating) setCreating(false);else go()}}}>
-        <SheetContent className={s.sheet}>
-          {status}
-          <fieldset disabled={pending} className={s.content} key={detail?.id}>
-            {creating ? <NewLead configured={routing?.configured} {...{desk,user,viewer,save}} initialPerson={detail?.person} done={id=>{setCreating(false);go(id)}}/> :
-              detail && <RecordPanel initialTab={recordTab?.id===detail.id ? recordTab.tab : undefined} wid={wid} routing={routing} {...{desk,user,viewer,save,pick}} lead={detail} add={()=>setCreating(true)}/>}
-          </fieldset>
-        </SheetContent>
-      </Sheet>
+      <RecordSheet open={creating || !!detail} busy={pending} status={status} close={()=>{setNotice('');if (creating) setCreating(false);else go()}}>
+        {creating ? <NewLead key="new" configured={routing?.configured} {...{desk,user,viewer,save}} initialPerson={detail?.person} done={id=>{setCreating(false);go(id)}}/> :
+          detail && <RecordPanel key={detail.id} start={recordTab?.id===detail.id ? recordTab.tab : undefined} {...{wid,routing,storage,desk,user,viewer,save,pick}} lead={detail} add={()=>setCreating(true)}/>}
+      </RecordSheet>
       <AssignSheet {...{wid,desk,user}} rows={assigning ? [pickRow(assigning)] : []} close={()=>setAssigning(undefined)}/>
     </section></BulkRows>
   </>

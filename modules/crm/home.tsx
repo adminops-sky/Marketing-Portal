@@ -6,6 +6,7 @@ import { canonicalAppOrigin } from '@/lib/config'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
+import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
@@ -159,7 +160,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (lead && !detail?.data) notFound()
   return <>{missing.map(([what,result])=>result?.error &&
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
-  <SalesDesk routing={data} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
+  <SalesDesk routing={data} storage={!!cloudinaryConfig()} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
     deleted={deleted ? order.flatMap(id=>entries.find(row=>row.id===id) ?? []) : undefined}
     desk={desk.data} detail={detail?.data} now={new Date().getTime()} /></>
 }

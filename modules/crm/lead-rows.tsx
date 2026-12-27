@@ -110,8 +110,8 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
           <DropdownMenuContent>
             {can.edit && <><DropdownMenuItem className="menu-item" onClick={log('Follow-up')}>Schedule a follow-up</DropdownMenuItem>
               <DropdownMenuItem className="menu-item" onClick={log('Note')}>Add a note</DropdownMenuItem></>}
-            <DropdownMenuItem className="menu-item" onClick={log('Profile')}>Profile</DropdownMenuItem>
-            <DropdownMenuItem className="menu-item" onClick={log('Timeline')}>Timeline</DropdownMenuItem>
+            <DropdownMenuItem className="menu-item" onClick={log('Details')}>Details</DropdownMenuItem>
+            <DropdownMenuItem className="menu-item" onClick={log('Activity')}>Activity</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         {remove && <DeleteLead wid={wid} id={lead.id} name={name} interest={lead.interest}/>}
@@ -139,7 +139,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
       {detailFields(config).filter(field=>show(field.id) && lead.fields?.[field.id]).map(field=>
         <li key={field.id}><span>{field.label}</span> <strong>{String(lead.fields![field.id])}</strong></li>)}
       {show('deal') && dealValue(lead) && <li><Handshake size={13} aria-hidden/><strong>{dealValue(lead)}</strong></li>}
-      <li><button type="button" onClick={log('Timeline')}><History size={13} aria-hidden/>Timeline</button></li>
+      <li><button type="button" onClick={log('Activity')}><History size={13} aria-hidden/>Activity</button></li>
     </ul>
   </article>
 }

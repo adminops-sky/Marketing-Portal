@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm'
+import { storage } from './storage.mjs'
 
 const port=Number(process.env.PORTAL_LOCAL_PORT ?? 54338)
 const password=process.env.PORTAL_LOCAL_PASSWORD
@@ -174,6 +175,7 @@ async function handle(req,res) {
   if (req.method==='OPTIONS') return send(undefined,204,{'access-control-allow-methods':'GET,POST,PATCH,DELETE',
     'access-control-allow-headers':req.headers['access-control-request-headers'] ?? ''})
   if (url.pathname==='/health') return send({ready:true})
+  if (await storage(req,res)) return
   let raw=''
   for await (const chunk of req) raw+=chunk
   const body=raw ? JSON.parse(raw) : undefined

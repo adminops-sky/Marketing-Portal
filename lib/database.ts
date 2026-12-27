@@ -83,6 +83,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_receive: { Args:{secret:string;payload:Record<string,unknown>}; Returns:{status:string} }
       crm_recycle: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/recycle').RecoveryPage | {id:string} }
       crm_phone: { Args:{wid:string;kind:'lead'|'review'|'form';record:string}; Returns:string }
+      crm_file: { Args:{wid:string;cmd:{kind:'add';lead:string;name:string;format:string;bytes:number}|{kind:'done'|'failed'|'open'|'remove';file:string}}; Returns:{file:string;format?:string} }
       crm_change_log: { Args:{wid:string;page_index:number;page_size:number}; Returns:import('../modules/crm/roles').ChangeLog }
       crm_phone_log: { Args:{wid:string;page_index:number;page_size:number}; Returns:import('../modules/crm/roles').PhoneLog }
       crm_context: { Args:{wid:string}; Returns:CrmViewer | null }

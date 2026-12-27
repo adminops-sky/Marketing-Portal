@@ -48,7 +48,7 @@ export function PipelineBoard({pipeline,rows,user,permissions,pick,open,pending,
               const allowed=canMove(lead)
               const owner=lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) || 'Assigned' : 'Unassigned'
               return <article key={lead.id} draggable={allowed} onDragStart={e=>e.dataTransfer.setData('text/plain',lead.id)}>
-                <button type="button" onClick={()=>open(lead.id,lead.review==='pending'?'Progress':undefined)}>
+                <button type="button" onClick={()=>open(lead.id,lead.review==='pending'?'Deal':undefined)}>
                   <strong><bdi>{lead.contact?.name || lead.source}</bdi></strong>
                   <bdi>{lead.interest}</bdi>
                   <small><UserRound size={14} aria-hidden/><bdi>{owner}</bdi>{lead.team && <> · <bdi>{lead.team}</bdi></>}</small>
@@ -58,7 +58,7 @@ export function PipelineBoard({pipeline,rows,user,permissions,pick,open,pending,
                       <CalendarClock size={14} aria-hidden/>{dueAt<now?'Overdue · ':''}{label} · {displayTime(dueAt,zone)}
                     </small>}
                 </button>
-                {incomplete && allowed && <button type="button" className={s.complete} onClick={()=>open(lead.id,'Profile')}>Complete missing details</button>}
+                {incomplete && allowed && <button type="button" className={s.complete} onClick={()=>open(lead.id,'Details')}>Complete missing details</button>}
                 {allowed && <StagePicker stages={pipeline.stages} value={lead.stage} name={lead.contact?.name || lead.source} pick={id=>pick(lead,id)}/>}
               </article>
             })}

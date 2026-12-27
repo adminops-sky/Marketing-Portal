@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { googleFixture } from './google-fixture.mjs'
 import { createServer } from 'node:http'
+import { storage } from '../local/storage.mjs'
 
 export const workspace = 'c7300000-0000-4000-8000-000000000001'
 export const legacyWorkspace = 'c7300000-0000-4000-8000-000000000002'
@@ -127,6 +128,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
   createServer(async (request,response)=>{
     const url = new URL(request.url,'http://127.0.0.1')
     const route = url.pathname
+    if (await storage(request,response)) return
     if (route==='/fixture-dashboard-fault' && request.method==='POST') {
       analyticsFault=url.searchParams.get('kind')
       return response.writeHead(204).end()

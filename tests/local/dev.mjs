@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, readdirSync, watch } from 'node:fs'
+import { storageEnv } from './storage.mjs'
 
 const password=process.env.PORTAL_LOCAL_PASSWORD || 'local-test-password'
 const secret=randomBytes(32).toString('hex')
@@ -10,7 +11,7 @@ const names=readdirSync('.').filter(file=>file.startsWith('.env') && file!=='.en
   .flatMap(file=>[...readFileSync(file,'utf8').matchAll(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/gm)].map(match=>match[1]))
 const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:process.env.TMPDIR,TERM:process.env.TERM,...Object.fromEntries(names.map(name=>[name,''])),
   NEXT_TELEMETRY_DISABLED:'1',NODE_ENV:'development',APP_URL:'http://localhost:3226',PORTAL_LOCAL_PORT:'54338',PORTAL_LOCAL_PASSWORD:password,
-  NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54338',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'local-publishable-key',SUPABASE_SERVICE_ROLE_KEY:secret}
+  NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54338',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'local-publishable-key',SUPABASE_SERVICE_ROLE_KEY:secret,...storageEnv(54338)}
 const run=(...args)=>spawn(process.execPath,args,{env,stdio:'inherit'})
 let stopping=false, web, data, timer
 function stop(code) {

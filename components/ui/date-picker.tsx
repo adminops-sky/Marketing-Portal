@@ -1,9 +1,10 @@
 'use client'
 
-import { useId, useRef, useState, type ReactElement } from 'react'
+import { useContext, useId, useRef, useState, type ReactElement } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { portalWallTime } from '@/lib/portal-time'
 import { Button } from './button'
+import { FormTouched } from './form-touched'
 import { Calendar } from './calendar'
 import styles from './date-picker.module.css'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from './popover'
@@ -70,6 +71,7 @@ type DateInput = { min?: string; max?: string; required?: boolean; disabled?: bo
 export function DatePickerField({ label, name, value, onValueChange, ...input }: DateInput & { label: string; name?: string }) {
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
+  const touched = useContext(FormTouched)
   return <div className="field">
     <label htmlFor={id}>{label}</label>
     <div className={styles.fieldControl}>
@@ -78,6 +80,7 @@ export function DatePickerField({ label, name, value, onValueChange, ...input }:
         trigger={<Button className={styles.fieldTrigger} type="button" variant="ghost" size="icon" disabled={input.disabled}
           aria-label={`Open calendar for ${label.toLowerCase()}`}><CalendarDays aria-hidden="true"/></Button>}
         onSelect={date => {
+          touched()
           if (onValueChange) onValueChange(date)
           else if (field.current) field.current.value = date
         }}/>

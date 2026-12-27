@@ -32,7 +32,12 @@ export type Reminder = {
     draft?:Record<string,string>;fields?:FeedbackField[];followup?:string
   }
 }
+/** Only the open record has these. */
+export type LeadFile = {id:string;name:string;bytes:number;at:string;by:string;mine:boolean|null}
+export type LeadOwner = {name:string;from:string;until:string|null;by:string|null;reason:string|null}
+export type LeadSource = {source:string;campaign:string|null;form:string|null;page:string|null;ad:string|null;ad_group:string|null;at:string;by:string|null}
 export type Lead = {
+  version?:number; files?:LeadFile[]; owners?:LeadOwner[]; sources?:LeadSource[]
   id:string; number?:number; rating?:string|null; tags?:string[]; source:string; interest:string; legacy?:boolean; owner_id:string|null; team:string; pending:boolean; released:boolean
   pipeline:string; stage:string; person?:string; customerSince?:string; convertedBy?:string
   /** `hidden` stands in for `phone` when someone else owns the lead. */
@@ -55,6 +60,9 @@ export type Desk = {
   config:Config; staff:{id:string;name:string;teams:string[]}[];roles:{code:string;name:string}[]
   leads:Lead[]; totals?:{inquiries:number;qualified:number;won:number;handoffs:number;revenue?:{pipeline:string;currency:string;amount:number}[]}
 }
+// The database says this when someone saved the lead after this person opened it.
+export const leadChanged='This lead changed after you opened it, so nothing was saved. Load the latest version and save again. What you typed stays here.'
+
 export type Command = {kind:string;id?:string;[key:string]:unknown}
 export type Save = (command:Command,done?:(id?:string)=>void)=>void
 
@@ -96,8 +104,8 @@ export function moveBlock(lead:Lead,config:Config,id:string) {
   if (!pipeline || !stage) return
   if (id==='won') return 'Deal'
   const qualifying=phaseOf(stage)==='qualified' && !lead.qualified_at
-  if (missing(lead,config,id).length || (qualifying && missing(lead,config).length)) return 'Profile'
-  if (qualifying && (pipeline.method ?? config.method)==='ai') return 'Progress'
+  if (missing(lead,config,id).length || (qualifying && missing(lead,config).length)) return 'Details'
+  if (qualifying && (pipeline.method ?? config.method)==='ai') return 'Review'
 }
 
 export function deadlines(lead:Lead,config:Config) {

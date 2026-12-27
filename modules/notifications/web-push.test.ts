@@ -18,7 +18,8 @@ test('only accepts HTTPS endpoints at approved push providers', () => {
 test('VAPID uses the push origin as audience and signs using ES256', () => {
   const server = createECDH('prime256v1')
   const point = server.generateKeys()
-  const config = vapidConfig(server.getPrivateKey().toString('base64url'),'ops@fixture.test')
+  // Node drops leading zero bytes, which happens to 1 key in 256.
+  const config = vapidConfig(Buffer.from(server.getPrivateKey('hex').padStart(64,'0'),'hex').toString('base64url'),'ops@fixture.test')
   assert.ok(config)
   const now = 1_797_232_000
   const auth = vapidAuthorization(config,new URL('https://web.push.apple.com/example'),now)

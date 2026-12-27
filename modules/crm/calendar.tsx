@@ -11,7 +11,7 @@ import type { AgendaItem } from './agenda'
 import s from './sales.module.css'
 import c from './calendar.module.css'
 
-type Props = {items:AgendaItem[]; zone:string; open:(id:string,review?:string)=>void}
+type Props = {items:AgendaItem[]; zone:string; open:(id:string,review?:string,tab?:string)=>void}
 
 export function Agenda({items,zone,open,oneDay=false}:Props & {oneDay?:boolean}) {
   const pickable=useBulk().rows.length>0
@@ -22,7 +22,7 @@ export function Agenda({items,zone,open,oneDay=false}:Props & {oneDay?:boolean})
   return items.map(({lead,task,at,label,late,review})=>
     <div key={task?.id ?? lead.id+label} className={c.row}>
       {pickable && <span data-pick><BulkPick id={lead.id}/></span>}
-      <button className={c.entry} onClick={()=>open(lead.id,review)}>
+      <button className={c.entry} onClick={()=>open(lead.id,review,task && 'Tasks')}>
       <span className={s.time} data-late={late}><strong className={oneDay ? undefined : 'record-number'}>{stamp.format(at)}</strong>
         <small>{label}</small></span>
       <span><strong><bdi>{lead.contact?.name ?? lead.source}</bdi></strong>

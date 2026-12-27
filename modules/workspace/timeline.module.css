@@ -1,0 +1,12 @@
+.days,.days ol { display:grid; margin:0; padding:0; list-style:none; }
+.days { gap:1.25rem; }
+.days h3 { font-size:.8rem; font-weight:600; color:var(--muted-text); padding-block-end:.4rem; border-block-end:1px solid var(--line); }
+.entry { display:grid; grid-template-columns:1rem minmax(0,1fr); gap:.75rem; padding-block:.75rem; content-visibility:auto; contain-intrinsic-block-size:auto 4rem; }
+.entry + .entry { border-block-start:1px solid color-mix(in oklab,var(--line) 55%,transparent); }
+.entry > svg { color:var(--muted-text); margin-block-start:.2rem; }
+.entry > div { display:grid; gap:.2rem; min-width:0; font-size:.875rem; }
+.entry p { margin:0; }
+.title { display:flex; gap:.75rem; justify-content:space-between; }
+.title strong { font-weight:600; }
+.title time { flex:none; font-size:.8rem; color:var(--muted-text); }
+.empty { color:var(--muted-text); font-size:.875rem; }

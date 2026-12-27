@@ -1,0 +1,57 @@
+.marks { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; font-size:.875rem; }
+.tags { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.35rem; min-height:28px; text-align:start; }
+.tags:is(button):hover { text-decoration:underline; text-underline-offset:3px; }
+
+/* The one thing to read first: what this lead needs next, and whether it is late. */
+.nextStep { display:flex; align-items:center; gap:.75rem; min-height:3.5rem; padding:.6rem .9rem; text-align:start; background:var(--menu-selection); border-inline-start:4px solid var(--primary); }
+.nextStep > span { display:grid; flex:1; min-width:0; }
+.nextStep strong { font-size:1rem; font-weight:650; }
+.nextStep time { font-size:.95rem; font-weight:600; }
+.nextStep > svg { flex:none; color:var(--muted-text); }
+.nextStep[data-late] { background:color-mix(in oklab,var(--destructive) 9%,var(--surface)); border-color:var(--destructive); }
+.nextStep[data-late] time { color:var(--destructive); }
+.nextStep[data-none] { background:var(--muted); border-color:var(--ring); }
+.nextStep:hover strong { text-decoration:underline; text-underline-offset:3px; }
+
+.people { display:flex; flex-wrap:wrap; gap:.5rem 2rem; margin:0; font-size:.875rem; }
+.people dt,.facts dt,.rows dt { font-size:.78rem; color:var(--muted-text); }
+.people dd,.facts dd,.rows dd { margin:0; font-weight:550; }
+.reach { display:flex; flex-wrap:wrap; gap:.5rem; }
+.hint { padding:.7rem .9rem; font-size:.875rem; background:var(--muted); border-inline-start:3px solid var(--primary); }
+.hint > p { margin:0; }
+.quietText { font-size:.875rem; color:var(--muted-text); margin:0; }
+.count { margin-inline-start:.35rem; font-weight:500; color:var(--muted-text); }
+.panel { display:grid; grid-template-columns:minmax(0,1fr); gap:1.25rem; padding-block-start:1.25rem; }
+.panel[hidden] { display:none; }
+
+.next,.group { display:grid; gap:.75rem; min-width:0; }
+.next legend,.group legend { font-size:.79rem; font-weight:600; margin-block-end:.5rem; }
+.quick { display:flex; flex-wrap:wrap; gap:.4rem; }
+.quick button { min-height:36px; padding-inline:.75rem; font-size:.8125rem; border:1px solid var(--input); background:var(--surface); }
+.quick button:hover { background:var(--muted); }
+.quick button[aria-pressed=true] { border-color:var(--primary); background:var(--menu-selection); font-weight:600; }
+
+.section { display:grid; gap:.75rem; min-width:0; }
+.section h3 { font-size:.95rem; font-weight:650; }
+.facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr)); gap:.75rem 1rem; margin:0; font-size:.875rem; }
+.rows,.files { display:grid; margin:0; padding:0; list-style:none; font-size:.875rem; border-block-start:1px solid var(--line); }
+.rows li { display:grid; gap:.25rem; padding-block:.7rem; border-block-end:1px solid var(--line); }
+.rows p { display:flex; flex-wrap:wrap; gap:.5rem; margin:0; }
+.rows dl { display:flex; flex-wrap:wrap; gap:.4rem 1.5rem; margin:0; }
+.files li { display:flex; align-items:center; gap:.75rem; padding-block:.6rem; border-block-end:1px solid var(--line); }
+.files li > div { display:grid; flex:1; min-width:0; }
+.files a { font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+.files svg { flex:none; color:var(--muted-text); }
+.note { white-space:pre-wrap; }
+.section > [data-slot=button] { justify-self:start; }
+.panel > article:first-child { border-block-start:0; padding-block-start:0; }
+.panel :global(.segmented) { justify-self:start; }
+
+@container (max-width:30rem) {
+  .quick button { min-height:44px; flex:1 0 30%; }
+  /* The contact buttons stay in reach of the thumb while the record scrolls. */
+  .reach { position:sticky; inset-block-end:0; z-index:2; order:99; flex-wrap:nowrap; margin-inline:-.9rem; margin-block-end:-2rem; padding:.6rem .9rem max(.6rem,env(safe-area-inset-bottom)); background:var(--surface); border-block-start:1px solid var(--line); overflow-x:auto; }
+  .reach > * { flex:1 0 auto; }
+}
+/* Messages appear above those buttons, not over them. */
+@media (max-width:30rem) { body:has(.reach) :global([data-sonner-toaster]) { inset-block-end:5.5rem; } }

@@ -5,19 +5,19 @@
   overflow-wrap:anywhere;
 }
 .desk { container-type:inline-size; display:grid;grid-template-columns:minmax(0,1fr);gap:1rem }
-.toolbar,.actions,.nav,.filters {display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}
-.nav,.filters {gap:0;border-bottom:1px solid var(--line)}
-.nav button,.filters button {padding:.65rem .9rem;min-height:44px;border-bottom:2px solid transparent}
-.nav button[aria-pressed=true],.filters button[aria-pressed=true]{border-color:var(--primary);font-weight:600;background:var(--menu-selection)}
-.nav button:hover,.filters button:hover{background:var(--muted)}
+.toolbar,.actions,.filters {display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}
+.filters {gap:0;border-bottom:1px solid var(--line)}
+.filters button {padding:.65rem .9rem;min-height:44px;border-bottom:2px solid transparent}
+.filters button[aria-pressed=true]{border-color:var(--primary);font-weight:600;background:var(--menu-selection)}
+.filters button:hover{background:var(--muted)}
 .toolbar input {max-width:24rem;min-height:40px}
 .toolbar select {max-width:15rem}
 .toolbar small {margin-inline-start:auto}
 .desk small,.sheet small,.empty p,.task p {font-size:.81rem;color:var(--muted-text)}
 .filters {align-items:stretch;border:1px solid var(--line);background:var(--surface);border-radius:var(--panel-radius)}
 .filters button:first-child {border-inline-start:0}
-.nav button,.filters button {color:var(--muted-text)}
-.nav button[aria-pressed=true],.filters button[aria-pressed=true] {color:var(--text)}
+.filters button {color:var(--muted-text)}
+.filters button[aria-pressed=true] {color:var(--text)}
 .filters strong {color:var(--text);font-family:var(--font-heading);font-weight:600}
 .list,.board article {border-radius:var(--panel-radius)}
 .list > div + div {border-top:1px solid var(--line)}
@@ -51,12 +51,12 @@
 }
 .status:empty{display:none}
 .desk > .status:empty + *{margin-block-start:0}
-.status:not(:empty){padding:.75rem 2.6rem .75rem 1rem;border-left:3px solid var(--primary);background:var(--muted)}
+.status:not(:empty){display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;padding:.75rem 2.6rem .75rem 1rem;border-left:3px solid var(--primary);background:var(--muted)}
 .sheet[data-side=right] {width:min(100%,39rem);max-width:min(100%,39rem);background:var(--surface);overflow-y:auto;display:block}
 .content {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;padding:0 1.15rem 2rem;min-width:0}
 .content [data-slot=sheet-header] {padding:1.5rem 2rem 0 0}
 .form,.form fieldset {display:grid;gap:1rem;min-width:0}
-.form label,.board label,.select {display:grid;gap:.4rem;font-size:.84rem;font-weight:550;min-width:0}
+.form label,.board label {display:grid;gap:.4rem;font-size:.84rem;font-weight:550;min-width:0}
 .form .check {display:flex;align-items:center;gap:.5rem}
 .form input:not([type=checkbox]),.form select,.form textarea,.sheet [data-slot=button] {min-height:40px;min-width:0}
 .form button {justify-self:start}
@@ -66,13 +66,12 @@
 .pair {display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}
 @container (max-width:42rem){
   .toolbar small {margin:0}
-  .nav button,.filters button {padding:.5rem;font-size:.82rem}
+  .filters button {padding:.5rem;font-size:.82rem}
   .filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .filters button {font-size:.775rem;padding:.4rem .25rem;overflow-wrap:anywhere}
   .filters strong {font-size:1.25rem}
 }
 @media(max-width:480px){
-  .nav button {font-size:.82rem;padding:.5rem}
   .content{padding-inline:.8rem}
 }
 

@@ -12,6 +12,8 @@ export type AgendaItem = {
   late:boolean
 }
 
+export const deadlineLabels={attempt:'First attempt',contact:'Successful contact'}
+
 type Due = {attempt:number|null;contact:number|null}
 type ScheduleRow = {lead:Lead; due:Due}
 
@@ -30,7 +32,7 @@ export function nextAction(lead:Lead,due:Due,now:number,stage?:string):{label?:s
   if (next && (deadline==null || Date.parse(next.due)<=deadline)) {
     return {label:next.kind==='meeting' ? 'Meeting' : 'Follow-up',dueAt:Date.parse(next.due)}
   }
-  if (deadline!=null) return {label:due.attempt!=null ? 'First attempt' : 'Successful contact',dueAt:deadline}
+  if (deadline!=null) return {label:due.attempt!=null ? deadlineLabels.attempt : deadlineLabels.contact,dueAt:deadline}
   return {dueAt:null,label:lead.closed ? stateLabels[lead.closed] : lead.pending ? 'Needs approval' : lead.historical ? 'Historical'
     : lead.review==='returned' ? 'Review returned' : stage}
 }
@@ -48,7 +50,7 @@ export function schedule(rows:ScheduleRow[],now:number,timeZone:string,reviews:R
       events.push({lead,review:review.id,label:review.current?'Transfer review':'Assignment review',at,day:date.format(at),late:at<now})
     }
     if (!lead.closed && !lead.contact?.optOut) {
-      for (const [label,at] of [['First attempt',due.attempt],['Successful contact',due.contact]] as const) {
+      for (const [label,at] of [[deadlineLabels.attempt,due.attempt],[deadlineLabels.contact,due.contact]] as const) {
         if (at != null) events.push({lead,label,at,day:date.format(at),late:at<now})
       }
     }
