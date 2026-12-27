@@ -3,6 +3,7 @@ import { CalendarClock, UserRound } from 'lucide-react'
 import { BulkBar } from '@/components/bulk-actions'
 import { DataTable, TablePanel, type Column } from '@/components/data-table'
 import { Empty } from '@/components/fields'
+import { dayText } from '@/lib/portal-time'
 import type { TableState } from '@/lib/table-state'
 import { moveDeals } from './actions'
 import { Board } from './board'
@@ -16,7 +17,7 @@ import { StagePicker } from './stage-picker'
 import s from './sales.module.css'
 
 const number=new Intl.NumberFormat('en-GB')
-const day=(value:string,timeZone='UTC')=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone}).format(new Date(value))
+const day=(value:string,timeZone='UTC')=>dayText(value,timeZone)
 const oneLine=(text:string|null)=><span className="whitespace-nowrap">{text || '—'}</span>
 
 /** Every deal as a row, or as a card in the column of its stage. */

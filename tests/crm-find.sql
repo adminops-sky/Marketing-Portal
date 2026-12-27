@@ -62,7 +62,7 @@ begin
     or jsonb_path_query_array(public.crm_find(w,'crmDeals','{"sort":"-expected"}',0),'$.listing.deals.rows[*].lead') is distinct from jsonb_build_array(called,won)
     or jsonb_path_query_array(public.crm_find(w,'crmDeals','{"sort":"actual"}',0),'$.listing.deals.rows[*].lead') is distinct from jsonb_build_array(won,called) then raise exception 'Deal order'; end if;
   if public.crm_find(w,'crmDeals','{"reason":"budget"}',0)#>>'{listing,total}'<>'0' then raise exception 'Another agent deal exposed'; end if;
-  if public.crm_find(w,'crmPipeline','{}',0)#>>'{listing,total}'<>'2' or public.crm_find(w,'crmFollowUps','{}',0)#>>'{listing,total}'<>'1'
+  if public.crm_find(w,'crmPipeline','{}',0)#>>'{listing,total}'<>'2'
     or public.crm_find(w,'crmCustomers','{}',0)#>>'{listing,total}'<>'1'
     or public.crm_find(w,'crmCalendar','{"month":"2026-02"}',0)#>>'{listing,total}'<>'2'
     or public.crm_find(w,'crmCalendar','{"month":"2026-04"}',0)#>>'{listing,total}'<>'0' then raise exception 'Section totals'; end if;
@@ -82,8 +82,8 @@ begin
   perform set_config('request.jwt.claim.sub',ann::text,true);
   if jsonb_array_length(public.crm_find(w,'crmLeads','{}',0)#>'{listing,saved}')<>1 then raise exception 'Another person deleted a filter'; end if;
   perform set_config('request.jwt.claim.sub',boss::text,true);
-  a:=public.crm_find(w,'crmTeamToday','{"view":"unassigned"}',0);
-  if a#>>'{listing,total}'<>'1' or a#>>'{totals,won}'<>'1' then raise exception 'Team %',a->'listing'; end if;
+  a:=public.crm_find(w,'crmToday','{"view":"unassigned"}',0);
+  if a#>>'{listing,total}'<>'1' then raise exception 'Team %',a->'listing'; end if;
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   begin perform public.crm_find(w,'crmLeads','{}',0); raise exception 'Workspace exposed'; exception when insufficient_privilege then null; end;
   begin perform public.crm_saved(w,'{"kind":"save","page":"crmLeads","name":"x","filter":{"q":"x"}}'); raise exception 'Filter exposed';

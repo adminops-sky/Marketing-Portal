@@ -1,18 +1,15 @@
 import { crmDestination, type Viewer } from './roles.ts'
 
 export const crmViews = {
-  crmTeamToday: { path: 'crm/team-today', label: 'Team Today', description: 'Review team deadlines, unassigned inquiries and qualification requests.' },
   crmAssistant: { path:'crm/assistant', label:'AI assistant', description:'Review suggestions and supporting records before taking action.' },
   crmAiSettings: { path:'crm/ai-settings', label:'AI settings', description:'Choose which tools, data and spending limits apply to this workspace.' },
-  crmToday: { path: 'crm/today', label: 'Today', description: 'Prioritize first contact, follow-ups and meetings assigned to you.' },
+  crmToday: { path: 'crm/today', label: 'Today', description: 'Call the late ones first, then the new leads that wait.' },
   crmLeads: { path: 'crm/leads', label: 'Leads', description: 'Find accessible inquiries and update their progress.' },
   crmCustomers: { path: 'crm/customers', label: 'Customers', description: 'Review customer history and open previous inquiries.' },
   crmDeals: { path: 'crm/deals', label: 'Deals', description: 'Every deal with its stage, amount and expected close. A lead can have several.' },
-  crmCalendar: { path: 'crm/calendar', label: 'Calendar', description: 'Review contact deadlines, follow-ups and meetings in workspace time.' },
-  crmFollowUps: { path: 'crm/follow-ups', label: 'Follow-ups', description: 'Open a lead to complete or reschedule the next contact.' },
-  crmMeetings: { path: 'crm/meetings', label: 'Meetings', description: 'Track scheduled meetings and record feedback after attendance.' },
-  crmTargets: { path: 'crm/targets', label: 'Targets', description: 'Set monthly numbers for people and groups, and follow their progress.' },
-  crmReports: { path: 'crm/reports', label: 'Sales reports', description: 'Compare inquiries, qualification and wins by period, source, agent or stage.' },
+  crmCalendar: { path: 'crm/calendar', label: 'Calendar', description: 'Contact deadlines, follow-ups and meetings in workspace time.' },
+  crmTargets: { path: 'crm/targets', label: 'Targets', description: 'Weekly, monthly and quarterly numbers for people and teams, and how far they are.' },
+  crmReports: { path: 'crm/reports', label: 'Report', description: 'Leads, speed, work, deals, campaigns and targets for one period, next to the period before.' },
   crmSocial: { path:'crm/social', label:'Social sources', description:'Choose which connected accounts send inquiries to this workspace.' },
   crmNeedsReview: { path:'crm/needs-review', label:'Needs review', description:'Everything that waits for a decision, longest wait first.' },
   crmWhatsapp: { path:'crm/whatsapp', label:'WhatsApp tracking', description:'Choose how agents record outcomes while conversations stay on their devices.' },
@@ -33,7 +30,7 @@ export const crmViews = {
 } as const
 
 export type CrmPage = keyof typeof crmViews
-export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmDeals','crmCalendar','crmFollowUps','crmMeetings','crmTargets','crmReports','crmAssistant'] as const
+export const crmSalesPages = ['crmToday','crmLeads','crmCustomers','crmDeals','crmCalendar','crmTargets','crmReports','crmAssistant'] as const
 export const crmIntakePages = ['crmNeedsReview','crmImports','crmBatches'] as const
 export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
@@ -53,7 +50,8 @@ export function pagesFor(viewer: Viewer | null): CrmPage[] {
   const can = (permission: string) => viewer.permissions.includes(permission)
   return [...crmSalesPages, ...crmIntakePages, ...crmSettingsPages, ...crmWorkflowPages, ...crmChannelPages].filter(page => {
     switch (page) {
-      case 'crmTeamToday': return viewer.scope === 'team' || viewer.scope === 'workspace'
+      // A role without leads reads the same pages as totals.
+      case 'crmToday': case 'crmTargets': return viewer.scope !== 'none' || can('reports')
       case 'crmDeals': return viewer.scope !== 'none' && (can('revenue') || can('edit'))
       case 'crmLeads': return viewer.scope!=='none' || !!viewer.recycle
       case 'crmCustomers': return viewer.scope !== 'none' && can('contacts')

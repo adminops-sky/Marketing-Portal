@@ -10,7 +10,7 @@ import {
   Sparkles, Inbox, MessagesSquare, Radio, Settings, Share2, Target, Telescope, Workflow,
   FileUp, GitBranch, ListFilterPlus, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
   Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, LogOut, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
-  CalendarCheck, ClipboardCheck, ListChecks, Handshake, FileChartColumn, UsersRound, Shield, Network, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, type LucideIcon,
+  ClipboardCheck, Handshake, FileChartColumn, Shield, Network, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { signOut } from '@/app/auth/actions'
@@ -36,8 +36,8 @@ const icons: Record<Exclude<WorkspaceView, 'profile' | 'departments'>, LucideIco
   crmSocial: Share2, crmWhatsapp: MessagesSquare,
   crmNeedsReview: UserCheck, crmImports: FileUp, crmBatches: ListRestart,
   crmAssistant: Sparkles, crmAiSettings: SlidersHorizontal, crmAutomation: Workflow, crmRouting: GitBranch, crmSources: Webhook, crmMatching: ListFilterPlus,
-  crm: ContactRound, crmTeamToday: UsersRound, crmToday: Sun, crmLeads: ContactRound, crmCustomers: Users,
-  crmCalendar: CalendarDays, crmFollowUps: ListChecks, crmMeetings: CalendarCheck, crmDeals: Handshake, crmTargets: Goal, crmReports: FileChartColumn,
+  crm: ContactRound, crmToday: Sun, crmLeads: ContactRound, crmCustomers: Users,
+  crmCalendar: CalendarDays, crmDeals: Handshake, crmTargets: Goal, crmReports: FileChartColumn,
   crmAccess: Shield, crmRoles: ShieldCheck, crmTeams: Network, crmHistory: History, crmFields: ListFilter,
   crmPipelines: SlidersHorizontal, crmCalls: PhoneCall, crmFeedback: ClipboardCheck,
   overview: LayoutDashboard, team: Users, staff: Settings2, roles: ShieldCheck, assets: Files, integrations: Plug,
@@ -257,7 +257,7 @@ function WorkspaceToggle() {
 // The first four a person can open sit under the thumb on a phone. The rest stay in the menu.
 const phoneTabs = [
   ['overview','Overview'], ['tasks','Tasks'], ['crmLeads','Leads'], ['listening','Listening'], ['portfolio','Portfolio'],
-  ['googleReports','Google'], ['time','Time'], ['crmReports','Sales'],
+  ['googleReports','Google'], ['time','Time'], ['crmReports','Report'],
 ] as const
 
 function PhoneTabs({ workspace, active, role, features, googleReports, crm }: {

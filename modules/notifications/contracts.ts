@@ -50,7 +50,7 @@ export function notificationMessage(event:NotificationEvent) {
       qualification:'Qualification ready for review', approved:'Lead qualification approved',
       returned:'Lead qualification returned', meeting:'New meeting scheduled', followup:'New follow-up scheduled',
       meeting_moved:'A meeting was moved', followup_moved:'A follow-up was moved', transferred:'Your lead moved to another owner',
-      duplicate:'A repeat inquiry needs review', capture:'New inquiries need review', target:'Your monthly target was set',
+      duplicate:'A repeat inquiry needs review', capture:'New inquiries need review', target:'Your target was set',
       repeat:'Your lead sent another inquiry', attempt_due:'Call this lead now, the time limit has passed', contact_due:'This lead has not been reached in time',
       backup:'A lead still waits for a decision', followup_due:'Follow-up due now', meeting_soon:'A meeting starts in a few minutes',
       attendance:'Did the meeting take place?', feedback:'Meeting feedback is missing',

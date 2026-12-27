@@ -3,6 +3,7 @@ import { Assistant, AiSettings } from './assistant-view'
 import { providerConfig } from './assistant-provider'
 import { editable } from './journey'
 import { canonicalAppOrigin } from '@/lib/config'
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
@@ -10,8 +11,11 @@ import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
+import { Skeleton } from '@/components/ui/skeleton'
 import { pageSize } from '@/lib/page-size'
 import type { LoadError } from '@/lib/load-problem'
+import { chartPeriod } from '@/modules/workspace/command-center-period'
+import { PersonalSection } from '@/modules/workspace/personal-section'
 import type { WorkspaceSession } from './access'
 import { canRecycle, crmViews, type CrmPage } from './pages'
 import type { Viewer } from './roles'
@@ -21,7 +25,8 @@ import { NeedsReview } from './needs-review'
 import { Routing } from './routing'
 import { Capture } from './capture'
 import type { IntakeData } from './intake-types'
-import { SalesReports } from './reports'
+import { FailedSources, MonthPanels, MonthTotals, SalesReports } from './reports'
+import { targetPeriods } from './target-pace'
 import { Targets } from './targets'
 import { Automation } from './automation'
 import { filterQuery, type Filter } from './filters'
@@ -30,6 +35,7 @@ import { SocialPage } from './social-page'
 import { WhatsappSettings } from './whatsapp-settings'
 import { CrmSettings } from './settings'
 
+const panel = <Skeleton className="h-48 w-full" aria-hidden/>
 type Props = { page: CrmPage; viewer: Viewer; ctx: WorkspaceSession; filter?:Filter; index?:number; lead?: string | string[] }
 
 export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: Props) {
@@ -58,13 +64,18 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (page==='crmReports' || page==='crmAutomation') {
     if (lead !== undefined) notFound()
-    return <>{heading}{page==='crmReports' ? <SalesReports wid={wid} filter={filter}/> : <Automation wid={wid}/>}</>
+    return <>{heading}{page==='crmReports' ? <SalesReports {...{wid,viewer,filter}}/> : <Automation wid={wid}/>}</>
   }
   if (page==='crmTargets') {
     if (lead !== undefined) notFound()
-    const {data,error}=await db.rpc('crm_targets',{wid,cmd:{kind:'data',month:filter.month}})
-    if (error || !data) return failure({error})
-    return <>{heading}<Targets key={data.month} wid={wid} data={data}/></>
+    const period=filter.period && Object.hasOwn(targetPeriods,filter.period) ? filter.period : 'month'
+    const {data,error}=await db.rpc('crm_targets',{wid,cmd:{kind:'data',period,on:filter.on}})
+    if (error || !data?.period || !data.start) return failure({error})
+    return <>{heading}<Targets key={data.period+data.start} wid={wid} data={{...data,period:data.period,start:data.start}}/></>
+  }
+  if (page==='crmToday' && viewer.scope==='none') {
+    if (lead !== undefined) notFound()
+    return <><PageHeading title={label} description="This month so far, next to the same number of days before it."/><MonthTotals {...{wid,viewer}}/></>
   }
   if (page==='crmSocial' || page==='crmWhatsapp') {
     if (lead !== undefined) notFound()
@@ -109,7 +120,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   const workflow = page === 'crmFields' || page === 'crmPipelines' || page === 'crmCalls' || page === 'crmFeedback'
   if (lead && workflow) notFound()
-  const today = page === 'crmToday' || page === 'crmTeamToday'
+  const today = page === 'crmToday'
   const capture = page==='crmSources' || page==='crmMatching'
   const reviewing = page==='crmNeedsReview'
   const routing = page==='crmRouting' || reviewing
@@ -163,6 +174,11 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   return <>{missing.map(([what,result])=>result?.error &&
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
   <SalesDesk routing={data} storage={!!cloudinaryConfig()} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
+    aside={today && <>
+      {viewer.administrator && <Suspense><FailedSources wid={wid}/></Suspense>}
+      {ctx.features.includes('tasks') && <Suspense fallback={panel}><section className="panel @container"><PersonalSection ctx={ctx} section="work-queue" period={chartPeriod({})}/></section></Suspense>}
+      {viewer.scope!=='assigned' && viewer.permissions.includes('reports') && viewer.permissions.includes('revenue') && <Suspense fallback={panel}><MonthPanels {...{wid,viewer}}/></Suspense>}
+    </>}
     deleted={deleted ? order.flatMap(id=>entries.find(row=>row.id===id) ?? []) : undefined}
     desk={desk.data} detail={detail?.data} now={new Date().getTime()} /></>
 }

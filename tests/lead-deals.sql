@@ -119,7 +119,7 @@ begin
   r:=public.crm_report(a,'{"period":"month"}',false);
   if not r @> '{"totals":{"inquiries":2,"won":2},"revenue":[{"currency":"EGP","amount":1500}],"rows":[{"label":"Meta","won":2,"revenue":[{"amount":1500}]}]}'
     or (select sum((x->>'won')::int) from jsonb_array_elements(r->'trend') x)<>2 then raise exception 'Report %',r; end if;
-  if not public.crm_report(a,'{"by":"owner"}',false) @> '{"agents":[{"label":"Rep","won":1},{"label":"Manager","won":1}]}' then raise exception 'Owners'; end if;
+  if not public.crm_report(a,'{}',false) #>'{work,rows}' @> '[{"label":"Rep","won":1},{"label":"Manager","won":1}]' then raise exception 'Owners'; end if;
   if not public.crm_desk(a)->'totals' @> '{"won":2,"revenue":[{"currency":"EGP","amount":1500}]}' then raise exception 'Totals %',public.crm_desk(a)->'totals'; end if;
   if (public.crm_reports(a)->'totals') is distinct from ((public.crm_desk(a)->'totals')-'revenue') then raise exception 'Old report %',public.crm_reports(a)->'totals'; end if;
 
@@ -171,7 +171,7 @@ begin
   perform pg_temp.as_user(rep);
   perform pg_temp.act(a,jsonb_build_object('kind','deal','id',lid,'deal',pg_temp.deal(a,lid,'Roof')->>'id','stage','won'));
   perform pg_temp.as_user(boss);
-  if not public.crm_report(a,'{"by":"owner"}',false) @> '{"agents":[{"label":"Rep","won":2},{"label":"Manager","won":1}]}' then raise exception 'Two wins of one person'; end if;
+  if not public.crm_report(a,'{}',false) #>'{work,rows}' @> '[{"label":"Rep","won":2},{"label":"Manager","won":1}]' then raise exception 'Two wins of one person'; end if;
   -- A lead holds 50 deals at most.
   insert into private.crm_deals(workspace_id,lead_id,name) select a,other,'More' from generate_series(1,50-(select count(*)::int from private.crm_deals where lead_id=other));
   perform pg_temp.refused(format('select pg_temp.act(%L,%L)',a,jsonb_build_object('kind','deal','id',other,'name','One too many')),'23514','50');

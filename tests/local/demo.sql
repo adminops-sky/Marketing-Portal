@@ -49,12 +49,13 @@ insert into private.crm_tasks(workspace_id,lead_id,kind,due,ends,state)
   select demo.ident('ws',1),id,case when n%3=0 then 'meeting' else 'followup' end,due,case when n%3=0 then due+interval '1 hour' end,'scheduled'
   from (select *,date_trunc('hour',now())+(n%14-4)*interval '1 day'+(n%9-3)*interval '1 hour' due from demo_leads
     where owner_id is not null and phase in ('contacted','working','qualified') and stage<>'won' and n%2=0) d;
-insert into private.crm_activity_log(workspace_id,lead_id,author_id,credited_to,kind,occurred_at,field_values)
-  select demo.ident('ws',1),l.id,l.owner_id,l.owner_id,k,at,case when k='call' then '{"outcome":"Interested"}' else '{}' end::jsonb
+insert into private.crm_activity_log(workspace_id,lead_id,author_id,credited_to,kind,occurred_at,event)
+  select demo.ident('ws',1),l.id,l.owner_id,l.owner_id,k,at,case k when 'call' then jsonb_build_object('outcome',case when j.connected is null then 'No answer' else 'Interested' end)
+    when 'create' then jsonb_build_object('campaign',(array['Palm launch','North Coast summer','Ready to move'])[1+abs(hashtext(l.id::text))%3]) else '{}' end
   from demo_leads l join private.crm_journeys j on j.lead_id=l.id cross join lateral (values
-    ('call',j.attempt),('qualified',j.qualified_at),('won',(select max(d.closed_at) from private.crm_deals d where d.lead_id=l.id and d.stage='won'))) x(k,at)
+    ('create',l.received_at),('call',j.attempt),('qualified',j.qualified_at),('won',(select max(d.closed_at) from private.crm_deals d where d.lead_id=l.id and d.stage='won'))) x(k,at)
   where l.owner_id is not null and at is not null;
-insert into private.crm_targets(workspace_id,month,measure,owner,team,amount,currency)
+insert into private.crm_targets(workspace_id,starts_on,measure,owner,team,amount,currency)
   select demo.ident('ws',1),date_trunc('month',now() at time zone 'Africa/Cairo')::date,m,o,t,a,c from (values
     ('qualified',demo.ident('person',1,8),null::text,20,null::text),('won',demo.ident('person',1,8),null,5,null),
     ('revenue',null,'East',40000000,'EGP'),('qualified',null,'West',15,null)) x(m,o,t,a,c);

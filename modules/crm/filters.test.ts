@@ -11,7 +11,8 @@ test('filters survive the address and ignore unknown or repeated values',()=>{
   assert.equal(filterQuery(readFilter({q:'a',size:'100',p:'3'})),'?q=a&size=100','a changed filter keeps the size and drops the page')
   assert.deepEqual(readFilter({size:'5000'}),{})
   assert.deepEqual(readFilter({as:'board'}),{as:'board'})
-  assert.deepEqual(readFilter({as:'cards'}),{},'the list is the only other view')
+  assert.deepEqual(readFilter({as:'meetings',on:'2026-12-01'}),{as:'meetings',on:'2026-12-01'})
+  assert.deepEqual(readFilter({as:'cards'}),{},'other drawings do not exist')
 })
 
 test('only a search that is part of a phone number explains the 9 digits',()=>{

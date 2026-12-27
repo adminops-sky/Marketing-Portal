@@ -119,11 +119,11 @@ export async function changeLeadStates(wid:string,restore:boolean,rows:BulkRow[]
   return result
 }
 
-export async function saveTarget(wid:string,cmd:{kind:'save';month:string;measure:string;amount:string;owner?:string;team?:string;currency?:string}|{kind:'delete';id:string}) {
+export async function saveTarget(wid:string,cmd:{kind:'save';period:string;on:string;measure:string;amount:string;owner?:string;team?:string;currency?:string;note?:string}|{kind:'delete';id:string}) {
   const {db}=await requireWorkspace(wid)
   const {error}=await db.rpc('crm_targets',{wid,cmd})
   if (error?.code==='PT429') return tooMany
-  if (error) return error.code==='42501' ? 'You can no longer change this target. Refresh to check your access.' : 'Could not save this target. Check the amount and currency.'
+  if (error) return error.code==='42501' ? 'You can no longer change this target. Refresh to check your access.' : 'Could not save this target. Check the amount, the currency and the note.'
   revalidatePath('/w/'+wid,'layout')
   return ''
 }

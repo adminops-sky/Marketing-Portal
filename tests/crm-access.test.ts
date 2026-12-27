@@ -18,20 +18,17 @@ test('CRM is absent from direct access and feature search until explicitly grant
 test('only explicit CRM roles have a destination', () => {
   for (const value of ['owner', 'admin', 'toString', 'super_admin', null, undefined])
     assert.equal(crmLanding(value), null)
-  assert.equal(crmLanding('sales_agent')?.title, 'Today')
-  for (const role of ['sales_manager', 'team_leader'])
-    assert.equal(crmLanding(role)?.title, 'Team Today')
   assert.equal(crmLanding('crm_admin')?.title, 'CRM settings')
-  for (const role of ['marketing', 'management'])
-    assert.equal(crmLanding(role)?.title, 'Reports')
+  for (const role of ['sales_agent', 'telesales', 'team_leader', 'sales_manager', 'marketing', 'management'])
+    assert.equal(crmLanding(role)?.title, 'Today')
 })
 
 
 test('custom roles use their own scope and cannot impersonate administrators', () => {
   const role = {code:'41ce8613-e20d-4200-9059-d3cf568ed284', name:'CRM Admin', builtin:false,
     scope:'none', permissions:['reports'], teams:[]} as const
-  assert.equal(crmDestination(role)?.title, 'Reports')
-  assert.equal(crmDestination({...role, scope:'team'})?.title, 'Team Today')
+  assert.equal(crmDestination(role)?.title, 'Today')
+  assert.equal(crmDestination({...role, permissions:[]})?.title, 'CRM')
   assert.equal(crmDestination({...role, code:'crm_admin'}), null)
   assert.equal(crmDestination({...role, code:'owner'}), null)
   assert.equal(crmDestination(null), null)
@@ -55,11 +52,12 @@ test('CRM page access follows record scope and permissions even on direct links'
   const agent = {name:'Agent',builtin:true,code:'sales_agent',scope:'assigned',teams:[],permissions:[]} as const
   const crm = pagesFor(agent)
   assert.equal(crm[0],'crmToday')
-  for (const view of ['crmTeamToday','crmRoles','crmAccess','crmCustomers','crmReports','crmPipelines','crmAssistant','crmAiSettings','crmSocial','crmWhatsapp','crmNeedsReview'] as const)
+  for (const view of ['crmRoles','crmAccess','crmCustomers','crmReports','crmPipelines','crmAssistant','crmAiSettings','crmSocial','crmWhatsapp','crmNeedsReview'] as const)
     assert.equal(canOpenWorkspaceView(view,'member',[],false,crm),false)
   assert.deepEqual(featureSearchResults('CRM roles',{workspace:'a',role:'member',features:[],googleReports:false,crm}),[])
-  assert.equal(pagesFor({...agent,scope:'team'})[0],'crmTeamToday')
-  assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['reports']}),['crmReports'])
+  assert.equal(pagesFor({...agent,scope:'team'})[0],'crmToday')
+  // Marketing and Management read totals and targets, and no list of leads.
+  assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['reports']}),['crmToday','crmTargets','crmReports'])
   assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['fields_manage']}),['crmFields'])
   assert.ok(pagesFor({...agent,permissions:['ai']}).includes('crmAssistant'))
   assert.ok(!pagesFor({...agent,permissions:['ai']}).includes('crmAiSettings'))

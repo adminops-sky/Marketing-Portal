@@ -1,5 +1,7 @@
+import { dayText } from '../../lib/portal-time.ts'
 import type { Deal, DealRow, DealTotal } from './deal-stages'
 import type { Filter, View } from './filters'
+import type { Risk, RiskLimits } from './risk'
 import { phaseOf, type Phase } from './stages.ts'
 
 export type Field = {
@@ -20,7 +22,7 @@ export type Config = {
   selection:'automatic'|'manual'|'default'; method:Method
   conversion:'won'|'manual'|'stage'; conversionPipeline?:string; conversionStage?:string
   outcomes:Record<string, ('note'|'reason'|'due'|'next')[]>
-  feedback:string[]; feedbackFields?:FeedbackField[]; attemptMinutes:number; contactMinutes:number
+  feedback:string[]; feedbackFields?:FeedbackField[]; attemptMinutes:number; contactMinutes:number; risk:RiskLimits
 }
 export function feedbackFields(config:Config):FeedbackField[] {
   return config.feedbackFields ?? config.feedback.map(label=>({id:label,label,required:true}))
@@ -44,16 +46,20 @@ export type Lead = {
   /** `hidden` stands in for `phone` when someone else owns the lead. */
   contact?:{name:string;phone?:string;hidden?:string;optOut:boolean}; fields?:Answers
   whatsapp_pending_at?:string|null
+  /** Null for a low risk, and for leads nobody has to follow. */
+  risk?:Risk|null
   attempt_due?:string; contact_due?:string; historical?:boolean; assigned_at:string|null; received_at:string; attempt?:string; connected?:string; review?:string; submitted_by?:string
   qualified_at?:string; handoff_at?:string; closed?:string; lost_reason?:string|null
   /** Null for someone who may not see money on this lead. */
   deals?:Deal[]|null
   tasks:Reminder[]; timeline?:{at:string;author:string;kind:string;related:boolean;event:Record<string,unknown>;fields?:Answers}[]
 }
-export type DailyCount={day:string;measure:'inquiries'|'qualifications'|'handoffs';source:string|null;count:number}
 export type Desk = {
   listing:{
-    total:number;page:number;size:number;order:string[];teams:string[];sources:string[];interests?:string[];tags?:string[];activity:DailyCount[];asOf:string
+    total:number;page:number;size:number;order:string[];teams:string[];sources:string[];interests?:string[];tags?:string[];asOf:string
+    risks:Record<string,Risk>
+    /** Today of a role that sees a team: what waits for each person. */
+    people:{id:string;contact:number;late:number;high:number}[]|null
     views:Record<View,number>;stages:{pipeline:string;stage:string;count:number}[]
     /** Only on the deals page. The totals leave out the chosen stage and status. */
     deals:{rows:DealRow[];totals:DealTotal[]}|null
@@ -62,7 +68,7 @@ export type Desk = {
   zone?:string
   whatsapp?:{mode:'manual'|'required'|'automatic';sent:boolean;reply:boolean}
   config:Config; staff:{id:string;name:string;teams:string[]}[];roles:{code:string;name:string}[]
-  leads:Lead[]; totals?:{inquiries:number;qualified:number;won:number;handoffs:number;revenue?:{pipeline:string;currency:string;amount:number}[]}
+  leads:Lead[]
 }
 // The database says this when someone saved the lead after this person opened it.
 export const leadChanged='This lead changed after you opened it, so nothing was saved. Load the latest version and save again. What you typed stays here.'
@@ -121,5 +127,5 @@ export function deadlines(lead:Lead,config:Config) {
   }
 }
 export function displayTime(value:string|number,timeZone='Africa/Cairo') {
-  return new Date(value).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone})
+  return dayText(value,timeZone,{year:false,time:true})
 }

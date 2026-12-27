@@ -867,7 +867,7 @@ function sidebarSection(page, name) {
   return page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name,exact:true})
 }
 
-for (const [account, title] of [['member', 'Today'], ['manager', 'Team Today'], ['analyst', 'Sales reports'], ['admin', 'Team Today'], ['owner', 'Page unavailable']]) {
+for (const [account, title] of [['member', 'Today'], ['manager', 'Today'], ['analyst', 'Today'], ['admin', 'Today'], ['owner', 'Page unavailable']]) {
   test('CRM workspace access and preview for ' + account, async t => {
     const page = await signIn(t, account + '@roles.test')
     const result = await page.request.get('/api/search', {params:{workspace,q:'CRM',kind:'feature'}})
@@ -879,7 +879,7 @@ for (const [account, title] of [['member', 'Today'], ['manager', 'Team Today'], 
       assert.equal(await page.locator('nav a[href*="/crm/"]').count(), 0)
       await page.goto(base + '/crm')
     } else {
-      if (account !== 'analyst') await sidebarSection(page,'Sales').click()
+      await sidebarSection(page,'Sales').click()
       await link.click()
     }
     await page.getByRole('heading', { name: title, exact: true, level: 1 }).waitFor()
@@ -1014,7 +1014,7 @@ test('CRM workspace admin completes a manual lead journey in PostgreSQL',async t
   for(const scheme of ['light','dark']) for(const width of [1440,390,320]) {
     await page.emulateMedia({colorScheme:scheme})
     await page.setViewportSize({width,height:900})
-    for (const [view,slug,name] of [['Today','team-today','Team Today'],['Workflow','fields','Profile fields']]) {
+    for (const [view,slug,name] of [['Today','today','Today'],['Workflow','fields','Profile fields']]) {
       await page.goto(base+'/crm/'+slug)
       await page.getByRole('heading',{level:1,name,exact:true}).waitFor()
       await page.evaluate(()=>document.fonts.ready)
@@ -1071,29 +1071,30 @@ test('CRM Phase 06 links a call to one appointment, feedback, reports and automa
   await panel.getByLabel('Summary').fill('Requested a call')
   await button('Save draft').click()
   await panel.getByText(/draft saved/).waitFor()
-  await page.goto(base+'/crm/team-today')
+  await page.goto(base+'/crm/today')
   await page.getByRole('button',{name:/^View/}).click()
   await page.getByRole('menuitem',{name:/^feedback\s*1$/i}).click()
   await check('today')
-  await page.getByRole('button',{name:/Feedback due.*Visit example/}).click()
+  await page.getByRole('article',{name:'Visit example'}).getByText('Feedback due').waitFor()
+  await button('Visit example').click()
   assert.equal(await panel.getByLabel('Summary').inputValue(),'Requested a call')
   await button('Save feedback').click()
   await panel.getByText('Submitted feedback').waitFor()
   await page.goto(base+'/crm/reports')
   // A choice made before React attaches is lost, which happens on a busy machine.
-  for (let attempt=0;attempt<20 && !page.url().includes('by=owner');attempt++) {
-    await page.getByLabel('Break down by').selectOption('owner')
-    await page.waitForURL(/by=owner/,{timeout:1500}).catch(()=>{})
+  for (let attempt=0;attempt<20 && !page.url().includes('by=source');attempt++) {
+    await page.getByLabel('Break down by').selectOption('source')
+    await page.waitForURL(/by=source/,{timeout:1500}).catch(()=>{})
   }
-  await page.getByRole('table',{name:'Results by agent'}).waitFor()
+  await page.getByRole('table',{name:'Results by source'}).waitFor()
   await check('reports')
-  await page.goto(base+'/crm/reports?by=owner&period=2026-01-01..2026-01-31')
-  await page.getByText(/1 Jan 2026 – 31 Jan 2026 · /).waitFor()
+  await page.goto(base+'/crm/reports?by=source&period=2026-01-01..2026-01-31')
+  await page.getByText(/1 Jan 2026 – 31 Jan 2026\. /).waitFor()
   const meetings=page.locator('section').filter({has:page.getByRole('heading',{name:'Meetings',exact:true})}).last().locator('dd')
   assert.deepEqual(await meetings.allTextContents(),['1','0','0','0','0','0'])
   const file=page.waitForEvent('download')
   await button('Export CSV').click()
-  assert.equal((await file).suggestedFilename(),'sales-owner.csv')
+  assert.equal((await file).suggestedFilename(),'sales-source.csv')
   await page.goto(base+'/crm/leads')
   await page.getByRole('searchbox').fill('Visit example')
   await page.getByRole('searchbox').press('Enter')
@@ -1155,27 +1156,9 @@ test('CRM Phase 07 reviews all tools without live providers or automatic actions
     await button(feature==='draft'?'Mark reviewed':'Dismiss').click()
     await page.getByText(feature==='draft'?'Review recorded.':'Suggestion dismissed.').waitFor()
   }
-  for (const slug of ['ai-settings','assistant','team-today','sources','social']) {
+  for (const slug of ['ai-settings','assistant','sources','social']) {
     await page.setViewportSize({width:390,height:900})
     await page.goto(base+'/crm/'+slug)
-    if (slug==='team-today') {
-      const chart=page.getByRole('region',{name:'Inquiry trends'})
-      await chart.locator('.recharts-line-curve').first().waitFor()
-      assert.equal(await chart.locator('.recharts-line-curve').count(),3)
-      await chart.locator('.recharts-pie-sector').first().waitFor()
-      await chart.getByRole('button',{name:'30 days'}).click()
-      const received=chart.getByRole('button',{name:/^Inquiries/}).locator('strong')
-      const donut=chart.locator('figure tspan').first()
-      assert.equal(await donut.textContent(),await received.textContent())
-      if (output) {
-        await page.mouse.move(1,1)
-        await chart.screenshot({path:resolve(output,'phase8-trend-mobile.png')})
-        await page.setViewportSize({width:1440,height:1024})
-        await page.emulateMedia({colorScheme:'dark'})
-        await chart.screenshot({path:resolve(output,'phase8-trend-desktop.png')})
-        await page.setViewportSize({width:390,height:900})
-      }
-    }
     if (slug==='social') {
       await page.locator('summary:visible').filter({hasText:'Connect a Facebook Page'}).click()
       await page.getByRole('checkbox',{name:'Send conversion events to Meta'}).check()
@@ -1300,7 +1283,7 @@ test('CRM workspace publishes fields, keeps operational assignments and moves a 
   await button('Publish changes').click()
   await page.getByText('Workflow published.').waitFor()
   await sidebarSection(page,'Sales').click()
-  await page.getByRole('link',{name:'Team Today',exact:true}).click()
+  await page.getByRole('link',{name:'Today',exact:true}).click()
   await button('New lead').click()
   const panel=page.getByRole('dialog')
   await panel.getByLabel('Full Name').fill('Second test')
@@ -1318,7 +1301,7 @@ test('CRM workspace publishes fields, keeps operational assignments and moves a 
   await panel.waitFor({state:'hidden'})
   await page.getByRole('link',{name:'Leads',exact:true}).click()
   await page.getByRole('link',{name:'Board',exact:true}).click()
-  // Team Today has the same stage button, so wait until the board has replaced it.
+  // Today has the same stage button, so wait until the board has replaced it.
   await page.getByRole('region',{name:'Pipeline stages'}).waitFor()
   if (output) {
     await page.mouse.move(1,1)
@@ -1350,7 +1333,7 @@ test('CRM workspace sidebar pages open directly with the active link and correct
   await nav.getByText('CRM',{exact:true}).waitFor()
   await nav.getByText('CRM settings',{exact:true}).waitFor()
   const links=await nav.locator('a[href*="/crm/"]').evaluateAll(nodes=>nodes.map(a=>[a.href,a.getAttribute('aria-label')]))
-  assert.equal(links.length,29)
+  assert.equal(links.length,26)
   for (const [url,name] of links) {
     await admin.goto(url)
     await admin.getByRole('heading',{name,exact:true,level:1}).waitFor()
@@ -1359,7 +1342,7 @@ test('CRM workspace sidebar pages open directly with the active link and correct
   }
   const agent=await signIn(t,'member@roles.test')
   assert.equal(await agent.locator('nav a[href$="/crm/roles"]').count(),0)
-  for (const slug of ['roles','access','team-today','fields','automation','deleted','needs-review']) {
+  for (const slug of ['roles','access','fields','automation','deleted','needs-review']) {
     await agent.goto(base+'/crm/'+slug)
     await agent.getByRole('heading',{name:'Page unavailable'}).waitFor()
   }
@@ -1373,7 +1356,7 @@ test('CRM sidebar keeps one group open with keyboard, icon rail and mobile navig
   await sales.waitFor()
   assert.equal(await nav.locator('a[href*="/crm/"]:visible').count(),0)
   await sales.press('Enter')
-  await nav.getByRole('link',{name:'Team Today'}).waitFor()
+  await nav.getByRole('link',{name:'Today',exact:true}).waitFor()
   await channels.press('Space')
   assert.equal(await sales.getAttribute('aria-expanded'),'false')
   await nav.getByRole('link',{name:'Social sources'}).waitFor()
@@ -1660,7 +1643,7 @@ test('CRM bulk actions change the selected leads, keep refused ones and restore 
   await page.goto(list)
   for (const name of ['Bulkcheck One','Bulkcheck Two']) await page.getByRole('checkbox',{name:'Select '+name}).waitFor()
   // The day lists use the same bar.
-  await page.goto('/w/'+groupWorkspace+'/crm/team-today?q=Bulkcheck')
+  await page.goto('/w/'+groupWorkspace+'/crm/today?q=Bulkcheck')
   await page.getByRole('checkbox',{name:'Select this page'}).check()
   await bar.getByText('2 leads selected').waitFor()
   await bar.getByRole('button',{name:'Move to stage'}).click()
@@ -2188,4 +2171,78 @@ test('future assignments link to a specific task and CRM reviews open their requ
     await page.keyboard.press('Escape')
     await inbox.waitFor({state:'hidden'})
   }
+})
+
+test('CRM Today, targets and the report open the lists behind their numbers',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const crm='/w/'+groupWorkspace+'/crm/'
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const fits=async name=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,name)
+  // The pages that Today and the calendar replaced still open.
+  for (const [old,now] of [['team-today','today'],['follow-ups','today?view=followups'],['meetings','calendar?as=meetings']]) {
+    await page.goto(crm+old)
+    assert.equal(page.url().split('/crm/')[1],now)
+  }
+  await page.getByRole('group',{name:'Show in the calendar'}).getByRole('link',{name:'Meetings',current:'true'}).waitFor()
+
+  await page.goto(crm+'today?size=100')
+  await button('New lead').click()
+  const panel=page.getByRole('dialog')
+  await panel.getByLabel('Full Name').fill('Waits for a call')
+  await panel.getByLabel('Mobile Number').fill('+12025550193')
+  await panel.getByLabel('Interested in').fill('Showroom visit')
+  await panel.getByRole('button',{name:'Create lead'}).click()
+  await panel.getByRole('heading',{name:'Waits for a call'}).waitFor()
+  await page.goto(crm+'today?size=100')
+  const tiles=page.getByRole('navigation',{name:'Priorities'}).getByRole('link')
+  await tiles.first().waitFor()
+  const priorities=await tiles.evaluateAll(links=>links.map(link=>({name:link.querySelector('span').innerText,count:Number(link.querySelector('strong').innerText),href:link.getAttribute('href')})))
+  assert.deepEqual(priorities.map(tile=>tile.name),['Without Assignment','Without contact','Late follow-ups','High risk'])
+  assert.ok(priorities.some(tile=>tile.count>0),'the check needs leads that wait')
+  for (const {name,count,href} of priorities) {
+    await page.goto(href)
+    await page.getByRole('navigation',{name:'Priorities'}).getByRole('link',{name,current:'true'}).waitFor()
+    assert.equal(await page.getByRole('region',{name:'Leads',exact:true}).getByRole('article').count(),count,name)
+  }
+
+  await page.goto(crm+'reports?period=all')
+  const step=page.getByRole('listitem').filter({hasText:'New'}).filter({has:page.getByRole('link')}).first().getByRole('link')
+  const received=Number(await step.innerText())
+  await page.goto(await step.getAttribute('href')+'?size=100')
+  await page.getByRole('article').first().waitFor()
+  assert.equal(await page.getByRole('region',{name:'Leads',exact:true}).getByRole('article').count(),received)
+
+  await page.goto(crm+'targets?period=week')
+  await page.getByLabel('Amount').fill('40')
+  await page.getByLabel('Note (optional)').fill('Call before noon')
+  await button('Save target').click()
+  await page.getByText('Target saved.',{exact:true}).waitFor()
+  await page.getByText('Call before noon',{exact:true}).waitFor()
+  await page.getByRole('navigation',{name:'Length of the period'}).getByRole('link',{name:'Quarter'}).click()
+  await page.getByRole('heading',{name:/^Q[1-4] \d{4}$/}).waitFor()
+  assert.equal(await page.getByText('Call before noon').count(),0,'a weekly target stays in its week')
+
+  await page.goto(crm+'call-settings')
+  const medium=page.getByLabel('Medium: no contact for (days)')
+  await medium.fill('9')
+  await button('Publish changes').click()
+  await page.getByText(/no more days for medium than for high risk/).waitFor()
+  await medium.fill('2')
+  await button('Publish changes').click()
+  await page.getByText('Workflow published.').waitFor()
+
+  await page.setViewportSize({width:390,height:844})
+  for (const slug of ['today','calendar?as=meetings','targets?period=week','reports']) {
+    await page.goto(crm+slug)
+    await page.getByRole('heading',{level:1}).waitFor()
+    await page.evaluate(()=>document.fonts.ready)
+    await fits(slug)
+    if (output) await page.screenshot({path:resolve(output,'phase8-'+slug.split('?')[0]+'-390.png')})
+  }
+  // Saved as a PDF, the report stands alone.
+  await page.setViewportSize({width:760,height:1000})
+  await page.emulateMedia({media:'print'})
+  const content=page.getByRole('region',{name:'Workspace content'})
+  await content.getByRole('heading',{level:1,name:'Report'}).waitFor()
+  for (const part of [page.locator('.topbar'),content.getByText('Save as PDF'),content.getByLabel('Break down by')]) assert.equal(await part.isVisible(),false)
 })

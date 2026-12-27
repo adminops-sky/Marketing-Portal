@@ -281,7 +281,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       if (route.endsWith('/crm_workflow_options') || route.endsWith('/crm_find')) return json(response,{
         config:{revision:'initial',pipelines:[{id:'sales',name:'Sales',stages:[]}],fields:[],outcomes:{}},
         leads:[],roles:[],staff:[],
-        listing:{total:0,page:0,size:50,order:[],teams:[],sources:[],stages:[],saved:[],activity:[],views:{all:0},deals:null,
+        listing:{total:0,page:0,size:50,order:[],teams:[],sources:[],stages:[],saved:[],risks:{},people:null,views:{all:0},deals:null,
           filter:body.filter ?? {},asOf:new Date().toISOString()},
       })
       if (route.endsWith('/crm_record')) return json(response,actor==='member' && lead===workspace

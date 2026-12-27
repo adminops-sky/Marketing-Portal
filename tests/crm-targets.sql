@@ -45,10 +45,10 @@ begin
     "rows":[{"label":"Spring","inquiries":1,"won":1,"revenue":[{"amount":250}]},{"label":"No campaign","inquiries":1,"won":0}]}'
     or (select sum((x->>'inquiries')::int) from jsonb_array_elements(r->'trend') x)<>2 then raise exception 'Report %',r; end if;
   if (r->'totals') is distinct from (public.crm_reports(w,m)->'totals') then raise exception 'Reports disagree'; end if;
-  r:=public.crm_report(w,'{"by":"owner"}',false);
-  if not r @> '{"unit":"day","agents":[{"label":"Sara","won":1,"open":0},{"label":"Omar","open":1}]}' then raise exception 'Owners %',r; end if;
-  if (r->'agents') is distinct from (select jsonb_agg(x order by (x->>'won')::int desc,(x->>'qualified')::int desc,x->>'label')
-    from jsonb_array_elements(public.crm_reports(w)->'agents') x) then raise exception 'Owner results disagree % %',r->'agents',public.crm_reports(w)->'agents'; end if;
+  r:=public.crm_report(w,'{}',false);
+  if r->>'unit'<>'day' or not r#>'{work,rows}' @> '[{"label":"Sara","won":1,"open":0},{"label":"Omar","open":1}]' then raise exception 'People %',r->'work'; end if;
+  if (select jsonb_agg(x-array['id','calls','answered'] order by x->>'label') from jsonb_array_elements(r#>'{work,rows}') x) is distinct from
+    (select jsonb_agg(x order by x->>'label') from jsonb_array_elements(public.crm_reports(w)->'agents') x) then raise exception 'People disagree % %',r->'work',public.crm_reports(w)->'agents'; end if;
   r:=public.crm_report(w,'{"source":"website","team":"West","by":"stage"}',false);
   if not r @> '{"totals":{"inquiries":1,"won":0}}' then raise exception 'Report filter %',r; end if;
   if jsonb_array_length(public.crm_report(w,'{"period":"2020-01-01..2020-01-31"}',false)->'trend')<>31 then raise exception 'Empty period'; end if;
@@ -58,9 +58,10 @@ begin
   r:=public.crm_report(w,'{"by":"campaign"}',false);
   if r::text ~ 'EGP|250|Hidden|20100000000|@targets' or not r @> '{"totals":{"won":1},"money":false}' then raise exception 'Masked report %',r; end if;
   begin perform public.crm_report(w,'{}',true); raise exception 'Export without permission'; exception when insufficient_privilege then null; end;
-  begin perform public.crm_targets(w,'{"kind":"data"}'); raise exception 'Targets without lead access'; exception when insufficient_privilege then null; end;
+  -- Marketing reads the targets of teams without money. East only has a money target.
+  if public.crm_targets(w,'{"kind":"data"}')->'rows'<>'[]' then raise exception 'Targets without lead access'; end if;
   perform set_config('request.jwt.claim.sub',omar::text,true);
-  begin perform public.crm_report(w,'{}',false); raise exception 'Report without permission'; exception when insufficient_privilege then null; end;
+  if public.crm_report(w,'{}',false)#>>'{totals,inquiries}'<>'1' then raise exception 'Own report'; end if;
 
   -- A returning contact can be linked and handed to another agent in one step.
   perform set_config('request.jwt.claim.sub',boss::text,true);

@@ -405,6 +405,14 @@ function Activities({ draft, update }: SettingsProps) {
       <label>Successful contact (minutes)<input type="number" min="1" value={draft.contactMinutes || ''}
         onChange={e => update({ contactMinutes: Number(e.target.value) })} /></label>
     </div>
+    <h3>Leads at risk</h3>
+    <p>A lead is also at high risk when nobody called within the first attempt limit, and at medium risk when nothing is planned.</p>
+    <div className={s.grid}>
+      {([['lateDays', 'High: follow-up late for more than (working days)'], ['highDays', 'High: no contact and nothing planned for (days)'],
+        ['mediumDays', 'Medium: no contact for (days)']] as const).map(([key, label]) =>
+        <label key={key}>{label}<input type="number" min="1" value={draft.risk[key] || ''}
+          onChange={e => update({ risk: { ...draft.risk, [key]: Number(e.target.value) } })} /></label>)}
+    </div>
     <h3>Call outcomes</h3>
     <p>Check the details agents must record. Unchecked details are optional.</p>
     {outcomes.map(outcome => {
@@ -504,6 +512,10 @@ function check(draft: Config, sections: Field[][]) {
   }
   if ([draft.attemptMinutes, draft.contactMinutes].some(v => !Number.isInteger(v) || v < 1 || v > 525600)) {
     return 'Set contact deadlines between 1 and 525,600 whole minutes.'
+  }
+  const { lateDays, highDays, mediumDays } = draft.risk
+  if ([lateDays, highDays, mediumDays].some(v => !Number.isInteger(v) || v < 1) || lateDays > 30 || highDays > 365 || mediumDays > highDays) {
+    return 'Set up to 30 working days for late follow-ups, up to 365 days without contact, and no more days for medium than for high risk.'
   }
   const questions = (draft.feedbackFields?.map(f => f.label.trim()) ?? clean(draft.feedback)).map(q => q.toLowerCase())
   if (questions.length > 100 || questions.some(q => !q || q.length > 200)) return 'Use up to 100 questions with labels of 1 to 200 characters.'

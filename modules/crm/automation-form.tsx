@@ -4,6 +4,7 @@ import { saved as confirmSaved, useActionError } from './feedback'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { displayTime } from './journey'
 import s from './config-editor.module.css'
 
 type Rule = {
@@ -112,9 +113,7 @@ export function AutomationForm({data,submitAction}:Props) {
         </div>
         <ol className={s.group}>{preview.preview.map(step=><li key={step.label} className={s.item}>
           <div className={s.row}><span>{step.label} · {step.recipient}</span>
-            <time dateTime={step.at}>{new Date(step.at).toLocaleString('en-GB',{
-              timeZone:preview.zone,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',
-            })}</time>
+            <time dateTime={step.at}>{displayTime(step.at,preview.zone)}</time>
           </div>
         </li>)}</ol>
       </div>}

@@ -2,7 +2,7 @@
 
 ## Try Northstar Demo
 
-Open **Team Today** in Northstar Demo. The twelve fictional inquiries include a new lead, an overdue first attempt, a callback, a scheduled meeting, outstanding meeting feedback, a qualified lead, a won customer, a lost sale, an opt-out, a historical follow-up awaiting activation, an incomplete inquiry and an unassigned lead. The simulated sale adds EGP 85,000 to demo revenue. No customer messages were sent. Use the demo records for practice only.
+Open **Today** in Northstar Demo. The twelve fictional inquiries include a new lead, an overdue first attempt, a callback, a scheduled meeting, outstanding meeting feedback, a qualified lead, a won customer, a lost sale, an opt-out, a historical follow-up awaiting activation, an incomplete inquiry and an unassigned lead. The simulated sale adds EGP 85,000 to demo revenue. No customer messages were sent. Use the demo records for practice only.
 
 1. Open **Lead intake → Needs review**. Open the waiting assignment and give the lead to someone with a reason. In a workspace without sales staff, an administrator can explicitly take the lead. The response timer begins when assigned.
 2. On the same page, open the repeat inquiry. It waits because it names no interest. Join it to the open lead, add a new lead for the contact, or add a different person. A repeat with the same phone and interest joins its open lead by itself and the owner gets a notification.

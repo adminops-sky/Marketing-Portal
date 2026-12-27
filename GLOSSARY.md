@@ -99,8 +99,24 @@ A named set of lead filters that belongs to the person who saved it.
 _Avoid_: Saved view, segment
 
 **Target**:
-A number a person or team should reach in a period, measured from recorded milestones.
+A number a person or team should reach in one week, month or quarter, measured from recorded milestones. Progress is compared with the working days that have passed.
 _Avoid_: Quota, goal
+
+**Risk**:
+How likely it is that an open lead gets lost because nobody follows it up: High, Medium or Low. Rules decide it, and the lead always shows which rule matched. Each workspace sets the limits.
+_Avoid_: Rating, score, health
+
+**Late follow-up**:
+A follow-up whose time has passed. The lead becomes a high risk only when it is later than the workspace allows.
+_Avoid_: Overdue task
+
+**Today**:
+The page a person starts with. It shows what waits for them or their team. A role that sees no leads gets the totals of this month.
+_Avoid_: Team Today, home, dashboard
+
+**Report**:
+The one overview of a period for everything a role may see: leads, speed, work, deals, campaigns and targets.
+_Avoid_: Sales reports, dashboard
 
 **Team**:
 A named set of people in one workspace who share clients, leads and tasks. A team can sit under another team, and a person can be in several.

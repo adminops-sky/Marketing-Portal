@@ -5,6 +5,7 @@ import { Pencil, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
+import { dayText } from '@/lib/portal-time'
 import { RecordActions, RecordField, RecordForm } from '@/modules/workspace/record-sheet'
 import { dealChanges, dealStage, dealStages, isOpen, lossReasons, openStages, sumDeals, type Deal } from './deal-stages'
 import { displayTime, missing, type Desk, type Lead, type Save } from './journey'
@@ -16,7 +17,6 @@ import r from './record.module.css'
 /** The deal whose form is open, `new` for a deal that does not exist yet, and the stage it starts with. */
 export type DealForm={id:string;stage?:string}
 
-const calendar=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
 
 export function Deals({lead,desk,save,edit,form,setForm}:{
   lead:Lead;desk:Desk;save:Save;edit:boolean;form?:DealForm;setForm:(form?:DealForm)=>void
@@ -57,7 +57,7 @@ export function Deals({lead,desk,save,edit,form,setForm}:{
             // Winning and losing need an answer first, so they open the form.
             openStages.some(item=>item.id===stage) ? save({kind:'deal',id:lead.id,deal:deal.id,stage}) : setForm({id:deal.id,stage})}/>
             : <span className={s.stagePicker} data-static><bdi>{dealStage(deal.stage)?.name}</bdi></span>}
-          <small>{deal.closed_at ? 'Closed '+displayTime(deal.closed_at,desk.zone) : deal.expected ? 'Expected '+calendar.format(new Date(deal.expected)) : isOpen(deal) ? 'No expected date' : ''}</small>
+          <small>{deal.closed_at ? 'Closed '+displayTime(deal.closed_at,desk.zone) : deal.expected ? 'Expected '+dayText(deal.expected,'UTC') : isOpen(deal) ? 'No expected date' : ''}</small>
           {idle && deal.stage!=='won' && <Button type="button" variant="ghost" aria-label={'Edit '+deal.name} onClick={()=>setForm({id:deal.id})}><Pencil aria-hidden/>Edit</Button>}
         </div>
         {deal.reason && <p>Reason: <bdi>{deal.reason}</bdi></p>}

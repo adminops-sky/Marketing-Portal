@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { intakeAction } from './intake-actions'
-import type { Config } from './journey'
+import { displayTime, type Config } from './journey'
 import type { Routing as Policy, RoutingAction, RoutingData, RoutingReview, RoutingRule, RoutingStaff } from './routing-types'
 import s from './config-editor.module.css'
 
@@ -217,9 +217,7 @@ export function Review({wid,data,config,review}:Props & {review:RoutingReview}) 
   const selected = agents.find(m=>m.id===owner)
   const name = (id:string)=>staff.find(m=>m.id===id)?.name ?? 'Unavailable agent'
   const zone = data.routing?.zone ?? 'Africa/Cairo'
-  const time = (value:string)=>new Date(value).toLocaleString('en-GB',{
-    timeZone:zone,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',
-  })
+  const time = (value:string)=>displayTime(value,zone)
   return <form onSubmit={e=>{
     e.preventDefault()
     const reason = String(new FormData(e.currentTarget).get('reason') ?? '').trim()

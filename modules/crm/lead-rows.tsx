@@ -13,6 +13,8 @@ import { RatingPicker, TagMenu, TagNames } from './labels'
 import { DeleteLead } from './recycle'
 import { StagePicker } from './stage-picker'
 import { PhoneNumber } from './phone-number'
+import { duration } from './risk'
+import { RiskBadge } from './risk-badge'
 import { OpenWhatsApp } from './whatsapp'
 import s from './sales.module.css'
 
@@ -27,13 +29,6 @@ export function detailFields(config:Config):Field[] {
 
 /** What the lead's open and won deals are worth. */
 export const dealValue=({deals}:Lead)=>money(sumDeals(deals?.filter(deal=>deal.stage!=='lost') ?? []))
-
-// The largest unit that fits: "48 days", "3 hours".
-function span(ms:number) {
-  const minutes=Math.max(1,Math.floor(ms/60000))
-  const [n,unit]=minutes<60 ? [minutes,' minute'] : minutes<1440 ? [Math.floor(minutes/60),' hour'] : [Math.floor(minutes/1440),' day']
-  return n+unit+(n===1 ? '' : 's')
-}
 
 // Each person chooses which details their lead rows show. The choice stays in this browser.
 export function useLeadDetails() {
@@ -101,7 +96,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
       </> : <small>{lead.contact ? 'No number' : 'Phone hidden'}</small>}</div>
       <div className={s.leadDue} data-late={late || undefined}>
         <strong>{label}</strong>
-        <small>{dueAt!=null ? <><time dateTime={new Date(dueAt).toISOString()}>{time(dueAt)}</time> · {late ? span(now-dueAt)+' late' : 'in '+span(dueAt-now)}</>
+        <small>{dueAt!=null ? <><time dateTime={new Date(dueAt).toISOString()}>{time(dueAt)}</time> · {late ? duration(now-dueAt)+' late' : 'in '+duration(dueAt-now)}</>
           : lead.closed ? 'Closed' : lead.review==='pending' || lead.pending ? 'Waiting for a decision' : 'No next action'}</small>
       </div>
       <div className={s.leadActions}>
@@ -128,6 +123,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
         : <span className={s.stagePicker} data-static style={{'--stage':stage?.color} as React.CSSProperties}><bdi>{stage?.name ?? lead.stage}</bdi></span>}
     </div>
     <ul className={s.leadMeta} aria-label={'Details for '+name}>
+      {lead.risk && <li><RiskBadge risk={lead.risk} now={now}/></li>}
       {flags.map(flag=><li key={flag} className="badge normal-case">{flag}</li>)}
       {show('id') && <li><button type="button" title="Copy the link to this lead" aria-label={'Copy the link to '+name} onClick={async()=>{
         const url=new URL('/w/'+wid+'/crm/leads',location.origin)
