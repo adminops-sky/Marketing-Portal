@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { CalendarCheck, ChevronDown, PhoneCall, Sparkles, UserPlus, type LucideIcon } from 'lucide-react'
+import { PendingLink } from '@/components/pending-link'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuLink, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { filterQuery, viewLabels, type Filter, type View } from './filters'
 import type { Desk } from './journey'
@@ -77,12 +78,12 @@ export function PhaseTabs(props:StageProps) {
   const {filter,stages,total,href}=stageCounts(props)
   const phase=stages.find(stage=>stage.id===filter.stage)?.phase ?? phaseIds.find(id=>'phase:'+id===filter.stage)
   return <nav className={s.phases} aria-label="Phases">
-    <Link prefetch={false} scroll={false} aria-current={!filter.stage ? 'true' : undefined} href={href()}>
-      <span>All leads</span><strong>{count.format(total())}</strong></Link>
+    <PendingLink prefetch={false} scroll={false} aria-current={!filter.stage ? 'true' : undefined} href={href()}>
+      <span>All leads</span><strong>{count.format(total())}</strong></PendingLink>
     {phaseIds.filter(id=>stages.some(stage=>stage.phase===id)).map(id=>
-      <Link key={id} prefetch={false} scroll={false} aria-current={phase===id ? 'true' : undefined}
+      <PendingLink key={id} prefetch={false} scroll={false} aria-current={phase===id ? 'true' : undefined}
         href={href('phase:'+id)} style={{'--stage':phaseColors[id]} as React.CSSProperties}>
-        <span>{phases[id]}</span><strong>{count.format(total(id))}</strong></Link>)}
+        <span>{phases[id]}</span><strong>{count.format(total(id))}</strong></PendingLink>)}
   </nav>
 }
 

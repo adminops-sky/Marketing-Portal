@@ -24,6 +24,8 @@ const sessionKey = process.env.PORTAL_FIXTURE_SERVICE_KEY
 const devices = new Map()
 const socialApps = new Map()
 const socialWorker = {reads:0,settled:[]}
+let collecting = false // true: a run is busy, 'ready': a source can be collected
+let collected = 0
 let pendingExamples = ['accepted','failed'].map((delivery,index)=>({
   invitation_id:'c7710000-0000-4000-8000-00000000000'+index,workspace_id:workspace,workspace_name:'Search fixture workspace',
   email:'pending-fixture'+index+'@fixture.test',member_role:index?'member':'super_admin',
@@ -142,6 +144,10 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       return json(response,{code:'57014',message:'canceling statement due to statement timeout'},500)
     if (route==='/fixture-dashboard-calls') return json(response,analyticsCalls)
     if (route==='/fixture-health') return json(response,{ready:true})
+    if (route==='/fixture-collecting') {
+      if (request.method==='POST') collecting=(await readBody(request)).collecting
+      return json(response,{collected})
+    }
     if (route==='/fixture-social-worker') return json(response,socialWorker)
     if (route==='/auth/v1/token' && url.searchParams.get('grant_type')==='refresh_token') {
       const input=await readBody(request)
@@ -162,6 +168,14 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       if (route.startsWith('/rest/v1/rpc/crm_')) {
         const {crmWorkerFixture}=await import('./crm-fixture.mjs')
         return json(response,await crmWorkerFixture(route.split('/').at(-1),await readBody(request)))
+      }
+      // An unknown platform, so that no provider is asked.
+      if (route.endsWith('/claim_web_collection_page')) return json(response,[{run_id:numbered('c7b00000',1),platform:'none',
+        provider:'creatorcrawl',api_key:'none',reference:'fixture1',resuming:false,cursor_value:null,parent_signal_id:null,parent_url:null}])
+      if (route.endsWith('/finish_rate_limited_collection_page')) {
+        await new Promise(resolve=>setTimeout(resolve,3000))
+        collected++
+        return json(response,0)
       }
       if (route.endsWith('/read_social_apps')) {
         socialWorker.reads++
@@ -249,7 +263,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
           content:[{id:'post',title:'Launch · القاهرة',published:observed_at,views:120,likes:30}]}
       }))
     }
-    if (route==='/rest/v1/sources') return pageRows(response,url,large ? largeSources : [])
+    if (route==='/rest/v1/sources') return pageRows(response,url,!large ? [] : collecting==='ready' ? [{...largeSources[0],provider:'creatorcrawl'}] : largeSources)
     if (route==='/rest/v1/report_drafts') {
       const approved=url.searchParams.get('state')==='eq.approved'
       return json(response,[{narrative:approved ? '=Fixture note' : 'Unreviewed draft',metric_refs:['signals'],reviewed_at:null}])
@@ -341,7 +355,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       staff_reporting_lines:[],staff_reporting_options:[],staff_invitation_delivery_lifecycle:[],staff_manager_choices:[],workspace_custom_roles:[],
       listening_breakdown:[],listening_flags:[],listening_activity:[],signal_keyword_rules:{},workspace_signal_topic_types:[],
       read_competitor_classifications:[],facebook_voice:{brands:[],sources:[],denominator:0,evidence:0},
-      source_collection_status:[],collection_provider_status:[],collection_daily_usage:[],
+      source_collection_status:collecting===true ? [{source_id:largeSources[0].id,state:'running',created_at:day+'T09:00:00Z',rows_saved:0,credits:null}] : [],collection_provider_status:collecting==='ready' ? [{provider:'creatorcrawl',configured:true,schedule_ready:true,retry_at:null}] : [],
+      queue_web_collection:numbered('c7b00000',1),collection_daily_usage:[],
       integration_settings:[],agent_workspace_access:[],collection_credit_limits:[],collection_monthly_usage:[],
       signal_ai_provider:'off',google_grant_statuses:{},
       signal_sentiment_catalog:[], management_advisor_pilot:false,

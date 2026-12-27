@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createNotificationAnnouncement, createNotificationRefresh, inboxRefreshInterval } from './notification-refresh.ts'
+import { createNotificationAnnouncement, createNotificationRefresh, createPollPace, inboxRefreshInterval } from './notification-refresh.ts'
 
 test('coalesces duplicate refreshes and queues a single inbox fetch when the badge is in flight', async () => {
   const requests: string[] = []
@@ -94,4 +94,15 @@ test('an immediate Strict Mode cleanup skips the cancelled fetch and allows a fr
   assert.equal(await stale, undefined)
   assert.equal(await refresh.request('count'), 1)
   assert.equal(refresh.msUntilRetry(), 0)
+})
+
+test('polls every minute, and every five minutes while Realtime is connected', () => {
+  const pace = createPollPace()
+  const minutes = (count: number, connected: boolean) => Array.from({ length: count }, () => pace(connected)).filter(Boolean).length
+  assert.equal(minutes(10, false), 10)
+  assert.equal(minutes(10, true), 2)
+  assert.equal(pace(true), false)
+  assert.equal(pace(false), true, 'a lost connection polls at the next minute')
+  // The first poll after opening comes early: an event could have arrived before Realtime was ready.
+  assert.equal(createPollPace()(true), true)
 })

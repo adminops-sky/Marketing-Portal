@@ -11,7 +11,8 @@ export function unavailableProfilePhoto(status: number) {
 export async function profilePhotoResponse(request: Request, owner: string, revision: string,
   format: ProfileAvatarFormat, variant: 'standard' | 'thumbnail') {
   const etag = `"${owner}:${revision}:${format}:${variant}"`
-  const headers = { ...privateHeaders, 'Cache-Control': 'private, no-cache', ETag: etag }
+  // A new photo gets a new address, so this one never changes.
+  const headers = { ...privateHeaders, 'Cache-Control': 'private, max-age=86400', ETag: etag }
   if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers })
   try {
     const upstream = await fetch(signedProfilePhoto(owner, revision, format, variant), {

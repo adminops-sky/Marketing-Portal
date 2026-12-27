@@ -8,6 +8,7 @@ import { tableState } from '@/lib/table-state'
 import { Empty, Field } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
+import { FilterForm } from '@/components/filter-form'
 import { Submit } from '@/components/submit'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { FilterSelect, FormSelect } from '@/components/ui/filter-select'
@@ -24,7 +25,8 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { ProjectField } from '@/modules/workspace/work-views'
 import { collectionPlatforms, platformNames } from './scrapecreators'
 import { CopySignalSummary, SignalsLiveBanner } from './realtime'
-import { keywordRulesSchema, signalSegments, signalTopicLabel, signalTopicName, signalTopics } from './classify'
+import { keywordRulesSchema, signalSegments, signalTopicName, signalTopics } from './classify'
+import { signalTopicLabel } from './topic-label'
 import { CategorySettings, SentimentSettings } from './category-settings'
 import { KeywordSettings } from './keyword-settings'
 import { signalSentiment, signalSentimentLabel } from './signal-sentiment'
@@ -36,7 +38,7 @@ import { SourceSchedule } from './source-schedule'
 import { SourceEligibility } from './source-eligibility'
 import { saveSourceEligibility } from './source-eligibility-action'
 import { startOfActivityRange } from '@/modules/workspace/command-center-period'
-import { ActivityChart } from './activity-chart'
+import { ActivityChart } from './charts'
 import { pageNumber, pageSize, sizeParam } from '@/lib/page-size'
 import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import styles from './signals.module.css'
@@ -302,11 +304,11 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
     </aside>}
     {(id || parent) && <Link href={path} className={styles.showAll}>Show all signals</Link>}
     {parent && <p><Link href={path+'?id='+parent} className={styles.showAll}>Back to post</Link></p>}
-    <form method="get" action={path} className={`panel ${styles.filters}`} aria-label="Filter signals">
+    <FilterForm action={path} className={`panel ${styles.filters}`} aria-label="Filter signals">
       {parent && <input type="hidden" name="parent" value={parent}/>}
       {kept.size && <input type="hidden" name="size" value={kept.size}/>}
       <div className={styles.primaryFilters}>
-        <Field label="Search content"><Input name="q" type="search" maxLength={120} dir="auto" defaultValue={term} placeholder="Search in English or Arabic"/></Field>
+        <Field label="Search content"><Input key={term} name="q" type="search" maxLength={120} dir="auto" defaultValue={term} placeholder="Search in English or Arabic"/></Field>
         <FilterSelect label="Sentiment" name="sentiment" value={sentiment??''} options={[
           {value:'',label:'All sentiments'}, ...builtInSentiments,
           ...customOptions.map(option=>({...option,disabled:false})),
@@ -340,7 +342,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
         {applied.size > Number(Boolean(id)) && <Link href={path+(kept.size ? '?size='+kept.size : '')} className={buttonVariants({variant:'ghost', className:styles.button})}>Clear filters</Link>}
         <Button type="submit" size="lg" className={styles.button}>Apply filters</Button>
       </div>
-    </form>
+    </FilterForm>
     <p id="signal-results" className="result-count">{result.total.toLocaleString('en')} matching {result.total===1?'signal':'signals'}</p>
     {result.rows.length ? <BulkRows noun="signal" rows={bulkActions.length && !id ? result.rows.map(row=>({id:row.id,version:row.sentiment,
       name:(row.sources ?? sourceById.get(row.source_id))?.name+' · '+(row.content?.trim().slice(0,80) || formatPortalTime(row.published_at??row.observed_at))})) : []}>

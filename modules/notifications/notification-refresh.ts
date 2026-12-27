@@ -1,4 +1,16 @@
 export const inboxRefreshInterval = 60_000
+
+/** Asked once a minute: is it time to poll? Realtime brings changes by itself, so a connected tab polls every fifth minute.
+    The first poll always runs, because something may have arrived before Realtime was ready. */
+export function createPollPace() {
+  let waited = 4
+  return (connected: boolean) => {
+    if (connected && ++waited < 5) return false
+    waited = 0
+    return true
+  }
+}
+
 type RefreshMode = 'count' | 'inbox'
 
 export function createNotificationRefresh<T>(

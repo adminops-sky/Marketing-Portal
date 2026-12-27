@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { priorities, taskInput, taskOperators } from './contracts'
+import { priorities, taskOperators } from './contracts'
+import { taskInput } from './inputs'
 import { requireWorkspaceFeature } from './session'
 
 const taskErrors: Partial<Record<string, string>> = {

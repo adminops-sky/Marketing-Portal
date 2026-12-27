@@ -14,7 +14,8 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { SectionAccessRow } from '@/modules/workspace/section-access-row'
 import styles from '@/modules/workspace/staff.module.css'
 import { renameBuiltinRole, saveBuiltinRolePermissions, saveCustomRole, setBuiltinRoleArchived } from './custom-role-actions'
-import { customRoleAccessLabels, customRoleAccessLevels, customRoleFeatures, type BuiltinRoleEditor, type CustomRoleEditor } from './custom-role-permissions'
+import { customRoleAccessLabels, customRoleAccessLevels, customRoleFeatures } from './custom-role-permissions'
+import { type BuiltinRoleEditor, type CustomRoleEditor } from './custom-role-editor'
 
 const levelOptions = customRoleAccessLevels.map(value=>({value,label:customRoleAccessLabels[value]}))
 const customVisibility = [{value:'allow',label:'Allow access'},{value:'block',label:'Block access'}]

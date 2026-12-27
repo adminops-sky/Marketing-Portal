@@ -73,19 +73,21 @@ export default async function PlatformUsers({searchParams}:{
   const here={...sizeParam(size),...(page>1 ? {page:String(page)} : {}),...(recoveryPage>1 ? {recover:String(recoveryPage)} : {})}
 
   const visibleIds=list.data?.map(row=>row.member_id) ?? []
-  const workspaceRoles=wid && superAdmin && visibleIds.length ? await db.from('workspace_members')
-    .select('user_id,role').eq('workspace_id',wid).in('user_id',visibleIds) : null
-  const actualRoles=new Map(workspaceRoles?.data?.map(row=>[row.user_id,row.role]))
-  const ownerCandidates=wid && [...actualRoles.values()].includes('owner')
-    ? await db.rpc('platform_user_accounts',{wid}).eq('approval_pending',false).order('display_name').order('member_id')
-    : null
+  async function owners() {
+    const roles=wid && superAdmin && visibleIds.length ? await db.from('workspace_members')
+      .select('user_id,role').eq('workspace_id',wid).in('user_id',visibleIds) : null
+    const actual=new Map(roles?.data?.map(row=>[row.user_id,row.role]))
+    return [actual,wid && [...actual.values()].includes('owner')
+      ? await db.rpc('platform_user_accounts',{wid}).eq('approval_pending',false).order('display_name').order('member_id')
+      : null] as const
+  }
   const availableRoles=ctx?.builtinRoles.filter(option=>option.code!=='owner' && (superAdmin || !['admin','md'].includes(option.code))) ?? []
   const departmentRows=departments?.data ?? []
   const departmentNames=new Map(departmentRows.map(item=>[item.code,item.name]))
   const endpoint=supabaseConfig()?.url
   const localPasswordConfigured=process.env.NODE_ENV==='development' && !!process.env.INITIAL_PASSWORD_DEV_ONLY && !!endpoint
     && ['localhost','127.0.0.1','[::1]'].includes(new URL(endpoint).hostname)
-  const managers=ctx && creating ? await staffManagerOptions(ctx,departmentNames) : []
+  const [[actualRoles,ownerCandidates],managers]=await Promise.all([owners(),ctx && creating ? staffManagerOptions(ctx,departmentNames) : []])
   const person=target?.data
   const canPromote=superAdmin && !!ctx && !!person && !person.approval_pending
   const roleOptions:{value:string;label:string}[]=availableRoles.filter(option=>!option.archived || option.code===person?.member_role)

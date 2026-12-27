@@ -7,6 +7,7 @@ import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-acti
 import { Empty } from '@/components/fields'
 import { FormSelect } from '@/components/ui/filter-select'
 import { PageHeading } from '@/components/page-heading'
+import { FilterForm } from '@/components/filter-form'
 import { Submit } from '@/components/submit'
 import { cn } from '@/lib/utils'
 import { DirectorySelect } from '@/modules/workspace/directory-select'
@@ -14,6 +15,7 @@ import { collectionProviders, projectNames, projects } from '@/modules/workspace
 import { workspaceAction } from '@/modules/workspace/actions'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
+import { workspaceViewPath } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { platformNames } from './scrapecreators'
 import { signalSentimentLabel } from './signal-sentiment'
@@ -112,7 +114,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
   const collectComments = workspaceAction.bind(null,ctx.workspace.id,'collect-comments')
   const canRemove = removalsReady && ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && sourceAdmins.includes(ctx.role)
   return <>{heading}
-    <form className={'panel '+styles.filters} method="get" aria-label="Filter competitor posts">
+    <FilterForm action={workspaceViewPath(ctx.workspace.id,'competitors')} className={'panel '+styles.filters} aria-label="Filter competitor posts">
       <DirectorySelect key={project.id} scope="projects" wid={ctx.workspace.id} name="project" selected={project.id}
         items={choices} more={projectRows.length>100}/>
       <FormSelect label="Observation window" name="days" defaultValue={windowFilter}
@@ -120,7 +122,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
       <FormSelect label="Post category" name="category" defaultValue={category}
         options={[{value:'',label:'All categories'}, ...categories.map(({name,description})=>({value:name,label:name,detail:description}))]}/>
       <Button type="submit" size="lg" className={styles.filterButton}>Apply filters</Button>
-    </form>
+    </FilterForm>
     <section className={'panel '+styles.voice} aria-labelledby="facebook-voice">
       <header className="panel-header"><h2 id="facebook-voice">Facebook share of voice</h2>{days===null && <span className="badge">Last 90 days</span>}</header>
       {shares.denominator>0 && <ul className={styles.brandShares} aria-label="Share of brand mentions" data-work-chart>

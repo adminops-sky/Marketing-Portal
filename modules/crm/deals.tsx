@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { CalendarClock, UserRound } from 'lucide-react'
+import { PendingLink } from '@/components/pending-link'
 import { BulkBar } from '@/components/bulk-actions'
 import { DataTable, TablePanel, type Column } from '@/components/data-table'
 import { Empty } from '@/components/fields'
@@ -70,12 +70,12 @@ export function DealsList({wid,desk,path,table,board,user,viewer,pending,zone,ow
   const leadOf=Object.fromEntries(picked.map(({deal})=>[deal.id,deal.lead]))
   return <>
     <nav className={s.phases} data-deals aria-label="Deal stages">{[undefined,...dealStages].map(stage=>
-      <Link key={stage?.id ?? ''} prefetch={false} scroll={false} aria-current={filter.deal===stage?.id ? 'true' : undefined}
+      <PendingLink key={stage?.id ?? ''} prefetch={false} scroll={false} aria-current={filter.deal===stage?.id ? 'true' : undefined}
         href={path+filterQuery({...filter,deal:stage?.id})} style={{'--stage':stage?.color} as React.CSSProperties}>
         <span>{stage?.name ?? 'All deals'}</span><strong>{number.format(count(stage?.id))}</strong>
         {/* Won, lost and open money together would say nothing, so the first number is what is still open. */}
         <small>{sumDeals(stage ? totals(stage.id) : totals().filter(isOpen)).map(sum=><span key={sum.currency}>{money([sum])}{!stage && ' open'}</span>)}</small>
-      </Link>)}</nav>
+      </PendingLink>)}</nav>
     <TablePanel fill label="Deals">
       <DataTable label="Deals" table={table} columns={columns} rows={rows} total={total}
         bulk={{noun:'deal',rows:picked.map(({deal,lead})=>({id:deal.id,name:deal.name+' · '+contact(lead)})),bar:<BulkBar actions={[{

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
 import { ListRows, TablePanel } from '@/components/data-table'
 import { Pagination } from '@/components/pagination'
+import { FilterForm } from '@/components/filter-form'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { changeLeadState, changeLeadStates } from './actions'
@@ -85,13 +86,13 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
   const href=(p:number,size=data.size)=>path+filterQuery({q:term,state,size:String(size)},p-1)
   return <BulkRows noun="lead" rows={data.rows.map(recoveryPick)}><section className={s.desk}>
     <div className={s.toolbar}>
-      <form key={term} action={path} role="search" className={s.recoverySearch}>
-        <input type="search" name="q" maxLength={120} defaultValue={term} aria-label={deleted?'Search deleted leads':'Search leads'}
+      <FilterForm action={path} role="search" className={s.recoverySearch}>
+        <input key={term} type="search" name="q" maxLength={120} defaultValue={term} aria-label={deleted?'Search deleted leads':'Search leads'}
           placeholder={contacts?'Name, phone or source':'Source or reference'}/>
         <input type="hidden" name="size" value={data.size}/>{deleted && <input type="hidden" name="state" value="deleted"/>}
         <Button type="submit" variant="outline">Search</Button>
         {term && <Link className="quiet-link" href={path+filterQuery({state,size:String(data.size)})}>Clear search</Link>}
-      </form>
+      </FilterForm>
       {deleted ? <Link href={path} className={buttonVariants({variant:'outline'})}><ArrowLeft aria-hidden/>Back to leads</Link> : <RecoveryLink wid={wid}/>}
     </div>
     <TablePanel fill label="Lead list"><ListRows key={href(index+1)} label={deleted?'Deleted leads':'Leads'} page={index+1} size={data.size}

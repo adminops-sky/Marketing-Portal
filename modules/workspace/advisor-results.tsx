@@ -5,9 +5,11 @@ import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
-import { formatKpiValue, type ManagementAdviceResult } from './management-advice'
+import { type ManagementAdviceResult } from './management-advice'
+import { formatKpiValue } from './management-kpi'
 import { taskStates, type TaskState } from './contracts'
-import { managementKpiLabels, type ManagementKpi, type ManagementKpiFact } from './management-evidence'
+import { type ManagementKpi, type ManagementKpiFact } from './management-evidence'
+import { managementKpiLabels } from './management-kpi'
 import styles from './command-center.module.css'
 
 function emptyMetric(kind: ManagementKpi['kind']) {

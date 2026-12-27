@@ -8,7 +8,7 @@ import { authenticated, database } from '@/lib/supabase'
 import { passwordBudget } from '@/lib/password-budget'
 import { checkAuthForm, type AuthState } from '@/lib/auth-forms'
 import { authLimited, authUnavailable, signInErrorState, signUpErrorState } from '@/lib/signup'
-import { workspaceName } from '@/modules/workspace/contracts'
+import { workspaceName } from '@/modules/workspace/inputs'
 
 export async function signIn(_state: AuthState, form: FormData): Promise<AuthState> {
   const { data, state } = checkAuthForm('signIn', form)

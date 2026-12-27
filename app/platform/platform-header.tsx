@@ -5,6 +5,7 @@ import { Box, Building2, ChevronDown, KeyRound, List, LogOut, ShieldCheck } from
 import { toast } from 'sonner'
 import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
+import { PendingLink } from '@/components/pending-link'
 import { ThemePreference } from '@/components/theme-preference'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -54,7 +55,7 @@ export function PlatformHeader({viewer,email,superAdmin,current,workspace}:{
     </div>
     <nav className={styles.pageTabs} aria-label="Platform pages">
       {pages.filter(page=>superAdmin || page.id!=='users').map(({id,href,label,icon:Icon})=>
-        <Link key={id} href={href} aria-current={id===current?'page':undefined}><Icon size={16} aria-hidden="true"/>{label}</Link>)}
+        <PendingLink key={id} href={href} aria-current={id===current?'page':undefined}><Icon size={16} aria-hidden="true"/>{label}</PendingLink>)}
     </nav>
   </header>
 }

@@ -23,17 +23,16 @@ const mappingStatuses = z.enum(['pending','unverified','ready','permission','del
 const baseColumns = 'id,client_id,source,resource_id,resource_name,manager_id,timezone,currency,history_days,refresh_hours,priorities,sync_enabled,status,last_success_at'
 const columns = `${baseColumns},last_error_code,last_request_id` as const
 
-const enabledWorkspace = cache(async (ctx:GoogleContext) => {
-  return ctx.db.from('google_report_settings').select('enabled').eq('workspace_id',ctx.workspace.id)
-    .abortSignal(AbortSignal.timeout(8000)).maybeSingle()
-})
+/** Can be sent before the workspace is known. Read the answer through `getGoogleReportState`. */
+export const googleStateRead = cache(async (db:GoogleContext['db'],wid:string) =>
+  db.from('google_report_settings').select('enabled').eq('workspace_id',wid).abortSignal(AbortSignal.timeout(8000)).maybeSingle())
 
 function googleSchemaMissing(code?:string) {
   return code==='PGRST202' || code==='PGRST205' || code==='42P01' || code==='42883'
 }
 
 export const getGoogleReportState = cache(async (ctx:GoogleContext) => {
-  const {data,error} = await enabledWorkspace(ctx)
+  const {data,error} = await googleStateRead(ctx.db,ctx.workspace.id)
   if (error) return googleSchemaMissing(error.code)?'migration':'error'
   return ctx.features.includes('accounts') && data?.enabled===true?'enabled':'disabled'
 })
@@ -118,7 +117,7 @@ export async function getGoogleSettings(ctx:GoogleContext):Promise<GoogleSetting
   const config = getGoogleConfig()
   const secret = googleSyncSecret()
   const [settings,grants,clients,worker] = await Promise.all([
-    enabledWorkspace(ctx),ctx.db.rpc('google_grant_statuses',{wid}).abortSignal(AbortSignal.timeout(8000)),getGoogleClients(ctx),
+    googleStateRead(ctx.db,wid),ctx.db.rpc('google_grant_statuses',{wid}).abortSignal(AbortSignal.timeout(8000)),getGoogleClients(ctx),
     service && config && secret ? service.rpc('google_worker_configured',{
       expected_origin:config.origin, secret_digest:createHash('sha256').update(secret).digest('hex'),
     }).abortSignal(AbortSignal.timeout(4000)) : null,
@@ -284,7 +283,15 @@ function period(source:GoogleSource,range:GoogleDateRange,days:z.infer<typeof ro
   }
 }
 
-export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & {clientId:string;source:GoogleSource;mappingId?:string}):Promise<GoogleReport|null> {
+type ReportInput = GoogleDateRange & {clientId:string;source:GoogleSource;mappingId?:string}
+
+export async function getGoogleReport(ctx:GoogleContext,input:ReportInput):Promise<GoogleReport|null> {
+  const saved = await getSavedGoogleReport(ctx,input)
+  return saved && (saved.live ? saved.live() : saved.report)
+}
+
+/** The saved rows. `live` asks Google for the exact totals that saved days cannot give. It can take 9 seconds, and answers with the saved report if Google does not. */
+export async function getSavedGoogleReport(ctx:GoogleContext,input:ReportInput):Promise<{report:GoogleReport;live?:()=>Promise<GoogleReport>}|null> {
   if (await getGoogleReportState(ctx)!=='enabled') return null
   const client = (await getGoogleClients(ctx)).find(entry=>entry.id===input.clientId)
   if (!client) return null
@@ -295,7 +302,7 @@ export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & 
   if (!mapping && input.mappingId) return null
   const base:GoogleReport = {source,client,mapping:mapping ?? null,status:mapping?.status ?? 'unmapped',current:null,previous:null,
     rows:[],detailLimited:false}
-  if (!mapping) return base
+  if (!mapping) return {report:base}
   if (!mapping.lastSuccessAt && mapping.syncEnabled && (!getGoogleConfig() || !serviceDatabase())) base.status = 'unavailable'
   const currentRange = {from,to}
   const previousRange = comparisonRange(currentRange)
@@ -303,49 +310,51 @@ export async function getGoogleReport(ctx:GoogleContext,input:GoogleDateRange & 
   if (error) throw new GoogleError('unavailable')
   if (data===null) return null
   const stored = rollup.parse(data)
-  const current = period(source,currentRange,stored.days)
-  const previous = period(source,previousRange,stored.days)
-  let rows = stored.rows.map(row=>({...row,metrics:presentMetrics(source,row.metrics),
+  const saved = {current:period(source,currentRange,stored.days),previous:period(source,previousRange,stored.days)}
+  const savedRows = stored.rows.map(row=>({...row,metrics:presentMetrics(source,row.metrics),
     previous:row.previous ? presentMetrics(source,row.previous) : undefined}))
-  let detailLimited = stored.detailLimited || stored.days.some(day=>day.limited)
-  if (source==='ga4' && (current.complete || previous.complete) && mapping.status==='ready') {
-    const config = getGoogleConfig()
-    const db = serviceDatabase()
-    if (config && db) {
-      try {
-        const signal = AbortSignal.timeout(9000)
-        const grant = await readGrant(db,wid,source)
-        if (grant) {
-          const live = await cachedAnalytics(config.key,[
-            config.origin,wid,mapping.id,mapping.resourceId,mapping.lastSuccessAt,grant.revision,
-            from,to,current.complete,previous.complete,
-          ],async()=>{
-            const connection = await grantConnection(db,config,wid,source,grant,signal)
-            return Promise.all([
-              current.complete ? googleGaPeriod(connection,mapping.resourceId,currentRange) : null,
-              previous.complete ? googleGaPeriod(connection,mapping.resourceId,previousRange) : null,
-              current.complete ? googleGaPeriodDetails(connection,mapping.resourceId,currentRange).catch(()=>null) : null,
-            ] as const)
-          })
-          const [now,prior,details] = live ?? [null,null,null]
-          for (const [result,target] of [[now,current],[prior,previous]] as const) {
-            if (!result || !target.totals) continue
-            target.totals = result.limited ? {...target.totals,users:null,newUsers:null,activeUsers:null} : presentMetrics('ga4', result.metrics)
-            target.complete &&= !result.limited
-          }
-          if (details) {
-            const previousRows = new Map(rows.map(row=>[JSON.stringify(row.dimensions),row.previous]))
-            rows = details.rows.map((row,index)=>({id:String(index),grain:'detail',dimensions:row.dimensions,
-              previous:previousRows.get(JSON.stringify(row.dimensions)),metrics:presentMetrics(source,row.metrics)}))
-            detailLimited ||= details.limited
-          }
+  const savedLimit = stored.detailLimited || stored.days.some(day=>day.limited)
+  const finish = (current:GoogleReportPeriod,previous:GoogleReportPeriod,rows:GoogleReport['rows'],detailLimited:boolean,status=base.status):GoogleReport =>
+    ({...base,current,previous,rows,detailLimited,status:status==='ready' && (!current.complete || !previous.complete) ? 'partial' : status})
+  const report = finish(saved.current,saved.previous,savedRows,savedLimit)
+  const config = getGoogleConfig()
+  const db = serviceDatabase()
+  if (source!=='ga4' || !(saved.current.complete || saved.previous.complete) || mapping.status!=='ready' || !config || !db) return {report}
+  return {report,live:async()=>{
+    const current = {...saved.current}, previous = {...saved.previous}
+    let rows = savedRows, detailLimited = savedLimit
+    try {
+      const signal = AbortSignal.timeout(9000)
+      const grant = await readGrant(db,wid,source)
+      if (grant) {
+        const live = await cachedAnalytics(config.key,[
+          config.origin,wid,mapping.id,mapping.resourceId,mapping.lastSuccessAt,grant.revision,
+          from,to,current.complete,previous.complete,
+        ],async()=>{
+          const connection = await grantConnection(db,config,wid,source,grant,signal)
+          return Promise.all([
+            current.complete ? googleGaPeriod(connection,mapping.resourceId,currentRange) : null,
+            previous.complete ? googleGaPeriod(connection,mapping.resourceId,previousRange) : null,
+            current.complete ? googleGaPeriodDetails(connection,mapping.resourceId,currentRange).catch(()=>null) : null,
+          ] as const)
+        })
+        const [now,prior,details] = live ?? [null,null,null]
+        for (const [result,target] of [[now,current],[prior,previous]] as const) {
+          if (!result || !target.totals) continue
+          target.totals = result.limited ? {...target.totals,users:null,newUsers:null,activeUsers:null} : presentMetrics('ga4', result.metrics)
+          target.complete &&= !result.limited
         }
-      } catch (problem) {
-        if (problem instanceof GoogleError && problem.accessDenied) base.status='permission'
-        else if (problem instanceof GoogleError && problem.code==='rate') base.status='delayed'
+        if (details) {
+          const previousRows = new Map(rows.map(row=>[JSON.stringify(row.dimensions),row.previous]))
+          rows = details.rows.map((row,index)=>({id:String(index),grain:'detail',dimensions:row.dimensions,
+            previous:previousRows.get(JSON.stringify(row.dimensions)),metrics:presentMetrics(source,row.metrics)}))
+          detailLimited ||= details.limited
+        }
       }
+    } catch (problem) {
+      if (problem instanceof GoogleError && problem.accessDenied) return finish(current,previous,rows,detailLimited,'permission')
+      else if (problem instanceof GoogleError && problem.code==='rate') return finish(current,previous,rows,detailLimited,'delayed')
     }
-  }
-  return {...base,current,previous,rows,detailLimited,
-    status:base.status==='ready' && (!current.complete || !previous.complete) ? 'partial' : base.status}
+    return finish(current,previous,rows,detailLimited)
+  }}
 }

@@ -7,7 +7,7 @@ import { Empty } from '@/components/fields'
 import { StarRating } from '@/components/star-rating'
 import type { MissionControlData } from './mission-control-data'
 import { TaskRatingChart } from './task-rating-chart'
-import { TaskStatusTrend } from './task-status-trend'
+import { TaskStatusTrend } from './charts'
 import styles from './task-review.module.css'
 import operationsStyles from './operations.module.css'
 

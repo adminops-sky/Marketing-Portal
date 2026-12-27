@@ -16,7 +16,8 @@ import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { deleteCustomRole, setBuiltinRoleArchived } from './custom-role-actions'
 import { BuiltinRoleForm, BuiltinRolePermissions, CustomRoleForm } from './custom-role-form'
-import { builtinRoleEditor, customRoleAccessLabels, customRoleEditor } from './custom-role-permissions'
+import { customRoleAccessLabels } from './custom-role-permissions'
+import { builtinRoleEditor, customRoleEditor } from './custom-role-editor'
 
 const roleDescriptions: Record<Role,string> = {
   owner: 'Manages workspace settings, staff access, and custom roles.',

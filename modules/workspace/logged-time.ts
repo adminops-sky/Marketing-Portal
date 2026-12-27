@@ -1,4 +1,4 @@
-import { compactDuration } from './time-management.ts'
+import { compactDuration } from './duration-filter.ts'
 import { durationUnits } from './duration-filter.ts'
 
 export const loggedUnits = {auto:'Auto',minutes:'Minutes',hours:'Hours',days:'Days'} as const

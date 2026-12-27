@@ -1,12 +1,13 @@
-import Form from 'next/form'
 import Link from 'next/link'
 import type { ComponentProps, ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react'
 import type { BulkRow } from '@/lib/bulk'
 import type { TableState } from '@/lib/table-state'
 import { BulkPick, BulkPickAll, BulkRows } from './bulk-actions'
+import { FilterForm } from './filter-form'
 import { KeepFocus } from './keep-focus'
 import { Pagination, type PageLink } from './pagination'
+import { PendingLink } from './pending-link'
 import { RecordList } from './records'
 import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
@@ -32,12 +33,12 @@ export function TablePanel({label,id,fill,children}:{label:string;id?:string;fil
 }
 
 export function TableFilters({label,table,children}:{label:string;table:TableState;children:ReactNode}) {
-  return <Form action={table.path} prefetch={false} role="search" aria-label={label} className={s.filters}>
+  return <FilterForm action={table.path} role="search" aria-label={label} className={s.filters}>
     {Object.entries(table.kept).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}
     {children}
     <Button type="submit" size="lg" variant="outline">Apply filters</Button>
     {table.clear && <Link prefetch={false} className={buttonVariants({size:'lg',variant:'ghost'})} href={table.clear}>Clear filters</Link>}
-  </Form>
+  </FilterForm>
 }
 
 export function TableSearch({label,placeholder,value}:{label:string;placeholder:string;value:string}) {
@@ -45,7 +46,7 @@ export function TableSearch({label,placeholder,value}:{label:string;placeholder:
     <Input key={value} type="search" name="q" defaultValue={value} maxLength={100} aria-label={label} placeholder={placeholder}/></label>
 }
 
-function Heading({label,sort,table,linkComponent:PageLink=Link}:{label:string;sort?:string;table:TableState;linkComponent?:PageLink}) {
+function Heading({label,sort,table,linkComponent:PageLink=PendingLink}:{label:string;sort?:string;table:TableState;linkComponent?:PageLink}) {
   if (!sort) return label
   const active=table.sort.replace(/^-/,'')===sort
   const Icon=!active ? ArrowUpDown : table.sort===sort ? ArrowUp : ArrowDown

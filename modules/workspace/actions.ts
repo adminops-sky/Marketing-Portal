@@ -6,10 +6,8 @@ import { collectionPlatforms, validateReference } from '@/modules/listening/scra
 import { signalSentiment } from '@/modules/listening/signal-sentiment'
 import { collectQueuedPage } from '@/modules/listening/web-collection'
 import { serviceDatabase } from '@/lib/supabase'
-import {
-  campaignInput, campaignManagers, listeningPurposes, listeningRoles, managers, projectInput, reportInput, reviews, sourceAdmins,
-  taskStatusInput,
-} from './contracts'
+import { campaignManagers, listeningPurposes, listeningRoles, managers, reviews, sourceAdmins } from './contracts'
+import { campaignInput, projectInput, reportInput, taskStatusInput } from './inputs'
 import { requireWorkspace, requireWorkspaceFeature } from './session'
 import { canOpenWorkspaceView, workspaceViewPath, type WorkspaceView } from './navigation'
 

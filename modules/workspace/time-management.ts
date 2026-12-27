@@ -124,18 +124,6 @@ export const timeDashboard = z.object({
   capacityHours: z.number().nullable(),
 });
 
-export function compactDuration(seconds: number) {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor(seconds / 3600) % 24;
-  const minutes = Math.floor(seconds / 60) % 60;
-  const rest = seconds % 60;
-  return (
-    [days && days + " d", hours && hours + " h", minutes && minutes + " m", rest && rest + " s"]
-      .filter(Boolean)
-      .join(" ") || "0 s"
-  );
-}
-
 // Before the capability RPC existed, workspace_feature_access and the mutation
 // RPCs enforced access. Never fall back on denial, an empty result or a timeout.
 export function timeCapabilities(result:{data:TimeCapabilities|null;error:{code:string}|null},

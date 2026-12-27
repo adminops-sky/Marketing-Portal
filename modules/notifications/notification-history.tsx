@@ -2,15 +2,16 @@
 
 import { CheckCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
+import { Fragment, useEffect, useEffectEvent, useRef, useState, useTransition, type ReactNode } from 'react'
 import { formatPortalDate, portalWallTime } from '@/lib/portal-time'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { refreshPage } from '@/modules/workspace/page-refresh'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationStateEvent, saveNotificationState } from './notification-item'
 import { useNotificationRealtime } from './notification-realtime'
-import { inboxRefreshInterval } from './notification-refresh'
+import { createPollPace, inboxRefreshInterval } from './notification-refresh'
 import styles from './notifications.module.css'
 
 export function NotificationHistory({viewer,page,filter,filtered,workspace,today,states}:{
@@ -23,22 +24,29 @@ export function NotificationHistory({viewer,page,filter,filtered,workspace,today
   const router=useRouter()
   const current=optimistic?.source===page?optimistic.page:page
 
-  useNotificationRealtime(viewer,()=>{
-    if (!document.hidden && !savingRef.current) startTransition(()=>router.refresh())
-  })
+  const missed=useRef(false)
+  function reload(gap=0) {
+    if (savingRef.current) return
+    missed.current=document.hidden
+    if (!missed.current) startTransition(()=>refreshPage(router,gap))
+  }
+  const connected=useNotificationRealtime(viewer,reload)
+  const onChange=useEffectEvent(()=>reload())
+  // The portal refreshes a tab that was away for long. This covers a short absence in which something arrived.
+  const onReturn=useEffectEvent(()=>{ if (!document.hidden && missed.current) reload(1000) })
 
   useEffect(()=>{
-    const refresh=()=>{if (!document.hidden && !savingRef.current) startTransition(()=>router.refresh())}
+    const refresh=()=>onChange(), back=()=>onReturn(), due=createPollPace()
     const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel(notificationStateEvent):null
     channel?.addEventListener('message',refresh)
-    const timer=window.setInterval(refresh,inboxRefreshInterval)
-    document.addEventListener('visibilitychange',refresh)
+    const timer=window.setInterval(()=>{ if (due(connected.current)) refresh() },inboxRefreshInterval)
+    document.addEventListener('visibilitychange',back)
     return ()=>{
       channel?.close()
       window.clearInterval(timer)
-      document.removeEventListener('visibilitychange',refresh)
+      document.removeEventListener('visibilitychange',back)
     }
-  },[router])
+  },[connected])
 
   async function save(id:string,read:boolean,all=false) {
     if (savingRef.current) return

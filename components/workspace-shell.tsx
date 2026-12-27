@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner'
 import { signOut } from '@/app/auth/actions'
 import { Brand } from '@/components/brand'
+import { LinkPending, PendingLink } from '@/components/pending-link'
 import { ThemePreference } from '@/components/theme-preference'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { buttonVariants } from '@/components/ui/button'
@@ -105,6 +106,7 @@ function WorkspacePicker({ workspace, workspaces, canDelete, demo, canCreate }: 
           <span className="workspace-initial" aria-hidden="true" data-initial={item.name.slice(0,1).toUpperCase()}/>
           <span className="menu-item-label">{item.name}</span>
           {item.id===workspace.id && <Check size={16} className="menu-selected" aria-hidden="true"/>}
+          <LinkPending/>
         </DropdownMenuLink>)}
       </div>
       {workspaces.length>100 && <>
@@ -175,7 +177,7 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
                   const Icon = icons[id]
                   return <DropdownMenuLink key={id} className="menu-item" render={
                     <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-current={id===active?'page':undefined}/>
-                  }><Icon size={16} aria-hidden="true"/><span className="menu-item-label">{workspaceViewName(id,role,features)}</span></DropdownMenuLink>
+                  }><Icon size={16} aria-hidden="true"/><span className="menu-item-label">{workspaceViewName(id,role,features)}</span><LinkPending/></DropdownMenuLink>
                 })}
               </DropdownMenuGroup>
             </DropdownMenuContent>
@@ -200,8 +202,8 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
                 return <SidebarMenuItem key={id}>
                   <SidebarMenuButton isActive={id===active} className="workspace-nav-button" tooltip={compact ? name : undefined} render={
                     <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-label={name}
-                      aria-current={id===active?'page':undefined} onClick={()=>setOpenMobile(false)}/>
-                  }><Icon aria-hidden="true"/><span className="rail-label">{name}</span></SidebarMenuButton>
+                      aria-current={id===active?'page':undefined} onClick={()=>{ if (id===active) setOpenMobile(false) }}/>
+                  }><LinkPending/><Icon aria-hidden="true"/><span className="rail-label">{name}</span></SidebarMenuButton>
                 </SidebarMenuItem>
               })}
             </SidebarMenu>
@@ -264,12 +266,14 @@ function PhoneTabs({ workspace, active, role, features, googleReports, crm }: {
   workspace: string; active: WorkspaceView | undefined; role: Role; features: readonly WorkspaceFeature[]; googleReports: boolean; crm: readonly CrmPage[]
 }) {
   const { openMobile, setOpenMobile } = useSidebar()
+  // The phone menu stays open, with its sign on the chosen page, until that page is there.
+  useEffect(() => setOpenMobile(false), [active,setOpenMobile])
   return <nav className="phone-tabs" aria-label="Main pages">
     {phoneTabs.filter(([id]) => canOpenWorkspaceView(id,role,features,googleReports,crm)).slice(0,4).map(([id,label]) => {
       const Icon = icons[id]
-      return <Link key={id} href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-current={id===active?'page':undefined}>
+      return <PendingLink key={id} href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-current={id===active?'page':undefined}>
         <Icon size={20} aria-hidden="true"/>{label}
-      </Link>
+      </PendingLink>
     })}
     <button type="button" aria-label="Open workspace navigation menu" aria-expanded={openMobile} onClick={()=>setOpenMobile(true)}>
       <Menu size={20} aria-hidden="true"/>Menu
@@ -332,11 +336,11 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
         <div className="workspace-actions" role="group" aria-label="Workspace actions">
           <SearchPalette key={viewerId+':'+workspace.id} workspace={workspace.id}/>
           <NotificationCenter key={viewerId+workspace.id} inboxHref={path+'/notifications'} crmWorkspace={crm.includes('crmAlerts') ? workspace.id : undefined} viewerId={viewerId} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
-          {(platformAdmin || role === 'admin') && <Link href="/platform" aria-label="Exit workspace"
+          {(platformAdmin || role === 'admin') && <PendingLink href="/platform" aria-label="Exit workspace"
             className={buttonVariants({variant:'ghost', className:'workspace-exit'})}>
             <DoorOpen aria-hidden="true"/>
             <span>Exit<span className="workspace-exit-detail"> workspace</span></span>
-          </Link>}
+          </PendingLink>}
         </div>
       </header>
       <div ref={content} className="workspace-scroll" id="workspace-main" tabIndex={0} role="region" aria-label="Workspace content"><div className="workspace-content">

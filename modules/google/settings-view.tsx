@@ -1,7 +1,7 @@
+import { FilterForm } from '@/components/filter-form'
 import { ConfirmAction } from '@/modules/workspace/record-controls'
 import 'server-only'
 
-import Form from 'next/form'
 import Link from 'next/link'
 import { ChartLine, ChevronDown } from 'lucide-react'
 import { Empty } from '@/components/fields'
@@ -100,12 +100,12 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
           {!settings.setup.workerSecret && <div><dt>Scheduled sync</dt><dd><code>GOOGLE_SYNC_CRON_SECRET</code> on the server and matching worker settings in Supabase Vault</dd></div>}
         </dl>
       </section>}
-      {selected ? <Form action={settingsPath + '#google'} prefetch={false} scroll={false} className={styles.settingsClient}>
+      {selected ? <FilterForm action={settingsPath + '#google'} scroll={false} className={styles.settingsClient}>
         <FormSelect label="Client for resource mappings" name="googleClient" defaultValue={selected.id}
           options={settings.clients.map(client => ({ value: client.id, label: client.name }))}/>
         {selectedSource && <input type="hidden" name="googleSource" value={selectedSource}/>}
         <Button variant="outline" size="lg" type="submit">Show client mappings</Button>
-      </Form> : <Empty title="No client accounts available">Add a client account in Mission Control to save its source mappings.</Empty>}
+      </FilterForm> : <Empty title="No client accounts available">Add a client account in Mission Control to save its source mappings.</Empty>}
       <div className={styles.settingsSources}>
         {settings.sources.map(({ source, status }) => {
           const mappings = settings.mappings.filter(item => item.source === source && item.clientId === selected?.id)

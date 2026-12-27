@@ -11,7 +11,7 @@ import { sessionDatabase } from '@/lib/supabase'
 import { crmAccess, crmRead } from '@/modules/crm/access'
 import { readFilter } from '@/modules/crm/filters'
 import { CrmHome } from '@/modules/crm/home'
-import { getGoogleReportAccess } from '@/modules/google/server'
+import { getGoogleReportAccess, googleStateRead } from '@/modules/google/server'
 import { Assets } from '@/modules/integrations/assets-view'
 import { IntegrationSettings } from '@/modules/integrations/settings-view'
 import { CompetitorWatch } from '@/modules/listening/competitor-watch'
@@ -52,9 +52,10 @@ export default async function Workspace({ params,searchParams }: {
   const [route,query] = await Promise.all([params,searchParams])
   const view = workspaceView(route.view)
   if (!view) notFound()
-  // Moving between CRM pages renders this page without the layout, so the read also starts here.
-  const db = view === 'crm' || isCrmPage(view) ? await sessionDatabase() : null
-  if (db) void crmRead(db,route.workspace)
+  // Moving between pages renders this page without the layout, so the reads also start here.
+  const crm = view === 'crm' || isCrmPage(view)
+  const db = crm || view === 'googleReports' ? await sessionDatabase() : null
+  if (db) void (crm ? crmRead : googleStateRead)(db,route.workspace)
   const ctx = await requireWorkspace(route.workspace)
   const googleReports = view === 'googleReports' && await getGoogleReportAccess(ctx)
   if (view === 'crm' || isCrmPage(view)) {

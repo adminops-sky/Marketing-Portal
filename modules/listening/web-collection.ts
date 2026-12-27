@@ -1,3 +1,4 @@
+import { after } from 'next/server'
 import 'server-only'
 import { serviceDatabase } from '@/lib/supabase'
 import { processCollectionPage } from './process-collection'
@@ -13,17 +14,14 @@ export async function collectQueuedPage(workspace: string, run: string) {
   const job = data?.[0]
   if (!job) return 'collectionWaiting'
   const { api_key, provider, ...page } = job
-  try {
-    const result = await processCollectionPage(db,workspace,provider,api_key,page,{signal:AbortSignal.timeout(45_000)})
-    switch (result.coverage) {
-      case 'complete': return result.saved ? 'collectionComplete' : 'collectionEmpty'
-      case 'partial': return result.saved ? 'collectionPartial' : 'collectionPartialEmpty'
-      case 'restricted': return 'collectionRestricted'
-      case 'unavailable': return 'collectionUnavailable'
-      case 'credits_exhausted': return 'collectionSupplierCredits'
-      case 'failed': return result.retryAfter ? 'collectionCooldown' : 'collectionSupplierFailed'
+  // The provider can take 45 seconds. The page answers now, and the source shows the outcome.
+  after(async () => {
+    try {
+      await processCollectionPage(db,workspace,provider,api_key,page,{signal:AbortSignal.timeout(45_000)})
+    } catch (problem) {
+      // Nobody waits for this answer any more, so the log is the only place that names the cause.
+      console.error('Collection stopped', {operation:page.run_id,provider,reason:problem instanceof Error ? problem.name : 'unknown'})
     }
-  } catch {
-    return 'collectionCommitFailed'
-  }
+  })
+  return 'collectionStarted'
 }

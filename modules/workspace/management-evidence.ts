@@ -19,10 +19,6 @@ export type ManagementKpiReport = z.infer<typeof managementKpiReportSchema>
 export type ManagementKpiFact = z.infer<typeof fact>
 type ManagementKpiKind = typeof kinds[number]
 
-export const managementKpiLabels = {
-  delivery: 'On-time delivery', backlog: 'Overdue backlog', review: 'Review turnaround',
-} as const
-
 function median(sorted: number[]) {
   const middle = Math.floor(sorted.length / 2)
   return (sorted[middle] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2

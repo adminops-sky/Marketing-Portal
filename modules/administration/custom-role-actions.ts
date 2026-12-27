@@ -7,8 +7,8 @@ import { workspaceRoles } from '@/modules/workspace/contracts'
 import { workspaceFeatureKeys } from '@/modules/workspace/features'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
-import { builtinRoleEditor, customRoleEditor, customRoleAccessLevels, customRoleFeatures,
-  type BuiltinRoleEditor, type CustomRoleEditor } from './custom-role-permissions'
+import { customRoleAccessLevels, customRoleFeatures } from './custom-role-permissions'
+import { builtinRoleEditor, customRoleEditor, type BuiltinRoleEditor, type CustomRoleEditor } from './custom-role-editor'
 
 const roleFields = z.object({
   name:z.string().trim().min(1).max(60),

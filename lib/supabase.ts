@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import type { ApplicationDatabase } from './database'
 import { supabaseConfig } from './config'
+import { dataLimits } from './data-limits'
 import { authContinuation, authPagePath } from './invite-continuation'
 import { profileAvatarRevision } from '@/modules/workspace/profile-avatar'
 
@@ -15,23 +16,18 @@ export function serviceDatabase() {
   if (!env || !key) return null
   return createClient<ApplicationDatabase>(env.url,key,{
     auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false},
-    global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',signal:AbortSignal.timeout(8000)})},
+    ...dataLimits(8000),
   })
 }
-
-// Postgres stops a signed-in statement after 8 seconds, so a data request still open at 15 is a lost connection.
-// Account requests keep their own limits: ending one early could drop a session that was just created.
-const limitedFetch:typeof fetch = (input,init) => fetch(input,
-  new URL(input instanceof Request ? input.url : input).pathname.startsWith('/rest/') ? {
-    ...init,signal:AbortSignal.any([AbortSignal.timeout(15_000),...(init?.signal ? [init.signal] : [])]),
-  } : init)
 
 export async function database() {
   const env = supabaseConfig()
   if (!env) redirect('/?setup=1')
   const jar = await cookies()
   return createServerClient<ApplicationDatabase>(env.url, env.key, {
-    global: { fetch: limitedFetch },
+    // Postgres stops a signed-in statement after 8 seconds, so a data request still open at 15 is a lost connection.
+    // Account requests keep their own limits: ending one early could drop a session that was just created.
+    ...dataLimits(15_000,'/rest/'),
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (updates) => {

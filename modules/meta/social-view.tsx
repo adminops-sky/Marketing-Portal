@@ -3,6 +3,7 @@ import { ConfirmAction } from '@/modules/workspace/record-controls'
 import 'server-only'
 import Link from 'next/link'
 import { Empty } from '@/components/fields'
+import { FilterForm } from '@/components/filter-form'
 import { Submit } from '@/components/submit'
 import { FormSelect } from '@/components/ui/filter-select'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
@@ -10,7 +11,7 @@ import type { requireWorkspace } from '@/modules/workspace/session'
 import { socialStatus, type Provider, type SocialAccount } from './social-contracts'
 import { field, numberAt, observationWindow, reportRows } from './social-math'
 import { chooseCompanyAccount, manageCompanyAccount } from './actions'
-import { PlatformTrend, SocialTrend } from './social-trend'
+import { PlatformTrend, SocialTrend } from './charts'
 import { ChevronDown, TrendingDown, TrendingUp } from 'lucide-react'
 import { FixedTable } from '@/components/data-table'
 import styles from './portfolio.module.css'
@@ -112,16 +113,16 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
           </Link>
         })}
       </nav>
-      <form action={href} className={styles.filters} aria-label="Account and dates">
+      <FilterForm action={href} className={styles.filters} aria-label="Account and dates">
         {mapped.length===platforms.length ? <input type="hidden" name="account" value={selected.id}/>
           : <FormSelect name="account" label="Company account" defaultValue={selected.id} options={mapped.map(row=>({
           value:row.id,label:networks[row.provider]+': '+row.display_name+(row.demo?' (demo)':''),
         }))}/>}
         <FormSelect name="days" label="Observation window" defaultValue={String(range.size)}
           options={['7','30','90'].map(value=>({value,label:value+' days'}))}/>
-        <DatePickerField label="Through" name="asOf" defaultValue={range.end} max={range.today} min="2010-01-01"/>
+        <DatePickerField key={range.end} label="Through" name="asOf" defaultValue={range.end} max={range.today} min="2010-01-01"/>
         <Submit>Apply</Submit>
-      </form>
+      </FilterForm>
       <header className={styles.portfolioHeader}>
         <div>
           <div className={styles.accountIdentity}>

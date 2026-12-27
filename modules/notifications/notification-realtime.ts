@@ -1,18 +1,18 @@
 'use client'
 
-import { createBrowserClient } from '@supabase/ssr'
-import { useEffect, useEffectEvent } from 'react'
-import { supabaseConfig } from '@/lib/config'
-import type { ApplicationDatabase } from '@/lib/database'
+import { useEffect, useEffectEvent, useRef } from 'react'
+import { browserDatabase } from '@/lib/browser-database'
 
+/** Calls `refresh` when something arrives. The answer tells whether Realtime is connected at this moment. */
 export function useNotificationRealtime(viewer: string | null, refresh: () => void) {
+  const connected = useRef(false)
   const onRefresh = useEffectEvent(refresh)
   useEffect(() => {
-    const config = supabaseConfig()
-    if (!config || !viewer) return
-    const db = createBrowserClient<ApplicationDatabase>(config.url,config.key)
+    if (!viewer) return
     let disposed = false
+    let joined = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    let leave: (() => void) | undefined
     const invalidate = () => {
       if (disposed || timer) return
       timer = setTimeout(() => {
@@ -20,24 +20,36 @@ export function useNotificationRealtime(viewer: string | null, refresh: () => vo
         onRefresh()
       }, 150)
     }
-    const filter = { schema:'public', table:'portal_notification_wakeups', filter:'viewer=eq.'+viewer }
-    const channel = db.channel('notification-wakeups:'+viewer+':'+crypto.randomUUID())
-      .on('postgres_changes', {event:'INSERT',...filter}, ({new:row}) => {
-        if (row.viewer === viewer) invalidate()
-      })
-      .on('postgres_changes', {event:'UPDATE',...filter}, ({new:row}) => {
-        if (row.viewer === viewer) invalidate()
-      })
-    // Join only after the signed-in token is loaded. A join without it runs as anon, and Postgres rejects the viewer filter.
-    void db.realtime.setAuth().then(() => {
+    async function join(viewer: string) {
+      const db = await browserDatabase()
+      if (!db || disposed) return
+      const filter = { schema:'public', table:'portal_notification_wakeups', filter:'viewer=eq.'+viewer }
+      const channel = db.channel('notification-wakeups:'+viewer+':'+crypto.randomUUID())
+        .on('postgres_changes', {event:'INSERT',...filter}, ({new:row}) => {
+          if (row.viewer === viewer) invalidate()
+        })
+        .on('postgres_changes', {event:'UPDATE',...filter}, ({new:row}) => {
+          if (row.viewer === viewer) invalidate()
+        })
+      leave = () => { void db.removeChannel(channel) }
+      // Join only after the signed-in token is loaded. A join without it runs as anon, and Postgres rejects the viewer filter.
+      await db.realtime.setAuth()
       if (!disposed) channel.subscribe(status => {
-        if (status === 'SUBSCRIBED') invalidate()
+        connected.current = status === 'SUBSCRIBED'
+        if (!connected.current) return
+        // The page has just read its own state, so only a later reconnection can have missed something.
+        if (joined) invalidate()
+        joined = true
       })
-    })
+    }
+    // Without Realtime the inbox still polls.
+    join(viewer).catch(() => {})
     return () => {
       disposed = true
+      connected.current = false
       clearTimeout(timer)
-      void db.removeChannel(channel)
+      leave?.()
     }
   },[viewer])
+  return connected
 }

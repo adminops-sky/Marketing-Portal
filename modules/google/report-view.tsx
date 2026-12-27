@@ -1,11 +1,13 @@
 import 'server-only'
 
-import Form from 'next/form'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Suspense, type ReactNode } from 'react'
 import { Download, Settings2 } from 'lucide-react'
 import { Empty } from '@/components/fields'
+import { FilterForm } from '@/components/filter-form'
 import { PageHeading } from '@/components/page-heading'
+import { PendingLink } from '@/components/pending-link'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { formatPortalTime, portalWallTime } from '@/lib/portal-time'
@@ -14,12 +16,11 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { googleReportLimit, googleSourceLabels, googleSources, type GoogleDateRange, type GoogleMetric, type GoogleReport, type GoogleReportPeriod, type GoogleReportStatus } from './contracts'
 import { ReportDateField } from './report-date-fields'
-import { GoogleReportDetails } from './report-details'
 import { addGoogleDays, comparisonRange } from './report-math'
 import { asGoogleSource, googlePeakDay, formatGoogleDate, googleMappingLabels, reportPeriod, sourceMetrics } from './report-presentation'
 import { googleInsights, metricNotes } from './insights'
-import { GoogleReportTrend } from './report-trend'
-import { getDefaultGoogleClientId, getGoogleClients, getGoogleMappings, getGoogleReport, getGoogleReportState } from './server'
+import { GoogleReportDetails, GoogleReportTrend } from './report-charts'
+import { getDefaultGoogleClientId, getGoogleClients, getGoogleMappings, getGoogleReportState, getSavedGoogleReport } from './server'
 import styles from './google.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
@@ -49,7 +50,7 @@ function Coverage({ label, period }: { label: string; period: GoogleReportPeriod
     <> through <time dateTime={period.lastCoveredDate}>{formatGoogleDate(period.lastCoveredDate, true)}</time></>}</span>
 }
 
-function ReportStatus({ report, settings }: { report: GoogleReport; settings: string | null }) {
+function ReportStatus({ report, settings, updating }: { report: GoogleReport; settings: string | null; updating: boolean }) {
   const { status, source, mapping, current } = report
   const state = states[status]
   const detail = settings && status === 'disconnected' ? 'Reconnect this source to resume sync.'
@@ -65,8 +66,13 @@ function ReportStatus({ report, settings }: { report: GoogleReport; settings: st
     </div>
     {mapping?.diagnostic && settings && <p className={styles.statusDetail}>{mapping.diagnostic}</p>}
     {detail && <p className={styles.statusDetail}>{detail}</p>}
+    {updating && <p className={styles.statusDetail} role="status">Saved values. Getting the exact totals from Google…</p>}
     {current && !current.complete && <p className={styles.resourceName}><Coverage label="Selected" period={current}/></p>}
   </section>
+}
+
+async function Latest({ report, children }: { report: Promise<GoogleReport>; children: (report: GoogleReport) => ReactNode }) {
+  return children(await report)
 }
 
 export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query }) {
@@ -105,21 +111,24 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
   const defaults = reportPeriod(undefined, undefined, source==='search_console' ? addGoogleDays(sourceDate,-2) : sourceDate)
   const period = reportPeriod(typeof query.from === 'string' ? query.from : defaults.from,
     typeof query.to === 'string' ? query.to : defaults.to, today)
-  const report = client && mappings && !period.invalid
-    ? await getGoogleReport(ctx, { clientId: client.id, source, mappingId:mapping?.id, ...period }).catch(() => undefined)
+  const saved = client && mappings && !period.invalid
+    ? await getSavedGoogleReport(ctx, { clientId: client.id, source, mappingId:mapping?.id, ...period }).catch(() => undefined)
     : undefined
-  if (report === null) notFound()
+  if (saved === null) notFound()
+  const report = saved?.report, live = saved?.live?.()
   const settingsQuery = new URLSearchParams({ googleSource: source })
   if (client) settingsQuery.set('googleClient', client.id)
   if (mapping) settingsQuery.set('googleMapping',mapping.id)
   const settings = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.integrations === 'full'
     ? `${workspaceViewPath(wid, 'integrations')}?${settingsQuery.toString()}#google` : null
-  const insights = report ? googleInsights(report) : []
   const metrics = sourceMetrics[source]
   const trends: GoogleMetric[] = source==='ads' ? [...metrics,'dailyBudget'] : metrics
-  const peak = report?.current && googlePeakDay(report.source,report.current)
   const hasTotals = metrics?.some(metric => report?.current?.totals?.[metric] != null || report?.previous?.totals?.[metric] != null)
   const viewKey = [client?.id, source, mapping?.id, period.from, period.to].join(':')
+  // The saved numbers show at once. Google's own totals take their place when they arrive.
+  const show = (part: (report: GoogleReport, updating: boolean) => ReactNode) => report && (live
+    ? <Suspense key={viewKey} fallback={part(report, true)}><Latest report={live}>{latest => part(latest, false)}</Latest></Suspense>
+    : part(report, false))
 
   return <div className={styles.report}>
     <PageHeading title="Google reports" description="Compare current and previous periods."
@@ -135,13 +144,13 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
       {retired && <p role="status">That report is no longer available. Choose an active Google source.</p>}
       <section className={'panel ' + styles.filters} aria-label="Google report filters">
         <nav className={styles.sourceTabs+' portal-scroll'} aria-label="Google report source">
-          {googleSources.map(item => <Link key={item} prefetch={false} aria-current={item === source ? 'page' : undefined}
+          {googleSources.map(item => <PendingLink key={item} prefetch={false} aria-current={item === source ? 'page' : undefined}
             href={path + '?' + new URLSearchParams({ ...(query.client !== undefined ? { client: client.id } : {}), source: item,
               ...(query.from && query.to && !period.invalid ? {from:period.from,to:period.to} : {}) }).toString()}>
             {tabLabels[item]}
-          </Link>)}
+          </PendingLink>)}
         </nav>
-        <Form key={viewKey} className={styles.reportFilters} action={path} prefetch={false} scroll={false} data-multiple={mappings && mappings.length>1 || undefined}>
+        <FilterForm key={viewKey} className={styles.reportFilters} action={path} scroll={false} data-multiple={mappings && mappings.length>1 || undefined}>
           <input type="hidden" name="source" value={source}/>
           <FormSelect label="Client" name="client" defaultValue={client.id}
             options={clients.map(item => ({ value: item.id, label: item.name }))}/>
@@ -155,23 +164,28 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
           <Button type="submit" size="lg">Apply filters</Button>
           {period.invalid ? <p className={styles.comparison} role="alert">Choose valid dates in order, up to {googleReportLimit} days through today.</p>
             : <p className={styles.comparison}>Previous period <strong><DateWindow range={comparisonRange(period)}/></strong></p>}
-        </Form>
-        {report && <ReportStatus report={report} settings={settings}/>}
+        </FilterForm>
+        {show((report, updating) => <ReportStatus report={report} settings={settings} updating={updating}/>)}
       </section>
-      {report?.current && <>
-        <GoogleReportTrend key={viewKey} source={source} hasTotals={hasTotals} current={report.current} previous={report.previous} metrics={trends} currency={report.mapping?.currency ?? null}
-          awaitingData={report.current.coveredDays === 0 && !report.previous?.coveredDays && !report.mapping?.lastSuccessAt}/>
-        {(insights.length>0 || peak) && <section className={'panel '+styles.findings} aria-labelledby="google-findings">
-          <h2 id="google-findings">What stands out</h2>
-          <ul>
-            {insights.map(text=><li key={text} dir="auto">{text}</li>)}
-            {peak && <li>{peak}</li>}
-          </ul>
-        </section>}
-        {(report.current.coveredDays > 0 || report.rows.length > 0) && <GoogleReportDetails key={viewKey + ':rows'} rows={report.rows} source={source}
-          detailLimited={report.detailLimited} currency={report.mapping?.currency ?? null}
-          canCompare={!!(report.current.complete && report.previous?.complete)} metrics={metrics}/>}
-      </>}
+      {show(report => {
+        if (!report.current) return null
+        const insights = googleInsights(report)
+        const peak = googlePeakDay(report.source,report.current)
+        return <>
+          <GoogleReportTrend key={viewKey} source={source} hasTotals={hasTotals} current={report.current} previous={report.previous} metrics={trends} currency={report.mapping?.currency ?? null}
+            awaitingData={report.current.coveredDays === 0 && !report.previous?.coveredDays && !report.mapping?.lastSuccessAt}/>
+          {(insights.length>0 || peak) && <section className={'panel '+styles.findings} aria-labelledby="google-findings">
+            <h2 id="google-findings">What stands out</h2>
+            <ul>
+              {insights.map(text=><li key={text} dir="auto">{text}</li>)}
+              {peak && <li>{peak}</li>}
+            </ul>
+          </section>}
+          {(report.current.coveredDays > 0 || report.rows.length > 0) && <GoogleReportDetails key={viewKey + ':rows'} rows={report.rows} source={source}
+            detailLimited={report.detailLimited} currency={report.mapping?.currency ?? null}
+            canCompare={!!(report.current.complete && report.previous?.complete)} metrics={metrics}/>}
+        </>
+      })}
       {report && mapping && <footer className="panel">
         <dl className={styles.reportMetadata} aria-label="Source details">
         <div><dt>Last successful sync</dt><dd>{mapping.lastSuccessAt ?

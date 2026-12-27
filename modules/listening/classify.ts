@@ -4,7 +4,6 @@ export const signalTopics = ['safety', 'delivery', 'price', 'service', 'quality'
 export const signalSegments = ['purchase intent', 'customer experience', 'product research', 'unassigned'] as const
 export const signalTopicName = z.string().trim().min(1).max(60).regex(/^[^\p{Cc},،]+$/u)
   .refine(name=>!['unclassified','constructor','prototype','__proto__'].includes(name.toLowerCase()))
-export const signalTopicLabel = (topic:string) => topic.charAt(0).toUpperCase()+topic.slice(1)
 
 const classificationFields = z.object({
   sentiment: z.enum(['positive', 'negative', 'neutral', 'inquiry', 'sarcasm']),

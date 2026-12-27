@@ -32,19 +32,8 @@ import { durationReportParams, loadDurationReport, timeTable } from './duration-
 import { TaskTimeReport } from './task-time-report';
 import { TimeExport, TimeReportControls, TimeSummary } from './time-report-controls';
 import { Pagination } from "@/components/pagination";
-import {
-  accountOptions,
-  compactDuration,
-  kinds,
-  reviewStates,
-  timeDashboard,
-  timeFilters,
-  canReviewTeamTime,
-  timeCapabilities,
-  type AccountOptions,
-  type TimeEntry,
-  type TimeQuery,
-} from "./time-management";
+import { accountOptions, kinds, reviewStates, timeDashboard, timeFilters, canReviewTeamTime, timeCapabilities, type AccountOptions, type TimeEntry, type TimeQuery } from "./time-management";
+import { compactDuration } from "./duration-filter";
 import { workspaceViewPath } from "./navigation";
 import { DetailSheet } from "./detail-sheet";
 import { RecordRemovalDialog } from "./record-controls";

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { classificationSchemas, requestClassification, type ModelOptions } from '../listening/classify.ts'
 import { portalWallTime } from '../../lib/portal-time.ts'
-import { managementKpiLabels, type ManagementKpi } from './management-evidence.ts'
+import type { ManagementKpi } from './management-evidence.ts'
+import { formatKpiValue, managementKpiLabels, reviewDuration } from './management-kpi.ts'
 
 type FollowUp = { measure: string; date: string }
 export type ManagementEvidence = {
@@ -77,15 +78,6 @@ async function draftManagementAdvice(evidence: readonly ManagementEvidence[], op
   return [...accepted.values()]
 }
 
-const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 })
-const duration = (seconds: number) => seconds < 3600
-  ? number.format(seconds / 60) + ' min' : number.format(seconds / 3600) + ' hr'
-
-export function formatKpiValue(kind: ManagementKpi['kind'], value: number) {
-  if (kind === 'review') return duration(value)
-  return number.format(value) + (kind === 'delivery' ? '%' : '')
-}
-
 function nextReviewDate(cutoff: string) {
   const day = new Date(portalWallTime(cutoff).day + 'T00:00:00Z')
   day.setUTCDate(day.getUTCDate() + 7)
@@ -132,7 +124,7 @@ function candidate(kpi: ManagementKpi): ManagementEvidence | null {
   }
   if (kind === 'review' && (delta === null || delta >= 0)) {
     return {
-      ...base, measure: `First reviews took a median of ${duration(kpi.value)} across ${denominator} of ${eligible} tracked submissions.` + previous,
+      ...base, measure: `First reviews took a median of ${reviewDuration(kpi.value)} across ${denominator} of ${eligible} tracked submissions.` + previous,
       suggestedAction: 'Set one review window this week and confirm a reviewer for each pending submission.',
       alternativeAction: 'Walk through one longer review and agree who should pick up new submissions.',
       followUp: { date, measure: 'Recheck median first-review time and the number of measured submissions.' },

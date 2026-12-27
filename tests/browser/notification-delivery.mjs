@@ -124,8 +124,9 @@ test('platform header renders once, refreshes on personal Realtime, deduplicates
     assert.equal(await search.count(),1)
     await bell.waitFor()
     await page.waitForFunction(()=>performance.getEntriesByType('resource').some(entry=>entry.name.includes('/api/notifications?view=count')))
-    await new Promise(resolve=>setTimeout(resolve,300))
     const personal=()=>[...realtime.channels.values()].filter(entry=>entry.bindings.some(binding=>binding.filter==='viewer=eq.'+userId))
+    for (let n=0;n<50 && !personal().length;n++) await new Promise(resolve=>setTimeout(resolve,100))
+    await new Promise(resolve=>setTimeout(resolve,300))
     assert.equal(personal().length,1)
     const {role}=JSON.parse(Buffer.from(personal()[0].token?.split('.')[1] ?? 'e30','base64url'))
     assert.equal(role,'authenticated','the first join must carry the signed-in token, or Postgres rejects the filter')
@@ -158,7 +159,10 @@ test('platform header renders once, refreshes on personal Realtime, deduplicates
     await bell.waitFor()
     assert.equal(personal().length,0)
     await page.waitForFunction(()=>performance.getEntriesByType('resource').some(entry=>entry.name.includes('/api/notifications?view=count')))
-    assert.equal([...realtime.channels.values()].filter(entry=>entry.bindings.some(binding=>binding.filter==='viewer=eq.'+secondUserId)).length,1)
+    // The database client loads after the page, so the subscription follows a moment later.
+    const second=()=>[...realtime.channels.values()].filter(entry=>entry.bindings.some(binding=>binding.filter==='viewer=eq.'+secondUserId)).length
+    for (let n=0;n<50 && !second();n++) await new Promise(resolve=>setTimeout(resolve,100))
+    assert.equal(second(),1)
     assert.equal(await page.getByText('New notification',{exact:true}).count(),0)
     assert.ok(!consoleErrors.some(text=>/same key|unique ['"]key['"]/i.test(text)),consoleErrors.join('\n'))
   } finally { await browser.close() }

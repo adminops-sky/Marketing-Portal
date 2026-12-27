@@ -3,6 +3,7 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { Field } from '@/components/fields'
+import { FilterForm } from '@/components/filter-form'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -48,14 +49,14 @@ export async function WorkingHours({ctx,query,today}:{
         {period && <small>{formatPortalDate(period.first_day)} – {formatPortalDate(period.last_day)} (Cairo)</small>}
       </h2>
     </header>
-      <form className={styles.timeFilters} action={workspaceViewPath(wid,'time')+'#working-hours'}>
+      <FilterForm className={styles.timeFilters} action={workspaceViewPath(wid,'time')+'#working-hours'}>
         <FormSelect name="hoursPeriod" label="Report by" defaultValue={unit}
           options={[{value:'week',label:'Week'},{value:'month',label:'Month'},{value:'year',label:'Year'}]}/>
-        <DatePickerField label="Date in period" name="hoursDate" defaultValue={anchor} required min="1900-01-01" max="9998-12-31"/>
+        <DatePickerField key={anchor} label="Date in period" name="hoursDate" defaultValue={anchor} required min="1900-01-01" max="9998-12-31"/>
         <FormSelect name="days" label="Include" defaultValue={scheduled?'working':'all'}
           options={[{value:'all',label:'All days'},{value:'working',label:'Working days only'}]}/>
         <Button type="submit" variant="outline" size="lg">Show hours</Button>
-      </form>
+      </FilterForm>
       {query.target==='failed' && <p role="alert" className="notice warning">Couldn’t save the target. Select working days and allow up to 24 hours per day.</p>}
       {query.target==='saved' && <p role="status" className="notice success">Weekly target saved.</p>}
       {error ? <p role="alert" className="p-4">Working hours could not load. Refresh to retry.</p>

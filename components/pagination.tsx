@@ -1,13 +1,13 @@
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { PendingLink } from '@/components/pending-link'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { pageSizes } from '@/lib/page-size'
 
 export type PageLink=(props:{href:string;prefetch?:boolean;className?:string;children:ReactNode;'data-keep'?:string;'aria-current'?:'true'})=>ReactNode
 
-export function PageSizes({size,href,linkComponent:PageLink=Link}:{size:number;href:(size:number)=>string;linkComponent?:PageLink}) {
+export function PageSizes({size,href,linkComponent:PageLink=PendingLink}:{size:number;href:(size:number)=>string;linkComponent?:PageLink}) {
   return <div className="pagination-size"><span aria-hidden="true">Rows</span>
     <div className="segmented" role="group" aria-label="Rows per page">{pageSizes.map(rows=>
       <PageLink key={rows} prefetch={false} data-keep={'size-'+rows} href={href(rows)} aria-current={rows===size ? 'true' : undefined}>{rows}</PageLink>)}</div>
@@ -15,7 +15,7 @@ export function PageSizes({size,href,linkComponent:PageLink=Link}:{size:number;h
 }
 
 /** The pager under every list. */
-export function Pagination({label,page,total=0,size,loading,href,sizeHref,className,linkComponent:PageLink=Link}:{
+export function Pagination({label,page,total=0,size,loading,href,sizeHref,className,linkComponent:PageLink=PendingLink}:{
   label:string;page:number;size:number;total?:number;loading?:boolean;href:(page:number)=>string;className?:string
   /** Adds the rows-per-page choice. Its links start again at the first page. */
   sizeHref?:(size:number)=>string

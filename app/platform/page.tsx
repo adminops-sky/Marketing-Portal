@@ -1,9 +1,10 @@
 import { Suspense } from 'react'
-import { PendingInvitations, type InvitationFilters } from './pending-invitations'
+import { PendingInvitations, readInvitations, type InvitationFilters } from './pending-invitations'
 import { formatPortalTime } from '@/lib/portal-time'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ChevronRight, Plus, UserPlus, Users } from 'lucide-react'
+import { PendingLink } from '@/components/pending-link'
 import { buttonVariants } from '@/components/ui/button'
 import { Pagination } from '@/components/pagination'
 import { defaultPageSize, pageNumber, pageSize } from '@/lib/page-size'
@@ -23,6 +24,8 @@ export default async function PlatformPage({ searchParams }: {
   const page = pageNumber(query.page)
   const approvalPage = pageNumber(query.approvalPage)
   const size = pageSize(query.size)
+  const invitationPage = pageNumber(query.invitationPage)
+  const invitations = readInvitations(db,query,invitationPage,size)
   const offset = (page - 1) * size
   const approvalOffset = (approvalPage - 1) * size
   const workspaceQuery = platformAdmin
@@ -104,13 +107,13 @@ export default async function PlatformPage({ searchParams }: {
       </header>
       {data.length > 0 ? <ul className={styles.list}>
         {data.map(item => <li key={item.id} className={styles.workspaceEntry}>
-          <Link prefetch={false} href={'/w/' + item.id} className={styles.workspaceLink}>
+          <PendingLink prefetch={false} href={'/w/' + item.id} className={styles.workspaceLink}>
             <span className="workspace-initial" aria-hidden="true" data-initial={item.name.slice(0,1).toUpperCase()}/>
             <span><strong>{item.name}</strong>
               {item.organizations?.name && item.organizations.name !== item.name && <small>{item.organizations.name}</small>}
             </span>
             <ChevronRight size={16} className={styles.arrow} aria-hidden="true"/>
-          </Link>
+          </PendingLink>
           {platformAdmin && <Link prefetch={false} href={workspaceViewPath(item.id,'staff')} className={buttonVariants({variant:'ghost',size:'sm'})}
             aria-label={'Staff invitations in '+item.name}><UserPlus aria-hidden="true"/><span>Staff invitations</span></Link>}
           <Link prefetch={false} href={'/platform/users?workspace='+item.id} className={buttonVariants({variant:'ghost',size:'sm'})}
@@ -125,7 +128,7 @@ export default async function PlatformPage({ searchParams }: {
     </section>
     {requests.length === 0 && approvalSection}
     <Suspense fallback={<p role="status" className={styles.directory+' '+styles.empty}>Loading invitations…</p>}>
-      <PendingInvitations query={query} page={pageNumber(query.invitationPage)} size={size} workspaces={data} href={platformPath} sizeHref={resized}/>
+      <PendingInvitations read={invitations} query={query} page={invitationPage} size={size} workspaces={data} href={platformPath} sizeHref={resized}/>
     </Suspense>
   </main>
 }

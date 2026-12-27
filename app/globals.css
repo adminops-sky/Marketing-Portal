@@ -301,6 +301,15 @@ td { color:var(--muted-text); }
 .task-chart-legend { display:flex; flex-wrap:wrap; align-items:center; gap:.375rem; }
 .task-chart-legend strong { font-variant-numeric:tabular-nums; }
 .segmented.interior { margin-bottom:.75rem; }
+/* What was clicked shows that its answer is on the way. */
+:where(a:has(> .pending-line),form:has(> .pending-line)) { position:relative; }
+.pending-line { position:absolute; inset:auto 0 0; block-size:2px; overflow:hidden; pointer-events:none; visibility:hidden; }
+.pending-line[data-pending] { visibility:visible; }
+.pending-line::before { content:''; position:absolute; inset-block:0; inline-size:100%; background:var(--primary); }
+@media (prefers-reduced-motion:no-preference) {
+  .pending-line[data-pending]::before { inline-size:40%; animation:pending-line 1s ease-in-out infinite; }
+}
+@keyframes pending-line { from { inset-inline-start:-40%; } to { inset-inline-start:100%; } }
 .card-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; }
 .item-panel { min-width:0; padding:1rem; overflow-wrap:anywhere; }
 .item-panel h2 { margin-top:.65rem; }

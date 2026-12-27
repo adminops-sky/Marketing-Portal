@@ -795,7 +795,8 @@ async function checkOverviewSections(page,expected) {
     await menu.waitFor({state:'hidden'})
     await page.waitForURL(url=>url.hash==='#dashboard-'+section)
     await page.locator('#dashboard-'+section+':focus').waitFor()
-    assert.ok(await page.locator('#dashboard-'+section).evaluate(node=>{const rect=node.getBoundingClientRect();return rect.top<innerHeight && rect.bottom>0}))
+    // Reports that are still arriving push the section away for a frame before it is brought back.
+    await page.waitForFunction(id=>{const rect=document.getElementById(id).getBoundingClientRect();return rect.top<innerHeight && rect.bottom>0},'dashboard-'+section)
   }
 }
 

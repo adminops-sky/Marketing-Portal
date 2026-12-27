@@ -10,7 +10,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { TimeLimitError, withTimeLimit } from '@/lib/time-limit'
 import type { NotificationPage } from './contracts'
 import { NotificationItem, notificationEndpoint, notificationStateEvent, saveNotificationState } from './notification-item'
-import { createNotificationAnnouncement, createNotificationRefresh, inboxRefreshInterval } from './notification-refresh'
+import { createNotificationAnnouncement, createNotificationRefresh, createPollPace, inboxRefreshInterval } from './notification-refresh'
 import { useNotificationRealtime } from './notification-realtime'
 import styles from './notifications.module.css'
 
@@ -35,14 +35,18 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace,inboxHref
   const [saving,setSaving]=useState(false)
   const [retry,setRetry]=useState(0)
   const [refresh]=useState(()=>createNotificationRefresh(view=>withTimeLimit(15000,getInbox(view))))
+  const [due]=useState(createPollPace)
   const savingRef=useRef(false)
-  useNotificationRealtime(sessionEnded ? null : viewerId,()=>window.dispatchEvent(new Event(notificationStateEvent)))
+  const connected=useNotificationRealtime(sessionEnded ? null : viewerId,()=>window.dispatchEvent(new Event(notificationStateEvent)))
 
   useEffect(()=>{
     if (sessionEnded) return
     let disposed=false
     let stopped=false
     let timer:number
+    const poll=()=>{
+      timer=window.setTimeout(()=>{ if (due(connected.current)) void load(); else poll() },Math.max(inboxRefreshInterval,refresh.msUntilRetry()))
+    }
     const load=async (force=false, afterActive=false)=>{
       window.clearTimeout(timer)
       try {
@@ -77,7 +81,7 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace,inboxHref
       } finally {
         if (!disposed && !stopped && !document.hidden) {
           window.clearTimeout(timer)
-          timer=window.setTimeout(()=>void load(),Math.max(inboxRefreshInterval,refresh.msUntilRetry()))
+          poll()
         }
       }
     }
@@ -105,7 +109,7 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace,inboxHref
       navigator.serviceWorker?.removeEventListener('message',onPush)
       document.removeEventListener('visibilitychange',onVisibility)
     }
-  },[observeAnnouncement,open,refresh,retry,sessionEnded,viewerId])
+  },[connected,due,observeAnnouncement,open,refresh,retry,sessionEnded,viewerId])
 
   // The effect's disposed flag ignores late responses. Strict Mode can reuse
   // the in-flight read on remount without aborting fetch during cleanup.

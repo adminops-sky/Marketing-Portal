@@ -2,7 +2,8 @@ import 'server-only'
 
 import { reportingDays, type chartPeriod } from './command-center-period'
 import { z } from 'zod'
-import { isPersonalTaskRole, taskStatusInput } from './contracts'
+import { isPersonalTaskRole } from './contracts'
+import { taskStatusInput } from './inputs'
 import type { requireWorkspace } from './session'
 
 const count = z.number().int().nonnegative()

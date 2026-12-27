@@ -5,10 +5,10 @@ import { Search, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
-import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { SearchKind, SearchPage, SearchResult } from './contracts'
+import { searchPage } from './response'
 import styles from './search-palette.module.css'
 
 const categories = [
@@ -16,15 +16,6 @@ const categories = [
   { value:'task',label:'Tasks' }, { value:'client',label:'Clients' }, { value:'project',label:'Projects' },
 ] as const
 const resultLabels = { feature:'Feature',task:'Task',client:'Client',project:'Project' } as const
-const responseSchema = z.object({
-  results:z.array(z.object({
-    kind:z.enum(['feature','task','client','project']),
-    id:z.string(),title:z.string(),
-    href:z.string().regex(/^\/(?![\/\\])[^\\\p{Cc}]*$/u),
-    subtitle:z.string().optional(),
-  })).max(50),
-  nextCursor:z.string().optional(),partial:z.boolean().optional(),
-})
 type LoadedPage = SearchPage & { signature:string;error?:boolean }
 
 export function SearchPalette({ workspace }: { workspace?:string }) {
@@ -191,5 +182,5 @@ async function readPage(workspace:string|undefined,query:string,kind:SearchKind|
   if (cursor) params.set('cursor',cursor)
   const response = await fetch('/api/search?'+params,{signal,cache:'no-store'})
   if (!response.ok) throw new Error('Search unavailable')
-  return responseSchema.parse(await response.json())
+  return searchPage(await response.json())
 }

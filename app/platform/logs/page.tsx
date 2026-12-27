@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { ArrowRight, RotateCcw, ClipboardList, LogIn, UserRound, Users } from 'lucide-react'
 import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
 import { Field } from '@/components/fields'
+import { FilterForm } from '@/components/filter-form'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
@@ -145,20 +146,20 @@ export default async function PlatformLogsPage({ searchParams }: {
             action={removeUserLogs.bind(null,null,filters)}/>}
         </div>}
       </header>
-      <form action="/platform/logs" className={styles.logFilters}>
+      <FilterForm action="/platform/logs" className={styles.logFilters}>
         {removed && <input type="hidden" name="view" value="removed"/>}
         {size!==defaultPageSize && <input type="hidden" name="size" value={size}/>}
         <FormSelect label="Event type" name="category" options={categories} defaultValue={category}/>
-        <Field label="User or actor email"><Input name="q" type="search" maxLength={254} defaultValue={email}/></Field>
+        <Field label="User or actor email"><Input key={email} name="q" type="search" maxLength={254} defaultValue={email}/></Field>
         {(!legacy || from || to) && <>
-          <DatePickerField label="From date" name="from" min={minDay} max={today} defaultValue={from}/>
-          <DatePickerField label="Through date" name="to" min={minDay} max={today} defaultValue={to}/>
+          <DatePickerField key={'from'+from} label="From date" name="from" min={minDay} max={today} defaultValue={from}/>
+          <DatePickerField key={'to'+to} label="Through date" name="to" min={minDay} max={today} defaultValue={to}/>
         </>}
         <div className={styles.logFilterActions}>
           <Button type="submit" variant="secondary">Apply filters</Button>
           {filtered && <Link href={logPath(undefined,removed,false)} className={buttonVariants({variant:'ghost'})}>Clear filters ({filterCount})</Link>}
         </div>
-      </form>
+      </FilterForm>
       {notice && <p className={styles.logNotice} role="status">{notice}</p>}
       {!error && !!days?.length && <LogActivity days={days} from={from ?? minDay} to={to ?? today}/>}
       {invalid ? <p className={styles.empty} role="alert">Choose an ordered range within the last 30 days.</p>

@@ -57,3 +57,15 @@ export function durationQueryParams(query:TimeQuery) {
   }
   return params
 }
+
+export function compactDuration(seconds: number) {
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  const rest = seconds % 60;
+  return (
+    [days && days + " d", hours && hours + " h", minutes && minutes + " m", rest && rest + " s"]
+      .filter(Boolean)
+      .join(" ") || "0 s"
+  );
+}
