@@ -31,7 +31,7 @@ const labels:Record<string,string>={reason:'Reason',next:'Next step',ends:'Ends'
   attended:'Attended',mode:'Format',organizer:'Organizer',value:'Value',currency:'Currency',expected:'Expected close',actual:'Closed',previous:'Before',owner:'Owner',team:'Team',
   added:'Added',removed:'Removed',source:'Source',campaign:'Campaign',form:'Form',ad:'Ad',interest:'Interest',rating:'Rating',method:'Method',submittedBy:'Sent by',
   decision:'Decision',due:'Next follow-up',verifiedAt:'Verified',followup:'Follow-up'}
-const quiet=new Set(['automated','verified','task','outcome','note','stage','from','completed','feedback','name','workflow','run','historical','account','reference','channel'])
+const quiet=new Set(['deal','created','automated','verified','task','outcome','note','stage','from','completed','feedback','name','workflow','run','historical','account','reference','channel'])
 const times=new Set(['due','ends','previousEnd','callback','verifiedAt','actual'])
 const people=new Set(['owner','organizer','submittedBy'])
 
@@ -61,7 +61,7 @@ export function LeadTimeline({lead,desk,wid,only}:{lead:Lead;desk:Desk;wid:strin
   if (!lead.timeline) return <p className={r.quietText}>Your role does not show the history of a lead.</p>
   const items=lead.timeline.flatMap((entry,index):TimelineItem[]=>{
     if (changes.has(entry.kind)!==(only==='changes')) return []
-    const [title,icon]=kinds[entry.kind] ?? [entry.kind[0].toUpperCase()+entry.kind.slice(1),CircleDot]
+    const [title,icon]=entry.kind==='deal' && entry.event?.created ? ['Deal added',Handshake] as const : kinds[entry.kind] ?? [entry.kind[0].toUpperCase()+entry.kind.slice(1),CircleDot]
     const {outcome,verified,automated}=entry.event ?? {}
     const result=outcome && (entry.kind==='whatsapp' && whatsappResults.find(option=>option.value===outcome)?.label || String(outcome))
     return [{id:String(index),at:entry.at,icon,title:result ? title+': '+result : title,

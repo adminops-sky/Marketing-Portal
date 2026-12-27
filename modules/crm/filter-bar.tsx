@@ -11,6 +11,7 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { saveFilter } from './actions'
+import { dealStage, dealStages } from './deal-stages'
 import { saved, useActionError } from './feedback'
 import { dateRanges, dealRanges, describeRange, display, dueLabels, filterQuery, flagLabels, formFilter, periods, ratingLabels, stateLabels, type Filter, type FilterKey, type View } from './filters'
 import type { Desk } from './journey'
@@ -40,12 +41,13 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
   const extended=!!listing.interests
   const past=extended && history
   const deals=page==='crmDeals', leads=page==='crmLeads'
+  const dealBoard=deals && filter.as==='board'
   const go=(next:Filter)=>start(()=>router.push(path+filterQuery(next),{scroll:false}))
   const pipeline=config.pipelines.find(p=>p.id===filter.pipeline) ?? (config.pipelines.length===1 ? config.pipelines[0] : undefined)
   const owner=(id:string)=>id==='me' ? 'Me' : id==='none' ? 'Unassigned' : staff.find(m=>m.id===id)?.name ?? 'Former member'
   const stages=[...new Map(config.pipelines.flatMap(p=>p.stages).map(st=>[st.id,st.name]))]
   const describe:Partial<Record<FilterKey,(value:string)=>string>>={
-    team:v=>'Assignees Groups: '+v, source:v=>'Sources: '+v, reason:v=>'Reason: '+v, state:v=>stateLabels[v] ?? v,
+    team:v=>'Assignees Groups: '+v, source:v=>'Sources: '+v, reason:v=>'Reason: '+v, state:v=>stateLabels[v] ?? v, deal:v=>'Deal stage: '+(dealStage(v)?.name ?? v),
     rating:v=>'Rating: '+v.split(',').map(id=>ratingLabels[id] ?? 'No rating').join(', '), tag:v=>'Tags: '+v.split(',').join(', '), sourced_by:v=>'Source Added By: '+owner(v),
     owner:v=>'Assignees: '+owner(v), quiet:v=>'No Activity Since: '+describeRange(v+'..'+v),
     previous:v=>'Assigned from: '+owner(v), creator:v=>'Creators: '+owner(v), interest:v=>'Interests: '+v, campaign:v=>'Campaigns: '+v,
@@ -88,11 +90,11 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
       </div>}
       {today && listing.teams.length>1 && <FormSelect hideLabel label="Filter by group" className={s.inlineSelect} value={filter.team ?? ''} disabled={pending}
         onValueChange={team=>go({...filter,team})} options={[{value:'',label:'All groups'},...listing.teams.map(option)]}/>}
-      {leads && filter.state!=='deleted' && <div className="segmented" role="group" aria-label="Show as">
+      {(deals || leads && filter.state!=='deleted') && <div className="segmented" role="group" aria-label="Show as">
         {([['','List',List],['board','Board',Columns3]] as const).map(([id,label,Icon])=>
           <Link key={id} className="gap-1.5" prefetch={false} scroll={false} aria-current={(filter.as ?? '')===id ? 'true' : undefined}
-            // The board always names its pipeline. With one pipeline that is no choice to keep.
-            href={path+filterQuery({...filter,as:id,pipeline:config.pipelines.length>1 ? filter.pipeline : undefined})}><Icon size={15} aria-hidden/><span className="max-sm:sr-only">{label}</span></Link>)}
+            // The leads board always names its pipeline. With one pipeline that is no choice to keep. The deals board shows every stage.
+            href={path+filterQuery({...filter,as:id,...(deals ? id && {deal:undefined,state:undefined} : {pipeline:config.pipelines.length>1 ? filter.pipeline : undefined})})}><Icon size={15} aria-hidden/><span className="max-sm:sr-only">{label}</span></Link>)}
       </div>}
       {views && <ViewMenu {...{path,listing,views}}/>}
       {leads && !board && <StageMenu {...{path,listing,config}}/>}
@@ -138,8 +140,8 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
           <SheetHeader><SheetTitle>Filters</SheetTitle><SheetDescription>Dates use workspace time and include both days.</SheetDescription></SheetHeader>
           <fieldset><legend>Lead</legend><div className={s.pair}>
             <StageFields config={config} filter={filter} board={board}/>
-            {(deals || leads && !board) && <Choice label="Status" name="state" value={filter.state} any="Any status"
-              options={Object.entries(stateLabels).filter(([id])=>id!=='deleted' || leads && recycle)}/>}
+            {leads && !board && <Choice label="Status" name="state" value={filter.state} any="Any status"
+              options={Object.entries(stateLabels).filter(([id])=>id!=='deleted' || recycle)}/>}
             {listing.interests && <Choice label="Interests" name="interest" value={filter.interest} options={listing.interests.map(v=>[v,v])}/>}
             {extended && <Choice label="Due Type" name="due" value={filter.due} options={Object.entries(dueLabels)}/>}
             {past && <Choice label="From Stages" name="from" value={filter.from} options={stages}/>}
@@ -164,7 +166,11 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
             <Range name="sourced" label={dateRanges.sourced} value={filter.sourced ?? ''}/>
           </div></fieldset>
           {deals && <fieldset><legend>Deal</legend><div className="grid gap-3">
-            <label className="field">Outcome reason<Input name="reason" maxLength={200} defaultValue={filter.reason} placeholder="Budget, location…"/></label>
+            {!dealBoard && <div className={s.pair}>
+              <Choice label="Deal stage" name="deal" value={filter.deal} any="Any stage" options={dealStages.map(stage=>[stage.id,stage.name])}/>
+              <Choice label="Deal status" name="state" value={filter.state} any="Any status" options={['open','won','lost'].map(id=>[id,stateLabels[id]])}/>
+            </div>}
+            <label className="field">Loss reason<Input name="reason" maxLength={200} defaultValue={filter.reason} placeholder="Budget, location…"/></label>
             <Ranges labels={dealRanges} filter={filter}/>
           </div></fieldset>}
           <fieldset><legend>Dates</legend><div className="grid gap-3">

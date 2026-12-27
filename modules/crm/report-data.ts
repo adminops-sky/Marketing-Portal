@@ -26,11 +26,11 @@ export const money = (rows:Money) => rows.map(r=>r.currency+' '+number.format(r.
 
 export function reportTable(data:ReportData):{headers:string[]; rows:(string|number)[][]} {
   if (data.agents) return {
-    headers:['Agent','Qualified','Meetings held','Accepted handoffs','Won','Open now','Overdue follow-ups','Avg. first attempt (min)','Avg. contact (min)'],
+    headers:['Agent','Qualified','Meetings held','Accepted handoffs','Won deals','Open now','Overdue follow-ups','Avg. first attempt (min)','Avg. contact (min)'],
     rows:data.agents.map(a=>[a.label,a.qualified,a.held,a.handoffs,a.won,a.open,a.overdue,a.attempt ?? '—',a.contact ?? '—']),
   }
   return {
-    headers:[breakdowns[data.by],'Inquiries','Qualified','Accepted handoffs','Won',...(data.money ? ['Won value'] : [])],
+    headers:[breakdowns[data.by],'Inquiries','Qualified','Accepted handoffs','Won deals',...(data.money ? ['Won value'] : [])],
     rows:data.rows.map(r=>[r.label,r.inquiries,r.qualified,r.handoffs,r.won,...(data.money ? [money(r.revenue) || '—'] : [])]),
   }
 }
@@ -52,7 +52,7 @@ export function reportCsv(data:ReportData,filters:string) {
   return toCsv([
     ['Period',data.from ?? '',data.to ?? '',data.zone],
     ['Filters',filters],
-    ['Inquiries','Qualified','Accepted handoffs','Won',...(data.money ? ['Won value'] : [])],
+    ['Inquiries','Qualified','Accepted handoffs','Won deals',...(data.money ? ['Won value'] : [])],
     [t.inquiries,t.qualified,t.handoffs,t.won,...(data.revenue ? [money(data.revenue)] : [])],
     [],headers,...rows,
     [],['Meetings scheduled','Confirm attendance','Held','Missing feedback','No-show','Cancelled'],

@@ -214,12 +214,13 @@ end $$;
 do $$
 declare s record; l record; k text; answer jsonb; before_state text; after_state text; wid uuid:=pg_temp.space('a'); ada uuid:=pg_temp.lead('one');
   state constant text:=$q$select md5(string_agg(t,'' order by t)) from (select (to_jsonb(r)-'whatsapp_pending_at')::text t from public.crm_lead_records r union all select to_jsonb(p)::text from private.crm_people p
-    union all select to_jsonb(a)::text from private.crm_activity_log a union all select to_jsonb(t)::text from private.crm_tasks t) x$q$;
+    union all select to_jsonb(a)::text from private.crm_activity_log a union all select to_jsonb(t)::text from private.crm_tasks t
+    union all select to_jsonb(d)::text from private.crm_deals d) x$q$;
 begin
   execute state into before_state;
   for s in select x.*,pg_temp.space(ws) wid from sees x order by 1,2 loop
     for l in select * from leads where not (ws=s.ws and name=any(s.leads)) loop
-      foreach k in array array['note','call','followup','meeting','move','transfer','pipeline','profile','won','lost','deal','qualify','approve','return','accept','convert','whatsapp','delete','task'] loop
+      foreach k in array array['note','call','followup','meeting','move','transfer','pipeline','profile','deal','qualify','approve','return','accept','convert','whatsapp','delete','task'] loop
         -- A CRM Admin may delete and restore leads of the workspace without seeing who they are about.
         continue when k='delete' and s.person='crm admin' and l.ws='a' and s.ws='a';
         answer:=pg_temp.ask(s.person,case k when 'delete' then format('public.crm_recycle(%L,%L)',s.wid,jsonb_build_object('kind',k,'id',l.id))

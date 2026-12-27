@@ -124,6 +124,21 @@ begin
   if not exists(select from private.crm_activity where workspace_id=a and lead_id=mine and kind='rating' and author_id=pg_temp.person('sales') and event='{"rating":"cold"}'::jsonb||jsonb_build_object('previous',(array['hot','warm','cold','qualified','not_qualified'])[1+6%6])) then
     raise exception 'Rating not in the history: %',(select jsonb_agg(event) from private.crm_activity where lead_id=mine); end if;
 
+  -- The Rating field of the forms and imports is this same rating, whichever of the two a person changes.
+  if (select fields->>'rating' from public.crm_lead_records where id=mine) is distinct from 'Cold'
+    or exists(select from public.crm_lead_records where id=peers and fields ? 'rating') then raise exception 'The field keeps an older rating'; end if;
+  answer:=pg_temp.change('sales',jsonb_build_object('kind','profile','id',mine,'values','{"rating":"Not Qualified"}'::jsonb));
+  if answer ? 'refused' or (select array[rating,fields->>'rating'] from public.crm_lead_records where id=mine) is distinct from '{not_qualified,Not Qualified}' then raise exception 'Rated in the form %',answer; end if;
+  answer:=pg_temp.change('sales',jsonb_build_object('kind','note','id',mine,'note','Called'));
+  if answer ? 'refused' or (select rating from public.crm_lead_records where id=mine) is distinct from 'not_qualified' then raise exception 'Another change lost the rating'; end if;
+  answer:=pg_temp.change('sales',jsonb_build_object('kind','profile','id',mine,'values','{"rating":""}'::jsonb));
+  if answer ? 'refused' or exists(select from public.crm_lead_records where id=mine and (rating is not null or fields ? 'rating')) then raise exception 'Cleared in the form'; end if;
+  -- Its choices are the five ratings, so nobody can add a sixth that the list does not know. Its name is free.
+  select jsonb_set(cfg,'{fields}',(select jsonb_agg(case when f->>'id'='rating' then f||'{"choices":["Hot","Cold","Icy"]}' else f end) from jsonb_array_elements(cfg->'fields') f)) into bad from private.crm_rules(a) cfg;
+  if pg_temp.change('admin',jsonb_build_object('kind','configure','config',bad))->>'message' is distinct from 'The choices of the Rating field cannot change' then raise exception 'A sixth rating'; end if;
+  select jsonb_set(cfg,'{fields}',(select jsonb_agg(case when f->>'id'='rating' then f||'{"label":"Heat"}' else f end) from jsonb_array_elements(cfg->'fields') f)) into bad from private.crm_rules(a) cfg;
+  if pg_temp.change('admin',jsonb_build_object('kind','configure','config',bad)) ? 'refused' then raise exception 'Renamed field'; end if;
+
   -- Tags: everyone who may edit the lead uses the names there are. A new name needs someone who leads a team.
   answer:=pg_temp.change('sales',jsonb_build_object('kind','tags','id',mine,'add',array['vip',' cairo ']));
   if answer ? 'refused' or (select array_agg(t.name order by t.name) from private.crm_lead_tags x join private.tags t on t.workspace_id=a and t.id=x.tag_id where x.lead_id=mine) is distinct from '{Cairo,VIP}' then raise exception 'Own tags %',answer; end if;
@@ -200,5 +215,8 @@ begin
   end loop;
   if pg_temp.ask('admin',format('public.save_workspace_builtin_permissions(%L,''member'',''{}'',false)',a))->>'refused' is distinct from '42501'
     or pg_temp.ask('admin',format('private.save_workspace_builtin_permissions(%L,''member'',''{}'',false)',a))->>'refused' is distinct from '42501' then raise exception 'A role changes without a record'; end if;
+  -- A rating that another system or an import sends with a lead is the lead's rating.
+  answer:=private.crm_ingest_row(a,'Sheet','',false,'{"ref":"R1","name":"Sent in","phone":"+12025550199","interest":"Camera","fields":{"rating":"Cold"}}');
+  if (select rating from public.crm_lead_records where id=(answer->>'id')::uuid) is distinct from 'cold' then raise exception 'Rating sent with a lead %',answer; end if;
 end $$;
 rollback;

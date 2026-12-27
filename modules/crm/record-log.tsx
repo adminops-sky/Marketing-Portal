@@ -11,7 +11,9 @@ import { displayTime, movable, moveBlock, type Desk, type Lead, type Save } from
 import { logCommand, quickTime, quickTimes, wallTime } from './log'
 import { MeetingFields } from './meeting'
 import type { Viewer } from './roles'
-import { byPhase, outcomeStages, phases } from './stages'
+import { isOpen } from './deal-stages'
+import { LossReason } from './record-deals'
+import { byPhase, outcomeStages, phaseOf, phases } from './stages'
 import { whatsappResults } from './whatsapp'
 import s from './sales.module.css'
 import r from './record.module.css'
@@ -43,6 +45,13 @@ function Fields({lead,desk,user,viewer,kind,kinds,setKind,result:preset='',plan=
   const stages=config.pipelines.find(p=>p.id===lead.pipeline)?.stages ?? []
   const others=movable(lead,user,viewer.permissions) ? stages.filter(stage=>stage.id!=='won' && stage.id!==lead.stage) : []
   const suggested=kind==='call' ? outcomeStages[result] : undefined
+  // The choice belongs to this kind and result. Another result suggests its own stage again.
+  const choice='stage '+kind+result
+  const [chosen,setChosen]=useState<{choice:string;stage:string}>()
+  const usual=others.some(stage=>stage.id===suggested && !moveBlock(lead,config,stage.id)) ? suggested! : ''
+  const goal=others.find(stage=>stage.id===(chosen?.choice===choice ? chosen.stage : usual))
+  const losing=!!goal && phaseOf(goal)==='unqualified'
+  const deals=lead.deals?.filter(isOpen).length ?? 0
   return <>
     <input type="hidden" name="kind" value={kind}/>
     <div className="segmented" role="group" aria-label="Kind of activity">{kinds.map(id=>
@@ -52,13 +61,14 @@ function Fields({lead,desk,user,viewer,kind,kinds,setKind,result:preset='',plan=
       {(kind==='call' || kind==='whatsapp') && <FormSelect key={'result '+kind} label="Result" name="outcome" required placeholder="Choose a result" defaultValue={result}
         onValueChange={value=>setResults(old=>({...old,[kind]:value}))}
         options={kind==='call' ? Object.keys(config.outcomes).map(value=>({value,label:value})) : whatsappResults}/>}
-      {others.length>0 && <FormSelect key={'stage '+kind+result} label="Stage" name="stage" defaultValue={others.some(stage=>stage.id===suggested && !moveBlock(lead,config,stage.id)) ? suggested : ''}
+      {others.length>0 && <FormSelect key={choice} label="Stage" name="stage" defaultValue={usual} onValueChange={stage=>setChosen({choice,stage})}
         options={[{value:'',label:'Keep '+(stages.find(stage=>stage.id===lead.stage)?.name ?? 'the current stage')},
           ...byPhase(others).flatMap(group=>group.stages.map(stage=>{
             const blocked=!!moveBlock(lead,config,stage.id)
             return {value:stage.id,label:stage.name,disabled:blocked,detail:blocked ? 'Needs more details first' : phases[group.phase]}
           }))]}/>}
-      {needs.includes('reason') && <RecordField label="Reason" name="reason" required maxLength={500}/>}
+      {losing ? <LossReason required={needs.includes('reason')} hint={deals ? `This also closes ${deals===1 ? 'the open deal' : `the ${deals} open deals`} of this lead as lost.` : undefined}/>
+        : needs.includes('reason') && <RecordField label="Reason" name="reason" required maxLength={500}/>}
       {needs.includes('next') && <RecordField label="Next step" name="next" required maxLength={500}/>}
       {strict && !due && <FormSelect label="Next step" name="next" required placeholder="Choose the next step, or a time below"
         options={['Await reply','Call','Review with manager'].map(value=>({value,label:value}))}/>}

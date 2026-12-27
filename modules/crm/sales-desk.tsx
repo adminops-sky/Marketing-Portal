@@ -19,6 +19,8 @@ import { FilterBar } from './filter-bar'
 import { display, filterQuery, shortNumber, sortLabels, type Filter, type FilterKey, type View } from './filters'
 import { PhaseTabs, ViewTiles } from './lead-views'
 import { DealsList } from './deals'
+import { dealToWin } from './deal-stages'
+import type { DealForm } from './record-deals'
 import { CustomersList } from './customers'
 import { TargetProgress, type TargetData } from './targets'
 import { Button } from '@/components/ui/button'
@@ -80,18 +82,20 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
   const {listing}=desk
   const {filter}=listing
   const board=page==='crmLeads' && filter.as==='board' && !deleted
+  const dealBoard=page==='crmDeals' && filter.as==='board'
   const go=(id?:string)=>router.replace(path+filterQuery(filter,listing.page,id),{scroll:false})
   const change=(next:Filter)=>start(()=>router.push(path+filterQuery({...filter,...next}),{scroll:false}))
-  const [recordTab,setRecordTab]=useState<{id:string;tab?:string}>()
-  const open=(id:string,tab?:string)=>{void loadRecord();setNotice('');setRecordTab({id,tab});go(id)}
+  const [recordTab,setRecordTab]=useState<{id:string;tab?:string;deal?:DealForm}>()
+  const open=(id:string,tab?:string,deal?:DealForm)=>{void loadRecord();setNotice('');setRecordTab({id,tab,deal});go(id)}
   const [creating,setCreating]=useState(false)
   const details=useLeadDetails()
   const [assigning,setAssigning]=useState<Lead>()
   function pick(lead:Lead,stage:string) {
     const tab=moveBlock(lead,desk.config,stage)
     if (tab) {
-      open(lead.id,tab)
-      setNotice(tab==='Deal' ? 'Enter the deal value, then mark it won.' : tab==='Details' ? 'Complete the required details, then move the lead.' : 'Review the qualification first.')
+      const deal=tab==='Deals' ? dealToWin(lead.deals ?? []) : undefined
+      open(lead.id,tab,deal ? {id:deal,stage:'won'} : undefined)
+      setNotice(tab==='Deals' ? deal ? 'Enter the amount, then mark the deal won.' : 'Choose the deal that is won.' : tab==='Details' ? 'Complete the required details, then move the lead.' : 'Review the qualification first.')
     } else save({kind:'move',id:lead.id,stage})
   }
   const {config}=desk
@@ -187,7 +191,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
       {page==='crmLeads' && !board && <PhaseTabs {...{path,listing,config}}/>}
       {page==='crmCalendar' && listing.total>leads.length && <p className="panel p-3 text-sm" role="status">
         Showing the first {leads.length} of {listing.total.toLocaleString('en-GB')} leads this month. Add a filter to narrow the calendar.</p>}
-      {page==='crmDeals' ? <DealsList {...{desk,path,table,bulk,leads,zone,open}} owner={ownerName}/> :
+      {page==='crmDeals' ? <DealsList {...{wid,desk,path,table,user,viewer,pending,zone,open,save}} board={dealBoard} owner={ownerName}/> :
         page==='crmCustomers' ? <CustomersList {...{wid,leads,table,zone,open}} total={listing.total} owner={ownerName}/> :
         page==='crmCalendar' ? <Calendar key={filter.month} items={events} month={filter.month!} {...{today,zone}} go={month=>change({month})} open={openEvent}/> :
         board ? <PipelineBoard key={pipeline.id} {...{rows,listing,pipeline,user,names,pick,open,pending,now,zone}}
@@ -231,7 +235,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
         <CrmSummary>View sample worklist</CrmSummary><Worklist team={page==='crmTeamToday'}/></details>}
       <RecordSheet open={creating || !!detail} busy={pending} status={status} close={()=>{setNotice('');if (creating) setCreating(false);else go()}}>
         {creating ? <NewLead key="new" configured={routing?.configured} {...{desk,user,viewer,save}} initialPerson={detail?.person} done={id=>{setCreating(false);go(id)}}/> :
-          detail && <RecordPanel key={detail.id} start={recordTab?.id===detail.id ? recordTab.tab : undefined} {...{wid,routing,storage,desk,user,viewer,save,pick}} lead={detail} add={()=>setCreating(true)}/>}
+          detail && <RecordPanel key={detail.id} start={recordTab?.id===detail.id ? recordTab.tab : undefined} deal={recordTab?.id===detail.id ? recordTab.deal : undefined} {...{wid,routing,storage,desk,user,viewer,save,pick}} lead={detail} add={()=>setCreating(true)}/>}
       </RecordSheet>
       <AssignSheet {...{wid,desk,user}} rows={assigning ? [pickRow(assigning)] : []} close={()=>setAssigning(undefined)}/>
     </section></BulkRows>

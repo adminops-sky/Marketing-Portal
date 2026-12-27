@@ -12,8 +12,10 @@ import { deadlines, displayTime, editable, movable, moveBlock, type Desk, type L
 import { RatingPicker, TagMenu, TagNames } from './labels'
 import { Meeting } from './meeting'
 import { PhoneNumber } from './phone-number'
-import { DealPanel } from './record-deal'
+import { dealToWin, sells } from './deal-stages'
+import { Deals, type DealForm } from './record-deals'
 import { Details } from './record-details'
+import { Qualification } from './record-qualification'
 import { LeadFiles } from './record-files'
 import { LeadHistory, LeadTimeline } from './record-history'
 import { LogActivity, NextFollowUp, WhatsAppPending, type Kind } from './record-log'
@@ -33,9 +35,11 @@ type Props={
   lead:Lead;desk:Desk;viewer:Viewer;user:string;wid:string;save:Save;routing?:RoutingData;storage:boolean
   /** A tab, or an action from the lead's row. */
   start?:string;pick:(lead:Lead,stage:string)=>void;add:()=>void
+  /** The deal to open under Deals. */
+  deal?:DealForm
 }
 
-export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',pick,add,...props}:Props) {
+export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',deal:first,pick,add,...props}:Props) {
   const can=(permission:string)=>viewer.permissions.includes(permission)
   const save:Save=(command,done)=>props.save({...command,seen:lead.version},done)
   const leave=useLeave()
@@ -53,7 +57,8 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
   const kinds:Kind[]=[...(contact && (phone || hidden) ? ['call' as const] : []),...(whatsapp ? ['whatsapp' as const] : []),...(active && lead.contact ? ['meeting' as const] : []),'note']
 
   const action=start ? logs[start] : whatsapp && lead.whatsapp_pending_at ? logs.WhatsApp : undefined
-  const [tab,setTab]=useState(action || !start ? 'Activity' : start==='Review' ? 'Deal' : start)
+  const [tab,setTab]=useState(action || !start ? 'Activity' : start==='Review' ? 'Details' : start)
+  const [deal,setDeal]=useState(first)
   const [kind,setKind]=useState<Kind>(action && kinds.includes(action.kind) ? action.kind : kinds[0])
   const [result,setResult]=useState(action?.result)
   const [plan,setPlan]=useState(!!action?.plan)
@@ -68,7 +73,8 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
   const open=tasks.filter(task=>task.state==='scheduled' || (task.kind==='meeting' && task.state==='held'))
   const owner=lead.owner_id===user ? 'You' : desk.staff.find(member=>member.id===lead.owner_id)?.name ?? (lead.owner_id ? 'Assigned' : 'Nobody yet')
   const tags=lead.tags ?? []
-  const tabs=[['Activity'],['Details'],...(waiting || lead.legacy ? [] : [['Deal']]),['Tasks',open.length],...(lead.files ? [['Files',lead.files.length]] : []),['History']] as [string,number?][]
+  const deals=sells(lead,desk.config)
+  const tabs=[['Activity'],['Details'],...(deals ? [['Deals',lead.deals!.length]] : []),['Tasks',open.length],...(lead.files ? [['Files',lead.files.length]] : []),['History']] as [string,number?][]
 
   return <>
     <SheetHeader>
@@ -78,7 +84,8 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
     <div className={r.marks}>
       {!lead.legacy && movable(lead,user,viewer.permissions) ? <StagePicker {...{stages,name}} value={lead.stage} pick={stage=>{
         const block=moveBlock(lead,desk.config,stage)
-        if (block) { setTab(block==='Review' ? 'Deal' : block);if (block==='Details') setEditing(true) }
+        if (block) { setTab(block==='Review' ? 'Details' : block);if (block==='Details') setEditing(true) }
+        if (block==='Deals') { const id=dealToWin(lead.deals ?? []);if (id) setDeal(open=>open ?? {id,stage:'won'}) }
         pick(lead,stage)
       }}/> : <strong><bdi>{stages.find(stage=>stage.id===lead.stage)?.name ?? lead.stage}</bdi></strong>}
       {(edit || lead.rating) && <RatingPicker value={lead.rating} name={name} pick={edit ? rating=>save({kind:'rating',id:lead.id,rating}) : undefined}/>}
@@ -86,7 +93,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
         save={change=>save({kind:'tags',id:lead.id,...change})}>{tags.length ? <TagNames tags={tags}/> : <><Tag size={13} aria-hidden/>Add tags</>}</TagMenu>
         : tags.length>0 && <span className={r.tags}><TagNames tags={tags}/></span>}
     </div>
-    {!lead.closed && <button type="button" className={r.nextStep} data-late={late || undefined} data-none={next.dueAt==null || undefined} onClick={()=>setTab(next.dueAt==null ? (lead.review ? 'Deal' : 'Activity') : Object.values(deadlineLabels).includes(next.label!) ? 'Activity' : 'Tasks')}>
+    {!lead.closed && <button type="button" className={r.nextStep} data-late={late || undefined} data-none={next.dueAt==null || undefined} onClick={()=>setTab(next.dueAt==null ? (lead.review ? 'Details' : 'Activity') : Object.values(deadlineLabels).includes(next.label!) ? 'Activity' : 'Tasks')}>
       <span><small>Next step</small><strong>{next.dueAt!=null ? next.label : lead.pending || lead.review ? next.label : 'Nothing planned'}</strong></span>
       {next.dueAt!=null && <time dateTime={new Date(next.dueAt).toISOString()}>{displayTime(next.dueAt,zone)}{late && ', late'}</time>}
       <ArrowRight size={16} aria-hidden/>
@@ -112,7 +119,8 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
       <TabsContent value="Activity" className={r.panel}>
         {whatsapp && lead.whatsapp_pending_at && <WhatsAppPending {...{lead,desk,save}} answer={()=>choose('whatsapp')}/>}
         {active ? <LogActivity {...{lead,desk,user,viewer,save,kind,kinds,result,plan}} setKind={choose} saved={()=>{ setResult(undefined);setPlan(false) }}/>
-          : !waiting && <p className={r.quietText}>{lead.closed ? 'This lead is closed. Choose an open stage to work on it again.' : 'You can read this lead but not change it.'}</p>}
+          : !waiting && <p className={r.quietText}>{lead.closed==='won' ? 'This lead is won.'+(deals ? ' Its other deals continue under Deals.' : '') : lead.closed==='handoff' ? 'This lead was handed off.'
+            : lead.closed ? 'Closed as lost'+(lead.lost_reason ? ': '+lead.lost_reason : '')+'. Choose an open stage to work on it again.' : 'You can read this lead but not change it.'}</p>}
         <LeadTimeline {...{lead,desk,wid}} only="activity"/>
       </TabsContent>
       <TabsContent value="Details" className={r.panel}>
@@ -121,8 +129,9 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
           {routing && lead.person && lead.contact && can('assign') && can('contacts') &&
             <DesignatedOwner wid={wid} lead={lead.id} current={routing.designated[lead.person]} staff={routing.staff.filter(member=>member.agent)}/>}
         </Details>
+        {!waiting && !lead.legacy && <Qualification {...{lead,desk,viewer,user,save,wid}}/>}
       </TabsContent>
-      {!waiting && !lead.legacy && <TabsContent value="Deal" className={r.panel}><DealPanel {...{lead,desk,viewer,user,save,wid}}/></TabsContent>}
+      {deals && <TabsContent value="Deals" className={r.panel}><Deals {...{lead,desk,save}} edit={edit} form={deal} setForm={setDeal}/></TabsContent>}
       <TabsContent value="Tasks" className={r.panel}><Tasks {...{lead,desk,save,edit,now,zone}}/></TabsContent>
       {lead.files && <TabsContent value="Files" className={r.panel}><LeadFiles {...{wid,lead,zone,edit,storage}} leads={can('edit_team')}/></TabsContent>}
       <TabsContent value="History" className={r.panel}><LeadHistory {...{lead,desk,wid}}/></TabsContent>

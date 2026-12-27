@@ -17,12 +17,15 @@ begin
   insert into private.crm_people(workspace_id,id,name,phone,customer_since) select w,id,'Person '||n,'+2010000000'||n,case when id=won then now() end
     from unnest(ids) with ordinality x(id,n);
   insert into private.crm_details(workspace_id,lead_id,customer_id) select w,id,id from unnest(ids) id;
-  insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,assigned_at,attempt,connected,closed,deal) values
-    (w,fresh,fresh,'sales','new','2026-02-01 10:00Z',null,null,null,null),
-    (w,called,called,'sales','working','2026-02-10 10:00Z','2026-02-10 11:00Z','2026-02-10 11:00Z',null,'{"value":500,"currency":"EGP","expected":"2026-03-05"}'),
-    (w,won,won,'sales','qualified','2026-02-11 10:00Z','2026-02-11 11:00Z','2026-02-11 11:00Z','won','{"value":900,"currency":"EGP","actual":"2026-03-01T10:00:00Z"}'),
-    (w,lost,lost,'sales','working','2026-02-12 10:00Z','2026-02-12 11:00Z','2026-02-12 11:00Z','lost','{"reason":"Low budget","actual":"2026-03-02T10:00:00Z"}'),
-    (w,other,other,'sales','new',null,null,null,null,null);
+  insert into private.crm_journeys(workspace_id,lead_id,person_id,pipeline,stage,assigned_at,attempt,connected,closed) values
+    (w,fresh,fresh,'sales','new','2026-02-01 10:00Z',null,null,null),
+    (w,called,called,'sales','working','2026-02-10 10:00Z','2026-02-10 11:00Z','2026-02-10 11:00Z',null),
+    (w,won,won,'sales','qualified','2026-02-11 10:00Z','2026-02-11 11:00Z','2026-02-11 11:00Z','won'),
+    (w,lost,lost,'sales','working','2026-02-12 10:00Z','2026-02-12 11:00Z','2026-02-12 11:00Z','lost'),
+    (w,other,other,'sales','new',null,null,null,null);
+  insert into private.crm_deals(workspace_id,lead_id,name,amount,currency,stage,expected,closed_at,reason) values
+    (w,called,'Camera',500,'EGP','new','2026-03-05',null,null),(w,won,'Phone',900,'EGP','won',null,'2026-03-01 10:00Z',null),
+    (w,lost,'Tablet',null,null,'lost',null,'2026-03-02 10:00Z','Low budget');
   insert into private.crm_activity(workspace_id,lead_id,author_id,kind,occurred_at) values
     (w,fresh,bob,'call','2026-01-31 23:00Z'),(w,called,ann,'call','2026-02-10 11:00Z');
   insert into private.crm_tasks(workspace_id,lead_id,kind,due) values(w,called,'followup','2026-02-20 10:00Z');
@@ -52,12 +55,12 @@ begin
   if public.crm_find(w,'crmLeads','{"q":"+20 (100) 000-002"}',0)#>>'{listing,total}'<>'1' then raise exception 'Formatted phone'; end if;
   if public.crm_find(w,'crmLeads','{"source":"web"}',0)#>>'{listing,order,0}' is distinct from fresh::text then raise exception 'Source alias'; end if;
   a:=public.crm_find(w,'crmDeals','{"state":"won","closed":"2026-03-01..2026-03-31"}',0);
-  if a#>'{listing,deals}' is distinct from '[{"state":"won","currency":"EGP","count":1,"amount":900}]' then raise exception 'Deals %',a#>'{listing,deals}'; end if;
+  if a#>'{listing,deals,totals}' is distinct from '[{"stage":"won","currency":"EGP","count":1,"amount":900}]' then raise exception 'Deals %',a#>'{listing,deals}'; end if;
   if public.crm_find(w,'crmDeals','{"expected":"2026-03-05..2026-03-05"}',0)#>>'{listing,order,0}' is distinct from called::text then raise exception 'Expected close'; end if;
-  if public.crm_find(w,'crmDeals','{"sort":"-value"}',0)#>'{listing,order}' is distinct from jsonb_build_array(won,called)
-    or public.crm_find(w,'crmDeals','{"sort":"value"}',0)#>'{listing,order}' is distinct from jsonb_build_array(called,won)
-    or public.crm_find(w,'crmDeals','{"sort":"-expected"}',0)#>'{listing,order}' is distinct from jsonb_build_array(called,won)
-    or public.crm_find(w,'crmDeals','{"sort":"actual"}',0)#>'{listing,order}' is distinct from jsonb_build_array(won,called) then raise exception 'Deal order'; end if;
+  if jsonb_path_query_array(public.crm_find(w,'crmDeals','{"sort":"-value"}',0),'$.listing.deals.rows[*].lead') is distinct from jsonb_build_array(won,called)
+    or jsonb_path_query_array(public.crm_find(w,'crmDeals','{"sort":"value"}',0),'$.listing.deals.rows[*].lead') is distinct from jsonb_build_array(called,won)
+    or jsonb_path_query_array(public.crm_find(w,'crmDeals','{"sort":"-expected"}',0),'$.listing.deals.rows[*].lead') is distinct from jsonb_build_array(called,won)
+    or jsonb_path_query_array(public.crm_find(w,'crmDeals','{"sort":"actual"}',0),'$.listing.deals.rows[*].lead') is distinct from jsonb_build_array(won,called) then raise exception 'Deal order'; end if;
   if public.crm_find(w,'crmDeals','{"reason":"budget"}',0)#>>'{listing,total}'<>'0' then raise exception 'Another agent deal exposed'; end if;
   if public.crm_find(w,'crmPipeline','{}',0)#>>'{listing,total}'<>'2' or public.crm_find(w,'crmFollowUps','{}',0)#>>'{listing,total}'<>'1'
     or public.crm_find(w,'crmCustomers','{}',0)#>>'{listing,total}'<>'1'

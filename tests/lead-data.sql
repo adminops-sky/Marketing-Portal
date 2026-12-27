@@ -140,10 +140,10 @@ begin
   update public.crm_lead_records set owner_id=rep where id=lid;
   set local role authenticated;
   if (select team from public.crm_leads where id=lid) is distinct from 'New Cairo' then raise exception 'Own lead'; end if;
-  foreach col in array array['person_id','stage','deal','contact','fields','rating','review','client_id','created_by','last_contact_at'] loop
+  foreach col in array array['person_id','stage','deal','lost_reason','contact','fields','rating','review','client_id','created_by','last_contact_at'] loop
     perform pg_temp.refused(format('select %I from public.crm_lead_records',col),'42501'); end loop;
   perform pg_temp.refused('select * from public.crm_lead_records','42501');
-  foreach t in array array['private.crm_phones','private.crm_lead_sources','private.crm_lead_owners','private.tags','private.crm_lead_tags',
+  foreach t in array array['private.crm_phones','private.crm_lead_sources','private.crm_lead_owners','private.tags','private.crm_lead_tags','private.crm_deals',
     'private.crm_journeys','private.crm_details','private.teams'] loop
     perform pg_temp.refused('select 1 from '||t,'42501'); end loop;
   perform pg_temp.refused(format('update public.crm_lead_records set source=%L',''),'42501');

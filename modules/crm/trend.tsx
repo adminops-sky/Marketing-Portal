@@ -21,7 +21,7 @@ const handoffs = { label: "Handoffs", color: "var(--foreground)", dash: "2 4" };
 const activitySeries: Series = { inquiries, qualifications: qualified, handoffs };
 export const reportSeries: Series = {
   inquiries, qualified, handoffs,
-  won: { label: "Won", color: "var(--series-won)", dash: "12 3 2 3" },
+  won: { label: "Won deals", color: "var(--series-won)", dash: "12 3 2 3" },
 };
 type Trend = ReturnType<typeof inquiryTrend>;
 const sourceColors = [

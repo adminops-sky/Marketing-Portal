@@ -3,7 +3,7 @@ import { change, money, type Measure, type ReportData } from './report-data'
 import s from './sales.module.css'
 
 const number=new Intl.NumberFormat('en-GB')
-const measures:Record<Measure,string>={inquiries:'Inquiries',qualified:'Qualified',handoffs:'Accepted handoffs',won:'Won'}
+const measures:Record<Measure,string>={inquiries:'Inquiries',qualified:'Qualified',handoffs:'Accepted handoffs',won:'Won deals'}
 
 export function ReportTotals({data}:{data:ReportData}) {
   return <dl className={s.kpis}>

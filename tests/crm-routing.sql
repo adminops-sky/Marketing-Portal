@@ -102,6 +102,16 @@ begin
   -- Exercise routing on distinct inquiries, independently of duplicate review.
   insert into private.crm_capture values(w,'separate',90,false);
   insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,peer,'sales_agent','{East,West}');
+  -- A returning customer goes to the person of the latest win, also when a lead was won twice.
+  inquiry:=(public.crm_command(w,gen_random_uuid(),payload||jsonb_build_object('owner',rep,'team','East'))->>'id')::uuid;
+  update public.crm_lead_records set closed='won' where workspace_id=w and id in (lead,inquiry);
+  insert into private.crm_deals(workspace_id,lead_id,name,stage,closed_at)
+    values(w,lead,'First','won','2026-01-01Z'),(w,inquiry,'Second','won','2026-01-05Z'),(w,lead,'Third','won','2026-01-10Z');
+  cfg:=private.crm_routing_config(w)||'{"returning":"won"}';
+  perform private.crm_routing_action(w,jsonb_build_object('kind','routing','routing',cfg));
+  inquiry:=(public.crm_command(w,gen_random_uuid(),payload)->>'id')::uuid;
+  if public.crm_record(w,inquiry,'read')->>'owner_id' is distinct from peer::text then raise exception 'Latest win'; end if;
+  perform private.crm_routing_action(w,jsonb_build_object('kind','routing','routing',private.crm_routing_config(w)||'{"returning":"normal"}'));
   inquiry:=(public.crm_command(w,gen_random_uuid(),payload)->>'id')::uuid;
   first_pick:=(public.crm_record(w,inquiry,'read')->>'owner_id')::uuid;
   inquiry:=(public.crm_command(w,gen_random_uuid(),payload)->>'id')::uuid;

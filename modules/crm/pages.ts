@@ -7,7 +7,7 @@ export const crmViews = {
   crmToday: { path: 'crm/today', label: 'Today', description: 'Prioritize first contact, follow-ups and meetings assigned to you.' },
   crmLeads: { path: 'crm/leads', label: 'Leads', description: 'Find accessible inquiries and update their progress.' },
   crmCustomers: { path: 'crm/customers', label: 'Customers', description: 'Review customer history and open previous inquiries.' },
-  crmDeals: { path: 'crm/deals', label: 'Deals', description: 'Review open deal values, expected closing dates and won or lost outcomes.' },
+  crmDeals: { path: 'crm/deals', label: 'Deals', description: 'Every deal with its stage, amount and expected close. A lead can have several.' },
   crmCalendar: { path: 'crm/calendar', label: 'Calendar', description: 'Review contact deadlines, follow-ups and meetings in workspace time.' },
   crmFollowUps: { path: 'crm/follow-ups', label: 'Follow-ups', description: 'Open a lead to complete or reschedule the next contact.' },
   crmMeetings: { path: 'crm/meetings', label: 'Meetings', description: 'Track scheduled meetings and record feedback after attendance.' },

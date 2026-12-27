@@ -1,3 +1,4 @@
+import type { Deal, DealRow, DealTotal } from './deal-stages'
 import type { Filter, View } from './filters'
 import { phaseOf, type Phase } from './stages.ts'
 
@@ -44,7 +45,9 @@ export type Lead = {
   contact?:{name:string;phone?:string;hidden?:string;optOut:boolean}; fields?:Answers
   whatsapp_pending_at?:string|null
   attempt_due?:string; contact_due?:string; historical?:boolean; assigned_at:string|null; received_at:string; attempt?:string; connected?:string; review?:string; submitted_by?:string
-  qualified_at?:string; handoff_at?:string; closed?:string; deal?:{value?:number;currency?:string;expected?:string;actual?:string;reason?:string}
+  qualified_at?:string; handoff_at?:string; closed?:string; lost_reason?:string|null
+  /** Null for someone who may not see money on this lead. */
+  deals?:Deal[]|null
   tasks:Reminder[]; timeline?:{at:string;author:string;kind:string;related:boolean;event:Record<string,unknown>;fields?:Answers}[]
 }
 export type DailyCount={day:string;measure:'inquiries'|'qualifications'|'handoffs';source:string|null;count:number}
@@ -52,7 +55,8 @@ export type Desk = {
   listing:{
     total:number;page:number;size:number;order:string[];teams:string[];sources:string[];interests?:string[];tags?:string[];activity:DailyCount[];asOf:string
     views:Record<View,number>;stages:{pipeline:string;stage:string;count:number}[]
-    deals:{state:string;currency:string|null;count:number;amount:number|null}[]|null
+    /** Only on the deals page. The totals leave out the chosen stage and status. */
+    deals:{rows:DealRow[];totals:DealTotal[]}|null
     filter:Filter;saved:{id:string;name:string;filter:Filter}[]
   }
   zone?:string
@@ -102,7 +106,7 @@ export function moveBlock(lead:Lead,config:Config,id:string) {
   const pipeline=config.pipelines.find(p=>p.id===lead.pipeline)
   const stage=pipeline?.stages.find(s=>s.id===id)
   if (!pipeline || !stage) return
-  if (id==='won') return 'Deal'
+  if (id==='won') return pipeline.goal==='handoff' ? 'Review' : 'Deals'
   const qualifying=phaseOf(stage)==='qualified' && !lead.qualified_at
   if (missing(lead,config,id).length || (qualifying && missing(lead,config).length)) return 'Details'
   if (qualifying && (pipeline.method ?? config.method)==='ai') return 'Review'

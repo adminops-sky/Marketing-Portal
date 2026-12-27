@@ -47,6 +47,17 @@
 .panel > article:first-child { border-block-start:0; padding-block-start:0; }
 .panel :global(.segmented) { justify-self:start; }
 
+/* A deal: what it is and what it is worth, how far it got, and its stage. */
+.deals { display:grid; gap:.75rem; margin:0; padding:0; list-style:none; font-size:.875rem; }
+.deals > li { display:grid; gap:.6rem; min-width:0; padding:.8rem .9rem; border:1px solid var(--line); }
+.deals > li > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.35rem .75rem; min-width:0; }
+.deals strong { font-weight:650; overflow-wrap:anywhere; }
+.deals small { flex:1 0 8rem; font-size:.8rem; color:var(--muted-text); }
+.deals p { margin:0; }
+.track { display:flex; gap:3px; }
+.track i { flex:1; height:5px; background:var(--line); }
+.track i[data-done] { background:var(--stage); }
+
 @container (max-width:30rem) {
   .quick button { min-height:44px; flex:1 0 30%; }
   /* The contact buttons stay in reach of the thumb while the record scrolls. */

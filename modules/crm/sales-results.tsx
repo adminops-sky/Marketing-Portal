@@ -4,7 +4,7 @@ export function SalesResults({totals,pipelines}: {totals:Desk['totals']; pipelin
   if (!totals) return <p className="panel p-4">No sales results available.</p>
   const metrics = [
     ['Inquiries', totals.inquiries], ['Qualified', totals.qualified],
-    ['Accepted handoffs', totals.handoffs], ['Won', totals.won],
+    ['Accepted handoffs', totals.handoffs], ['Won deals', totals.won],
   ] as const
   return <section aria-label="Sales results" className="grid gap-4">
     <h2 className="text-base font-semibold">All-time sales · All accessible groups</h2>

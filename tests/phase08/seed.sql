@@ -21,5 +21,8 @@ insert into private.crm_activity(workspace_id,lead_id,author_id,kind,occurred_at
   select wid,id,agent,'import',stamp,jsonb_build_object('campaign','Campaign '||n%17) from batch;
 insert into private.crm_tasks(workspace_id,lead_id,kind,due)
   select wid,id,'followup',stamp + interval '1 day' from batch where n%9=0;
+insert into private.crm_deals(workspace_id,lead_id,name,amount,currency,stage,closed_at)
+  select wid,id,'Deal '||n,n,'EGP',stage,case when stage in ('won','lost') then stamp end
+  from batch cross join lateral (select (array['new','analysis','proposal','presentation','negotiation','won','lost'])[1+n/7%7] stage) s where n%7=0;
 analyze;
 select workspace_id,count(*) from public.crm_leads group by workspace_id;
