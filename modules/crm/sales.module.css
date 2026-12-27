@@ -206,6 +206,8 @@ details > .pair {padding:1rem .875rem 0}
 .leadPhone { display:flex; align-items:center; gap:.5rem; min-height:36px; padding-inline:.6rem; border:1px solid var(--line); background:var(--surface); font-size:.82rem; min-width:0; }
 .leadPhone abbr { color:var(--muted-text); font-size:.72rem; font-weight:600; }
 .leadPhone > small { color:var(--muted-text); font-size:inherit; }
+.leadPhone > button { min-height:24px; cursor:pointer; text-decoration:underline; text-decoration-color:var(--muted-text); text-underline-offset:3px; }
+.leadPhone > button:hover { text-decoration-color:var(--primary); }
 .leadPhone .number { flex:1; }
 .leadPhone .number a { margin-inline-start:auto; }
 .number { display:inline-flex; align-items:center; gap:.5rem; min-width:0; }
@@ -250,7 +252,7 @@ details > .pair {padding:1rem .875rem 0}
   .leadPhone abbr,.leadName svg { display:none; }
   .leadActions { flex-wrap:wrap; margin-block-start:.35rem; }
   .leadActions > :is(button,a),.leadPhone a { width:44px; height:44px; }
-  .leadPhone .number button { min-height:44px; }
+  .leadPhone button { min-height:44px; }
   .stagePicker { min-height:44px; }
   .listTools { flex:1 0 100%; }
   .phases { grid-template-columns:repeat(3,minmax(0,1fr)); }

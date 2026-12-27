@@ -29,12 +29,12 @@ export function Ownership({desk,user,lead,configured}:{desk:Desk;user:string;lea
 }
 
 export function ContactInputs({lead}:{lead?:Lead}) {
-  const hidden=lead?.contact?.hidden
+  const hidden=lead?.contact?.hidden, country='Numbers outside Egypt need the country code.'
   return <>
     <div className={s.pair}>
       <RecordField label="Full name" name="name" required autoComplete="off" defaultValue={lead?.contact?.name} maxLength={120}/>
-      <RecordField label="Mobile number" name="phone" type="tel" inputMode="tel" required={!hidden} defaultValue={lead?.contact?.phone} maxLength={24}
-        placeholder={hidden ?? '+20…'} hint={hidden ? 'Leave empty to keep the saved number.' : 'Include the country code.'}/>
+      <RecordField label="Mobile number" name="phone" type="tel" inputMode="tel" required={!!lead?.contact?.phone} defaultValue={lead?.contact?.phone} maxLength={24}
+        placeholder={hidden ?? '+20…'} hint={hidden ? 'Leave empty to keep the saved number.' : lead?.contact?.phone ? country : 'Optional. '+country}/>
     </div>
     {lead && <label className={s.check}><Checkbox key={String(lead.contact?.optOut)} name="optOut" defaultChecked={lead.contact?.optOut}/>Do not call or message</label>}
   </>

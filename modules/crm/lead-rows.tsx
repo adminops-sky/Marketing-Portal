@@ -99,14 +99,15 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
       </Link>
       <div className={s.leadPhone}>{lead.contact && phone ? <>
         {country && <abbr>{countries[country]}</abbr>}<PhoneNumber wid={wid} id={lead.id} contact={lead.contact} name={name} call={outreach}/>
-      </> : <small>{lead.contact ? 'No number' : 'Phone hidden'}</small>}</div>
+      </> : lead.contact && can.edit ? <button type="button" aria-label={'Add a phone number for '+name} onClick={log('Details')}>Add number</button>
+        : <small>{lead.contact ? 'No number' : 'Phone hidden'}</small>}</div>
       <div className={s.leadDue} data-late={late || undefined}>
         <strong>{label}</strong>
         <small>{dueAt!=null ? <><time dateTime={new Date(dueAt).toISOString()}>{time(dueAt)}</time> · {late ? duration(now-dueAt)+' late' : 'in '+duration(dueAt-now)}</>
           : lead.closed ? 'Closed' : lead.review==='pending' || lead.pending ? 'Waiting for a decision' : 'No next action'}</small>
       </div>
       <div className={s.leadActions}>
-        {can.contact && <>
+        {can.contact && !!phone && <>
           <Button size="icon" variant="outline" title="Log a call" aria-label={'Log a call with '+name} onClick={log('Call')}><Phone aria-hidden/></Button>
           <Button size="icon" variant="outline" title="Log a failed call" aria-label={'Log a failed call to '+name} onClick={log('No answer')}><PhoneOff aria-hidden/></Button>
         </>}

@@ -48,7 +48,8 @@ export type PhoneLog = {
 }
 export type Change =
   | { kind: 'role'; id: string | null; name: string; scope: Role['scope']; permissions: string[] }
-  | { kind: 'member'; id: string; code: string | null; teams: string[] }
+  /** `move` takes their open leads along to the first of the new teams. */
+  | { kind: 'member'; id: string; code: string | null; teams: string[]; move?: boolean }
   | { kind: 'team'; name: string; parent: string | null }
   | { kind: 'team'; id: string; parent: string | null }
   | { kind: 'team'; id: string; name: string }

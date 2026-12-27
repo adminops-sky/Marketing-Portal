@@ -35,15 +35,20 @@ type EditorProps = { data: Settings; save: (change: Change) => void }
 function MemberForm({ data, save, member }: EditorProps & { member: Member }) {
   const [code, setCode] = useState(member.code ?? '')
   const [teams, setTeams] = useState(member.teams)
+  const [move, setMove] = useState(true)
   const role = data.roles.find(r => r.code === code)
   const problem = member.administrator ? ''
     : code === 'team_leader' && teams.length !== 1 ? 'A Team Leader leads one team. Choose one team.'
     : role?.scope === 'team' && !teams.length ? 'This role needs at least one team.' : ''
   const changed = code !== (member.code ?? '') || [...teams].sort().join() !== [...member.teams].sort().join()
+  // The database lists the teams by name and moves the leads to the first one of this person.
+  const next = data.teams.find(team => teams.includes(team.name))?.name
+  const leaves = member.teams.length ? member.teams.some(team => !teams.includes(team)) : !!member.code
+  const asks = !!next && leaves && (member.administrator || !!code)
   function toggle(name: string, checked: boolean) {
     setTeams(!checked ? teams.filter(team => team !== name) : code === 'team_leader' ? [name] : [...teams,name])
   }
-  return <form className={styles.member} onSubmit={event => { event.preventDefault(); save({kind:'member',id:member.id,code:code || null,teams}) }}>
+  return <form className={styles.member} onSubmit={event => { event.preventDefault(); save({kind:'member',id:member.id,code:code || null,teams,...(asks && {move})}) }}>
     <div>
       <FormSelect label="CRM role" value={code} onValueChange={setCode} options={[
         {value:'',label:member.administrator ? 'No operational role' : 'No CRM access'},
@@ -59,6 +64,8 @@ function MemberForm({ data, save, member }: EditorProps & { member: Member }) {
           <Checkbox checked={teams.includes(team.name)} onCheckedChange={checked => toggle(team.name,checked)}/><bdi>{team.name}</bdi>
         </label>)}</div>
     </fieldset>
+    {asks && <label className={styles.move}><Checkbox checked={move} onCheckedChange={setMove}/>
+      <span>Move their open leads to <bdi>{next}</bdi> too<small>If not, the leads stay with the team they have now.</small></span></label>}
     <div className={styles.footer}>
       <Button type="submit" size="lg" disabled={!changed || !!problem}>Save CRM access</Button>
       <p>{problem}</p>

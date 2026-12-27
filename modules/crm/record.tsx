@@ -112,7 +112,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
     </div>}
     {demo && <p className={r.hint}>This is a training record, so calls and messages are switched off.</p>}
     {lead.contact?.optOut ? <p className={r.hint}><strong>Do not contact.</strong> This person asked for no calls or messages.</p>
-      : lead.contact && !international && !lead.closed && <p className={r.hint}>{edit ? 'Add a number that starts with + under Details to use WhatsApp.' : 'Ask the owner to add an international number.'}</p>}
+      : lead.contact && !international && !lead.closed && <p className={r.hint}>{!edit ? 'Ask the owner to add an international number.' : phone || hidden ? 'Add the country code under Details to use WhatsApp.' : 'Add a phone number under Details to call or use WhatsApp.'}</p>}
     {lead.pending && <p className={r.hint}>{waiting ? 'A manager still has to assign this inquiry.' : 'A transfer was requested. The current owner keeps the next appointment.'}
       {routing?.reviews.some(review=>review.lead===lead.id) && <RecordLink href={'/w/'+wid+'/crm/needs-review?lead='+lead.id} className="ms-2 underline underline-offset-4">Review assignment</RecordLink>}</p>}
 
