@@ -76,7 +76,7 @@ export function ImportRun({wid,source,account,table,rows,close}:{
       {progress.invalid.length>0 && <Button variant="outline" onClick={()=>downloadCsv('rows-to-correct.csv',toCsv([
         [...table.headers,'Problem'],...progress.invalid.map(({row,reason})=>[...table.rows[row],reason])]))}>
         Download {number.format(progress.invalid.length)} rows to correct</Button>}
-      {!!progress.counts.disputed && <Link className="quiet-link" href={'/w/'+wid+'/crm/duplicates'}>Review repeat contacts</Link>}
+      {!!progress.counts.disputed && <Link className="quiet-link" href={'/w/'+wid+'/crm/needs-review?by=repeats'}>Review repeat contacts</Link>}
     </div>
   </div></section>
 }

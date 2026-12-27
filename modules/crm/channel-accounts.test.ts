@@ -23,7 +23,6 @@ test('multiple Pages, Instagram and attached phones resolve signed identifiers w
   }
   assert.throws(()=>mergeChannels([{channel:'ctwa',wid:'other',account:'4'}],accounts))
   assert.throws(()=>mergeChannels([{channel:'ig_dm',wid:'other',account:'3'}],accounts))
-  assert.throws(()=>mergeChannels([],accounts,['4']))
   assert.throws(()=>mergeChannels([], [{...accounts[0],forms:['11'],provider:'page',igForms:['11']}]))
   assert.notEqual(verifier('google','key'),verifier('tiktok','key'))
 })

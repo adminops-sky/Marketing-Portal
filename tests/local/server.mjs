@@ -26,6 +26,9 @@ seed=seed[0].replace('\\ir operations.sql',await readFile('tests/seed/operations
 await db.exec("begin; set local timezone='Africa/Cairo';\n"+seed.replaceAll(":'profile'","'realistic'"))
 await db.exec(await readFile('tests/local/demo.sql','utf8')).catch(error=>{ throw Error('demo.sql: '+error.message+' at '+(error.position ?? error.where ?? error.detail)) })
 
+// The online portal runs this job every minute: leads nobody called, and reminders.
+setInterval(()=>void db.query('select public.process_crm_deadlines()').catch(error=>console.error('CRM job:',error.message)),60_000)
+
 const people=(await db.query(`select a.id,a.email,a.created_at,a.email_confirmed_at,a.raw_user_meta_data user_metadata,s.id session_id
   from auth.users a join auth.sessions s on s.user_id=a.id where a.email like '%@portal.example.test'`)).rows
 // The key lasts for one `npm run dev:test`, so a reload of the test data keeps people signed in.

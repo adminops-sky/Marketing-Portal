@@ -57,7 +57,7 @@ The bell and inbox work without external delivery credentials. For scheduled del
 
 ## CRM
 
-Use the workspace UUID after `/w/` as `wid`. Keep optional JSON arrays blank or set them to `[]` when unused. Each JSON setting is one value. Never reuse an inbound number for staff alerts.
+Use the workspace UUID after `/w/` as `wid`. Keep optional JSON arrays blank or set them to `[]` when unused. Each JSON setting is one value.
 
 | Name | Where to get it and what to enter |
 |---|---|
@@ -65,7 +65,6 @@ Use the workspace UUID after `/w/` as `wid`. Keep optional JSON arrays blank or 
 | `CRM_SOCIAL_CONNECTIONS` | Prefer **CRM → Social sources**. For server-managed bindings use the provider's numeric account ID, `wid` and `channel`. Facebook and Instagram forms require form IDs and a Page token. Google and TikTok require distinct matching form secrets. See [channel names](../modules/crm/social-types.ts) and [binding checks](../modules/crm/social-connections.ts). |
 | `CRM_META_APP_SECRET` | Optional override from the Meta app that signs CRM webhook requests. Leave empty to use the configured portal Meta app. |
 | `CRM_META_VERIFY_TOKEN` | Optional override. Generate a private random string and enter the same value in the Meta webhook verification setup. Otherwise use the verification token the portal derives from the app secret. |
-| `CRM_STAFF_ALERT_ACCOUNTS` | Set an array per the [staff account schema](../modules/crm/staff-alerts-accounts.ts). Each entry uses `wid` and optional `email` and `push` booleans. For WhatsApp, obtain the dedicated sender ID, version, token and approved template from Meta. Add verified staff numbers, template language and actual verification flags. |
 | `CRM_META_CREDENTIAL_KEY` | Generate a stable 32-byte **standard base64** key with padding. This key protects Page and dataset credentials. Keep the same key on each instance of the environment. |
 | `CRM_META_CONVERSIONS_ENABLED` | An operator decision. Set to `true` only after configuring the dataset, conversion token and approved event flow. Leave off otherwise. |
 | `CRM_AI_ENABLED` | Set to `true` only when the following three entries are configured and the workspace has approved provider use and spending. |

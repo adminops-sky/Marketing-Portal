@@ -33,7 +33,7 @@ export function nextAction(lead:Lead,due:Due,now:number,stage?:string):{label?:s
     return {label:next.kind==='meeting' ? 'Meeting' : 'Follow-up',dueAt:Date.parse(next.due)}
   }
   if (deadline!=null) return {label:due.attempt!=null ? deadlineLabels.attempt : deadlineLabels.contact,dueAt:deadline}
-  return {dueAt:null,label:lead.closed ? stateLabels[lead.closed] : lead.pending ? 'Needs approval' : lead.historical ? 'Historical'
+  return {dueAt:null,label:lead.closed ? stateLabels[lead.closed] : lead.pending ? 'Needs review' : lead.historical ? 'Historical'
     : lead.review==='returned' ? 'Review returned' : stage}
 }
 

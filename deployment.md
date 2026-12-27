@@ -95,7 +95,6 @@ Never commit real secrets. Only `NEXT_PUBLIC_*` variables are exposed to the bro
 | `CRM_META_CONVERSIONS_ENABLED` | Operator toggle | Keep `false` until Conversions API datasets/tokens are verified; set `true` to start sending events via `/api/internal/delivery`. |
 | `CRM_SOCIAL_CONNECTIONS` | Optional JSON array | Prefer configuring in **CRM → Channels → Social sources** UI. Use only for server-managed static bindings (`wid`, `channel`, `account`, `forms`, `token`). |
 | `CRM_IMPORT_CONNECTIONS` | Optional JSON array | From upstream CRM admin: `[{"wid":"...","source":"...","account":"...","url":"https://...","token":"..."}]`. |
-| `CRM_STAFF_ALERT_ACCOUNTS` | Optional JSON array | Enables workspace email/push/WhatsApp staff alerts. See Section 6 for schema. Never reuse an inbound WhatsApp number as a staff alert sender. |
 | `CRM_AI_ENABLED` | Operator toggle | Set `true` only after configuring OpenAI key, model, and spending floor. |
 | `CRM_OPENAI_API_KEY` | [OpenAI Platform → API Keys](https://platform.openai.com/api-keys) | Project API key for CRM AI Assistant. |
 | `CRM_OPENAI_MODEL` | [OpenAI Models](https://platform.openai.com/docs/models) | Model supporting Structured Outputs (`json_schema`), e.g. `gpt-4o-mini`. |
@@ -206,7 +205,7 @@ node -e "const k=require('node:crypto').createECDH('prime256v1');k.generateKeys(
 Run in a privileged SQL session (never commit secrets in SQL files):
 
 ```sql
--- 1. Portal delivery worker (CRM deadlines, CRM automation, Meta Conversions, staff alerts, invite retries, push/email)
+-- 1. Portal delivery worker (CRM deadlines, CRM automation, Meta Conversions, lead reminders, invite retries, push/email)
 select vault.create_secret('https://marketing-portal-brown.vercel.app', 'jupiter_portal_delivery_origin');
 select vault.create_secret('<PORTAL_DELIVERY_CRON_SECRET>', 'jupiter_portal_delivery_secret');
 
@@ -235,7 +234,7 @@ select cron.schedule('jupiter-portal-delivery', '* * * * *', 'select private.dis
 select cron.schedule('jupiter-social-snapshots', '*/5 * * * *', 'select private.dispatch_social_snapshots()');
 ```
 
-- **Portal Delivery (`POST /api/internal/delivery`):** sends invitations, email, push and staff alerts, runs CRM deadlines, automation and Conversions API events, and retries lead forms Meta could not return the first time. The database only calls it when there is work, which includes any open lead.
+- **Portal Delivery (`POST /api/internal/delivery`):** sends invitations, email and push, runs CRM deadlines, automation and Conversions API events, and retries lead forms Meta could not return the first time. The database only calls it when there is work, which includes any open lead.
 - **Meta & TikTok Snapshots (`POST /api/internal/meta/snapshots`):** refreshes the accounts that are due. An external scheduler can call it instead with `Authorization: Bearer <META_SNAPSHOT_CRON_SECRET>`.
 - **Google Sync (`POST /api/internal/google/sync`):** Periodically with `Authorization: Bearer <GOOGLE_SYNC_CRON_SECRET>`.
 - **Inbox Reminders:** Confirm `portal-inbox-reminders` is scheduled daily in `pg_cron` (or run `select private.inbox_reminders();`).
@@ -336,7 +335,7 @@ There are **two separate Meta integrations** in Marketing Portal:
 2. Set the channel capture rule (e.g., **Facebook Lead Ads**) to **Review first** (never start directly on `Create automatically`).
 3. **Test Lead Ads safely:**
    - Use Meta's **Lead Ads Testing Tool** for that Page & Form to send a test lead.
-   - Verify the webhook returns `200 {"accepted":true}` and the submission appears in **CRM → Lead intake → Capture review**.
+   - Verify the webhook returns `200 {"accepted":true}` and the submission appears in **CRM → Lead intake → Needs review**.
    - If `fetchFailed` appears, confirm the Page token has `leads_retrieval` and `CRM_META_APP_SECRET` / `META_APP_SECRET` matches the token's issuing app (`appsecret_proof`), then click **Retry form**.
    - Accept the lead and confirm duplicate detection / routing / SLA timers behave as expected before switching to **Create automatically**.
 4. **Test Conversions API:**
@@ -354,35 +353,8 @@ There are **two separate Meta integrations** in Marketing Portal:
    - **Verified with manual fallback (`automatic`)**: Unlocked only after verifying **Send event verified** and/or **Reply event verified** for a connected number.
 3. **Test WhatsApp & Click-to-WhatsApp (CTWA) safely:**
    - Use a real consenting test phone number owned by your test agent (never send messages to fictional demo numbers).
-   - **Click-to-WhatsApp (`ctwa`):** In **Social sources**, set `Click to WhatsApp` to **Review first**. Send a WhatsApp message to the Business number with an ad referral (`referral.source_type = "ad"`, `referral.source_id = "<ad_id>"`). Confirm it creates a new inquiry in **Capture review** rather than attaching as a reply to an older lead.
+   - **Click-to-WhatsApp (`ctwa`):** In **Social sources**, set `Click to WhatsApp` to **Review first**. Send a WhatsApp message to the Business number with an ad referral (`referral.source_type = "ad"`, `referral.source_id = "<ad_id>"`). Confirm it creates a new inquiry in **Needs review** rather than attaching as a reply to an older lead.
    - **Sent / Reply tracking (`whatsapp`):** Send an outbound WhatsApp message from the Business number and reply from the test phone. Confirm **Last received** updates in **CRM → Channels → WhatsApp tracking**, and check **Unmatched events** if the phone does not uniquely match an open inquiry. Once verified, check **Send event verified** / **Reply event verified** and save.
-
-### 6.5 Optional: WhatsApp Staff Alerts (`CRM_STAFF_ALERT_ACCOUNTS`)
-Staff alert WhatsApp notifications use a **dedicated sender Phone Number ID** (separate from any inbound/CTWA number in `CRM_SOCIAL_CONNECTIONS` or CRM UI) and an approved WhatsApp utility template accepting one body parameter (the CRM link).
-
-Example `CRM_STAFF_ALERT_ACCOUNTS` entry:
-```json
-[
-  {
-    "wid": "<workspace-uuid>",
-    "email": true,
-    "push": true,
-    "whatsapp": {
-      "sender": "<dedicated-sender-phone-number-id>",
-      "version": "v26.0",
-      "token": "<system-user-token>",
-      "template": "crm_staff_alert",
-      "language": "en_US",
-      "templateApproved": true,
-      "deliveryVerified": true,
-      "verifiedStaff": {
-        "<staff-user-uuid>": "+201000000000"
-      }
-    }
-  }
-]
-```
-Staff must also opt in under **CRM → Channels → Staff alerts** (`consent = true`).
 
 ---
 

@@ -31,13 +31,25 @@ async function open(t,{width=1280,clock=false,realtime=false}={}) {
   await page.getByRole('button',{name:'Sign in',exact:true}).click()
   await page.waitForURL('/w/'+workspace)
   if (clock) await page.clock.install()
-  const asked={badge:0,page:0,document:0}
+  const asked={badge:0,page:0,document:0}, waiting=new Set()
   page.on('request',request=>{
     const url=new URL(request.url())
-    if (url.pathname==='/api/notifications') asked.badge++
-    else if (request.headers().rsc && !request.headers()['next-router-prefetch']) asked.page++
-    else if (request.resourceType()==='document') asked.document++
+    const kind=url.pathname==='/api/notifications' ? 'badge' : request.headers().rsc && !request.headers()['next-router-prefetch'] ? 'page'
+      : request.resourceType()==='document' ? 'document' : null
+    if (!kind) return
+    asked[kind]++
+    waiting.add(request)
   })
+  for (const end of ['requestfinished','requestfailed']) page.on(end,request=>waiting.delete(request))
+  // Lets time pass in short steps. Requests and the heartbeats of the connection get their answers in between, as they would in real time.
+  async function later(ms) {
+    for (let left=ms;left>0;left-=15_000) {
+      await page.clock.runFor(Math.min(left,15_000))
+      await pause(20)
+      for (let n=0;n<200 && waiting.size;n++) await pause(10)
+      waiting.clear()
+    }
+  }
   // Holds the answers for the next page until `release` is called.
   let release
   async function hold() {
@@ -47,7 +59,7 @@ async function open(t,{width=1280,clock=false,realtime=false}={}) {
       await route.continue().catch(()=>{})
     })
   }
-  return {page,asked,joins,hold,release:async()=>{ release(); await page.unroute('**/*') },reset:()=>Object.assign(asked,{badge:0,page:0,document:0})}
+  return {page,asked,joins,later,hold,release:async()=>{ release(); await page.unroute('**/*') },reset:()=>Object.assign(asked,{badge:0,page:0,document:0})}
 }
 const away=page=>page.evaluate(()=>{
   let hidden=true
@@ -123,7 +135,7 @@ test('filters keep the page in place, show that they work, and clear again',asyn
 })
 
 test('coming back to a tab loads the page again only after a minute away',async t=>{
-  const {page,asked,joins,reset}=await open(t,{clock:true,realtime:true})
+  const {page,asked,joins,later,reset}=await open(t,{clock:true,realtime:true})
   await page.goto(large+'/notifications')
   await page.getByRole('heading',{level:1}).waitFor()
   for (let n=0;n<20 && !joins.some(join=>join.tables.includes('portal_notification_wakeups'));n++) { await page.clock.runFor(100); await pause(50) }
@@ -136,13 +148,13 @@ test('coming back to a tab loads the page again only after a minute away',async 
   assert.equal(asked.page,0,'three short looks at another tab')
 
   // Something arrives meanwhile: one reload, although the inbox and the portal both notice the return.
-  await page.clock.runFor(61_000)
+  await later(61_000)
   await pause(300)
   reset()
   await away(page)
   for (const join of joins) if (join.tables.includes('portal_notification_wakeups')) join.send('portal_notification_wakeups',{viewer:userId})
   await pause(200)
-  await page.clock.runFor(61_000)
+  await later(61_000)
   assert.equal(asked.page,0,'a hidden tab asks for nothing')
   await back(page)
   await page.clock.runFor(1000)
@@ -151,13 +163,12 @@ test('coming back to a tab loads the page again only after a minute away',async 
 })
 
 for (const [realtime,least,most] of [[true,11,13],[false,55,61]]) test('an idle hour '+(realtime ? 'with' : 'without')+' Realtime asks for the badge '+(realtime ? 'every five minutes' : 'every minute'),async t=>{
-  const {page,asked,reset}=await open(t,{clock:true,realtime})
+  const {page,asked,later,reset}=await open(t,{clock:true,realtime})
   await page.goto(large+'/listening/sources')
   for (let n=0;n<20;n++) { await page.clock.runFor(100); await pause(50) }
   assert.equal(asked.badge,1,'opening a page asks once')
   reset()
-  // Short steps, so that the connection gets an answer to each of its heartbeats.
-  for (let step=0;step<240;step++) { await page.clock.runFor(15_000); await pause(20) }
+  await later(3_600_000)
   assert.ok(asked.badge>=least && asked.badge<=most,String(asked.badge))
 })
 
@@ -179,14 +190,14 @@ test('Collect now answers at once and the run finishes after it',async t=>{
 test('Sources reloads when a run changes, not every five seconds',async t=>{
   await collecting(true)
   t.after(()=>collecting(false))
-  const {page,asked,joins,reset}=await open(t,{clock:true,realtime:true})
+  const {page,asked,joins,later,reset}=await open(t,{clock:true,realtime:true})
   await page.goto(large+'/listening/sources')
   await page.getByText('Collecting signals').first().waitFor()
   const runs=()=>joins.find(join=>join.tables.includes('sync_runs'))
   for (let n=0;n<40 && !runs();n++) { await page.clock.runFor(100); await pause(50) }
   await pause(200)
   reset()
-  await page.clock.runFor(20_000)
+  await later(20_000)
   await pause(200)
   assert.equal(asked.page,0)
   runs().send('sync_runs',{workspace_id:largeWorkspace})
@@ -194,7 +205,7 @@ test('Sources reloads when a run changes, not every five seconds',async t=>{
   await page.clock.runFor(700)
   await pause(300)
   assert.equal(asked.page,1,'a changed run shows at once')
-  await page.clock.runFor(31_000)
+  await later(31_000)
   await pause(300)
   assert.equal(asked.page,2,'without news it still looks every half minute')
 })

@@ -35,7 +35,7 @@ export async function saveJourney(wid: string, token: string, cmd: import('./jou
   const { data, error } = await ctx.db.rpc('crm_command', { wid, token, cmd })
   if (error) return { error:journeyError(error) }
   revalidatePath('/w/' + wid, 'layout')
-  return { id:data?.id }
+  return { id:data?.id, joined:data?.joined }
 }
 
 function journeyError(error:{code:string;message:string}) {
@@ -89,13 +89,6 @@ export async function exportInquiries(wid:string,ids:string[]) {
   const {data,error}=await db.rpc('crm_export_leads',{wid,ids})
   if (error?.code==='PT429') return 'Too many exports. Wait a minute and try again.'
   return error || data?.length!==ids.length ? null : data
-}
-
-export async function reminderCount(wid:string) {
-  const {db}=await requireWorkspace(wid)
-  const {data,error}=await db.rpc('crm_staff_alerts',{wid,cmd:{kind:'read'}})
-  if (error || !data) return null
-  return Object.values(data.active).reduce((sum,n)=>sum+n,0)
 }
 
 export async function changeLeadState(wid:string,id:string,deletedAt:string|null) {

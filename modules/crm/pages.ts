@@ -14,16 +14,13 @@ export const crmViews = {
   crmTargets: { path: 'crm/targets', label: 'Targets', description: 'Set monthly numbers for people and groups, and follow their progress.' },
   crmReports: { path: 'crm/reports', label: 'Sales reports', description: 'Compare inquiries, qualification and wins by period, source, agent or stage.' },
   crmSocial: { path:'crm/social', label:'Social sources', description:'Choose which connected accounts send inquiries to this workspace.' },
-  crmReview: { path:'crm/review', label:'Capture review', description:'Check incoming inquiries before creating leads or sending them for duplicate review.' },
+  crmNeedsReview: { path:'crm/needs-review', label:'Needs review', description:'Everything that waits for a decision, longest wait first.' },
   crmWhatsapp: { path:'crm/whatsapp', label:'WhatsApp tracking', description:'Choose how agents record outcomes while conversations stay on their devices.' },
-  crmAlerts: { path:'crm/alerts', label:'Staff alerts', description:'Choose how to receive reminders and assignment updates.' },
-  crmApprovals: { path: 'crm/approvals', label: 'Needs approval', description: 'Review assignment conflicts, transfers and upcoming commitments.' },
-  crmDuplicates: { path: 'crm/duplicates', label: 'Duplicate review', description: 'Compare incoming records with existing inquiries before linking them.' },
   crmImports: { path: 'crm/imports', label: 'Import leads', description: 'Map a file or read-only connection, check the preview and confirm the import.' },
   crmBatches: { path: 'crm/batches', label: 'Import history', description: 'Reconcile batch totals, fix invalid records and activate follow-ups.' },
-  crmRouting: { path: 'crm/routing', label: 'Lead assignment', description: 'Set routing rules, fallback teams, approval hours and backup managers.' },
+  crmRouting: { path: 'crm/routing', label: 'Lead assignment', description: 'Choose which team gets a new lead, and what happens when nobody calls.' },
   crmSources: { path: 'crm/sources', label: 'Lead sources', description: 'Manage verified website forms and webhook senders for this workspace.' },
-  crmMatching: { path: 'crm/matching', label: 'Duplicate rules', description: 'Choose which inquiries to suggest when reviewing a repeat contact.' },
+  crmMatching: { path: 'crm/matching', label: 'Duplicate rules', description: 'Choose when a repeat inquiry joins an open lead by itself.' },
   crmTeams: { path: 'crm/teams', label: 'Teams', description: 'Group people into teams, and put a team under another one. Managers see every team below theirs.' },
   crmAccess: { path: 'crm/access', label: 'CRM access', description: 'Give each person a CRM role and their teams.' },
   crmRoles: { path: 'crm/roles', label: 'CRM roles', description: 'Choose which records and actions each role can access.' },
@@ -37,8 +34,8 @@ export const crmViews = {
 
 export type CrmPage = keyof typeof crmViews
 export const crmSalesPages = ['crmTeamToday','crmToday','crmLeads','crmCustomers','crmDeals','crmCalendar','crmFollowUps','crmMeetings','crmTargets','crmReports','crmAssistant'] as const
-export const crmIntakePages = ['crmReview','crmApprovals','crmDuplicates','crmImports','crmBatches'] as const
-export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp','crmAlerts'] as const
+export const crmIntakePages = ['crmNeedsReview','crmImports','crmBatches'] as const
+export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
 export const crmSettingsPages = ['crmTeams','crmAccess','crmRoles','crmHistory'] as const
 export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'|'crmTargets'>
@@ -60,11 +57,9 @@ export function pagesFor(viewer: Viewer | null): CrmPage[] {
       case 'crmDeals': return viewer.scope !== 'none' && (can('revenue') || can('edit'))
       case 'crmLeads': return viewer.scope!=='none' || !!viewer.recycle
       case 'crmCustomers': return viewer.scope !== 'none' && can('contacts')
-      case 'crmApprovals': return can('approve') && can('assign') && ['team','workspace'].includes(viewer.scope)
+      case 'crmNeedsReview': return !!viewer.administrator || (can('approve') && can('assign') && ['team','workspace'].includes(viewer.scope))
       case 'crmAutomation': case 'crmRouting': return can('settings')
-      case 'crmAlerts': return true
-      case 'crmReview': case 'crmSocial': case 'crmWhatsapp':
-      case 'crmDuplicates': case 'crmImports': case 'crmBatches': case 'crmSources': case 'crmMatching':
+      case 'crmSocial': case 'crmWhatsapp': case 'crmImports': case 'crmBatches': case 'crmSources': case 'crmMatching':
         return !!viewer.administrator
       case 'crmAssistant': return can('ai')
       case 'crmAiSettings': return can('ai_budget')

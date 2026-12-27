@@ -88,7 +88,7 @@ begin
   end loop;
   -- An inquiry that waits for a decision, and a social form without an interest. Both hold a number and are no lead yet.
   perform pg_temp.ask('admin',format('public.crm_intake(%L,%L)',pg_temp.space('a'),jsonb_build_object('kind','import','source','Sheet','account','S','historical',false,
-    'batch',gen_random_uuid(),'rows',jsonb_build_array(jsonb_build_object('ref','r1','name','Again','phone','+20 101 111 1111','interest','Shop')))));
+    'batch',gen_random_uuid(),'rows',jsonb_build_array(jsonb_build_object('ref','r1','name','Again','phone','+20 101 111 1111')))));
   if not exists(select from private.crm_disputes where workspace_id=pg_temp.space('a') and decision is null) then raise exception 'No duplicate to review'; end if;
   insert into private.crm_channels(workspace_id,channel,account,mode,changed_by) values(pg_temp.space('a'),'fb_form','1','review',pg_temp.person('admin'));
   insert into private.crm_submissions(workspace_id,channel,account,ref,input,reason,state)
@@ -152,7 +152,7 @@ begin
     for c in select format('public.crm_find(%L,%L,''{}'',0)',s.wid,x) from unnest(array['crmLeads','crmToday','crmTeamToday','crmCustomers','crmPipeline','crmCalendar','crmFollowUps','crmMeetings','crmDeals']) x
       union all select format('public.crm_record(%L,%L,%L)',s.wid,l2.id,x) from leads l2,unnest(array['read','search','export','edit','ai','whatsapp','assign','approve','delete','fields_edit','notification','background']) x
       union all select format('public.crm_recycle(%L,%L)',s.wid,x) from unnest(array['{"kind":"active","size":100}','{"kind":"deleted"}']) x
-      union all select format('public.crm_intake(%L,%L)',s.wid,jsonb_build_object('kind','data','page',x)) from unnest(array['summary','crmRouting','crmApprovals','crmDuplicates','crmImports','crmBatches','crmSources','crmMatching']) x
+      union all select format('public.crm_intake(%L,%L)',s.wid,jsonb_build_object('kind','data','page',x)) from unnest(array['summary','crmRouting','crmApprovals','crmDuplicates','crmNeedsReview','crmImports','crmBatches','crmSources','crmMatching']) x
       union all select format('public.crm_social(%L,%L)',s.wid,x) from unnest(array['{"kind":"data"}','{"kind":"review"}']) x
       union all select format(x,s.wid) from unnest(array['public.crm_desk(%L)','public.crm_list_desk(%L,''crmLeads'','''','''',0)','public.crm_wa(%L,''{"kind":"data"}'')','public.crm_settings(%L)','public.crm_ai(%L,''{"kind":"data"}'')',
         'public.crm_automation(%L,''{"kind":"read"}'')','public.crm_staff_alerts(%L,''{"kind":"read"}'')','public.crm_report(%L,''{}'',false)','public.crm_reports(%L)','public.crm_targets(%L,''{"kind":"data"}'')','public.crm_workflow_options(%L)']) x loop
@@ -186,10 +186,12 @@ begin
     or pg_temp.ask('manager',format('public.crm_phone(%L,''lead'',%L)',wid,pg_temp.lead('four')))->>'refused' is distinct from '42501' then raise exception 'Number of a deleted lead'; end if;
   perform pg_temp.ask('admin',format('public.crm_recycle(%L,%L)',wid,jsonb_build_object('kind','restore','id',pg_temp.lead('four'),
     'deletedAt',(select to_jsonb(deleted_at) from public.crm_lead_records where id=pg_temp.lead('four')))));
-  -- The two inquiries that are no lead yet belong to the reviewers, who are the administrators.
+  -- An inquiry that waits for a decision belongs to whoever decides: administrators, and managers who see the lead. A social form is for administrators.
   select id into review from private.crm_disputes where workspace_id=wid and decision is null; select id into form from private.crm_submissions where workspace_id=wid;
   if pg_temp.ask('admin',format('public.crm_phone(%L,''review'',%L)',wid,review))<>'"+20 101 111 1111"' or pg_temp.ask('owner',format('public.crm_phone(%L,''form'',%L)',wid,form))<>'"+201088888888"'
-    or pg_temp.ask('manager',format('public.crm_phone(%L,''review'',%L)',wid,review))->>'refused' is distinct from '42501'
+    or pg_temp.ask('manager',format('public.crm_phone(%L,''review'',%L)',wid,review))<>'"+20 101 111 1111"'
+    or pg_temp.ask('sales',format('public.crm_phone(%L,''review'',%L)',wid,review))->>'refused' is distinct from '42501'
+    or pg_temp.ask('telesales',format('public.crm_phone(%L,''review'',%L)',wid,review))->>'refused' is distinct from '42501'
     or pg_temp.ask('custom',format('public.crm_phone(%L,''form'',%L)',wid,form))->>'refused' is distinct from '42501'
     or pg_temp.ask('other admin',format('public.crm_phone(%L,''review'',%L)',pg_temp.space('b'),review))->>'refused' is distinct from '42501' then raise exception 'Numbers in review'; end if;
   -- The reviewer sees whether both numbers are the same without opening them.

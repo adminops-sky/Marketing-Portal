@@ -74,3 +74,6 @@ details.access.item { display: block; padding: 0; }
 .setup { border: 1px solid var(--line); }
 .setup p { margin: .625rem .875rem; }
 .disclosure[open] > .stack { padding: .875rem; }
+.queue { padding:0; }
+.queue > details + details { border-top:1px solid var(--line); }
+.queue > details > div { padding:1rem .875rem; }

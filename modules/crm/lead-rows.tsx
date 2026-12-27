@@ -88,7 +88,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
   const log=(tab:string)=>()=>open(lead.id,tab)
   const outreach=can.contact && !!phone && !lead.source.startsWith('Demo · ')
   const flags=[incomplete && !lead.closed && 'Missing information',lead.whatsapp_pending_at && !lead.closed && 'WhatsApp outcome missing',
-    lead.pending && label!=='Needs approval' && 'Needs approval'].filter(flag=>typeof flag==='string')
+    lead.pending && label!=='Needs review' && 'Needs review'].filter(flag=>typeof flag==='string')
   return <article className={s.lead} aria-label={name}>
     <div className={s.leadMain}>
       {pickable && <span data-pick><BulkPick id={lead.id}/></span>}

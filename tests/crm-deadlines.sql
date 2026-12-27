@@ -24,6 +24,9 @@ begin
   if (public.crm_record(w,lead,'read')->>'attempt_due')::timestamptz is distinct from '2025-01-07 09:10+00'::timestamptz
     then raise exception 'Working time not applied'; end if;
   perform public.process_crm_deadlines();
+  if exists(select from private.crm_assignment_reviews where workspace_id=w) then raise exception 'The owner has had the lead for a moment only'; end if;
+  update private.crm_lead_owners set started_at='2025-01-06 16:55+00' where workspace_id=w and lead_id=lead;
+  perform public.process_crm_deadlines();
   if not exists(select from private.crm_assignment_reviews where workspace_id=w and previous_owner=rep) then raise exception 'No review'; end if;
   update private.crm_journeys set attempt=now() where workspace_id=w and lead_id=lead;
   if exists(select from private.crm_assignment_reviews where workspace_id=w) then raise exception 'Stale review'; end if;

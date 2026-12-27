@@ -8,13 +8,8 @@ const binding=z.object({
   token:z.string().min(20).optional(),
 })
 export type Binding=z.infer<typeof binding>
-export function staffNumbers() {
-  const staff=z.array(z.object({whatsapp:z.object({sender:z.string()}).optional()})).parse(JSON.parse(process.env.CRM_STAFF_ALERT_ACCOUNTS || '[]'))
-  return staff.flatMap(a=>a.whatsapp?[a.whatsapp.sender]:[])
-}
 export function connections(raw=process.env.CRM_SOCIAL_CONNECTIONS):Binding[] {
   const list=z.array(binding).parse(JSON.parse(raw || '[]'))
-  const staff=staffNumbers()
   const used=new Set<string>()
   function claim(key:string) {
     if (used.has(key)) throw Error('Ambiguous source binding')
@@ -31,7 +26,6 @@ export function connections(raw=process.env.CRM_SOCIAL_CONNECTIONS):Binding[] {
       for (const form of b.forms) claim('meta:'+b.account+':'+form)
     }
     if (b.channel==='whatsapp'||b.channel==='ctwa') {
-      if (staff.includes(b.account)) throw Error('Staff alerts require a dedicated number')
       if (list.some(o=>o.account===b.account && (o.channel==='whatsapp'||o.channel==='ctwa') && o.wid!==b.wid))
         throw Error('Conflicting number bindings')
     }

@@ -26,7 +26,7 @@ export async function crmFixture(name,body,actor) {
   const args = new Map([
     ['crm_recycle',['cmd']],['crm_meta_status',[]],['crm_ai',['cmd']],
     ['crm_export_leads',['ids']],['crm_report',['filter','download']],['crm_targets',['cmd']],['crm_automation',['cmd']],
-    ['crm_social',['cmd']],['crm_wa',['cmd']],['crm_staff_alerts',['cmd']],
+    ['crm_social',['cmd']],['crm_wa',['cmd']],
     ['crm_intake',['cmd']],['crm_context',[]],['crm_settings',[]],['crm_find',['section','filter','page_index']],['crm_saved',['cmd']],['crm_workflow_options',[]],
     ['crm_record',['lead','purpose']],['crm_file',['cmd']],['crm_phone',['kind','record']],['crm_phone_log',['page_index','page_size']],['crm_change_log',['page_index','page_size']],['crm_command',['token','cmd']],['crm_update',['expected','change']],
   ]).get(name)

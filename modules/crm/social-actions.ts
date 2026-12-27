@@ -34,6 +34,6 @@ export async function changeSocial(wid:string,cmd:Record<string,string>) {
     if (status==='failed'||status==='duplicate') return 'Check the connection or required fields and retry.'
     if (status==='off') return 'Enable this source before retrying.'
     return {message:status==='saved'?'Capture rule saved.':status==='dismissed'?'Inquiry dismissed.':
-      status==='disputed'?'Sent to Duplicate review.':status==='review'?'Ready for review.':status==='inserted'?'Lead created.':'Existing submission recognized.'}
+      status==='disputed'?'This may be a repeat inquiry. Decide in Needs review.':status==='review'?'Ready for review.':status==='inserted'?'Lead created.':status==='updated'?'The inquiry joined an open lead.':'Existing submission recognized.'}
   } catch {return 'Could not confirm this change. Refresh before retrying.'}
 }

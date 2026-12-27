@@ -20,6 +20,18 @@ _Avoid_: Platform admin, platform administrator
 One sales interest from one person or business, with its own source, owner and stage. The same person can have several leads.
 _Avoid_: Contact, prospect
 
+**Inquiry**:
+One request from a person, from a form, a file or typed in. The first inquiry about an interest makes a lead.
+_Avoid_: Submission, form lead
+
+**Repeat inquiry**:
+An inquiry with the phone number of a known contact. With the same interest it joins the open lead. With another interest it is a new lead.
+_Avoid_: Duplicate, merge
+
+**Needs review**:
+The page with everything that waits for a decision: assignments, unclear repeat inquiries and social inquiries.
+_Avoid_: Approvals, duplicate review, capture review
+
 **Hidden number**:
 A phone number shown only by its start and last two digits, because the reader does not own the lead. Opening it is logged.
 _Avoid_: Masked phone, private number

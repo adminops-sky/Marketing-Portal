@@ -143,7 +143,12 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (brokenRead && route.startsWith('/rest/v1/') && route.endsWith('/'+brokenRead))
       return json(response,{code:'57014',message:'canceling statement due to statement timeout'},500)
     if (route==='/fixture-dashboard-calls') return json(response,analyticsCalls)
-    if (route==='/fixture-health') return json(response,{ready:true})
+    if (route==='/fixture-health') {
+      // The CRM database replays every migration on first use. A test with short limits must not wait for that.
+      const {crmFixture}=await import('./crm-fixture.mjs')
+      for (const wid of [workspace,groupWorkspace]) await crmFixture('crm_context',{wid},accounts.find(entry=>entry.role==='admin').user.id)
+      return json(response,{ready:true})
+    }
     if (route==='/fixture-collecting') {
       if (request.method==='POST') collecting=(await readBody(request)).collecting
       return json(response,{collected})

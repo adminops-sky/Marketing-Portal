@@ -55,15 +55,24 @@ test('CRM page access follows record scope and permissions even on direct links'
   const agent = {name:'Agent',builtin:true,code:'sales_agent',scope:'assigned',teams:[],permissions:[]} as const
   const crm = pagesFor(agent)
   assert.equal(crm[0],'crmToday')
-  for (const view of ['crmTeamToday','crmRoles','crmAccess','crmCustomers','crmReports','crmPipelines','crmAssistant','crmAiSettings','crmSocial','crmWhatsapp','crmReview'] as const)
+  for (const view of ['crmTeamToday','crmRoles','crmAccess','crmCustomers','crmReports','crmPipelines','crmAssistant','crmAiSettings','crmSocial','crmWhatsapp','crmNeedsReview'] as const)
     assert.equal(canOpenWorkspaceView(view,'member',[],false,crm),false)
   assert.deepEqual(featureSearchResults('CRM roles',{workspace:'a',role:'member',features:[],googleReports:false,crm}),[])
   assert.equal(pagesFor({...agent,scope:'team'})[0],'crmTeamToday')
-  assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['reports']}),['crmReports','crmAlerts'])
-  assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['fields_manage']}),['crmFields','crmAlerts'])
+  assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['reports']}),['crmReports'])
+  assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['fields_manage']}),['crmFields'])
   assert.ok(pagesFor({...agent,permissions:['ai']}).includes('crmAssistant'))
   assert.ok(!pagesFor({...agent,permissions:['ai']}).includes('crmAiSettings'))
   assert.deepEqual(pagesFor(null),[])
+})
+
+test('Needs review is for administrators and for managers who may assign and approve',()=>{
+  const viewer={name:'Manager',builtin:true,code:'sales_manager',scope:'team',teams:['East'],permissions:['assign','approve']} as const
+  assert.ok(pagesFor(viewer).includes('crmNeedsReview'))
+  assert.ok(pagesFor({...viewer,scope:'workspace',administrator:true}).includes('crmNeedsReview'))
+  assert.ok(!pagesFor({...viewer,permissions:['assign']}).includes('crmNeedsReview'))
+  assert.ok(!pagesFor({...viewer,scope:'assigned'}).includes('crmNeedsReview'))
+  assert.ok(!pagesFor(viewer).includes('crmImports'))
 })
 
 test('Deleted leads requires CRM administration or delegated deletion',()=>{
@@ -81,5 +90,5 @@ test('a CRM Admin whose sections are limited loses the pages of those sections',
   assert.ok(!noLeads.includes('crmLeads'))
   for (const page of ['crmTeams','crmAccess','crmRoles','crmHistory','crmPipelines'] as const) assert.ok(noLeads.includes(page),page)
   const leadsOnly=pagesFor({...viewer,permissions:[],recycle:true})
-  assert.deepEqual(leadsOnly,['crmLeads','crmAlerts'])
+  assert.deepEqual(leadsOnly,['crmLeads'])
 })

@@ -132,7 +132,7 @@ function Roles({ data, save }: EditorProps) {
   </>
 }
 
-const openedFrom = { lead: 'Deleted lead', review: 'Duplicate review', form: 'Capture review' }
+const openedFrom = { lead: 'Deleted lead', review: 'Repeat inquiry', form: 'New inquiry' }
 
 function Changes({ wid, data, log, changes }: { wid: string; data: Settings; log?: PhoneLog | null; changes?: ChangeLog['rows'] }) {
   function stamp(at: string) { return new Date(at).toISOString().slice(0,16).replace('T',' ') }

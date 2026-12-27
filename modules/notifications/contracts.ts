@@ -6,7 +6,7 @@ export const notificationAreas = ['account','workspace','task','crm','project','
 
 export type NotificationEvent = {
   id:string; when:string; workspace:string|null; workspaceName:string|null; area:typeof notificationAreas[number]
-  leadId?:string|null; reviewId?:string|null; interest?:string|null
+  leadId?:string|null; interest?:string|null
   taskId?:string|null; eventDay?:string|null; action:string; read:boolean; task:string|null; invited:boolean; personal:boolean; staffView:boolean; report?:string|null; topics?:string[]|null
   actor?:string|null; record?:string|null
 }
@@ -46,15 +46,18 @@ export function notificationMessage(event:NotificationEvent) {
   }
   if (area==='crm' && workspace) {
     const labels:Record<string,string> = {
-      assigned:'A lead was assigned to you', approval:'Lead assignment needs approval',
+      assigned:'A lead was assigned to you', approval:'A lead needs your decision',
       qualification:'Qualification ready for review', approved:'Lead qualification approved',
       returned:'Lead qualification returned', meeting:'New meeting scheduled', followup:'New follow-up scheduled',
       meeting_moved:'A meeting was moved', followup_moved:'A follow-up was moved', transferred:'Your lead moved to another owner',
-      duplicate:'A possible duplicate needs review', capture:'New inquiries need review', target:'Your monthly target was set',
+      duplicate:'A repeat inquiry needs review', capture:'New inquiries need review', target:'Your monthly target was set',
+      repeat:'Your lead sent another inquiry', attempt_due:'Call this lead now, the time limit has passed', contact_due:'This lead has not been reached in time',
+      backup:'A lead still waits for a decision', followup_due:'Follow-up due now', meeting_soon:'A meeting starts in a few minutes',
+      attendance:'Did the meeting take place?', feedback:'Meeting feedback is missing',
     }
     heading=labels[action] ?? 'Lead updated'
-    href='/w/'+workspace+'/crm/'+(action==='approval' ? 'approvals'+(event.reviewId?'#'+event.reviewId:'')
-      : action==='duplicate' ? 'duplicates' : action==='capture' ? 'review' : action==='target' ? 'targets'
+    href='/w/'+workspace+'/crm/'+(action==='approval' || action==='backup' ? 'needs-review'+(event.leadId?'?lead='+event.leadId:'')
+      : action==='duplicate' ? 'needs-review?by=repeats' : action==='capture' ? 'needs-review?by=forms' : action==='target' ? 'targets'
       : 'leads'+(event.leadId?'?lead='+event.leadId:''))
   }
   if (area==='time' && action==='submitted') heading='Time entry ready for review'

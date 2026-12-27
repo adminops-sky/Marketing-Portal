@@ -12,7 +12,7 @@ export function accountRows(wid:string,status:MetaStatus):ChannelBinding[] {
 }
 
 // Use the same uniqueness rules for the settings screen, webhook and retries.
-export function mergeChannels(existing:Binding[],rows:ChannelBinding[],staff:string[]=[]) {
+export function mergeChannels(existing:Binding[],rows:ChannelBinding[]) {
   const list=[...existing]
   const keys=new Set(list.map(b=>b.channel+'/'+b.account))
   for (const row of rows) {
@@ -36,7 +36,6 @@ export function mergeChannels(existing:Binding[],rows:ChannelBinding[],staff:str
         if (igForms.length) add('ig_form',account,igForms)
       }
     } else if (provider==='whatsapp') {
-      if (staff.includes(account)) throw Error('Use a separate staff number')
       add('whatsapp')
       add('ctwa')
     } else add(provider,account,forms)

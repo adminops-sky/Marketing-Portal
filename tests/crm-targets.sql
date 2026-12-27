@@ -65,7 +65,7 @@ begin
   -- A returning contact can be linked and handed to another agent in one step.
   perform set_config('request.jwt.claim.sub',boss::text,true);
   perform public.crm_intake(w,jsonb_build_object('kind','import','source','Form','account','Main','historical',false,'batch',gen_random_uuid(),
-    'rows','[{"ref":"r1","name":"Second","phone":"+201000000002","interest":"Villa"}]'::jsonb));
+    'rows','[{"ref":"r1","name":"Second","phone":"+201000000002"}]'::jsonb));
   r:=public.crm_intake(w,'{"kind":"data","page":"crmDuplicates"}');
   if not r->'staff' @> jsonb_build_array(jsonb_build_object('id',sara)) then raise exception 'Agents to choose from %',r->'staff'; end if;
   r:=r#>'{disputes,0}';

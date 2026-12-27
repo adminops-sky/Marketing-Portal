@@ -42,7 +42,7 @@ export function PipelineBoard({pipeline,rows,user,permissions,pick,open,pending,
             <bdi>{lead.interest}</bdi>
             <small><UserRound size={14} aria-hidden/><bdi>{owner}</bdi>{lead.team && <> · <bdi>{lead.team}</bdi></>}</small>
             {lead.review==='pending' ? <span className={s.attention}>Qualification review</span>
-              : lead.pending ? <span className={s.attention}>Needs approval</span>
+              : lead.pending ? <span className={s.attention}>Needs review</span>
               : dueAt!=null && <small data-overdue={dueAt<now || undefined}>
                 <CalendarClock size={14} aria-hidden/>{dueAt<now?'Overdue · ':''}{label} · {displayTime(dueAt,zone)}
               </small>}
