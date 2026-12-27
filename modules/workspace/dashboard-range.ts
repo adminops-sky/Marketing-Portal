@@ -1,20 +1,22 @@
 import { activityRangeDays, activityRangeLimit, chartPeriod, type PeriodQuery } from './command-center-period.ts'
 
 export const dashboardSections = {
-  'team-totals':['Team totals','Tasks and signals use the selected dates. Team, client and project counts are current.'],
-  'member-progress':['Member progress','Compare task activity across the team or inspect one member.'],
+  'team-totals':['Team totals','Signals use the selected dates. Open tasks, team, client and project counts are current.'],
+  'member-progress':['Member progress','Compare task activity across the team or inspect one member. Due next lists all open tasks.'],
   'task-analytics':['Task analytics','Tasks created and stopped time entries recorded in this range.'],
   'listening-analytics':['Social listening analytics','Signals by collection date. Assigned sources and provider sync reflect current state.'],
-  'team-performance':['Team performance','Assignments by creation date and time by work start. Targets use scheduled weeks.'],
+  'team-performance':['Team performance','Assignments by creation date and time by work start. Overdue and in review are current. Targets use scheduled weeks.'],
   'client-accounts':['Client accounts','Current client assignments, tasks by creation and time by work start.'],
   'assigned-projects':['Assigned projects','Current projects and tasks created in the selected range.'],
   'management-advisor':['Management advisor','Recorded task history and backlog at the selected cutoff.'],
-  'personal-totals':['Your dashboard totals','Dates apply to tasks. Signal and project totals are current.'],
+  'personal-totals':['Your dashboard totals','All totals are current.'],
   'listening-activity':['Listening activity','Signals by collection date.'],
-  'work-queue':['Work queue','Open tasks created during the selected range, earliest due first.'],
+  'work-queue':['Work queue','All open tasks, earliest due first.'],
   'task-review':['Task progress','Tasks by creation date, grouped by current status and recorded ratings.'],
-  'mission-review':['Task progress','Tasks by creation date, grouped by current status and recorded ratings.'],
+  'mission-review':['Task progress','Tasks by creation date, grouped by current status and recorded ratings. Due next lists all open tasks.'],
 } as const
+/** These show how things stand now, so they have no dates to choose. */
+export const currentSections:readonly string[]=['personal-totals','work-queue']
 
 export type DashboardSection = keyof typeof dashboardSections
 export const dashboardGroups:Record<DashboardSection,string>={

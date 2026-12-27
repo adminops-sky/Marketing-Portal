@@ -80,7 +80,7 @@ export function managementEvidence(data: CommandCenterAnalytics): ManagementEvid
   }
   const busiest = data.members.filter(member => member.overdue > 0).sort((a,b) => b.overdue - a.overdue)[0]
   if (busiest) {
-    add(busiest.name, `${busiest.overdue} overdue out of ${busiest.assigned} assigned ${busiest.assigned === 1 ? 'task' : 'tasks'}, ${busiest.finished} finished.`,
+    add(busiest.name, `${busiest.overdue} overdue out of ${busiest.active + busiest.review} open ${busiest.active + busiest.review === 1 ? 'task' : 'tasks'}.`,
       'Check which commitments can move to another teammate before assigning more work.')
   }
   if (tasks?.review) {

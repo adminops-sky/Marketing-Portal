@@ -74,9 +74,10 @@ test('the advisor excludes client, project and listening suggestions',()=>{
   const evidence = managementEvidence({
     accounts:[{people:1}], projects:[{assigned:0}], listening:{signals:10,pending:9},
     tasks:{assigned:4,finished:1,overdue:2},
-    members:[{name:'Employee A',overdue:2,assigned:4,finished:1,seconds:3600,active:3}],
+    members:[{name:'Employee A',overdue:2,assigned:0,finished:0,seconds:3600,active:3,review:1}],
   } as Parameters<typeof managementEvidence>[0])
-  assert.ok(evidence.some(item=>item.subject==='Employee A'))
+  // Overdue work can be older than the selected dates, so it is a share of the open tasks.
+  assert.equal(evidence.find(item=>item.subject==='Employee A')?.measure,'2 overdue out of 4 open tasks.')
   assert.doesNotMatch(JSON.stringify(evidence),/signal|client|project|account/i)
 })
 

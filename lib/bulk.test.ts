@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createClient } from '@supabase/supabase-js'
 import { eachRecord } from './bulk.ts'
 
 const row=(n:number)=>({id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,name:'Record '+n})
@@ -7,7 +8,7 @@ const row=(n:number)=>({id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')
 test('one refused record does not stop the others',async()=>{
   const changed:string[]=[]
   const result=await eachRecord([row(1),row(2),row(3),row(3)],async({id,name})=>{
-    if (name==='Record 2') return '23503'
+    if (name==='Record 2') return {code:'23503'}
     changed.push(id)
   },{'23503':'It still has tasks.'})
   assert.deepEqual(changed,[row(1).id,row(3).id])
@@ -16,16 +17,31 @@ test('one refused record does not stop the others',async()=>{
 
 test('the change limit leaves the rest selected and untouched',async()=>{
   let calls=0
-  const result=await eachRecord([1,2,3,4].map(row),async()=>++calls===2 ? 'PT429' : undefined)
+  const result=await eachRecord([1,2,3,4].map(row),async()=>++calls===2 ? {code:'PT429'} : null)
   assert.equal(calls,2)
   assert.deepEqual(result.failed,[2,3,4].map(n=>row(n).id))
   assert.match(result.error!,/Wait a minute/)
 })
 
 test('a selection is one page of real record ids',async()=>{
-  const change=async()=>undefined
+  const change=async()=>null
   await assert.rejects(eachRecord([],change))
   await assert.rejects(eachRecord([{id:'1 or true',name:''}],change))
   await assert.rejects(eachRecord(Array.from({length:101},(_,n)=>row(n)),change))
   assert.deepEqual(await eachRecord([{id:'42',name:'Log entry'}],change),{failed:[],error:undefined})
+})
+
+for (const [name,answer] of Object.entries({
+  'a lost connection':()=>{ throw new TypeError('fetch failed') },
+  'the time limit':()=>{ throw new DOMException('The operation was aborted due to timeout','TimeoutError') },
+  'a gateway page':()=>new Response('<html>Bad gateway</html>',{status:502}),
+  'an empty gateway answer':()=>new Response('',{status:504}),
+} satisfies Record<string,()=>Response>)) test(name+' is never reported as saved, and the rest is left alone',async()=>{
+  let calls=0
+  const db=createClient('http://portal.test','key',{global:{fetch:async()=>++calls===2 ? answer() : new Response(null,{status:204})}})
+  const result=await eachRecord([1,2,3].map(row),async({id})=>(await db.rpc('change',{id})).error)
+  assert.equal(calls,2)
+  assert.deepEqual(result.failed,[2,3].map(n=>row(n).id))
+  assert.equal(result.unconfirmed,true)
+  assert.match(result.error!,/Refresh the list/)
 })

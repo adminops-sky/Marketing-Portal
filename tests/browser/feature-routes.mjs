@@ -189,8 +189,8 @@ test('dashboard stays inside the viewport during chart resize and in forced colo
     await area.getByRole('group',{name:label+' task progress'}).locator('.recharts-surface').waitFor()
     await area.getByRole('cell',{name:'3 / 4',exact:true}).waitFor()
   }
-  await page.getByRole('region',{name:'Team totals',exact:true}).getByRole('link',{name:/Open tasks/}).first().press('Enter')
-  await page.locator('#dashboard-task-analytics:focus-within').waitFor()
+  await page.getByRole('region',{name:'Team totals',exact:true}).getByRole('link',{name:/Team members/}).press('Enter')
+  await page.locator('#dashboard-team-performance:focus-within').waitFor()
   await page.locator('[data-slot=chart] .recharts-surface').first().waitFor()
   await page.evaluate(()=>document.fonts.ready)
   await page.emulateMedia({forcedColors:'active'})
@@ -810,6 +810,20 @@ for (const role of roleCases.filter(value=>!['pending','disabled'].includes(valu
 test('personal overview can revisit different sections',async t=>{
   const page=await signIn(t,email)
   await checkOverviewSections(page,['listening-activity','personal-totals'])
+})
+
+test('overdue work and reviews are current, and only signals follow the dates',async t=>{
+  const page=await signIn(t,platformEmail)
+  const tasks='/w/'+workspace+'/operations/tasks'
+  assert.equal(await page.getByRole('link',{name:'2 tasks overdue'}).getAttribute('href'),'#dashboard-member-progress')
+  assert.equal(await page.getByRole('link',{name:'1 waiting for review'}).getAttribute('href'),tasks+'?layout=board')
+  const open=page.locator('#dashboard-team-totals').getByRole('link',{name:/^Open tasks/})
+  assert.equal(await open.getAttribute('href'),tasks)
+  assert.match(await open.innerText(),/3[\s\S]*1 in review · 2 overdue/)
+  const own=await signIn(t,email)
+  await own.locator('#dashboard-personal-totals').waitFor()
+  assert.equal(await own.locator('#dashboard-personal-totals').getByRole('button',{name:'Apply'}).count(),0)
+  assert.equal(await own.locator('#dashboard-listening-activity').getByRole('button',{name:'Apply'}).count(),1)
 })
 
 test('full management overview visits every section and revisits selections',async t=>{

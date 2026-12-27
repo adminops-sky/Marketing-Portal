@@ -29,13 +29,17 @@ create temporary table personal_windows on commit drop as
     count(t.id) filter(where t.status in ('backlog','todo','doing','changes')) active,
     count(t.id) filter(where t.status='review') review,
     count(t.id) filter(where t.status in ('approved','done')) finished,
-    (array_agg(t.id order by t.due_on nulls last,t.created_at desc,t.id)
-      filter(where t.status not in ('approved','done')))[1:5] queue
+    now_open.*
   from demo.people p cross join unnest(array[7,30,90]) days
   left join public.tasks t on t.workspace_id=demo.ident('ws',p.w) and t.assignee=p.user_id
     and t.created_at>=current_date-days+1 and t.created_at<=statement_timestamp() and t.status<>'cancelled'
+  -- What is open now does not depend on the dates.
+  cross join lateral (select count(*) open,count(*) filter(where o.status='review') waiting,
+      count(*) filter(where o.due_on<current_date) overdue,(array_agg(o.id order by o.due_on nulls last,o.created_at desc,o.id))[1:5] queue
+    from public.tasks o where o.workspace_id=demo.ident('ws',p.w) and o.assignee=p.user_id
+      and o.status not in ('approved','done','cancelled')) now_open
   where p.n in (8,9,12)
-  group by p.w,p.n,p.user_id,days;
+  group by p.w,p.n,p.user_id,days,now_open.open,now_open.waiting,now_open.overdue,now_open.queue;
 grant select on personal_windows to authenticated;
 set local role authenticated;
 do $$
@@ -50,6 +54,9 @@ begin
     if (doc#>>'{review,active}')::int is distinct from r.active
       or (doc#>>'{review,in_review}')::int is distinct from r.review
       or (doc#>>'{review,finished}')::int is distinct from r.finished
+      or (doc#>>'{review,open}')::int is distinct from r.open
+      or (doc#>>'{review,waiting}')::int is distinct from r.waiting
+      or (doc#>>'{review,overdue}')::int is distinct from r.overdue
       or jsonb_array_length(doc->'trend') is distinct from r.days or ids is distinct from r.queue
       then raise exception 'Personal scope mismatch in workspace %, staff %, days %',r.w,r.n,r.days; end if;
   end loop;

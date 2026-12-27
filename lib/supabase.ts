@@ -95,6 +95,8 @@ export const authenticated = cache(async (invite?: string, authorizationId?: str
   const { approval } = session
   const continuation = authContinuation(invite,authorizationId)
   if (approval === 'missing') redirect(authPagePath('/login',continuation,'session-ended'))
+  // A database problem says nothing about the account. The error screen keeps the address and can try again.
+  if (approval === 'unavailable') throw new Error('Account status unavailable')
   if (approval !== 'approved') redirect(authPagePath('/pending-approval',continuation))
   return session
 })

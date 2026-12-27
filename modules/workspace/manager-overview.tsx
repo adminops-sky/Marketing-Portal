@@ -78,15 +78,13 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     case 'team-totals': {
       const showTeam=tasks || ctx.features.includes('team') || ctx.features.includes('staff')
       const metrics=[
-        ...(tasks ? [{title:'Open tasks',value:tasks.active+tasks.review,note:tasks.review+' in review · '+tasks.overdue+' overdue',icon:ClipboardList,id:'task-analytics'}] : []),
-        ...(showTeam ? [{title:'Team members',value:members.length,note:'In your reporting scope',icon:Users,id:'team-performance'}] : []),
-        ...(accounts ? [{title:'Client accounts',value:accounts.length,note:accounts.filter(account=>account.seconds || account.assigned).length+' with activity',icon:BriefcaseBusiness,id:'client-accounts'}] : []),
-        ...(projects ? [{title:'Projects',value:projects.length,note:projects.filter(project=>project.assigned).length+' with tasks',icon:FolderKanban,id:'assigned-projects'}] : []),
-        ...(listening ? [{title:'Signals',value:listening.signals,note:period.label,icon:AudioLines,id:'listening-analytics'}] : []),
+        ...(tasks ? [{title:'Open tasks',value:tasks.active+tasks.review,note:tasks.review+' in review · '+tasks.overdue+' overdue',icon:ClipboardList,href:workspaceViewPath(wid,'tasks')}] : []),
+        ...(showTeam ? [{title:'Team members',value:members.length,note:'In your reporting scope',icon:Users,href:'#dashboard-team-performance'}] : []),
+        ...(accounts ? [{title:'Client accounts',value:accounts.length,note:accounts.filter(account=>account.seconds || account.assigned).length+' with activity',icon:BriefcaseBusiness,href:'#dashboard-client-accounts'}] : []),
+        ...(projects ? [{title:'Projects',value:projects.length,note:projects.filter(project=>project.assigned).length+' with tasks',icon:FolderKanban,href:'#dashboard-assigned-projects'}] : []),
+        ...(listening ? [{title:'Signals',value:listening.signals,note:period.label,icon:AudioLines,href:'#dashboard-listening-analytics'}] : []),
       ]
-      return <DashboardTotals label="Team totals" metrics={metrics.map(metric=>({
-        ...metric,href:'#dashboard-'+metric.id,
-      }))}/>
+      return <DashboardTotals label="Team totals" metrics={metrics}/>
     }
     case 'member-progress':
       return <div className={styles.activity}>

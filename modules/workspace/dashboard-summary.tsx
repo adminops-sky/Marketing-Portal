@@ -30,12 +30,15 @@ export async function AttentionLine({counts,period}:{counts:Promise<Attention|nu
   const items=[
     {total:found.overdue,label:found.overdue===1 ? 'task overdue' : 'tasks overdue',href:found.href,late:true},
     {total:found.review,label:'waiting for review',href:found.reviewHref,late:false},
-    {total:found.signals,label:found.signals===1 ? 'signal to classify' : 'signals to classify',href:'#dashboard-listening-analytics',late:false},
+    {total:found.signals,label:(found.signals===1 ? 'signal' : 'signals')+' to classify in '+period,href:'#dashboard-listening-analytics',late:false},
   ].filter(item=>item.total)
   return <p className={styles.attention}>
-    {items.map(item=><a key={item.label} href={item.href} data-late={item.late || undefined}>
-      <strong>{item.total?.toLocaleString('en')}</strong> {item.label}</a>)}
-    <span>{items.length ? 'in '+period : 'Nothing is overdue or waiting for review in '+period+'.'}</span>
+    {items.map(({total,label,href,late})=>{
+      const content=<><strong>{total?.toLocaleString('en')}</strong> {label}</>
+      return href.startsWith('#') ? <a key={label} href={href} data-late={late || undefined}>{content}</a>
+        : <Link key={label} prefetch={false} href={href}>{content}</Link>
+    })}
+    {!items.length && <span>Nothing is overdue or waiting for review.</span>}
   </p>
 }
 
@@ -47,7 +50,7 @@ export function DueTasks({tasks,today,href,title,overdue}:{
   tasks:QueueTask[];overdue?:number;today:string;href:string;title:string
 }) {
   const all=<Link prefetch={false} href={href}>View all tasks <ArrowUpRight size={16} aria-hidden="true"/></Link>
-  const list=!tasks.length ? <p>No open assignments match this date range.</p> :
+  const list=!tasks.length ? <p>No open tasks.</p> :
       <ol>{tasks.map(task=>{
         const late=task.due && task.due<today
         return <li key={task.id}>

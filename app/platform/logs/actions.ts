@@ -50,7 +50,7 @@ export async function changeUserLogs(removed:boolean, rows:BulkRow[]) {
   const [{db},role] = await Promise.all([authenticated(),platformNavigationRole()])
   if (!role) notFound()
   const result = await eachRecord(rows,async ({id})=>
-    (await db.rpc('set_platform_user_log_visibility',{target_event:Number(id),next_removed:removed})).error?.code)
+    (await db.rpc('set_platform_user_log_visibility',{target_event:Number(id),next_removed:removed})).error)
   revalidatePath('/platform/logs')
   return result
 }

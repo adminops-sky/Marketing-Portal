@@ -238,6 +238,8 @@ try {
       for(const id of ids){
         const slot=page.locator('[data-dashboard-section="'+id+'"]')
         const preset=slot.getByRole('combobox',{name:/ preset$/})
+        // Sections that only show how things stand now have no dates.
+        if(['personal-totals','work-queue'].includes(id)){assert.equal(await preset.count(),0);continue}
         const start=performance.now()
         await preset.click()
         await page.getByRole('option',{name:'Last 7 days',exact:true}).click()
@@ -249,7 +251,7 @@ try {
         console.log(actor,id,Math.round(performance.now()-start))
       }
       await page.reload()
-      assert.equal(await sections.getByRole('button',{name:'Reset',exact:true}).count(),count)
+      assert.equal(await sections.getByRole('button',{name:'Reset',exact:true}).count(),selected.length)
       await page.setViewportSize({width:320,height:760})
       const first=sections.first()
       if(actor==='team1.1'){

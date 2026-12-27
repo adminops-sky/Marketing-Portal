@@ -63,12 +63,13 @@ const hiddenLogs=new Set()
 const approvedEntries = new Set()
 const analyticsCalls=[]
 let analyticsFault
+let brokenRead
 let groupRetryAvailable = true
 const legacyInvite='c'.repeat(64)
 let syntheticInviteRecipient
 let unfinishedInviteAccount = { invitation_id:'c7700000-0000-4000-8000-000000000001',member_id:'c7700000-0000-4000-8000-000000000002',
   workspace_id:workspace,workspace_name:'Search fixture workspace',email:'unfinished-setup@fixture.test',created_at:new Date().toISOString() }
-const workload={assigned:1,active:1,review:0,finished:0,overdue:0,rating:null,rated:0}
+const workload={assigned:1,active:2,review:1,finished:0,overdue:2,rating:null,rated:0}
 const day=new Date().toISOString().slice(0,10)
 const records=Array.from({length:110},(_,index)=>({
   event_id:110-index,happened_at:day+'T10:00:00Z',event_code:index%2 ? 'signed_in' : 'staff_removed',
@@ -133,6 +134,12 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       analyticsFault=url.searchParams.get('kind')
       return response.writeHead(204).end()
     }
+    if (route==='/fixture-broken-read' && request.method==='POST') {
+      brokenRead=url.searchParams.get('name')
+      return response.writeHead(204).end()
+    }
+    if (brokenRead && route.startsWith('/rest/v1/') && route.endsWith('/'+brokenRead))
+      return json(response,{code:'57014',message:'canceling statement due to statement timeout'},500)
     if (route==='/fixture-dashboard-calls') return json(response,analyticsCalls)
     if (route==='/fixture-health') return json(response,{ready:true})
     if (route==='/fixture-social-worker') return json(response,socialWorker)

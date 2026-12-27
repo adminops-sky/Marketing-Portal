@@ -10,7 +10,7 @@ import { database } from '@/lib/supabase'
 import { requireWorkspaceFeature } from './session'
 import { workspaceViewPath } from './navigation'
 import { readOnlyRoles } from './contracts'
-import type { BulkResult, BulkRow } from '@/lib/bulk'
+import { notConfirmed, type BulkResult, type BulkRow } from '@/lib/bulk'
 
 const entryInput = z.object({
   task: z.preprocess(value => value || null, z.uuid().nullable()),
@@ -93,6 +93,10 @@ export async function approveTimeEntries(wid:string, rows:BulkRow[], stars:strin
     const entries = picked.slice(from,from+25)
     const result = await db.rpc('approve_time_entries',{wid,entries,stars:rating})
     if (!result.error) continue
+    if (!result.error.code) {
+      revalidatePath('/w/'+wid,'layout')
+      return {failed:[...failed,...picked.slice(from)],...notConfirmed}
+    }
     failed.push(...entries)
     error ??= result.error.code==='PT429' ? 'Too many updates. Try again in a minute.'
       : result.error.code==='42501' ? 'Choose only pending entries that you can review.'

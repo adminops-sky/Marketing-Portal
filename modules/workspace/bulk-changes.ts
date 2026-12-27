@@ -82,7 +82,7 @@ export async function changeRecords(wid:string,kind:keyof typeof changes,rows:Bu
   const {db,role,listeningWrite}=await requireWorkspaceFeature(wid,feature,level)
   if ((allowed && !allowed(role)) || (feature==='listening' && !listeningWrite)) notFound()
   const choice=input ? input.parse(value) : ''
-  const result=await eachRecord(rows,async row=>(await run(db,wid,row,choice)).error?.code,why)
+  const result=await eachRecord(rows,async row=>(await run(db,wid,row,choice)).error,why)
   if (kind==='removeStaff') revalidatePath('/platform/users')
   revalidatePath('/w/'+wid,'layout')
   return result

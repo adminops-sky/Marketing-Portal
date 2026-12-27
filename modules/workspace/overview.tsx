@@ -30,11 +30,12 @@ export function Overview({ctx,query={}}:{ctx:Context;query?:PeriodQuery}) {
     return pending
   }
   const tasks=ctx.features.includes('tasks')
+  const board=workspaceViewPath(ctx.workspace.id,'tasks')+'?layout=board'
   const {period}=initialSectionPeriod('task-review',query)
   return <>
     <OverviewHeading ctx={ctx} sections={sections} attention={tasks && <AttentionLine period={period.label}
       counts={load(period).then(({data})=>data?.review ? {
-        overdue:data.review.overdue ?? 0,review:data.review.in_review,href:'#dashboard-work-queue',reviewHref:'#dashboard-task-review',
+        overdue:data.review.overdue ?? 0,review:data.review.waiting ?? data.review.in_review,href:'#dashboard-work-queue',reviewHref:board,
       } : null)}/>}/>
     <div className={styles.dashboard}>{sections.map(section=><DashboardRangeRegion key={section} ctx={ctx} section={section} query={query} render={period=>{
       return <PersonalSection ctx={ctx} section={section} period={period}
@@ -58,7 +59,7 @@ function ManagerOverview({ctx,query}:{ctx:Context;query:PeriodQuery}) {
     <OverviewHeading ctx={ctx} sections={sections} management attention={<AttentionLine period={period.label}
       counts={load(period).then(data=>data && (data.tasks || data.listening) ? {
         overdue:data.tasks?.overdue,review:data.tasks?.review,signals:data.listening?.pending,
-        href:'#dashboard-member-progress',reviewHref:'#dashboard-task-analytics',
+        href:'#dashboard-member-progress',reviewHref:workspaceViewPath(ctx.workspace.id,'tasks')+'?layout=board',
       } : null)}/>}/>
     <div className={styles.dashboard}>
       {Object.entries(reports).map(([group,items])=><section key={group} aria-label={group}

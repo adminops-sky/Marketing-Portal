@@ -105,7 +105,7 @@ export async function deleteAssets(workspace: string, rows: BulkRow[]) {
     const {data,error} = await db.rpc('remove_workspace_asset',{wid:workspace,asset:id,expected_revision:z.uuid().parse(version)})
     // A file that storage could not remove yet stays on the cleanup list and goes with the next deletion.
     if (data) await removeObsoleteObjects(workspace,data)
-    return error?.code ?? (data ? undefined : 'P0002')
+    return error ?? (data ? null : {code:'P0002'})
   },{'40001':'It was replaced since you opened this page. Refresh the list and review it first.'})
   revalidatePath(assetPath(workspace))
   return result

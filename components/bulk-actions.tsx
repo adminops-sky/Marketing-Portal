@@ -48,7 +48,7 @@ export function BulkRows({noun,rows,children}:{noun:string;rows:BulkRow[];childr
     const saved=rows.filter(row=>!result.failed.includes(row.id))
     if (saved.length) toast.success(countOf(saved.length,noun)+' '+done+'.')
     pick(saved.map(row=>row.id),false)
-    if (result.failed.length) setError(countOf(result.failed.length,noun)+' not changed. '+(result.error ?? ''))
+    if (result.failed.length) setError(countOf(result.failed.length,noun)+(result.unconfirmed ? ' not confirmed. ' : ' not changed. ')+(result.error ?? ''))
     else close?.()
   })
   return <Context value={{noun,rows,selected,pick,pending,error,change}}>{children}</Context>

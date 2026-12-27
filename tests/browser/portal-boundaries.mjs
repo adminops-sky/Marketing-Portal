@@ -10,6 +10,7 @@ const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname))
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright')
 const output=process.env.PORTAL_TEST_SCREENSHOTS
+const breakRead=(name='')=>fetch('http://127.0.0.1:'+(process.env.PORTAL_FIXTURE_PORT ?? 54328)+'/fixture-broken-read?name='+name,{method:'POST'})
 
 async function signedIn(t,account=platformEmail) {
   const browser=await chromium.launch({channel:'chromium'})
@@ -32,6 +33,32 @@ for (const wid of [legacyWorkspace,missingLevelWorkspace]) {
     assert.equal(await page.getByText('Launch project').count(),0)
   })
 }
+
+test('a failed read keeps the menu, and Try again asks the database again',async t=>{
+  const page=await signedIn(t)
+  t.after(()=>breakRead())
+  await breakRead('signals')
+  await page.goto('/w/'+workspace+'/listening/signals')
+  await page.getByRole('heading',{name:'This page couldn’t load'}).waitFor({timeout:20_000})
+  await page.getByRole('navigation',{name:'Workspace navigation'}).waitFor()
+  if (output) await page.screenshot({path:resolve(output,'failed-read.png')})
+  await breakRead()
+  await page.getByRole('button',{name:'Try again'}).click()
+  await page.getByRole('heading',{name:'Signals',exact:true}).waitFor()
+})
+
+test('database trouble during the account check keeps the person on their page',async t=>{
+  const page=await signedIn(t)
+  t.after(()=>breakRead())
+  await breakRead('my_account_approval')
+  const address='/w/'+workspace+'/operations/projects?q=launch'
+  await page.goto(address)
+  await page.getByRole('heading',{name:'This page couldn’t load'}).waitFor({timeout:20_000})
+  assert.equal(new URL(page.url()).pathname+new URL(page.url()).search,address)
+  await breakRead()
+  await page.getByRole('button',{name:'Try again'}).click()
+  await page.getByRole('heading',{name:'Projects',exact:true}).waitFor()
+})
 
 test('member cannot open staff and admin retains platform identity on topic settings',async t=>{
   const member=await signedIn(t,email)

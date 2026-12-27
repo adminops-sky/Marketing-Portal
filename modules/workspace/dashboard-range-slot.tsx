@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { changeDashboardRange } from './dashboard-section-action'
-import { dashboardPresets, dashboardSections, sectionLimit, setSectionRange, type DashboardPeriod, type DashboardSection } from './dashboard-range'
+import { currentSections, dashboardPresets, dashboardSections, sectionLimit, setSectionRange, type DashboardPeriod, type DashboardSection } from './dashboard-range'
 import { activityRangeDays, reportingDays } from './command-center-period'
 
 const presetOptions=Object.entries(dashboardPresets).map(([value,label])=>({value,label}))
@@ -18,6 +18,7 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
   const heading=useId()
   const hint=useId()
   const [title,basis]=dashboardSections[section]
+  const dated=!currentSections.includes(section)
   const [override,setApplied]=useState<{initial:ReactNode;selection:string;period:DashboardPeriod;content:ReactNode}>()
   const applied=override && override.initial===children ? override : {selection,period,content:children}
   const [preset,setPreset]=useState(selection.startsWith('custom:') ? 'custom' : selection)
@@ -70,10 +71,10 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
   const changed=(preset==='custom' ? 'custom:'+from+':'+to : preset)!==applied.selection
   const titleRow=<h2 aria-labelledby={heading} className="flex flex-wrap items-center gap-x-3 gap-y-1">
     <span id={heading} className="text-base font-semibold">{title}</span>
-    <span className={styles.rangeDates} aria-live="polite">
+    {dated && <span className={styles.rangeDates} aria-live="polite">
       <CalendarDays size={15} aria-hidden="true"/>
       {applied.period.label} · Cairo
-    </span>
+    </span>}
   </h2>
   return <section id={'dashboard-'+section} tabIndex={-1} aria-labelledby={heading}
     className={styles.rangeSection} data-dashboard-section={section}>
@@ -82,7 +83,7 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
         {titleRow}
         <p id={hint} className="text-xs text-muted-foreground">{basis}</p>
       </div>
-      <form onSubmit={submit} aria-label={title+' dates'} className={styles.rangeForm}>
+      {dated && <form onSubmit={submit} aria-label={title+' dates'} className={styles.rangeForm}>
         <FormSelect label={title+' preset'} hideLabel aria-describedby={hint} value={preset} disabled={pending}
           options={presetOptions} onValueChange={selectPreset}/>
         {preset==='custom' && <div className={styles.rangeFields}>
@@ -96,7 +97,7 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
           {active && <Button type="button" variant="ghost" className="min-h-9" disabled={pending}
             onClick={()=>{setPreset('default');change('default')}}>Reset</Button>}
         </div>
-      </form>
+      </form>}
       {invalid && <p role="status" className={styles.rangeMessage}>{!from || !to?'Choose both dates.':from>to?
         'The end date must be on or after the start date.':to>applied.period.today?'Choose today or an earlier date.':'Choose up to '+sectionLimit(section)+' days.'}</p>}
       {error && <p role="alert" className={styles.rangeMessage}>{error}</p>}

@@ -53,7 +53,7 @@ export async function saveJourneys(wid:string, cmd:import('./journey').Command, 
   const result=await eachRecord(rows,async({id})=>{
     const {error}=await db.rpc('crm_command',{wid,token:crypto.randomUUID(),cmd:{...cmd,id}})
     if (error) why[error.code] ??= journeyError(error)
-    return error?.code
+    return error
   },why)
   revalidatePath('/w/' + wid, 'layout')
   return result
@@ -105,7 +105,7 @@ export async function changeLeadStates(wid:string,restore:boolean,rows:BulkRow[]
   if (!viewer || !canRecycle(viewer)) notFound()
   const result=await eachRecord(rows,async({id,version})=>{
     const {data,error}=await ctx.db.rpc('crm_recycle',{wid,cmd:restore ? {kind:'restore',id,deletedAt:version ?? ''} : {kind:'delete',id}})
-    return error?.code ?? (data && 'id' in data && data.id===id ? undefined : 'P0002')
+    return error ?? (data && 'id' in data && data.id===id ? null : {code:'P0002'})
   },{PT409:'It changed since you opened this page. Refresh the list first.'})
   revalidatePath('/w/'+wid,'layout')
   return result

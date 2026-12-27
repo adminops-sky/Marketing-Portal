@@ -19,8 +19,8 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
   const term = query.trim().toLocaleLowerCase()
   const visible = term ? members.filter(member => [member.name, member.jobTitle, member.role].some(value => value?.toLocaleLowerCase().includes(term))) : members
 
-  // People with nothing recorded stay visible, but in one short list below the results.
-  const quiet = visible.filter(member => !member.assigned && !member.seconds)
+  // People with nothing recorded or waiting stay visible, but in one short list below the results.
+  const quiet = visible.filter(member => !member.assigned && !member.seconds && !member.overdue && !member.review)
   const active = visible.filter(member => !quiet.includes(member)).sort((a,b) => b.assigned-a.assigned || b.seconds-a.seconds)
 
   return <section id="team-performance" className="panel" aria-label="Member results">
