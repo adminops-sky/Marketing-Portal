@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { Person } from './person'
 import { DashboardLink } from './dashboard-navigation'
 import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -41,8 +42,8 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
         return <li key={member.id} className="grid items-start gap-3 px-4 py-3 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-5 sm:px-5">
           <div className="min-w-0">
             {member.profile ? <Link prefetch={false} className="name-link inline-flex min-h-10 items-center wrap-anywhere"
-              href={member.profile}><bdi>{member.name}</bdi></Link>
-              : <strong className="inline-flex min-h-10 items-center font-semibold wrap-anywhere"><bdi>{member.name}</bdi></strong>}
+              href={member.profile}><Person id={member.id} name={member.name}/></Link>
+              : <strong className="inline-flex min-h-10 items-center font-semibold wrap-anywhere"><Person id={member.id} name={member.name}/></strong>}
             <p className="text-xs text-muted-foreground wrap-anywhere">{[...new Set([member.jobTitle,member.role,member.department])].filter(Boolean).join(' · ')}</p>
           </div>
           {(showTasks || showTime) && <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
@@ -74,7 +75,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
       <h3 className="text-sm font-semibold">Nothing recorded in {period}</h3>
       <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-4" aria-label="Members with nothing recorded">
         {quiet.map(member => <li key={member.id} className="min-w-0 py-1.5 text-sm wrap-anywhere">
-          {member.profile ? <Link prefetch={false} className="name-link" href={member.profile}><bdi>{member.name}</bdi></Link> : <strong className="font-semibold"><bdi>{member.name}</bdi></strong>}
+          {member.profile ? <Link prefetch={false} className="name-link" href={member.profile}><Person id={member.id} name={member.name}/></Link> : <strong className="font-semibold"><Person id={member.id} name={member.name}/></strong>}
           <small className="block text-xs text-muted-foreground">{member.jobTitle || member.role}</small>
         </li>)}
       </ul>

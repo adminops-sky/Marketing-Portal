@@ -1,5 +1,6 @@
 'use client'
 
+import { groupBy } from '@/lib/group-by'
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { DayButton } from 'react-day-picker'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -59,7 +60,7 @@ export function Calendar({items,zone,open,today,month:shown,go}:Props & {today:s
   const inMonth = items.filter(item=>item.day.startsWith(shown))
   const late = inMonth.filter(item=>item.late).length
   const visible = all ? inMonth : items.filter(item=>item.day===selected)
-  const byDay = Map.groupBy(items,item=>item.day)
+  const byDay = groupBy(items,item=>item.day)
   const clock = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:zone})
   const shift = (months:number)=>{
     const [y,m]=shown.split('-').map(Number)

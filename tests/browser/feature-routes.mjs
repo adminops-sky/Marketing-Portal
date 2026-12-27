@@ -1124,6 +1124,9 @@ test('CRM Phase 07 reviews all tools without live providers or automatic actions
   await page.goto(base+'/crm/assistant')
   await page.getByText(/assistant is off for this workspace/).waitFor()
   await page.goto(base+'/crm/ai-settings')
+  // Without a key in Integrations the AI provider cannot be chosen, and the page says who can add one.
+  await page.getByText('No provider is set up. Ask a workspace admin to save an API key in Integrations.').waitFor()
+  assert.equal(await page.locator('option[value=openai]').evaluate(option=>option.disabled),true)
   await page.getByLabel('Processing').selectOption('local')
   await button('Save AI settings').click()
   await page.getByText('Saved.',{exact:true}).waitFor()
@@ -1514,6 +1517,15 @@ test('CRM workspace social settings and WhatsApp handoff stay inside the active 
   await button('Save tracking settings').click()
   await page.getByText('Saved.',{exact:true}).waitFor()
   await page.goto(base+'/crm/leads')
+  // A failed attempt is explained under its own row, and trying again clears the message.
+  const row=page.getByRole('article',{name:'Example WhatsApp'})
+  const failed=row.getByRole('alert').filter({hasText:'WhatsApp did not open.'})
+  await page.route('**/crm/leads',route=>route.request().method()==='POST' ? route.abort() : route.continue())
+  await row.getByRole('button',{name:'Open WhatsApp with Example WhatsApp'}).click()
+  await failed.waitFor()
+  const [message,frame]=[await failed.boundingBox(),await row.boundingBox()]
+  assert.ok(message.width>frame.width-40 && message.y+message.height<=frame.y+frame.height,'the message fills one line of its row')
+  await page.unroute('**/crm/leads')
   await page.getByText('Example WhatsApp',{exact:true}).first().click()
   await panel.getByRole('group',{name:'Kind of activity'}).getByRole('button',{name:'WhatsApp'}).click()
   await choose(panel,'Result','Message sent')
@@ -1887,7 +1899,7 @@ test('CRM hides the number of a lead that is not yours until you open it, and ke
   const page=await signIn(t,'admin@roles.test')
   const button=name=>page.getByRole('button',{name,exact:true})
   const crm='/w/'+groupWorkspace+'/crm/'
-  const show=name=>button('Show the phone number of '+name)
+  const show=name=>page.getByRole('button',{name:'Show the phone number of '+name})
   async function bring(csv) {
     await page.goto(crm+'imports')
     await page.getByLabel('Source system').fill('Website')

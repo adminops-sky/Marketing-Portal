@@ -52,7 +52,8 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
   period:string
   upcoming:ReactNode
 }) {
-  const hasActivity = trend.some(row=>row.active+row.review+row.finished>0)
+  const busy = (row:typeof trend[number])=>row.active+row.review+row.finished>0
+  const busyDays = trend.filter(busy).length
   const dates = trend.map(row=>shortDate.format(new Date(row.day+'T12:00:00Z')))
 
   return <section className={'panel '+styles.missionProgress} aria-label="Task status and ratings">
@@ -61,17 +62,17 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
         <div className={dashboard.activity}>
           <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
             <h3 id="mission-trend-title">Daily task volume</h3>
-            {hasActivity ? <TaskStatusTrend trend={trend} series={statuses}/>
+            {busyDays>0 ? <TaskStatusTrend trend={trend} series={statuses}/>
               : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
-            {trend.length>0 && <details className={styles.missionTrendDetails}>
-              <summary><span>Daily task counts</span><ChevronDown size={14} aria-hidden="true"/></summary>
+            {busyDays>0 && <details className={styles.missionTrendDetails}>
+              <summary><span>Daily task counts</span><small>{busyDays} of {trend.length} days had tasks</small><ChevronDown size={14} aria-hidden="true"/></summary>
               <FixedTable label="Daily task counts">
                 <caption className="sr-only">Tasks created by date and current status</caption>
                 <thead><tr>
                   <th scope="col">Created</th>
                   {statuses.map(({key,label})=><th key={key} scope="col">{label}</th>)}
                 </tr></thead>
-                <tbody>{trend.map((row,index)=><tr key={row.day}>
+                <tbody>{trend.map((row,index)=>busy(row) && <tr key={row.day}>
                   <th scope="row"><time dateTime={row.day}>{dates[index]}</time></th>
                   {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
                 </tr>)}</tbody>

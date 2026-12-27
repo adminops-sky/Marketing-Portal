@@ -35,7 +35,7 @@ export function LeadFiles({wid,lead,zone,edit,leads,storage}:{wid:string;lead:Le
         <input type="file" className="sr-only" aria-describedby="lead-file-types" disabled={pending} accept="image/jpeg,image/png,image/webp,application/pdf"
           onChange={event=>{ add(event.target.files?.[0]);event.target.value='' }}/></label>
       <small id="lead-file-types">JPG, PNG, WebP or PDF, up to 3 MB</small></div>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="action-error">{error}</p>}
     {files.length ? <ul className={r.files}>{files.map(file=><li key={file.id}>
       <FileText size={18} aria-hidden/>
       <div>{storage ? <a href={`/w/${wid}/crm/files/${file.id}`}><bdi>{file.name}</bdi></a> : <strong><bdi>{file.name}</bdi></strong>}

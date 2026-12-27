@@ -1,36 +1,34 @@
 import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import type { ApplicationDatabase } from '../../lib/database.ts'
+import { classificationSchemas, classifierOptions, requestClassification, workspaceClassifierSchema, type ModelOptions } from '../listening/classify.ts'
+import { readSignalClassifier } from '../listening/classifier-data.ts'
 import type { Facts, Feature } from './assistant'
 
-export function providerConfig() {
-  const key=process.env.CRM_OPENAI_API_KEY?.trim()
-  const model=process.env.CRM_OPENAI_MODEL?.trim()
-  const minimum=Number(process.env.CRM_AI_MIN_RESERVE_CENTS)
-  return process.env.CRM_AI_ENABLED==='true' && key && model && Number.isSafeInteger(minimum) && minimum>0
-    ? {key,model,minimum} : null
+/** The provider and key a workspace saved in Integrations. It holds the key, so it never leaves the server. */
+export async function providerConfig(db:SupabaseClient<ApplicationDatabase>|null,wid:string) {
+  if (!db) return null
+  const {data,error}=await readSignalClassifier(db,wid)
+  if (error) console.error('CRM AI provider lookup failed',{code:error.code})
+  const settings=workspaceClassifierSchema.safeParse(data).data
+  if (!settings) return null
+  const {provider,key,model}=classifierOptions(settings,process.env.GEMINI_MODEL)
+  return provider==='off' || !key ? null : {provider,key,model}
 }
 
 // Only send bounded, non-identifying facts. All text and links are resolved locally.
-export async function selectFocus(feature:Feature,data:Facts,choices:string[],config:{key:string;model:string},request=fetch) {
+export async function selectFocus(feature:Feature,data:Facts,choices:string[],config:ModelOptions,request=fetch) {
   const {attempted,connected,eligible}=data
   const facts={feature,attempted,connected,eligible,closed:!!data.closed,
     missing:data.missing?.length,recentEvents:data.activity?.length,
     campaigns:data.campaigns?.slice(0,5).map(({inquiries,qualified,handoffs,won})=>({inquiries,qualified,handoffs,won})),
     workload:data.agents?.slice(0,5).map(({open,overdue})=>({open,overdue}))}
-  const response=await request('https://api.openai.com/v1/responses',{
-    method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
-    body:JSON.stringify({model:config.model,store:false,max_output_tokens:512,
-      instructions:'Select one grounded CRM review focus. Prioritize overdue work and contact readiness. For reports primary is the first row, compare is the second. For replies ask means request details and schedule means ask about availability. Never decide eligibility or take an action.',
-      input:JSON.stringify(facts),
-      text:{format:{type:'json_schema',name:'crm_focus',strict:true,schema:{type:'object',additionalProperties:false,
-        required:['focus'],properties:{focus:{type:'string',enum:choices}}}}}}),
-  })
-  if (!response.ok) throw Error('Provider unavailable')
-  const answer=await response.json()
-  const message=answer.output?.filter((item:{type:string})=>item.type==='message')
-  if (answer.status!=='completed' || message?.length!==1 || message[0].content?.length!==1 ||
-    message[0].content[0].type!=='output_text') throw Error('Invalid response')
-  const parsed=JSON.parse(message[0].content[0].text)
-  if (Object.keys(parsed).length!==1 || !choices.includes(parsed.focus)) throw Error('Invalid focus')
-  return parsed.focus as string
+  const fields=z.object({focus:z.enum(choices)})
+  const output=await requestClassification(JSON.stringify(facts),
+    'Select one grounded CRM review focus. Prioritize overdue work and contact readiness. For reports primary is the first row, compare is the second. For replies ask means request details and schedule means ask about availability. Never decide eligibility or take an action. Return exactly one item.',
+    classificationSchemas(fields),{...config,request})
+  const focus=output.length===1 ? fields.safeParse(output[0]).data?.focus : undefined
+  if (!focus) throw Error('Provider unavailable')
+  return focus
 }

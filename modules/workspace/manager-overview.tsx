@@ -13,6 +13,8 @@ import type { Role } from './contracts'
 import { ManagementAdvisor } from './management-advisor'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { TeamPerformance } from './team-performance'
+import { PersonPhotos } from './person'
+import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 import { TaskAnalytics, analyticsFilters, currentAssignments, type AnalyticsMember } from './task-analytics'
 import { workspaceViewPath } from './navigation'
 import type { requireWorkspace } from './session'
@@ -94,7 +96,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
       return listening ? <ListeningAnalytics listening={listening} period={period}
         sentiments={listening.breakdown.length ? ctx.db.rpc('signal_sentiment_catalog',{wid}).then(result=>result.data) : null}/> : <p className="p-4">No listening analytics are visible.</p>
     case 'team-performance':
-      return <TeamPerformance members={members.map(member=>({
+      return <PersonPhotos photos={workspaceAvatarPhotos(ctx,members.map(member=>member.id))}><TeamPerformance members={members.map(member=>({
         id:member.id,name:member.name,department:member.department,jobTitle:member.jobTitle,
         assigned:member.assigned,finished:member.finished,overdue:member.overdue,review:member.review,
         rating:member.rating,rated:member.rated,seconds:member.seconds,taskSeconds:member.taskSeconds,
@@ -104,7 +106,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
           [sectionParam('task-analytics')]:typeof query[sectionParam('team-performance')]==='string'
             ? String(query[sectionParam('team-performance')]) : 'default',
           assignee:member.id,status:'all'})+'#task-analytics',
-      }))} showTime={hasTime} showTasks={Boolean(tasks)} period={period.label} hoursHref={workspaceViewPath(wid,'time')+'?hoursPeriod=week#working-hours'}/>
+      }))} showTime={hasTime} showTasks={Boolean(tasks)} period={period.label} hoursHref={workspaceViewPath(wid,'time')+'?hoursPeriod=week#working-hours'}/></PersonPhotos>
     case 'client-accounts':
       return <section className="panel" id="client-accounts">
         {tasks && accounts && <TaskProgress rows={accounts} label="Client task progress"/>}

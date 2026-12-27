@@ -1,5 +1,6 @@
 // Stands in for Cloudinary on the test site and in the browser tests. Files stay in this process and are gone when it stops.
 import { Readable } from 'node:stream'
+import sharp from 'sharp'
 
 export const storageEnv=port=>({CLOUDINARY_CLOUD_NAME:'local',CLOUDINARY_API_KEY:'local',CLOUDINARY_API_SECRET:'local',
   CLOUDINARY_URL:`cloudinary://local:local@local?upload_prefix=http://127.0.0.1:${port}`})
@@ -22,8 +23,11 @@ export async function storage(req,res) {
   if (action==='destroy') send({result:files.delete(id) ? 'ok' : 'not found'})
   else {
     const format=form.get('format')
-    files.set(id,{format,type:format==='pdf' ? 'application/pdf' : 'image/'+format.replace('jpg','jpeg'),content:Buffer.from(await form.get('file').arrayBuffer())})
-    send({public_id:id,format})
+    const content=Buffer.from(await form.get('file').arrayBuffer())
+    files.set(id,{format,type:format==='pdf' ? 'application/pdf' : 'image/'+format.replace('jpg','jpeg'),content})
+    // The portal checks the size of a stored profile photo.
+    const {width,height}=format==='pdf' ? {} : await sharp(content).metadata().catch(()=>({}))
+    send({public_id:id,format,type:form.get('type'),width,height})
   }
   return true
 }

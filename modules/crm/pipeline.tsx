@@ -1,4 +1,5 @@
 import { CalendarClock, UserRound } from 'lucide-react'
+import { groupBy } from '@/lib/group-by'
 import { Board } from './board'
 import { filterQuery } from './filters'
 import { displayTime, movable, type Desk, type Lead, type Pipeline } from './journey'
@@ -17,12 +18,12 @@ export function PipelineBoard({pipeline,rows,user,permissions,pick,open,pending,
   const {filter}=listing
   const totals=new Map(listing.stages.map(row=>[row.stage,row.count]))
   const filtered=Object.keys(filter).some(key=>key!=='pipeline')
-  const byStage=Object.groupBy(active,({lead})=>lead.stage)
+  const byStage=groupBy(active,({lead})=>lead.stage)
   const canMove=(lead:Lead)=>!pending && movable(lead,user,permissions)
   // Closed leads leave the board, so their stages stay in the picker only.
   const lanes=byPhase(pipeline.stages).filter(group=>group.phase!=='unqualified' || group.stages.some(stage=>totals.get(stage.id)))
     .flatMap(({phase,stages})=>stages.filter(stage=>stage.id!=='won').map(({id,name,color},index)=>{
-      const items=byStage[id] ?? []
+      const items=byStage.get(id) ?? []
       return {id,name,color,caption:index ? undefined : phases[phase],items,total:totals.get(id) ?? items.length,
         more:leadsPath+filterQuery({...filter,pipeline:pipeline.id,stage:id,state:'open'})}
     }))

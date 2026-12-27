@@ -141,7 +141,7 @@
 .sectionMenu [role=group] + [role=group] { border-block-start:1px solid var(--line); margin-block-start:.25rem; }
 .sectionMenu strong { display:block; padding:.5rem .625rem .125rem; font-size:.75rem; color:var(--muted-text); }
 .rangeSection > div > :global(.panel) { border:0; }
-.rangeSection:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+.rangeSection:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
 .totals {
   display:flex; flex-wrap:wrap; gap:1px; background:var(--line);
 }

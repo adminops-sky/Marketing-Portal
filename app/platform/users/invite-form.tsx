@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Field } from '@/components/fields'
+import { InvitationLink } from '@/components/invitation-link'
 import { Input } from '@/components/ui/input'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Submit } from '@/components/submit'
@@ -39,7 +40,7 @@ export function PlatformInviteForm({workspaces,account}:{
       {value:'code',label:'Copy a private setup link'},
     ]}/>
     {state.error && <p className="notice warning" role="alert">{state.error}</p>}
-    {state.link && <Field label="Private setup link"><Input value={state.link} readOnly onFocus={event=>event.currentTarget.select()}/></Field>}
+    {state.link && <InvitationLink link={state.link} code={state.code} hours={state.code ? 48 : 1}/>}
     <div className="form-actions"><Submit>Create invitation</Submit></div>
   </form>
 }

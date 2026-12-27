@@ -59,7 +59,7 @@ function AssignLeads({wid,desk,user,rows,done}:Props & {rows:BulkRow[];done:()=>
     }}>
       <Ownership desk={desk} lead={lead} user={user}/>
       <label>Reason<input required name="reason" maxLength={500} placeholder="Balance workload, territory change…"/></label>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="action-error">{error}</p>}
       <Button type="submit" disabled={pending}>{pending ? 'Assigning…' : 'Assign'}</Button>
     </form>
   </>

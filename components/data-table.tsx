@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ComponentProps, ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react'
 import type { BulkRow } from '@/lib/bulk'
-import type { TableState } from '@/lib/table-state'
+import { nextSort, type TableState } from '@/lib/table-state'
 import { BulkPick, BulkPickAll, BulkRows } from './bulk-actions'
 import { FilterForm } from './filter-form'
 import { KeepFocus } from './keep-focus'
@@ -50,7 +50,7 @@ function Heading({label,sort,table,linkComponent:PageLink=PendingLink}:{label:st
   if (!sort) return label
   const active=table.sort.replace(/^-/,'')===sort
   const Icon=!active ? ArrowUpDown : table.sort===sort ? ArrowUp : ArrowDown
-  return <PageLink prefetch={false} className={s.sort} data-keep={'sort-'+sort} href={table.href({sort:table.sort===sort ? '-'+sort : sort})}>
+  return <PageLink prefetch={false} className={s.sort} data-keep={'sort-'+sort} href={table.href({sort:nextSort(table,sort)})}>
     {label}<Icon size={13} aria-hidden="true"/></PageLink>
 }
 

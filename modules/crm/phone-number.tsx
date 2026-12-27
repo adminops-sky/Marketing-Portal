@@ -20,7 +20,7 @@ export function PhoneNumber({wid,id,kind='lead',contact,name,call}:{
   if (!phone && !contact.hidden) return null
   return <span className={s.number}>
     {phone ? <bdi dir="ltr" {...(shown && {tabIndex:-1,ref:focus})}>{phone}</bdi>
-      : <button type="button" title="Show the phone number" aria-label={'Show the phone number of '+name} disabled={pending} onClick={()=>start(async()=>{
+      : <button type="button" title="Show the phone number" aria-label={contact.hidden+'. Show the phone number of '+name} disabled={pending} onClick={()=>start(async()=>{
         const result=await showPhone(wid,kind,id).catch(()=>({error:'Could not show the number. Check your connection and try again.'}))
         if ('phone' in result) setOpened({contact,phone:result.phone})
         else toast.error(result.error)

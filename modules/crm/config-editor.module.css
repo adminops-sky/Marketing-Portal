@@ -70,10 +70,9 @@
   .mode {grid-template-columns:minmax(0,1fr); gap:.5rem;}
 }
 details.access.item { display: block; padding: 0; }
-.access.item > form { padding: 1rem; border-top: 1px solid var(--line); }
 .setup { border: 1px solid var(--line); }
-.setup p { margin: .625rem .875rem; }
-.disclosure[open] > .stack { padding: .875rem; }
+.setup p + p { margin-block-start: .625rem; }
+details > :is(.stack, .grid, .mapping) { padding: 1rem .875rem; }
 .queue { padding:0; }
 .queue > details + details { border-top:1px solid var(--line); }
 .queue > details > div { padding:1rem .875rem; }

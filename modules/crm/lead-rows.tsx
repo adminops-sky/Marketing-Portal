@@ -1,7 +1,8 @@
 'use client'
 
+import { Person } from '@/modules/workspace/person'
 import { useEffect, useRef, useState } from 'react'
-import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, Tag, UserRound } from 'lucide-react'
+import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, MessageCircleOff, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, Tag } from 'lucide-react'
 import { toast } from 'sonner'
 import { BulkPick } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -15,7 +16,7 @@ import { StagePicker } from './stage-picker'
 import { PhoneNumber } from './phone-number'
 import { duration } from './risk'
 import { RiskBadge } from './risk-badge'
-import { OpenWhatsApp } from './whatsapp'
+import { OpenWhatsApp, reachable } from './whatsapp'
 import s from './sales.module.css'
 
 export type LeadRowData = {lead:Lead;dueAt:number|null;label?:string;incomplete:boolean}
@@ -60,8 +61,8 @@ export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[
   </DropdownMenu>
 }
 
-export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pickable,assign,remove,label:mark}:{
-  row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;time:(value:string|number)=>string;now:number
+export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,open,pick,pickable,assign,remove,label:mark}:{
+  row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;ownerInitial?:string;time:(value:string|number)=>string;now:number
   can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;pick:(lead:Lead,stage:string)=>void
   /** Keeps room for a checkbox, also on a lead this person cannot change, so the columns line up. */
   pickable:boolean;assign?:()=>void;remove?:boolean
@@ -78,6 +79,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
   const show=(id:string)=>!hidden.includes(id)
   const more=useRef<HTMLButtonElement>(null)
   const [tagging,setTagging]=useState(false)
+  const [failed,setFailed]=useState<string>()
   // Hidden tags show only while they are changed, so the keyboard goes back to the menu's button.
   const tagList=(open:boolean)=>{ setTagging(open);if (!open && !show('tags')) more.current?.focus() }
   const log=(tab:string)=>()=>open(lead.id,tab)
@@ -104,7 +106,8 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
           <Button size="icon" variant="outline" title="Log a call" aria-label={'Log a call with '+name} onClick={log('Call')}><Phone aria-hidden/></Button>
           <Button size="icon" variant="outline" title="Log a failed call" aria-label={'Log a failed call to '+name} onClick={log('No answer')}><PhoneOff aria-hidden/></Button>
         </>}
-        {can.whatsapp && outreach && <OpenWhatsApp wid={wid} lead={lead} show={log('WhatsApp')} name={name}/>}
+        {can.whatsapp && outreach && (reachable(phone) ? <OpenWhatsApp wid={wid} lead={lead} show={log('WhatsApp')} name={name} fail={setFailed}/>
+          : <Button size="icon" variant="outline" title="Add a country code to use WhatsApp" aria-label={'Add a country code to use WhatsApp with '+name} onClick={log('Details')}><MessageCircleOff aria-hidden/></Button>)}
         {can.edit && lead.contact && <Button size="icon" variant="outline" title="Schedule a meeting" aria-label={'Schedule a meeting with '+name} onClick={log('Meeting')}><CalendarPlus aria-hidden/></Button>}
         {can.edit && sells(lead,config) && <Button size="icon" variant="outline" title="Deals" aria-label={'Open the deals of '+name} onClick={log('Deals')}><Handshake aria-hidden/></Button>}
         <DropdownMenu>
@@ -122,6 +125,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
       {can.move ? <StagePicker {...{stages,name}} value={lead.stage} pick={id=>pick(lead,id)}/>
         : <span className={s.stagePicker} data-static style={{'--stage':stage?.color} as React.CSSProperties}><bdi>{stage?.name ?? lead.stage}</bdi></span>}
     </div>
+    {failed && <p role="alert" className="action-error">{failed}</p>}
     <ul className={s.leadMeta} aria-label={'Details for '+name}>
       {lead.risk && <li><RiskBadge risk={lead.risk} now={now}/></li>}
       {flags.map(flag=><li key={flag} className="badge normal-case">{flag}</li>)}
@@ -138,7 +142,7 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
       {show('interest') && lead.contact && <li><Heart size={13} aria-hidden/><bdi>{lead.interest}</bdi></li>}
       {show('source') && <li><Megaphone size={13} aria-hidden/><bdi>{lead.source}</bdi></li>}
       {show('created') && <li>Created <time dateTime={lead.received_at}>{time(lead.received_at)}</time></li>}
-      {show('owner') && <li><UserRound size={13} aria-hidden/><span><bdi>{owner}</bdi>{lead.team && <> · <bdi>{lead.team}</bdi></>}</span>
+      {show('owner') && <li><span><Person id={lead.owner_id} name={owner} initial={ownerInitial} size={20}/>{lead.team && <> · <bdi>{lead.team}</bdi></>}</span>
         {assign && <button type="button" aria-label={'Change the owner of '+name} onClick={assign}><Pencil size={13} aria-hidden/></button>}</li>}
       {detailFields(config).filter(field=>show(field.id) && lead.fields?.[field.id]).map(field=>
         <li key={field.id}><span>{field.label}</span> <strong>{String(lead.fields![field.id])}</strong></li>)}

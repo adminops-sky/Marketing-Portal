@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { serviceDatabase } from '@/lib/supabase'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { tooMany } from './access'
 import { rankReports, options, filterKeys, leadFilter, featureKeys, needsLead, parseFilters, suggest, type Feature, type Filters, type Policy, type Run, type Settings } from './assistant'
@@ -9,8 +10,7 @@ import { providerConfig, selectFocus } from './assistant-provider'
 
 export async function savePolicy(wid:string,revision:string,policy:Policy) {
   const {db}=await requireWorkspace(wid)
-  const config=providerConfig()
-  if (policy.mode==='openai' && (!config || policy.reserve<config.minimum)) return 'Configure the model and meet the minimum reservation before enabling OpenAI.'
+  if (policy.mode==='openai' && !await providerConfig(serviceDatabase(),wid)) return 'Save an AI provider key in Integrations first.'
   const {error}=await db.rpc('crm_ai',{wid,cmd:{kind:'save',revision,policy}})
   if (error?.code==='PT429') return tooMany
   if (error) return error.code==='PT409'?'Settings have changed. Refresh before saving.':'Check your access, request limit and budget.'
@@ -28,16 +28,15 @@ export async function requestReview(wid:string,feature:Feature,id:string,query:s
   if (filters===null) return 'Use one date, source or status per filter. Try “open leads today” or “عملاء اليوم”.'
   const {db}=await requireWorkspace(wid)
   const rpc=(kind:string,run?:string)=>db.rpc('crm_ai',{wid,cmd:{kind,feature,lead,run}})
-  const config=providerConfig()
   const settings=(await db.rpc('crm_ai',{wid,cmd:{kind:'read'}})).data as Settings|null
-  const unavailable='OpenAI is unavailable. Continue in the CRM or ask a manager for manual review.'
+  const unavailable='The AI provider is unavailable. Continue in the CRM or ask a manager for manual review.'
   if (!settings) return expired
-  if (settings.policy.mode==='openai' && !['search','duplicates'].includes(feature) &&
-    (!config || settings.policy.reserve<config.minimum)) return unavailable
+  const config=settings.policy.mode==='openai' && !['search','duplicates'].includes(feature) ? await providerConfig(serviceDatabase(),wid) : undefined
+  if (config===null) return unavailable
   const {data,error}=await rpc('start')
   if (!data || error) return error?.code==='PT429'?'Monthly allowance reached. Manual CRM work is still available.':
     error?.code==='PT409'?'This request is already running.':'Check assistant access, ownership, consent and lead status.'
-  const {run,external,reserve,data:projection}=data as Run
+  const {run,external,data:projection}=data as Run
   const facts=rankReports(projection)
   try {
     const {choices,evidence}=filters?{choices:{search:'Review filters'},evidence:[]}:suggest(feature,facts,ar)
@@ -45,7 +44,7 @@ export async function requestReview(wid:string,feature:Feature,id:string,query:s
     let focus=keys[0]
     const useModel=external && keys.length>1
     if (useModel) {
-      if (!config || reserve<config.minimum) throw Error()
+      if (!config) throw Error()
       focus=await selectFocus(feature,facts,keys,config)
     }
     if ((await rpc('finish',run)).error) return expired

@@ -14,7 +14,7 @@ export function tableState(path:string,query:Record<string,unknown>,
   const params={...Object.fromEntries(Object.entries(filters).filter(([,value])=>value)),...kept}
   const address=(values:Record<string,string>)=>(Object.keys(values).length ? path+'?'+new URLSearchParams(values) : path)+hash
   return {
-    path,size,sort,kept,params,page:pageNumber(query[name('page')]),
+    path,size,sort,usual,kept,params,page:pageNumber(query[name('page')]),
     // Every change starts again at page 1, except a change of page.
     href:(change:{page?:string;size?:string;sort?:string})=>
       address({...params,...Object.fromEntries(Object.entries(change).map(([key,value])=>[name(key),value]))}),
@@ -22,6 +22,10 @@ export function tableState(path:string,query:Record<string,unknown>,
   }
 }
 export type TableState=ReturnType<typeof tableState>
+
+/** A heading goes up, down, then back to the usual order of the list. */
+export const nextSort=({sort,usual}:Pick<TableState,'sort'|'usual'>,column:string)=>
+  sort===column ? '-'+column : sort==='-'+column && sort!==usual ? usual : column
 
 /** The same order for a list the server already holds in full. Empty values come last in both directions. */
 export function sortRows<Row>(rows:Row[],sort:string,value:(row:Row,key:string)=>string|number|null|undefined) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sortRows, tableState } from './table-state.ts'
+import { nextSort, sortRows, tableState } from './table-state.ts'
 
 const read=(query:Record<string,string|string[]>,filters={q:'',status:''})=>
   tableState('/list',query,{sorts:['name','starts_on'],sort:'-starts_on',filters})
@@ -28,6 +28,18 @@ test('a second list on a page has its own names and keeps the other choices',()=
   assert.deepEqual([list.page,list.size,list.sort],[3,30,'due'])
   assert.equal(list.href({page:'2'}),'/home?status=todo&period=week&taskSize=30&taskSort=due&taskPage=2#tasks')
   assert.equal(list.clear,'/home?period=week&taskSize=30&taskSort=due#tasks')
+})
+
+test('a heading sorts up, down, then returns to the usual order',()=>{
+  const clicks=(usual:string,column:string)=>{
+    const seen=[usual]
+    while (seen.length<5) seen.push(nextSort({sort:seen.at(-1)!,usual},column))
+    return seen.slice(1)
+  }
+  assert.deepEqual(clicks('-joined_at','name'),['name','-name','-joined_at','name'])
+  // The usual order can be one of the columns. No click may leave the list as it was.
+  assert.deepEqual(clicks('name','name'),['-name','name','-name','name'])
+  assert.deepEqual(clicks('-starts_on','starts_on'),['starts_on','-starts_on','starts_on','-starts_on'])
 })
 
 test('rows without a value come last in both directions',()=>{

@@ -14,6 +14,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { connectionLost } from '@/lib/connection-lost'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { SearchPalette } from '@/modules/search/search-palette'
+import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
 import styles from './platform.module.css'
 
 const pages=[
@@ -22,23 +23,23 @@ const pages=[
   {id:'logs',href:'/platform/logs',label:'User logs',icon:List},
 ] as const
 
-export function PlatformHeader({viewer,email,superAdmin,current,workspace}:{
-  viewer:string;email:string;superAdmin:boolean;current?:typeof pages[number]['id'];workspace?:string
+export function PlatformHeader({viewer,email,name,photo,superAdmin,current,workspace}:{
+  viewer:string;email:string;name:string;photo:string|null;superAdmin:boolean;current?:typeof pages[number]['id'];workspace?:string
 }) {
   return <header className={styles.header}>
     <Toaster/>
     <div className={styles.bar}>
-      <Link href="/platform" aria-label="Platform home"><Brand/></Link>
+      <Link href="/platform" aria-label="Marketing Portal, platform home"><Brand/></Link>
       <div className={styles.barActions}>
         <SearchPalette key={'search:'+viewer+':'+(workspace??'platform')} workspace={workspace}/>
         <NotificationCenter key={'notifications:'+viewer} viewerId={viewer}/>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger className={styles.accountTrigger} aria-label="Account menu">
-            <span className="workspace-initial" aria-hidden="true" data-initial={email.slice(0,1).toUpperCase()}/>
+            <ProfileAvatar revision={photo} initial={name||email} size={32}/>
             <ChevronDown size={15} aria-hidden="true"/>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="account-popup">
-            <div className="menu-identity"><strong><bdi>{email}</bdi></strong><span>{superAdmin?'Super Admin':'Workspace Admin'}</span></div>
+            <div className="menu-identity"><strong><bdi>{name||email}</bdi></strong>{name && <span><bdi>{email}</bdi></span>}<span>{superAdmin?'Super Admin':'Workspace Admin'}</span></div>
             <DropdownMenuSeparator className="menu-divider"/>
             <DropdownMenuLink className="menu-item" render={<Link href="/settings/account/password?from=platform"/>}>
               <KeyRound size={17} aria-hidden="true"/>Change password</DropdownMenuLink>

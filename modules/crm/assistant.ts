@@ -15,7 +15,7 @@ export type Facts={
   activity?:{kind:string;at:string}[];eligible?:boolean;missing?:string[];matches?:{id:string;interest:string}[]
   campaigns?:Omit<ReportData['rows'][number],'revenue'>[];agents?:Pick<WorkRow,'label'|'open'|'overdue'>[]
 }
-export type Run={run:string;external:boolean;reserve:number;data:Facts}
+export type Run={run:string;external:boolean;data:Facts}
 export function needsLead(f:Feature) {return !['search','manager','campaign'].includes(f)}
 
 const vocabulary={

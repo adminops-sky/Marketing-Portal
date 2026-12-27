@@ -29,7 +29,7 @@ const inviteInput = z.object({
   department,
 })
 
-type StaffInvitationState = { code?: string; sent?: string; queued?: string | true; error?: string; link?: string }
+export type StaffInvitationState = { code?: string; sent?: string; queued?: string | true; error?: string; link?: string }
 type StaffAccessState = { saved?: true; error?: string }
 
 export async function inviteStaff(wid: string, _previous: StaffInvitationState, form: FormData): Promise<StaffInvitationState> {
@@ -103,7 +103,8 @@ async function deliverStaffSetup(ctx: Awaited<ReturnType<typeof requireWorkspace
     : 'Invitation saved. Email delivery failed. Retry from user management.', link }
 }
 
-export async function resendStaffInvitation(wid: string, target: string): Promise<StaffInvitationState> {
+/** Gives an open invitation a new code. The old link stops working. */
+async function renewInvitation(wid: string, target: string): Promise<{ctx:Awaited<ReturnType<typeof requireWorkspace>>;code:string} | {error:string}> {
   if (!z.uuid().safeParse(wid).success || !z.uuid().safeParse(target).success) return {error:'Refresh the invitation list and try again.'}
   const ctx = await requireWorkspace(wid)
   const rotated = await ctx.db.rpc('rotate_staff_setup_invitation',{wid,target})
@@ -115,7 +116,19 @@ export async function resendStaffInvitation(wid: string, target: string): Promis
   if (!code) return {error:'This invitation is unavailable or outside your access.'}
   revalidatePath('/w/'+wid,'layout')
   revalidatePath('/platform/users')
-  return deliverStaffSetup(ctx,code)
+  return {ctx,code}
+}
+
+export async function resendStaffInvitation(wid: string, target: string): Promise<StaffInvitationState> {
+  const renewed = await renewInvitation(wid,target)
+  return 'error' in renewed ? renewed : deliverStaffSetup(renewed.ctx,renewed.code)
+}
+
+export async function newInvitationLink(wid: string, target: string): Promise<StaffInvitationState> {
+  const app = canonicalAppOrigin()
+  if (!app) return {error:'The portal address is not set up. The previous link is unchanged.'}
+  const renewed = await renewInvitation(wid,target)
+  return 'error' in renewed ? renewed : {link:new URL(invitePath('/join',renewed.code),app).href}
 }
 
 export async function saveInvitationSupervisor(wid:string,email:string,expires:string,_previous:string,form:FormData) {

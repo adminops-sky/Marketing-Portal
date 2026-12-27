@@ -127,7 +127,7 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
       </form>}
     </div>}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="action-error">{error}</p>}
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent className={s.sheet}>
         <form key={filterQuery(filter)} className={s.content+' '+s.form} onSubmit={event=>{

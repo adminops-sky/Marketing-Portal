@@ -134,7 +134,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
   // These views are about one task, so their leads open on it.
   const firstTab=isToday && ['followups','meetings','attendance','feedback'].includes(filter.view ?? '') ? 'Tasks' : undefined
   const filtered=Object.keys(filter).some(key=>key!=='pipeline' && !display.includes(key as FilterKey))
-  const table:TableState={path,size:listing.size,sort:filter.sort ?? '',page:listing.page+1,kept:{},params:{},clear:undefined,
+  const table:TableState={path,size:listing.size,sort:filter.sort ?? '',usual:'',page:listing.page+1,kept:{},params:{},clear:undefined,
     href:({page='1',...change})=>path+filterQuery({...filter,...change},Number(page)-1)}
   const ownerName=(lead:Lead)=>lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) ?? 'Assigned' : 'Unassigned'
   const assignable=(lead:Lead)=>can('assign') && !lead.pending && !lead.legacy
@@ -216,7 +216,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
             const edit=editable(lead,user,viewer.permissions) && !lead.closed && !(lead.pending && !lead.owner_id)
             const contact=edit && !!lead.contact && !lead.contact.optOut && (viewer.administrator || lead.owner_id===user)
             return <LeadRow key={lead.id} {...{row,wid,config,time,now,pick}} open={(id,tab=firstTab)=>open(id,tab)} hidden={details.hidden}
-              owner={ownerName(lead)} label={marks(lead)}
+              owner={ownerName(lead)} ownerInitial={names.get(lead.owner_id ?? '')} label={marks(lead)}
               can={{edit,contact,whatsapp:contact && lead.owner_id===user && can('whatsapp'),move:!pending && !lead.legacy && movable(lead,user,viewer.permissions)}}
               remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(lead) : undefined}/>
           })}

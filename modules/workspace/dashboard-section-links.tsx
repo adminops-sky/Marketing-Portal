@@ -1,5 +1,6 @@
 'use client'
 
+import { groupBy } from '@/lib/group-by'
 import { useEffect, useRef } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
@@ -47,10 +48,10 @@ export function SectionLinks({sections}:{sections:DashboardSection[]}) {
         Sections <ChevronDown aria-hidden="true"/>
       </DropdownMenuTrigger>
       <DropdownMenuContent finalFocus={()=>!target.current} align="start" className={styles.sectionMenu}>
-        {Object.entries(Object.groupBy(sections,section=>dashboardGroups[section])).map(([title,items])=>
+        {[...groupBy(sections,section=>dashboardGroups[section])].map(([title,items])=>
           <div key={title} role="group" aria-label={title}>
             <strong>{title}</strong>
-            {items?.map(section=><DropdownMenuLink key={section} className="menu-item" closeOnClick
+            {items.map(section=><DropdownMenuLink key={section} className="menu-item" closeOnClick
               href={'#dashboard-'+section} onClick={event=>{
                 if (event.button===0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
                   target.current=document.getElementById('dashboard-'+section)

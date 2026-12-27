@@ -44,10 +44,13 @@ Use the local Base UI controls in `components/ui` and shared field labels. Keep 
 |---|---|
 | Workspace and panels | `--canvas` blends background and muted. `--surface` follows card. Use `--line` for borders. |
 | Content and metadata | `--text` follows foreground and `--muted-text` follows muted foreground. Retest metadata on tinted as well as plain surfaces. |
-| Actions and state | Pair `--primary` with `--primary-text`. Pair status color with words. Use `--ring` for focus. |
+| Actions and state | Pair `--primary` with `--primary-text`. Pair status color with words. Use `--primary` for focus outlines. |
 | Layers | Use popover tokens, `--overlay-shadow` and `--overlay-scrim`. Constrain overlays to available space and scroll their content. |
 | Dates | Use DatePickerField for a date and Calendar for a month grid. A RecordField of type datetime-local opens the same calendar with a time under it. Never show the browser's own calendar. Weeks start on Monday. Calendar cells keep their own styles instead of the record table styles. |
 | Waiting | Use PendingLink, or LinkPending inside a link, for page changes and FilterForm for filters. A thin moving line on the lower edge of what was clicked shows that the answer is on its way. Do not add a loading.tsx to a page that can answer 404. |
+| Failed actions | Show the message with the `action-error` class next to the row or form it belongs to, on a line of its own. Say what to do next. |
+| Open sections | Use CrmSummary in the CRM and `create-panel` elsewhere. Both leave 1rem around the contents and between fields. |
+| People | Use Person. It shows the photo, or the first letter of the name. |
 | Loading problems | Use LoadFailure. It names what failed, says who can fix it, shows the error code with Try again, and logs the cause on the server. |
 | Dropdowns | Use FormSelect for form values and DropdownMenu for actions and navigation. Keep selected options marked, keyboard focus visible, and popup width and height within the space reported by Base UI. Long options may wrap inside the popup while trigger values stay on one line. |
 

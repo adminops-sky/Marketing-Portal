@@ -1,9 +1,9 @@
 'use client'
 
 import { FormSelect } from '@/components/ui/filter-select'
-import { Button } from '@/components/ui/button'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Field } from './fields'
+import { InvitationLink } from './invitation-link'
 import { Submit } from './submit'
 import { useFormAction } from '@/hooks/use-form-action'
 import { inviteStaff } from '@/modules/workspace/staff-actions'
@@ -13,18 +13,6 @@ import { roleHasNoDepartment, type BuiltinRoleOption } from '@/modules/workspace
 export function InviteForm({workspace,roles,managers,departments}:{workspace:string;departments:{code:string;name:string}[];roles:BuiltinRoleOption[];managers:(AssigneeOption & {role:string})[]}) {
   const [state,action] = useFormAction(inviteStaff.bind(null,workspace),{})
   const [role,setRole] = useState<string>(roles.find(option=>option.code==='member')?.code ?? roles[0]?.code ?? '')
-  const linkInput = useRef<HTMLInputElement>(null)
-  const [copyStatus,setCopyStatus] = useState<{link:string;copied:boolean}>()
-
-  async function copyLink(link: string) {
-    try {
-      await navigator.clipboard.writeText(new URL(link,window.location.origin).href)
-      setCopyStatus({link,copied:true})
-    } catch {
-      linkInput.current?.focus()
-      setCopyStatus({link,copied:false})
-    }
-  }
 
   return <form action={action} className="form-grid">
     <FormSelect label="Delivery" name="delivery" defaultValue="code" options={[
@@ -39,20 +27,9 @@ export function InviteForm({workspace,roles,managers,departments}:{workspace:str
     <div className="col-span-full"><AssigneePicker key={role} label="Reports to" name="supervisor"
       options={role==='md'?managers.filter(manager=>['owner','admin'].includes(manager.role)):managers} emptyLabel="No manager"
       placeholder="Search managers" triggerLabel="Show reporting managers"/></div>
-    {state.sent && <p className="form-actions" role="status">Setup email requested for {state.sent}.</p>}
+    {(state.queued || state.sent) && <p className="notice success form-actions" role="status">{state.queued ? 'Invitation saved. Setup email queued.' : 'Email accepted for delivery to '+state.sent+'.'}</p>}
     {state.error ? <div className="notice warning form-actions" role="status">{state.error}</div> : null}
     <div className="form-actions"><Submit>Create invitation</Submit></div>
-    {state.link ? <div className="form-actions invite-code">
-      <Field label="Invitation link">
-        <input ref={linkInput} readOnly value={state.link} onFocus={event=>event.currentTarget.select()}/>
-      </Field>
-      <div><Button variant="outline" type="button" onClick={() => { if (state.link) void copyLink(state.link) }}>Copy link</Button></div>
-      <p role="status">{copyStatus?.link===state.link
-        ? copyStatus.copied ? 'Invitation link copied.' : 'Copy the selected invitation link.'
-        : state.code ? 'Invitation ready. Share it privately with the invited teammate within 48 hours.' : 'Share this link privately within one hour.'}</p>
-      {state.code && <div><Field label="One-time invitation code">
-        <input readOnly value={state.code} onFocus={event=>event.currentTarget.select()}/>
-      </Field></div>}
-    </div> : null}
+    {state.link && <InvitationLink link={state.link} code={state.code} hours={state.code ? 48 : 1}/>}
   </form>
 }

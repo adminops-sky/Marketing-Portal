@@ -149,7 +149,10 @@ try {
     await operations.locator('summary').filter({hasText:'Daily task counts'}).press('Enter')
     const counts=operations.getByRole('region',{name:'Daily task counts'})
     await counts.locator('tbody tr').first().waitFor()
-    assert.equal(await counts.locator('tbody tr').count(),30)
+    // Only days with tasks are listed, and the heading says how many of the 30 they are.
+    const busyDays=await counts.locator('tbody tr').count()
+    await operations.getByText(busyDays+' of 30 days had tasks',{exact:true}).waitFor()
+    assert.ok(busyDays>0 && busyDays<30)
     await operations.locator('summary').filter({hasText:'Daily task counts'}).press('Enter')
     const upcoming=operations.getByRole('region',{name:'Due next'})
     assert.equal(await upcoming.getByRole('listitem').count(),5)

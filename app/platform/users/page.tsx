@@ -38,7 +38,7 @@ export default async function PlatformUsers({searchParams}:{
   const workspace=z.uuid().safeParse(query.workspace).data
   if (query.workspace!==undefined && !workspace) notFound()
   const wid=workspace ?? null
-  const [{db,user,email}, superAdmin, ctx]=await Promise.all([
+  const [{db,user,email,displayName,avatarRevision}, superAdmin, ctx]=await Promise.all([
     authenticated(),hasPlatformAccess(),workspace ? requireWorkspace(workspace) : null,
   ])
   if ((!ctx && !superAdmin) || (ctx && (!ctx.features.includes('staff') || (!superAdmin && ctx.role!=='admin')))) notFound()
@@ -103,7 +103,7 @@ export default async function PlatformUsers({searchParams}:{
 
   const recentInvitations = recentInvitationRows(pending?.data ?? [])
   return <main className={styles.page}>
-    <PlatformHeader viewer={user} email={email} superAdmin={superAdmin} current={ctx?'workspaces':'users'} workspace={workspace}/>
+    <PlatformHeader viewer={user} email={email} name={displayName} photo={avatarRevision} superAdmin={superAdmin} current={ctx?'workspaces':'users'} workspace={workspace}/>
     <div className={styles.heading}>
       <div>
         <h1><bdi>{title}</bdi></h1>

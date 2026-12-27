@@ -20,7 +20,7 @@ export const metadata = { title: 'Platform' }
 export default async function PlatformPage({ searchParams }: {
   searchParams: Promise<InvitationFilters>
 }) {
-  const [{ db, email, user }, query, platformAdmin] = await Promise.all([authenticated(), searchParams, hasPlatformAccess()])
+  const [{ db, email, user, displayName, avatarRevision }, query, platformAdmin] = await Promise.all([authenticated(), searchParams, hasPlatformAccess()])
   const page = pageNumber(query.page)
   const approvalPage = pageNumber(query.approvalPage)
   const size = pageSize(query.size)
@@ -87,7 +87,7 @@ export default async function PlatformPage({ searchParams }: {
   </section>
 
   return <main className={styles.page}>
-    <PlatformHeader viewer={user} email={email} superAdmin={platformAdmin} current="workspaces"/>
+    <PlatformHeader viewer={user} email={email} name={displayName} photo={avatarRevision} superAdmin={platformAdmin} current="workspaces"/>
     <div className={styles.heading}>
       <div>
         <h1>{platformAdmin ? 'Platform administration' : 'Platform'}</h1>

@@ -20,13 +20,10 @@ import { PageHeading } from '@/components/page-heading'
 import { buttonVariants } from '@/components/ui/button'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import type { ApplicationDatabase } from '@/lib/database'
-import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
-import { signedProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
 import { changeRecords } from './bulk-changes'
 import { sourceAdmins, type Role } from './contracts'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { mayEditMember, MemberRecord } from './member-record'
-import { profileAvatarRevision } from './profile-avatar'
 import { ProfileAvatar } from './profile-avatar-image'
 import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 import { workspaceAccessLabels, type requireWorkspace } from './session'
@@ -264,7 +261,6 @@ async function StaffRows({ctx,table,listing,departments,listFilters,managers}:{
   const canManage = ctx.sectionLevels.staff==='full'
   const [{rows:members,total,page,error}, destinations, crm] = await listing
   const departmentNames = new Map(departments.map(row=>[row.code,row.name]))
-  const photosAvailable = !!cloudinaryConfig()
   const ids = members.map(member=>member.member_id)
   const [photos, workload, levels, profiles, assignments, reporting, reportingLines, ownerCandidates] = await Promise.all([
     workspaceAvatarPhotos(ctx,ids),ownerStaffWorkload(ctx,ids),
@@ -289,8 +285,7 @@ async function StaffRows({ctx,table,listing,departments,listFilters,managers}:{
 
   const rows = members.map((member):StaffRow=>{
     const name = member.display_name || member.email || 'Unnamed member'
-    const revision = profileAvatarRevision({ avatar_revision: member.avatar_revision })
-    const photoUrl = photos.get(member.member_id) ?? (photosAvailable && revision ? signedProfilePhoto(member.member_id,revision) : undefined)
+    const photoUrl = photos.get(member.member_id)
     const role = member.member_role as Role
     const customRole = customRoles.get(member.member_id)
     const platformMember = profiles.get(member.member_id)?.member_role==='super_admin' || (member.member_id===ctx.user && ctx.platformAdmin)

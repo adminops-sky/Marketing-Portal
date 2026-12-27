@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useOptimistic, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Field } from '@/components/fields'
+import { InvitationLink } from '@/components/invitation-link'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
@@ -157,7 +158,7 @@ export function WorkspaceInvitationForm({workspaces,selected,query,hasMore,choic
         {currentResult?.error && <p className="notice warning" role="alert">{currentResult.error}</p>}
         {currentResult?.queued && <p className="notice success" role="status">Invitation saved. Setup email queued.</p>}
         {currentResult?.sent && <p className="notice success" role="status">Email accepted for delivery to <bdi>{currentResult.sent}</bdi>.</p>}
-        {currentResult?.link && <Field label="Private setup link"><Input value={currentResult.link} readOnly onFocus={event=>event.currentTarget.select()}/></Field>}
+        {currentResult?.link && <InvitationLink link={currentResult.link} code={currentResult.code} hours={currentResult.code ? 48 : 1}/>}
         <Button className="justify-self-start" type="submit" disabled={navigating||!choices||saving}>{saving?'Creating invitation…':'Create invitation'}</Button>
       </fieldset>
     </form>

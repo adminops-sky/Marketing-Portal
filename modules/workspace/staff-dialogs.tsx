@@ -1,12 +1,13 @@
 'use client'
 
+import { InvitationLink } from '@/components/invitation-link'
 import { useFormAction } from '@/hooks/use-form-action'
 import type { PermissionGroup } from '@/lib/access-contracts'
 import { GroupChoices } from './permission-group-controls'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Dialog } from '@base-ui/react/dialog'
 import { KeyRound, UserPlus, X } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
@@ -80,8 +81,6 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   const choices = allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles
   const eligibleManagers = managers.filter(manager=>canSupervise(manager.role,role) && (['owner','admin','md','super_admin'].includes(manager.role)
     || (owner && manager.role==='head') || (manager.department ?? '')===department))
-  const [copied, setCopied] = useState<string>()
-  const linkInput = useRef<HTMLInputElement>(null)
 
   function startAnotherInvite() {
     setEmail('')
@@ -112,18 +111,7 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
         {role!=='super_admin' && (groupNotice ? <div className="col-span-full">{groupNotice}</div>
           : <GroupChoices groups={groups.filter(group=>!group.archived)}/>)}
         {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
-        {state.link && <div className="col-span-full flex flex-col gap-2">
-          {state.code && <Field label="Private invitation code · 48 hours">
-            <Input readOnly value={state.code} onFocus={event=>event.currentTarget.select()}/>
-          </Field>}
-          <Field label="Invitation link"><Input ref={linkInput} readOnly value={state.link} onFocus={event=>event.currentTarget.select()}/></Field>
-          <Button type="button" className="self-start" variant="outline" onClick={async()=>{
-            const link = state.link
-            if (link) {
-              try { await navigator.clipboard.writeText(link); setCopied(link) } catch { linkInput.current?.focus() }
-            }
-          }}>{copied === state.link ? 'Link copied' : 'Copy link'}</Button>
-        </div>}
+        {state.link && <InvitationLink link={state.link} code={state.code} hours={state.code ? 48 : 1}/>}
         <div className="form-actions"><Submit>Create invitation</Submit></div>
       </form>}
   </StaffDialog>

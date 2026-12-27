@@ -14,7 +14,7 @@ const pageSize=30
 export default async function NewWorkspaceInvitation({searchParams}:{
   searchParams:Promise<{workspace?:string|string[];q?:string|string[]}>
 }) {
-  const [actor,params,{db,user,email}]=await Promise.all([platformNavigationRole(),searchParams,authenticated()])
+  const [actor,params,{db,user,email,displayName,avatarRevision}]=await Promise.all([platformNavigationRole(),searchParams,authenticated()])
   if (!actor) notFound()
   const workspace=z.uuid().safeParse(params.workspace).data
   if (params.workspace && !workspace) notFound()
@@ -58,7 +58,7 @@ export default async function NewWorkspaceInvitation({searchParams}:{
     }
   }
   return <main className={styles.page}>
-    <PlatformHeader viewer={user} email={email} superAdmin={actor==='super-admin'}/>
+    <PlatformHeader viewer={user} email={email} name={displayName} photo={avatarRevision} superAdmin={actor==='super-admin'}/>
     <div className={styles.heading}>
       <div><h1>Invite workspace member</h1>
         <p>Choose the workspace and the role the recipient will receive after accepting.</p></div>

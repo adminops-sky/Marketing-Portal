@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { portalWallTime } from '@/lib/portal-time'
 import { Button } from './button'
@@ -69,7 +69,7 @@ export function DatePicker({ id, trigger, value = '', readValue, today, min, max
         captionLayout="dropdown" startMonth={from && from.getFullYear() > 1900 ? from : new Date(year - 10, 0)}
         endMonth={to && to.getFullYear() < 9998 ? to : new Date(year + 10, 11)}
         disabled={[...(from ? [{ before: from }] : []), ...(to ? [{ after: to }] : [])]}
-        className="[--cell-size:--spacing(9)] pointer-coarse:[--cell-size:--spacing(11)]"
+        className="[--cell-size:--spacing(9)] pointer-coarse:[--cell-size:min(--spacing(11),calc((100vw-2.5rem)/7))]"
         onSelect={date => { if (date) choose(keyOf(date)) }}/>
       {(canPickToday || time) && <div className="flex items-center justify-end gap-1 border-t p-1">
         {time && <label className={styles.time}>Time
@@ -82,10 +82,23 @@ export function DatePicker({ id, trigger, value = '', readValue, today, min, max
 }
 
 /** A date input, with the portal's calendar in place of the browser's. */
-export function DateControl({ label, disabled, children, ...picker }: Limits & { label: string; disabled?: boolean; time?: boolean; readValue: () => string; onSelect: (date: string) => void; children: ReactNode }) {
-  return <div className={styles.fieldControl}>
+export function DateControl({ label, disabled, children, onSelect, ...picker }: Limits & { label: string; disabled?: boolean; time?: boolean; readValue: () => string; onSelect: (date: string) => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  function mark() {
+    const input = box.current?.querySelector('input')
+    if (input) box.current!.dataset.empty = String(!input.value && !input.validity.badInput)
+  }
+  useEffect(() => {
+    mark()
+    const form = box.current?.querySelector('input')?.form
+    // The fields change after the event.
+    const reset = () => setTimeout(mark)
+    form?.addEventListener('reset', reset)
+    return () => form?.removeEventListener('reset', reset)
+  })
+  return <div className={styles.fieldControl} ref={box} onInput={mark} onBlur={mark}>
     {children}
-    <DatePicker {...picker} trigger={<Button className={styles.fieldTrigger} type="button" variant="ghost" size="icon" disabled={disabled}
+    <DatePicker {...picker} onSelect={date => { onSelect(date); mark() }} trigger={<Button className={styles.fieldTrigger} type="button" variant="ghost" size="icon" disabled={disabled}
       aria-label={`Open calendar for ${label.toLowerCase()}`}><CalendarDays aria-hidden="true"/></Button>}/>
   </div>
 }

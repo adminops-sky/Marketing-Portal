@@ -65,7 +65,7 @@
 .preview small { color: var(--muted-text); }
 
 .photoPicker { position: relative; cursor: pointer; }
-.photoPicker:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.photoPicker:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .photoFields:disabled .photoPicker { opacity: .5; cursor: wait; }
 .photoError { color: var(--destructive); font-size: .8125rem; }
 
@@ -127,3 +127,6 @@
   block-size:100%;
   object-fit:cover;
 }
+
+.person { display:inline-flex; align-items:center; gap:.5rem; min-inline-size:0; overflow-wrap:anywhere; }
+.person .avatar { font-size:.6875rem; }

@@ -14,7 +14,13 @@ import { Pagination } from '@/components/pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import { pageSize } from '@/lib/page-size'
 import type { LoadError } from '@/lib/load-problem'
+import { serviceDatabase } from '@/lib/supabase'
+import { classificationProviderNames } from '@/modules/listening/work-classification'
 import { chartPeriod } from '@/modules/workspace/command-center-period'
+import { sourceAdmins } from '@/modules/workspace/contracts'
+import { workspaceViewPath } from '@/modules/workspace/navigation'
+import { PersonPhotos } from '@/modules/workspace/person'
+import { workspaceAvatarPhotos } from '@/modules/workspace/workspace-avatar-photos'
 import { PersonalSection } from '@/modules/workspace/personal-section'
 import type { WorkspaceSession } from './access'
 import { canRecycle, crmViews, type CrmPage } from './pages'
@@ -105,8 +111,12 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     const settings=await db.rpc('crm_ai',{wid,cmd:{kind:'read'}})
     if (!settings.data || !('policy' in settings.data)) return failure(settings)
     const state=settings.data
-    if (page==='crmAiSettings') return <>{heading}<AiSettings key={wid} wid={wid} state={state}
-      minimum={providerConfig()?.minimum} canUse={viewer.permissions.includes('ai')}/></>
+    if (page==='crmAiSettings') {
+      const saved=await providerConfig(serviceDatabase(),wid)
+      return <>{heading}<AiSettings key={wid} wid={wid} state={state} provider={saved ? classificationProviderNames[saved.provider] : undefined}
+        setup={sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations') && ctx.sectionLevels.integrations==='full' ? workspaceViewPath(wid,'integrations')+'#classification' : undefined}
+        canUse={viewer.permissions.includes('ai')}/></>
+    }
     const [desk,linked]=state.policy.mode!=='off' && viewer.scope!=='none' && viewer.permissions.includes('contacts')
       ? await Promise.all([db.rpc('crm_find',{wid,section:'crmLeads',filter:{q:term.slice(0,120)},page_index:0}),
         lead ? db.rpc('crm_record',{wid,lead,purpose:'read'}) : null]) : []
@@ -173,6 +183,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (lead && !detail?.data) notFound()
   return <>{missing.map(([what,result])=>result?.error &&
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
+  <PersonPhotos photos={workspaceAvatarPhotos(ctx,[...desk.data.leads.map(item=>item.owner_id),...(desk.data.listing.people ?? []).map(item=>item.id)].filter(id=>typeof id==='string'))}>
   <SalesDesk routing={data} storage={!!cloudinaryConfig()} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
     aside={today && <>
       {viewer.administrator && <Suspense><FailedSources wid={wid}/></Suspense>}
@@ -180,5 +191,5 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
       {viewer.scope!=='assigned' && viewer.permissions.includes('reports') && viewer.permissions.includes('revenue') && <Suspense fallback={panel}><MonthPanels {...{wid,viewer}}/></Suspense>}
     </>}
     deleted={deleted ? order.flatMap(id=>entries.find(row=>row.id===id) ?? []) : undefined}
-    desk={desk.data} detail={detail?.data} now={new Date().getTime()} /></>
+    desk={desk.data} detail={detail?.data} now={new Date().getTime()} /></PersonPhotos></>
 }

@@ -86,7 +86,7 @@ export function Targets({wid,data}:{wid:string;data:TargetData & {period:TargetP
         <Button size="icon" variant="outline" aria-label={'Next '+period} nativeButton={false} render={<Link href={href(period,shiftPeriod(period,start,1))}/>}><ChevronRight aria-hidden/></Button>
       </nav>
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="action-error">{error}</p>}
     <div className={data.canManage ? s.split : undefined}>
       <div className="grid min-w-0 content-start gap-4">
         {data.rows.some(row=>row.elapsed>0 && row.elapsed<1) && <p className="text-sm text-muted-foreground">The line on each bar marks today, counted in working days.</p>}

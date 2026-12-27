@@ -21,7 +21,7 @@
 .icon { color:var(--tone); background:color-mix(in oklab,var(--tone) 10%,transparent); }
 .close { order:1; color:var(--muted-foreground); cursor:pointer; }
 .close:hover { background:var(--muted); color:var(--foreground); }
-.close:focus-visible { outline:2px solid var(--ring); outline-offset:1px; }
+.close:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
 @media (prefers-reduced-motion:reduce) {
   .toast[data-sonner-toast] { transition:none; animation:none; }
 }

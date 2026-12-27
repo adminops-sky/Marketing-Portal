@@ -95,10 +95,6 @@ Never commit real secrets. Only `NEXT_PUBLIC_*` variables are exposed to the bro
 | `CRM_META_CONVERSIONS_ENABLED` | Operator toggle | Keep `false` until Conversions API datasets/tokens are verified; set `true` to start sending events via `/api/internal/delivery`. |
 | `CRM_SOCIAL_CONNECTIONS` | Optional JSON array | Prefer configuring in **CRM → Channels → Social sources** UI. Use only for server-managed static bindings (`wid`, `channel`, `account`, `forms`, `token`). |
 | `CRM_IMPORT_CONNECTIONS` | Optional JSON array | From upstream CRM admin: `[{"wid":"...","source":"...","account":"...","url":"https://...","token":"..."}]`. |
-| `CRM_AI_ENABLED` | Operator toggle | Set `true` only after configuring OpenAI key, model, and spending floor. |
-| `CRM_OPENAI_API_KEY` | [OpenAI Platform → API Keys](https://platform.openai.com/api-keys) | Project API key for CRM AI Assistant. |
-| `CRM_OPENAI_MODEL` | [OpenAI Models](https://platform.openai.com/docs/models) | Model supporting Structured Outputs (`json_schema`), e.g. `gpt-4o-mini`. |
-| `CRM_AI_MIN_RESERVE_CENTS` | Operator budget floor | Positive integer in US cents per AI call (e.g. `5`). |
 
 ### H. Local Development Only
 
@@ -288,7 +284,7 @@ If using scheduled Market Intelligence scraping:
    - Install: `env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm ci`
    - Build: `env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm run build`
 4. Add all required environment variables from Section 2 under **Project Settings → Environment Variables** separately for **Production** (and **Preview** pointing to a staging Supabase project).
-   - Keep `CRM_META_CONVERSIONS_ENABLED=false` and `CRM_AI_ENABLED=false` until channels and budgets are tested.
+   - Keep `CRM_META_CONVERSIONS_ENABLED=false` until channels are tested, and **CRM → Workflow → AI settings** off until budgets are agreed.
 5. Deploy to Production, then verify:
    - `GET <APP_URL>/login` loads cleanly.
    - `POST <APP_URL>/api/mcp` returns `401` with `WWW-Authenticate` Bearer metadata when unauthenticated.

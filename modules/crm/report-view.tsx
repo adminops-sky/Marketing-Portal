@@ -74,7 +74,7 @@ export function ReportView({data,targets,filter,lists,path,download}:{
       <DatePickerField label="To" name="to" defaultValue={to} required/>
       <Button type="submit" disabled={pending}>Show dates</Button>
     </form>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="action-error">{error}</p>}
     <p className="text-sm text-muted-foreground" role="status">{pending ? 'Updating…' :
       (data.from && data.to ? describeRange(data.from+'..'+data.to) : period)+'. Each result counts on the date it happened, in '+data.zone+' time.'}</p>
     <ReportTotals data={data} link={link}/>

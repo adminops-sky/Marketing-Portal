@@ -74,7 +74,7 @@ const eventLabels: Record<string,string> = {
 export default async function PlatformLogsPage({ searchParams }: {
   searchParams: Promise<{ category?: string | string[]; q?: string | string[]; before?: string | string[]; size?: string | string[]; view?:string|string[]; notice?:string|string[]; from?:string|string[]; to?:string|string[] }>
 }) {
-  const [{ db, user, email:viewerEmail }, query, role] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
+  const [{ db, user, email:viewerEmail, displayName, avatarRevision }, query, role] = await Promise.all([authenticated(), searchParams, platformNavigationRole()])
   if (!role) notFound()
   const superAdmin = role === 'super-admin'
   const category = categories.find(option => option.value === query.category)?.value ?? 'all'
@@ -124,7 +124,7 @@ export default async function PlatformLogsPage({ searchParams }: {
   }
 
   return <main className={styles.page}>
-    <PlatformHeader viewer={user} email={viewerEmail} superAdmin={superAdmin} current="logs"/>
+    <PlatformHeader viewer={user} email={viewerEmail} name={displayName} photo={avatarRevision} superAdmin={superAdmin} current="logs"/>
     <div className={styles.heading}>
       <div><h1>User logs</h1>
       <p>{superAdmin ? 'Account and workspace activity visible for the last 30 days.'

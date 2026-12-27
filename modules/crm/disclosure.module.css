@@ -31,6 +31,10 @@ details > summary.trigger:focus-visible { outline: 2px solid var(--primary); out
 details[open] > .trigger { box-shadow: inset 3px 0 var(--primary); }
 details[open] > .trigger .chevron { rotate: 180deg; }
 .trigger:is(:hover,:focus-visible) .chevron, details[open] > .trigger :is(.icon,.chevron) { color: var(--primary); }
+/* Room around what an open section shows. Tables and lists keep their own edges. */
+details > .trigger ~ :is(form, p, fieldset) { margin-inline: .875rem; }
+details > .trigger + :is(form, p, fieldset) { margin-block-start: 1rem; }
+details > .trigger ~ :is(form, p, fieldset):last-child { margin-block-end: 1rem; }
 @media (prefers-reduced-motion: no-preference) {
   .chevron { transition: rotate 150ms ease; }
 }

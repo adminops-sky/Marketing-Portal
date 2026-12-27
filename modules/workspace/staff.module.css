@@ -87,7 +87,7 @@ td.managerCell { min-inline-size:11rem; }
   border:1px solid var(--line); background:var(--surface); font-size:.8125rem; cursor:pointer;
 }
 .permissionChoices label:has(:checked) { border-color:var(--ring); background:var(--tint); }
-.permissionChoices label:has(:focus-visible) { outline:2px solid var(--ring); outline-offset:2px; }
+.permissionChoices label:has(:focus-visible) { outline:2px solid var(--primary); outline-offset:2px; }
 .permissionChoices input { margin:0; }
 .permissionsFooter {
   position:sticky; inset-block-end:0; display:flex; align-items:center; gap:.75rem; flex-wrap:wrap;

@@ -190,6 +190,11 @@ async function handle(req,res) {
   const session=claims(req)
   if (url.pathname==='/auth/v1/user') {
     const person=people.find(item=>item.id===session.sub)
+    if (person && req.method==='PUT' && body?.data) {
+      // Like the hosted service: new values are merged, and null removes a value.
+      person.user_metadata=Object.fromEntries(Object.entries({...person.user_metadata,...body.data}).filter(([,value])=>value!==null))
+      await db.query('update auth.users set raw_user_meta_data=$2 where id=$1',[person.id,JSON.stringify(person.user_metadata)])
+    }
     return person ? send(login(person).user) : send({message:'Sign in again'},401)
   }
   if (url.pathname==='/auth/v1/logout') return send(undefined,204)

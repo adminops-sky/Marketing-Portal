@@ -67,10 +67,6 @@ Use the workspace UUID after `/w/` as `wid`. Keep optional JSON arrays blank or 
 | `CRM_META_VERIFY_TOKEN` | Optional override. Generate a private random string and enter the same value in the Meta webhook verification setup. Otherwise use the verification token the portal derives from the app secret. |
 | `CRM_META_CREDENTIAL_KEY` | Generate a stable 32-byte **standard base64** key with padding. This key protects Page and dataset credentials. Keep the same key on each instance of the environment. |
 | `CRM_META_CONVERSIONS_ENABLED` | An operator decision. Set to `true` only after configuring the dataset, conversion token and approved event flow. Leave off otherwise. |
-| `CRM_AI_ENABLED` | Set to `true` only when the following three entries are configured and the workspace has approved provider use and spending. |
-| `CRM_OPENAI_API_KEY` | Create a project key in the [OpenAI API dashboard](https://platform.openai.com/api-keys). [API setup](https://developers.openai.com/api/docs/quickstart/). |
-| `CRM_OPENAI_MODEL` | Choose a model ID available to that project with structured output support from the [model catalog](https://developers.openai.com/api/docs/models). |
-| `CRM_AI_MIN_RESERVE_CENTS` | Set a positive integer in US cents per request. Estimate a conservative upper bound from the model price and request limits. Coordinate it with the workspace budget in [CRM setup](crm/phase-07.md). |
 
 ## Local development and external tooling
 

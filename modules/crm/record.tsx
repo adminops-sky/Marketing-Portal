@@ -24,7 +24,7 @@ import type { Viewer } from './roles'
 import { DesignatedOwner } from './routing'
 import type { RoutingData } from './routing-types'
 import { StagePicker } from './stage-picker'
-import { OpenWhatsApp } from './whatsapp'
+import { OpenWhatsApp, reachable } from './whatsapp'
 import s from './sales.module.css'
 import r from './record.module.css'
 
@@ -53,7 +53,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
   const contact=active && !!lead.contact && !lead.contact.optOut && (viewer.administrator || lead.owner_id===user)
   const phone=lead.contact?.phone, hidden=lead.contact?.hidden
   const demo=lead.source.startsWith('Demo · ')
-  const international=hidden?.startsWith('+') || /^\+[1-9]\d{5,14}$/.test(phone ?? '')
+  const international=hidden?.startsWith('+') || reachable(phone)
   const whatsapp=contact && international && lead.owner_id===user && can('whatsapp')
   const kinds:Kind[]=[...(contact && (phone || hidden) ? ['call' as const] : []),...(whatsapp ? ['whatsapp' as const] : []),...(active && lead.contact ? ['meeting' as const] : []),'note']
 

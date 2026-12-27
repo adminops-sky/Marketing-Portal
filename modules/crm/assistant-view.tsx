@@ -4,7 +4,7 @@ import { saved } from './feedback'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { features, featureKeys, needsLead, filterKeys, options, type Feature, type Filters, type Policy, type Settings } from './assistant'
 import { requestReview, savePolicy, decideReview, searchResults, type Review } from './assistant-actions'
 import { useJourney } from './use-journey'
@@ -12,12 +12,13 @@ import type { Viewer } from './roles'
 import s from './config-editor.module.css'
 
 type Base={wid:string;state:Settings}
-const modes={off:'Off',local:'Rules only',openai:'OpenAI'}
+const modes={off:'Off',local:'Rules only',openai:'AI provider'}
 const dataControls={criteria:'Check qualification criteria',activity:'Include recent activity types and dates',reports:'Use sales report totals'}
 const heading='font-heading text-lg font-semibold'
 const link='underline underline-offset-4 text-sm'
 
-export function AiSettings({wid,state,minimum,canUse}:Base & {minimum?:number;canUse:boolean}) {
+/** `provider` is the name of the one saved in Integrations, `setup` the address of that setup for people who may change it. */
+export function AiSettings({wid,state,provider,setup,canUse}:Base & {provider?:string;setup?:string;canUse:boolean}) {
   const [draft,set]=useState(state.policy)
   const {notice,setNotice,pending,start}=useJourney(wid)
   const update=(patch:Partial<Policy>)=>set({...draft,...patch})
@@ -35,24 +36,33 @@ export function AiSettings({wid,state,minimum,canUse}:Base & {minimum?:number;ca
   }}>
     <fieldset disabled={pending} className={s.stack}>
       <div className={s.row}>
+        <div>
+          <h2 className={heading}>AI provider</h2>
+          <p>{provider ? provider+' is set up for this workspace. Signals, marketing advice and this assistant share it.'
+            : setup ? 'No provider is set up. Save one API key in Integrations, and signals, marketing advice and this assistant can use it.'
+              : 'No provider is set up. Ask a workspace admin to save an API key in Integrations.'}</p>
+        </div>
+        {setup && <Link className={buttonVariants({variant:provider ? 'outline' : 'default'})} href={setup}>{provider ? 'Change provider' : 'Set up AI'}</Link>}
+      </div>
+      <div className={s.row+' '+s.block+' pt-4'}>
         <h2 className={heading}>Assistant mode</h2>
         {canUse && <Link className={link} href={'/w/'+wid+'/crm/assistant'}>Open assistant</Link>}
       </div>
       <div className={s.grid}>
         <label>Processing<select value={draft.mode} onChange={e=>update({mode:e.target.value as Policy['mode']})}>
-          {Object.entries(modes).map(([k,label])=><option key={k} value={k}>{label}</option>)}
+          {Object.entries(modes).map(([k,label])=><option key={k} value={k} disabled={k==='openai' && !provider && state.policy.mode!=='openai'}>{label}</option>)}
         </select></label>
         <label>Monthly requests<input type="number" required min={1} max={100000} value={draft.limit||''}
           onChange={e=>update({limit:Number(e.target.value)})}/></label>
       </div>
-      <p>Rules only keeps analysis in the portal. OpenAI selects from approved suggestions using anonymous counts and status flags. Search and matching always run in the portal.</p>
+      <p>Rules only keeps analysis in the portal. The AI provider selects from approved suggestions using anonymous counts and status flags. Search and matching always run in the portal.</p>
       {draft.mode==='openai' && <>
-        {!minimum && <p role="alert">Server setup required. Configure CRM_OPENAI_API_KEY, CRM_OPENAI_MODEL and CRM_AI_MIN_RESERVE_CENTS before enabling CRM_AI_ENABLED.</p>}
+        {!provider && <p role="alert" className="action-error">The assistant cannot use AI until a provider is set up. Choose Rules only to keep working without it.</p>}
         <div className={s.grid}>
           <label>Monthly budget · US cents<input type="number" min={1} max={9999999} required value={draft.budget||''} onChange={e=>update({budget:Number(e.target.value)})}/></label>
-          <label>Reserve per request · US cents<input type="number" min={minimum??1} max={draft.budget} required value={draft.reserve||''} onChange={e=>update({reserve:Number(e.target.value)})}/></label>
+          <label>Reserve per request · US cents<input type="number" min={1} max={draft.budget} required value={draft.reserve||''} onChange={e=>update({reserve:Number(e.target.value)})}/></label>
         </div>
-        <p>Use an upper bound for the configured model. Every request earmarked for OpenAI consumes the reserve, even on failure or when one rule determines the answer. Provider invoices can differ.</p>
+        <p>Use an upper bound for the configured model. Every request to the AI provider uses the reserve, even on failure or when one rule determines the answer. Provider invoices can differ.</p>
       </>}
       <div className={s.block+' pt-4'}>
         <h2 className={heading}>Tools</h2>
@@ -69,7 +79,7 @@ export function AiSettings({wid,state,minimum,canUse}:Base & {minimum?:number;ca
       </div>
       <div className={s.footer+' pt-4'}>
         <p>This month · {state.used} requests · {state.reserved}¢ reserved · Resets at UTC midnight on the first</p>
-        <Button type="submit" disabled={draft.mode==='openai' && !minimum}>Save AI settings</Button>
+        <Button type="submit" disabled={draft.mode==='openai' && !provider}>Save AI settings</Button>
       </div>
     </fieldset>
     {notice && <p role="status">{notice}</p>}
@@ -160,7 +170,7 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
       {review && <section className={s.stack+' '+s.block+' pt-4'} aria-live="polite">
         <div className={s.row}>
           <h3>{review.filters?'Review filters':features[feature]}</h3>
-          <small>{review.external?'OpenAI · constrained suggestions':'Workspace rules'} · Review within 15 minutes</small>
+          <small>{review.external?'AI provider · approved suggestions only':'Workspace rules'} · Review within 15 minutes</small>
         </div>
         {review.filters?<div className={s.grid}>{filterKeys.map(k=><label key={k}>{k==='period'?'Received':k==='source'?'Source':'Status'}
           <select value={filters[k]??''} onChange={e=>{

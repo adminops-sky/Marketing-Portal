@@ -3,7 +3,8 @@ import { formatPortalTime } from "@/lib/portal-time";
 import { FormSelect } from "@/components/ui/filter-select";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Database, Gauge, Plug } from "lucide-react";
+import { ScrollToHash } from "@/components/scroll-to-hash";
+import { ChevronDown, Database, Gauge, Plug } from "lucide-react";
 import { Field, Empty, Notice } from "@/components/fields";
 import { PageHeading } from "@/components/page-heading";
 import { Submit } from "@/components/submit";
@@ -459,13 +460,14 @@ async function IntegrationDetails({
             id="classification"
             aria-labelledby="integration-ai"
           >
+            <ScrollToHash id="classification" />
             <header className="panel-header">
               <div>
-                <h2 id="integration-ai">AI signal classification</h2>
+                <h2 id="integration-ai">AI setup</h2>
                 <p>
-                  New signals are classified during collection. The active
-                  provider also categorizes posts and campaigns and drafts
-                  marketing advice when requested.
+                  One provider for the whole workspace. It classifies new
+                  signals, posts and campaigns, drafts marketing advice and
+                  helps the CRM assistant.
                 </p>
               </div>
             </header>
@@ -535,9 +537,10 @@ async function IntegrationDetails({
                             ? "Key saved"
                             : "Add API key"}
                         </span>
+                        <ChevronDown size={16} aria-hidden="true" />
                       </summary>
                       {key === "gemini" && !configuredProviders.has(key) && (
-                        <p className="px-4 text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Gemini can also use a server key for its configured workspace.
                         </p>
                       )}
