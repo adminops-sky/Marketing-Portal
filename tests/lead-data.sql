@@ -128,7 +128,7 @@ begin
 
   -- 9. A repeat inquiry adds a source to the same lead.
   perform public.crm_intake(a,jsonb_build_object('kind','import','source','Website','account','Main','historical',false,'batch',gen_random_uuid(),
-    'rows',jsonb_build_array(jsonb_build_object('ref','web1','name','Test','phone','+201000000009','interest','Villa','campaign','Winter','landingPage','https://x.test/villa'))));
+    'rows',jsonb_build_array(jsonb_build_object('ref','web1','name','Test','phone','+201000000009','campaign','Winter','landingPage','https://x.test/villa'))));
   perform public.crm_intake(a,jsonb_build_object('kind','match','decision','link','lead',lid,
     'id',public.crm_intake(a,'{"kind":"data","page":"crmDuplicates"}')#>>'{disputes,0,id}'));
   if (select array_agg(source||'/'||campaign||'/'||coalesce(page,'') order by campaign) from private.crm_lead_sources where lead_id=lid)

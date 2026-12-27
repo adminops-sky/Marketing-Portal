@@ -34,6 +34,7 @@ export type RoutingStaff = {
 export type RoutingReview = {
   id:string
   lead:string
+  name?:string|null
   interest:string
   reason:string
   rules:string[]
@@ -50,6 +51,7 @@ export type RoutingData = {
   configured?:boolean
   now:string
   staff:RoutingStaff[]
+  teams:string[]
   routing:Routing|null
   reviews:RoutingReview[]
   alerts:{lead:string;kind:'assigned'|'review'|'escalated';at:string}[]
@@ -58,4 +60,5 @@ export type RoutingData = {
 export type RoutingAction =
   | {kind:'routing';routing:Routing}
   | {kind:'resolve';id:string;decision:'approve'|'decline';owner?:string;team?:string;pipeline?:string;reason:string}
+  | {kind:'match';id:string;decision:'link'|'new'|'separate';lead?:string;owner?:string;team?:string}
   | {kind:'designate';id:string;owner:string} // lead id, blank owner to clear

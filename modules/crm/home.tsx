@@ -17,6 +17,7 @@ import { canRecycle, crmViews, type CrmPage } from './pages'
 import type { Viewer } from './roles'
 import { WorkflowSettings } from './config-editor'
 import { Imports } from './imports'
+import { NeedsReview } from './needs-review'
 import { Routing } from './routing'
 import { Capture } from './capture'
 import type { IntakeData } from './intake-types'
@@ -27,7 +28,6 @@ import { filterQuery, type Filter } from './filters'
 import { SalesDesk } from './sales-desk'
 import { SocialPage } from './social-page'
 import { WhatsappSettings } from './whatsapp-settings'
-import { StaffAlerts } from './staff-alerts'
 import { CrmSettings } from './settings'
 
 type Props = { page: CrmPage; viewer: Viewer; ctx: WorkspaceSession; filter?:Filter; index?:number; lead?: string | string[] }
@@ -66,10 +66,9 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     if (error || !data) return failure({error})
     return <>{heading}<Targets key={data.month} wid={wid} data={data}/></>
   }
-  if (page==='crmSocial' || page==='crmReview' || page==='crmWhatsapp' || page==='crmAlerts') {
+  if (page==='crmSocial' || page==='crmWhatsapp') {
     if (lead !== undefined) notFound()
-    return <>{heading}{page==='crmWhatsapp' ? <WhatsappSettings wid={wid}/> :
-      page==='crmAlerts' ? <StaffAlerts wid={wid}/> : <SocialPage platform={ctx.platformAdmin} wid={wid} review={page==='crmReview'} db={db}/>}</>
+    return <>{heading}{page==='crmWhatsapp' ? <WhatsappSettings wid={wid}/> : <SocialPage platform={ctx.platformAdmin} wid={wid} db={db}/>}</>
   }
   if (page === 'crmTeams' || page === 'crmAccess' || page === 'crmRoles' || page === 'crmHistory') {
     if (lead !== undefined) notFound()
@@ -111,23 +110,25 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const workflow = page === 'crmFields' || page === 'crmPipelines' || page === 'crmCalls' || page === 'crmFeedback'
   if (lead && workflow) notFound()
   const today = page === 'crmToday' || page === 'crmTeamToday'
-  const capture = page==='crmSources' || page==='crmDuplicates' || page==='crmMatching'
-  const routing = page==='crmRouting' || page==='crmApprovals'
+  const capture = page==='crmSources' || page==='crmMatching'
+  const reviewing = page==='crmNeedsReview'
+  const routing = page==='crmRouting' || reviewing
   const imports = page==='crmImports' || page==='crmBatches'
-  if (lead && (capture || routing || imports)) notFound()
+  if (lead && !reviewing && (capture || routing || imports)) notFound()
   const intakePage = capture || routing || imports
   const optionsOnly=workflow || imports || routing
-  const [desk, detail, intake, options, targets] = await Promise.all([
+  const [desk, detail, intake, options, targets, social] = await Promise.all([
     // The board is the open leads of one pipeline. The database still knows it by its old name.
     capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page==='crmLeads' && filter.as==='board' && !deleted ? 'crmPipeline' : page,filter:{...filter,size:String(size)},page_index:index}),
-    lead ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
+    lead && !reviewing ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
     intakePage || today || (!workflow && viewer.permissions.includes('assign'))
       ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary',...(page==='crmBatches' && {index,size})}}) : null,
     optionsOnly ? db.rpc('crm_workflow_options',{wid}) : null,
     today ? db.rpc('crm_targets',{wid,cmd:{kind:'data'}}) : null,
+    reviewing && viewer.administrator ? db.rpc('crm_social',{wid,cmd:{kind:'review'}}) : null,
   ])
   let data = intake?.data as IntakeData | undefined
-  if (team && data?.reviews.length && (today || page==='crmApprovals')) {
+  if (team && data?.reviews.length && (today || reviewing)) {
     const {data:group,error}=await db.from('crm_leads').select('id').eq('workspace_id',wid).eq('team',team).eq('pending',true)
     if (error) return failure({error})
     const ids=new Set(group.map(l=>l.id))
@@ -139,10 +140,11 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     <p>One of these filters is not valid.</p><Link className="quiet-link" href={'/w/'+wid+'/'+crmViews[page].path}>Clear filters</Link></div></>
   const settings=options?.data??desk?.data
   if (!settings || options?.error || desk?.error || detail?.error) return failure(options,desk,detail)
-  if (routing && data) {
-    const group=page==='crmApprovals' ? team : undefined
-    return <>{heading}<Routing {...{wid,page,group,data}} config={settings.config}/></>
+  if (reviewing && data) {
+    if (social?.error) return failure(social)
+    return <>{heading}<NeedsReview {...{wid,data,path,lead}} by={filter.by} group={team} config={settings.config} events={social?.data?.events}/></>
   }
+  if (routing && data) return <>{heading}<Routing {...{wid,data}} config={settings.config}/></>
   if (routing) return failure(intake)
   if (imports) return <>{heading}<Imports key={wid+page} {...{wid,page}} data={data!} config={settings.config}/>{page==='crmBatches' && pager(data!.total ?? 0,index+1)}</>
   if (capture) return failure(intake)
@@ -156,7 +158,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const removed=deleted && order.length ? await db.rpc('crm_recycle',{wid,cmd:{kind:'deleted',ids:order,size:100}}) : null
   if (removed?.error) return failure(removed)
   const entries=removed?.data && 'rows' in removed.data ? removed.data.rows : []
-  const missing = [['Targets',targets],['Approvals and alerts',intake]] as const
+  const missing = [['Targets',targets],['Needs review',intake]] as const
   if (lead && !detail?.data) notFound()
   return <>{missing.map(([what,result])=>result?.error &&
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}

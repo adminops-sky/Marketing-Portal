@@ -7,8 +7,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import {
-  Sparkles, BellRing, Inbox, MessagesSquare, Radio, ScanSearch, Settings, Share2, Target, Telescope, Workflow,
-  FileUp, GitBranch, ListFilterPlus, CopyCheck, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
+  Sparkles, Inbox, MessagesSquare, Radio, Settings, Share2, Target, Telescope, Workflow,
+  FileUp, GitBranch, ListFilterPlus, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
   Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, LogOut, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
   CalendarCheck, ClipboardCheck, ListChecks, Handshake, FileChartColumn, UsersRound, Shield, Network, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, type LucideIcon,
 } from 'lucide-react'
@@ -33,8 +33,8 @@ import type { CrmPage } from '@/modules/crm/pages'
 import { canOpenWorkspaceView, workspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type WorkspaceView } from '@/modules/workspace/navigation'
 
 const icons: Record<Exclude<WorkspaceView, 'profile' | 'departments'>, LucideIcon> = {
-  crmAlerts: BellRing, crmSocial: Share2, crmReview: ScanSearch, crmWhatsapp: MessagesSquare,
-  crmApprovals: UserCheck, crmDuplicates: CopyCheck, crmImports: FileUp, crmBatches: ListRestart,
+  crmSocial: Share2, crmWhatsapp: MessagesSquare,
+  crmNeedsReview: UserCheck, crmImports: FileUp, crmBatches: ListRestart,
   crmAssistant: Sparkles, crmAiSettings: SlidersHorizontal, crmAutomation: Workflow, crmRouting: GitBranch, crmSources: Webhook, crmMatching: ListFilterPlus,
   crm: ContactRound, crmTeamToday: UsersRound, crmToday: Sun, crmLeads: ContactRound, crmCustomers: Users,
   crmCalendar: CalendarDays, crmFollowUps: ListChecks, crmMeetings: CalendarCheck, crmDeals: Handshake, crmTargets: Goal, crmReports: FileChartColumn,
@@ -331,7 +331,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
         </span>
         <div className="workspace-actions" role="group" aria-label="Workspace actions">
           <SearchPalette key={viewerId+':'+workspace.id} workspace={workspace.id}/>
-          <NotificationCenter key={viewerId+workspace.id} inboxHref={path+'/notifications'} crmWorkspace={crm.includes('crmAlerts') ? workspace.id : undefined} viewerId={viewerId} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
+          <NotificationCenter key={viewerId+workspace.id} inboxHref={path+'/notifications'} viewerId={viewerId} settingsHref={canManageTopics?topicSettingsPath:undefined}/>
           {(platformAdmin || role === 'admin') && <Link href="/platform" aria-label="Exit workspace"
             className={buttonVariants({variant:'ghost', className:'workspace-exit'})}>
             <DoorOpen aria-hidden="true"/>

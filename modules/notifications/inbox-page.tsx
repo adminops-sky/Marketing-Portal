@@ -72,7 +72,7 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
   }
   const choice=(label:string,href:string,selected:boolean,Icon?:LucideIcon)=><Link key={label} href={href}
     aria-current={selected?'page':undefined}>{Icon && <Icon size={16} aria-hidden="true"/>}{label}</Link>
-  const states=<nav className={styles.states} aria-label="Notification status">
+  const states=<nav key="states" className={styles.states} aria-label="Notification status">
     {readFilters.map(state=>choice(state==='all'?'All':state==='unread'?'Unread':'Read',path({state}),filter===state))}
   </nav>
 
@@ -93,7 +93,7 @@ export async function NotificationInbox({base,query,inWorkspace=false}:{base:str
         </label>
         {pushKey ? <p className="text-sm text-muted-foreground">Save browser push, then enable it on each browser.</p>
           : <p className="text-sm text-muted-foreground">Browser push is unavailable.</p>}
-        <p className="text-sm text-muted-foreground">Choose which lead reminders also use these channels in CRM, under Staff alerts.</p>
+        <p className="text-sm text-muted-foreground">Lead reminders use these channels too.</p>
       </fieldset>}
       <fieldset className="grid gap-2">
         <legend className="mb-1 font-medium">Muted types</legend>

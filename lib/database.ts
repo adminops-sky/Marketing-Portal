@@ -75,10 +75,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_social_receive: { Args:{wid:string;kind:string;acct:string;payload:Record<string,unknown>};Returns:{status:string} }
       crm_wa: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/whatsapp-settings').WhatsAppData }
       crm_wa_event: { Args:{wid:string;number_id:string;payload:Record<string,unknown>};Returns:{status:string} }
-      crm_staff_alerts: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/staff-alerts-types').AlertSettings}
-      claim_crm_staff_alert: {Args:{bindings:Record<string,string[]>};Returns:import('../modules/crm/staff-alerts-types').StaffJob|null}
-      complete_crm_staff_alert: {Args:{job:string;result:string};Returns:boolean}
-      crm_staff_push_target: {Args:{actor:string;address:string};Returns:string|null}
       crm_intake: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/intake-types').IntakeData | import('../modules/crm/intake-types').IntakeResult }
       crm_receive: { Args:{secret:string;payload:Record<string,unknown>}; Returns:{status:string} }
       crm_recycle: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:import('../modules/crm/recycle').RecoveryPage | {id:string} }
@@ -93,7 +89,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_workflow_options: { Args:{wid:string}; Returns:Pick<import('../modules/crm/journey').Desk,'config'|'roles'> }
       crm_find: { Args:{wid:string;section:string;filter:import('../modules/crm/filters').Filter;page_index:number}; Returns:import('../modules/crm/journey').Desk }
       crm_saved: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:undefined }
-      crm_command: { Args:{wid:string;token:string;cmd:import('../modules/crm/journey').Command}; Returns:{id?:string} }
+      crm_command: { Args:{wid:string;token:string;cmd:import('../modules/crm/journey').Command}; Returns:{id?:string;joined?:boolean} }
       crm_record: { Args:{wid:string;lead:string;purpose:'read'}; Returns:import('../modules/crm/journey').Lead | null }
       pending_account_workspace_options: { Args:{requested_members:string[]}; Returns:{member_id:string;workspace_id:string;workspace_name:string}[] }
       approve_workspace_account: { Args:{wid:string;member:string}; Returns:undefined }

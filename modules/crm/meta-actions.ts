@@ -6,7 +6,7 @@ import { serviceDatabase } from '@/lib/supabase'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { crmMetaApp } from './meta-app'
 import { mergeChannels, verifier } from './channel-accounts'
-import { connections, staffNumbers } from './social-connections'
+import { connections } from './social-connections'
 import { configured, seal, inspectMeta, subscribePage } from './meta-events'
 
 const id=/^[1-9][0-9]{0,29}$/
@@ -98,8 +98,8 @@ export async function updateChannel(wid:string,form:FormData) {
       if (provider==='whatsapp') {
         const pageId=value('pageId')
         if (pageId && !data.pages.some(p=>p.account===pageId)) return 'Choose a connected Facebook Page.'
-        try {mergeChannels(existing,[{wid,account,provider,forms:[]}],staffNumbers())}
-        catch {return 'Choose a business number separate from staff alerts and server connections.'}
+        try {mergeChannels(existing,[{wid,account,provider,forms:[]}])}
+        catch {return 'Choose a business number that no server connection uses.'}
         const info=key ? await inspectMeta(account,key,'whatsapp','',fetch,(await crmMetaApp()).secret) : current
         if (!info) return 'Meta could not verify the phone number ID. Check token permissions in WhatsApp Manager.'
         Object.assign(cmd,{label:info.label,pageId:pageId||null})

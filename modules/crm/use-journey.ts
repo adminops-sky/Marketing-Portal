@@ -21,7 +21,8 @@ export function useJourney(wid:string) {
         if (result.error) { setNotice(result.error);return }
         retry.current=null
         saved(cmd.kind==='configure' ? 'Workflow published.' :
-          cmd.kind==='create' && !result.id ? 'Inquiry submitted for routing or identity review.' : 'Saved.')
+          result.joined ? 'This contact already has an open lead for that interest. The inquiry joined it and its owner was told.' :
+          cmd.kind==='create' && !result.id ? 'Inquiry sent. The assignment rules or a manager decide who gets it.' : 'Saved.')
         done?.(result.id)
       } catch { setNotice('Could not confirm the save. Retry without changing the entry.') }
     })

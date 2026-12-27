@@ -112,7 +112,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
     {lead.contact?.optOut ? <p className={r.hint}><strong>Do not contact.</strong> This person asked for no calls or messages.</p>
       : lead.contact && !international && !lead.closed && <p className={r.hint}>{edit ? 'Add a number that starts with + under Details to use WhatsApp.' : 'Ask the owner to add an international number.'}</p>}
     {lead.pending && <p className={r.hint}>{waiting ? 'A manager still has to assign this inquiry.' : 'A transfer was requested. The current owner keeps the next appointment.'}
-      {routing?.reviews.some(review=>review.lead===lead.id) && <RecordLink href={'/w/'+wid+'/crm/approvals'} className="ms-2 underline underline-offset-4">Review assignment</RecordLink>}</p>}
+      {routing?.reviews.some(review=>review.lead===lead.id) && <RecordLink href={'/w/'+wid+'/crm/needs-review?lead='+lead.id} className="ms-2 underline underline-offset-4">Review assignment</RecordLink>}</p>}
 
     <Tabs value={tab} onValueChange={value=>setTab(value as string)}>
       <TabsList aria-label={'Record of '+name}>{tabs.map(([id,count])=><TabsTrigger key={id} value={id}>{id}{!!count && <span className={r.count}>{count}</span>}</TabsTrigger>)}</TabsList>

@@ -9,6 +9,7 @@ const input = z.object({
   endpoint:z.string().max(2048),
   operation:z.enum(['lookup','bind','remove']),
   viewer:z.uuid().optional(),
+  // A browser keeps an older push script for a while, and that one still sends this.
   wakeup:z.boolean().optional(),
 }).strict()
 
@@ -55,9 +56,5 @@ export async function POST(request: Request) {
     actor:claims.sub,session_key:claims.session_id,address:body.endpoint,operation:body.operation,
   })
   if (result.error) return failure(503)
-  if (result.data && body.wakeup && body.operation==='lookup' && process.env.CRM_STAFF_ALERT_ACCOUNTS) {
-    const target = await service.rpc('crm_staff_push_target',{actor:claims.sub,address:body.endpoint})
-    if (target.data) return Response.json({active:true,crm:target.data},{headers})
-  }
   return Response.json({active:result.data},{headers})
 }

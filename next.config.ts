@@ -17,6 +17,10 @@ const config: NextConfig = {
   async redirects() {
     return [
       { source:'/w/:workspace/crm/pipeline', destination:'/w/:workspace/crm/leads?as=board', permanent:false },
+      { source:'/w/:workspace/crm/approvals', destination:'/w/:workspace/crm/needs-review?by=assignments', permanent:false },
+      { source:'/w/:workspace/crm/duplicates', destination:'/w/:workspace/crm/needs-review?by=repeats', permanent:false },
+      { source:'/w/:workspace/crm/review', destination:'/w/:workspace/crm/needs-review?by=forms', permanent:false },
+      { source:'/w/:workspace/crm/alerts', destination:'/w/:workspace/notifications?type=leads', permanent:false },
       { source:'/w/:workspace/crm/deleted', destination:'/w/:workspace/crm/leads?state=deleted', permanent:false },
     ]
   },

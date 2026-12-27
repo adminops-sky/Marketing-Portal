@@ -59,11 +59,19 @@ insert into private.crm_targets(workspace_id,month,measure,owner,team,amount,cur
     ('qualified',demo.ident('person',1,8),null::text,20,null::text),('won',demo.ident('person',1,8),null,5,null),
     ('revenue',null,'East',40000000,'EGP'),('qualified',null,'West',15,null)) x(m,o,t,a,c);
 
--- A person who writes twice, so the duplicate review has something to decide.
-do $$ begin
+-- One of each request on the Needs review page, and the rule for leads nobody calls: once to the next person, then the Team Leader.
+do $$ declare w uuid:=demo.ident('ws',1); open_lead demo_leads; send jsonb; begin
   perform set_config('request.jwt.claim.sub',demo.ident('person',1,2)::text,true);
-  perform public.crm_intake(demo.ident('ws',1),jsonb_build_object('kind','import','source','Website form','account','Main','historical',false,
-    'batch',gen_random_uuid(),'rows',jsonb_build_array(jsonb_build_object('ref','dup1','name','Returning visitor','phone','+201000000012','interest','Garden apartment'))));
+  perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','configure','config',private.crm_rules(w)||'{"attemptMinutes":120,"contactMinutes":600}'));
+  perform public.crm_intake(w,jsonb_build_object('kind','routing','routing',private.crm_routing_config(w)||'{"fallback":"East","missedAttempt":"automatic"}'));
+  select * into strict open_lead from demo_leads where phase='working' and team='East' and owner_id=demo.ident('person',1,8) order by received_at desc limit 1;
+  send:=jsonb_build_object('name','Returning visitor','phone',(select phone from private.crm_people where id=open_lead.id));
+  perform public.crm_intake(w,jsonb_build_object('kind','import','source','Website form','account','Main','historical',false,'batch',gen_random_uuid(),
+    'rows',jsonb_build_array(send||'{"ref":"web-1"}',send||jsonb_build_object('ref','web-2','interest',open_lead.interest,'campaign','Spring offer'))));
+  insert into private.crm_routes(workspace_id,lead_id) values(w,open_lead.id) on conflict do nothing;
+  perform private.crm_open_review(w,open_lead.id,'Multiple rules matched',open_lead.owner_id,'East',null,false);
+  perform public.crm_social(w,'{"kind":"configure","channel":"fb_form","account":"1001","mode":"review"}');
+  perform public.crm_social_receive(w,'fb_form','1001','{"ref":"form-1","name":"Facebook visitor","phone":"+201000009001","interest":"Studio","campaign":"Spring offer"}');
 end $$;
 
 -- Listening: approved sources with sixty days of posts.

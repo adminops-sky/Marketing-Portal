@@ -52,6 +52,6 @@ begin
   insert into private.crm_batches(workspace_id,id,source,account,historical,rows)
     values(w,batch_id,'Demo CRM','Northstar Phase 04 demo',true,records);
   outcome:=private.crm_ingest_row(w,'Demo social','Northstar Phase 04 demo',false,
-    '{"ref":"demo-repeat","name":"Demo · Nour Amin","phone":"+12025550151","interest":"Test drive","campaign":"Demo repeat"}');
+    '{"ref":"demo-repeat","name":"Demo · Nour Amin","phone":"+12025550151","campaign":"Demo repeat"}');
   if outcome->>'status' is distinct from 'disputed' then raise exception 'Missing duplicate example'; end if;
 end $$;

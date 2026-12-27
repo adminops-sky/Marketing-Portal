@@ -1075,9 +1075,6 @@ test('CRM Phase 06 links a call to one appointment, feedback, reports and automa
   await page.getByRole('button',{name:/^View/}).click()
   await page.getByRole('menuitem',{name:/^feedback\s*1$/i}).click()
   await check('today')
-  await page.getByRole('button',{name:/^Notifications(,|$)/}).first().click()
-  await page.getByRole('link',{name:/CRM reminders · [1-9]/}).waitFor()
-  await page.keyboard.press('Escape')
   await page.getByRole('button',{name:/Feedback due.*Visit example/}).click()
   assert.equal(await panel.getByLabel('Summary').inputValue(),'Requested a call')
   await button('Save feedback').click()
@@ -1353,7 +1350,7 @@ test('CRM workspace sidebar pages open directly with the active link and correct
   await nav.getByText('CRM',{exact:true}).waitFor()
   await nav.getByText('CRM settings',{exact:true}).waitFor()
   const links=await nav.locator('a[href*="/crm/"]').evaluateAll(nodes=>nodes.map(a=>[a.href,a.getAttribute('aria-label')]))
-  assert.equal(links.length,32)
+  assert.equal(links.length,29)
   for (const [url,name] of links) {
     await admin.goto(url)
     await admin.getByRole('heading',{name,exact:true,level:1}).waitFor()
@@ -1362,7 +1359,7 @@ test('CRM workspace sidebar pages open directly with the active link and correct
   }
   const agent=await signIn(t,'member@roles.test')
   assert.equal(await agent.locator('nav a[href$="/crm/roles"]').count(),0)
-  for (const slug of ['roles','access','team-today','fields','automation','deleted']) {
+  for (const slug of ['roles','access','team-today','fields','automation','deleted','needs-review']) {
     await agent.goto(base+'/crm/'+slug)
     await agent.getByRole('heading',{name:'Page unavailable'}).waitFor()
   }
@@ -1390,9 +1387,9 @@ test('CRM sidebar keeps one group open with keyboard, icon rail and mobile navig
   await page.getByRole('button',{name:'Open workspace navigation'}).click()
   await nav.getByRole('link',{name:'Leads',exact:true}).waitFor()
   await channels.click()
-  await nav.getByRole('link',{name:'Staff alerts'}).click()
+  await nav.getByRole('link',{name:'WhatsApp tracking'}).click()
   await nav.waitFor({state:'hidden'})
-  await page.waitForURL(base+'/crm/alerts')
+  await page.waitForURL(base+'/crm/whatsapp')
 })
 
 test('CRM workspace call deadlines and meeting feedback persist independently on mobile',async t=>{
@@ -1435,14 +1432,14 @@ test('CRM workspace imports simulated records, holds matches and offers sales ro
   await page.getByLabel('Source system').fill('Website')
   await page.getByLabel('Source account').fill('Sales forms')
   await page.getByLabel('CSV or Excel workbook').setInputFiles({name:'data.csv',mimeType:'text/csv',
-    buffer:Buffer.from('ref,name,phone,interest\nA,Repeat,+12025550101,Test drive\nB,Pending,+12025550133,Quotes\nC,Invalid,invalid,Quotes')})
+    buffer:Buffer.from('ref,name,phone,interest\nA,Repeat,+12025550101,Test drive\nB,Pending,+12025550133,Quotes\nC,Invalid,invalid,Quotes\nD,Same request,+12025550133,quotes\nE,Unclear,+12025550133,')})
   await page.getByLabel('Import mode').selectOption('live')
   await button('Map columns').click()
   await button('Preview import').click()
   await button('Confirm import').click()
   await page.getByText('Batch report',{exact:true}).waitFor()
   assert.equal(await button('Correct and retry').count(),1)
-  for (const slug of ['approvals','duplicates','imports','batches','routing','matching','sources']) {
+  for (const slug of ['needs-review','imports','batches','routing','matching','sources']) {
     await page.goto(base+'/crm/'+slug)
     await page.getByRole('heading',{level:1}).waitFor()
     for (const [width,colorScheme] of [[1440,'light'],[320,'dark']]) {
@@ -1453,33 +1450,44 @@ test('CRM workspace imports simulated records, holds matches and offers sales ro
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,slug)
     }
   }
+  // The old address leads to the same requests. The inquiry with the same interest joined by itself, so only one repeat waits.
   await page.goto(base+'/crm/duplicates')
-  await button('Create separate contact').click()
-  await page.getByText('No matches waiting for review.').waitFor()
-  await page.goto(base+'/crm/approvals')
-  await page.getByRole('heading',{name:'Waiting for a decision (2)'}).waitFor()
-  assert.equal(await button('Confirm assignment').count(),2)
-  await page.getByRole('combobox',{name:'New owner'}).first().click()
+  await page.waitForURL(base+'/crm/needs-review?by=repeats')
+  const queue=page.getByRole('region',{name:'Waiting for a decision'}), waiting=queue.locator('details')
+  const unclear=waiting.filter({hasText:'Unclear'})
+  await unclear.getByText('The interest is missing, so it may be the same request').waitFor()
+  assert.equal(await waiting.count(),1)
+  await unclear.locator('summary').press('Enter')
+  await unclear.getByText('Same number').waitFor()
+  await unclear.getByRole('button',{name:'Join this lead'}).click()
+  await page.getByText('Nothing needs a decision').waitFor()
+  await page.getByRole('navigation',{name:'Type'}).getByRole('link',{name:/^Assignments/}).click()
+  await queue.waitFor()
+  const before=await waiting.count()
+  const request=waiting.filter({hasText:'Pending, Quotes'})
+  await request.locator('summary').click()
+  await request.getByRole('combobox',{name:'New owner'}).click()
   await page.getByRole('option',{name:/Test administrator/}).click()
-  await page.getByRole('combobox',{name:'Team',exact:true}).first().click()
+  await request.getByRole('combobox',{name:'Team',exact:true}).click()
   await page.getByRole('option').first().click()
-  await page.getByLabel('Decision reason').first().fill('Handle this demonstration inquiry')
-  await button('Confirm assignment').first().click()
-  await page.getByRole('heading',{name:'Waiting for a decision (1)'}).waitFor()
+  await request.getByLabel('Decision reason').fill('Handle this demonstration inquiry')
+  await request.getByRole('button',{name:'Confirm assignment'}).click()
+  await request.waitFor({state:'detached'})
+  assert.equal(await waiting.count(),before-1)
   await page.goto(base+'/crm/routing')
-  const fallback=page.getByRole('combobox',{name:'Fallback team'})
-  await fallback.fill('General')
+  const fallback=page.getByRole('combobox',{name:'Default team'})
+  await choose(page,'Default team','General')
   await button('Save routing settings').click()
   await page.getByText('Routing settings saved.').waitFor()
   await page.reload()
-  assert.equal(await fallback.inputValue(),'General')
+  assert.equal((await fallback.innerText()).trim(),'General')
   assert.equal(await page.request.post('/api/crm/intake',{data:{ref:'ignored'}}).then(r=>r.status()),401)
 })
 
-test('CRM workspace social settings, staff alerts and WhatsApp handoff stay inside the active company',async t=>{
+test('CRM workspace social settings and WhatsApp handoff stay inside the active company',async t=>{
   const page=await signIn(t,'admin@roles.test')
   const button=name=>page.getByRole('button',{name,exact:true})
-  for (const slug of ['social','review','alerts','whatsapp']) {
+  for (const slug of ['social','whatsapp']) {
     await page.goto(base+'/crm/'+slug)
     await page.getByRole('heading',{level:1}).waitFor()
     for (const [width,colorScheme] of [[1440,'light'],[320,'dark']]) {
@@ -1494,14 +1502,7 @@ test('CRM workspace social settings, staff alerts and WhatsApp handoff stay insi
   await button('Save tracking settings').click()
   await page.getByText('Saved.',{exact:true}).waitFor()
   await page.goto(base+'/crm/alerts')
-  const email=page.getByRole('checkbox',{name:'New assignment · Email'})
-  await email.last().check()
-  await button('Save workspace channels').click()
-  await email.first().check()
-  await button('Save preferences').click()
-  await page.getByText('Saved.',{exact:true}).first().waitFor()
-  await page.reload()
-  assert.equal(await email.first().isChecked(),true)
+  await page.waitForURL(base+'/notifications?type=leads')
   await page.goto(base+'/crm/today')
   await button('New lead').click()
   const panel=page.getByRole('dialog')
@@ -1609,7 +1610,8 @@ test('CRM Phase 08 registers a webhook through the portal, pauses capture and de
   await page.reload()
   assert.equal((await page.content()).includes(key),false)
   await rule.getByText(/1 waiting/).waitFor()
-  await page.goto(base+'/crm/review')
+  await page.goto(base+'/crm/needs-review?by=forms')
+  await page.getByRole('region',{name:'Waiting for a decision'}).locator('summary').first().click()
   await page.getByText('sample-08',{exact:true}).waitFor()
   assert.equal(await page.getByText('disabled-08',{exact:true}).count(),0)
 })
@@ -1746,6 +1748,7 @@ test('the + menu of a lead stays under the pointer, and each choice opens its ow
   await form.waitFor()
   await page.goto(leads+'?q=Plus+menu')
   const plus=button('More actions for Plus menu')
+  await plus.waitFor()
   // A training record has no WhatsApp button, which leaves six. The menu's own hidden elements must not count as a seventh.
   assert.equal(await plus.locator('xpath=../button').count(),6)
   const place=async()=>Math.round((await plus.boundingBox()).x)
@@ -1947,17 +1950,18 @@ test('CRM hides the number of a lead that is not yours until you open it, and ke
   await page.goto(crm+'leads?q=2025550271')
   await page.getByRole('article',{name:'Hidden renamed'}).waitFor()
 
-  await bring('H2,Hidden repeat,+12025550271,Quotes')
-  await page.goto(crm+'duplicates')
-  const match=page.getByRole('article').filter({hasText:'Hidden repeat'})
-  await match.getByText('Same number as the incoming inquiry').waitFor()
+  await bring('H2,Hidden repeat,+12025550271,')
+  await page.goto(crm+'needs-review?by=repeats')
+  const match=page.getByRole('region',{name:'Waiting for a decision'}).locator('details').filter({hasText:'Hidden repeat'})
+  await match.locator('summary').click()
+  await match.getByText('Same number').waitFor()
   assert.equal((await page.content()).includes('2025550271'),false)
   await match.getByRole('button',{name:'Show the phone number of Hidden repeat'}).click()
   await match.getByText('+12025550271',{exact:true}).waitFor()
 
   await page.goto(crm+'history')
   await page.getByRole('link',{name:'Opened phone numbers'}).click()
-  await page.getByRole('article').getByText('Duplicate review',{exact:true}).waitFor()
+  await page.getByRole('article').getByText('Repeat inquiry',{exact:true}).waitFor()
   assert.equal(await page.getByRole('article').filter({hasText:'+120••••••71'}).count(),4)
   await page.getByRole('row',{name:'Test administrator 4 4'}).waitFor()
   assert.equal((await page.content()).includes('20255502'),false)
@@ -2163,7 +2167,7 @@ test('future assignments link to a specific task and CRM reviews open their requ
   const common={workspace,workspaceName:'Campaigns',when:new Date().toISOString(),task:null,personal:true,read:false,invited:false,staffView:false,report:null}
   const items=[
     {...common,id:'3',task:'Prepare launch brief',taskId:id,eventDay:'2030-02-04',area:'task',action:'assigned'},
-    {...common,id:'2',area:'crm',action:'approval',reviewId:id,interest:'Fleet quote'},
+    {...common,id:'2',area:'crm',action:'approval',leadId:id,interest:'Fleet quote'},
     {...common,id:'1',area:'crm',action:'assigned',leadId:id,interest:'Test drive'},
   ]
   await page.route('**/api/notifications?view=*',route=>route.fulfill({json:{unread:3,latestUnread:'3',items,next:null}}))
@@ -2178,7 +2182,7 @@ test('future assignments link to a specific task and CRM reviews open their requ
     const inbox=page.getByRole('list',{name:'Latest notifications'})
     await inbox.getByText(/Due Feb 4, 2030/).waitFor()
     assert.ok((await inbox.getByRole('link',{name:/task was assigned/}).getAttribute('href')).includes('?task='+id))
-    assert.equal(await inbox.getByRole('link',{name:/needs approval/}).getAttribute('href'),base+'/crm/approvals#'+id)
+    assert.equal(await inbox.getByRole('link',{name:/needs your decision/}).getAttribute('href'),base+'/crm/needs-review?lead='+id)
     assert.equal(await inbox.getByRole('link',{name:/lead was assigned/}).getAttribute('href'),base+'/crm/leads?lead='+id)
     if(output) await inbox.locator('..').screenshot({path:resolve(output,'inbox-'+width+'.png')})
     await page.keyboard.press('Escape')

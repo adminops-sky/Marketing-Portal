@@ -4,8 +4,8 @@
 
 Open **Team Today** in Northstar Demo. The twelve fictional inquiries include a new lead, an overdue first attempt, a callback, a scheduled meeting, outstanding meeting feedback, a qualified lead, a won customer, a lost sale, an opt-out, a historical follow-up awaiting activation, an incomplete inquiry and an unassigned lead. The simulated sale adds EGP 85,000 to demo revenue. No customer messages were sent. Use the demo records for practice only.
 
-1. Open **CRM intake → Needs approval**. Check the pending record and assign it with a reason. In a workspace without sales staff, an administrator can explicitly take the lead. The response timer begins when assigned.
-2. Open **Duplicate review**. Compare the repeat submission with the current test-drive inquiry. Link a permitted active inquiry, start a separate inquiry for a confirmed contact, or create a separate person. Decisions persist.
+1. Open **Lead intake → Needs review**. Open the waiting assignment and give the lead to someone with a reason. In a workspace without sales staff, an administrator can explicitly take the lead. The response timer begins when assigned.
+2. On the same page, open the repeat inquiry. It waits because it names no interest. Join it to the open lead, add a new lead for the contact, or add a different person. A repeat with the same phone and interest joins its open lead by itself and the owner gets a notification.
 3. Open **Import history**. Inspect the demo batch. Its historical reminder stays inactive until explicitly activated.
 4. Open **Import leads → Read-only API**. Choose the simulated account and fetch the examples. March 2026 includes both records. Review mappings and select **Preview import**. Cancel to avoid adding records or confirm to save them. Repeat to check the skipped count.
 5. Open **CRM settings → CRM access** to assign staff. Assigning duties to portal administrators preserves administrative permissions. CRM groups are workspace-specific.

@@ -119,8 +119,8 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
     .map(l=>[l.id,Math.max(l.attempt?Date.parse(l.attempt):0,l.connected?Date.parse(l.connected):0)]))
   const alerts=routing?.alerts.filter(a=>byId.has(a.lead) &&
     (a.kind!=='assigned' || (assignments.get(a.lead) ?? Infinity)<Date.parse(a.at))) ?? []
-  const approvals='/w/'+wid+'/crm/approvals'+filterQuery({team:filter.team})
-  const openEvent=(id:string,review?:string,tab?:string)=>review ? router.push(approvals+'#'+review) : open(id,tab)
+  const needsReview='/w/'+wid+'/crm/needs-review'
+  const openEvent=(id:string,review?:string,tab?:string)=>review ? router.push(needsReview+'?lead='+id) : open(id,tab)
   const events=isToday || agenda ? schedule(rows,now,zone,reviews) : []
   // These views list tasks; the others list leads.
   const tasks:Partial<Record<string,(item:AgendaItem)=>boolean>>={
@@ -171,8 +171,8 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
     <BulkRows noun="lead" rows={deleted ? deleted.map(recoveryPick) : rowsOf.includes(page) && !board ? bulk.rows : []}><section className={s.desk}>
       {!creating && !detail && status}
       {isToday && (reviews.length>0 || alerts.length>0) && <aside className="panel flex flex-wrap items-center gap-3 p-3 text-sm">
-        {reviews.length>0 && <Link className="font-semibold underline underline-offset-4" href={approvals}>
-          Needs approval ({reviews.length})</Link>}
+        {reviews.length>0 && <Link className="font-semibold underline underline-offset-4" href={needsReview+filterQuery({by:'assignments',team:filter.team})}>
+          Needs review ({reviews.length})</Link>}
         {reviews.length>0 && <small>Oldest request · {Math.max(0,Math.floor((now-Date.parse(reviews[0].created))/60000))} min waiting</small>}
         {alerts.some(a=>a.kind==='escalated') && <span className="badge">Backup review due</span>}
         {alerts.filter(a=>a.kind==='assigned').slice(0,3).map(a=>

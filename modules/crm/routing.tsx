@@ -3,7 +3,7 @@
 import { saved, useActionError } from './feedback'
 import { CrmSummary } from './disclosure'
 import Link from 'next/link'
-import { useId, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -13,7 +13,7 @@ import type { Config } from './journey'
 import type { Routing as Policy, RoutingAction, RoutingData, RoutingReview, RoutingRule, RoutingStaff } from './routing-types'
 import s from './config-editor.module.css'
 
-type Props = { wid:string; page:'crmRouting'|'crmApprovals'; data:RoutingData; config:Config }
+type Props = { wid:string; data:RoutingData; config:Config }
 type Staff = Pick<RoutingStaff,'id'|'name'>
 const methods = {
   manual: ['Manual', 'A manager chooses the owner for incoming leads.'],
@@ -40,7 +40,7 @@ function people(staff:Staff[], blank:string, current?:string) {
   ]
 }
 
-function useRoutingAction(wid:string) {
+export function useRoutingAction(wid:string) {
   const [pending,start] = useTransition()
   const [error,setError] = useActionError()
   function reset() { setError('') }
@@ -62,7 +62,7 @@ function useRoutingAction(wid:string) {
 }
 
 function Rule({rule,config,staff,teams,edit,remove}:{
-  rule:RoutingRule; config:Config; staff:RoutingStaff[]; teams:string
+  rule:RoutingRule; config:Config; staff:RoutingStaff[]; teams:string[]
   edit:(patch:Partial<RoutingRule>)=>void; remove:()=>void
 }) {
   const fields = config.fields.filter(f=>!f.archived)
@@ -84,8 +84,8 @@ function Rule({rule,config,staff,teams,edit,remove}:{
           options={choices.map(value=>({value,label:value}))} onValueChange={value=>edit({value})}/> :
           <label>Match value<input required maxLength={256} type={field?.type ?? 'text'} step="any"
             value={rule.value} onChange={e=>edit({value:e.target.value})}/></label>}
-        <label>Destination team<input list={teams} required maxLength={50} value={rule.team}
-          onChange={e=>edit({team:e.target.value,owner:''})}/></label>
+        <FormSelect label="Destination team" value={rule.team} placeholder="Choose a team" required
+          options={teams.map(value=>({value,label:value}))} onValueChange={team=>edit({team,owner:''})}/>
         <FormSelect label="Assign to" value={rule.owner ?? ''} options={people(agents,'Team default',rule.owner)}
           onValueChange={owner=>edit({owner})}/>
       </div>
@@ -126,12 +126,11 @@ function Calendar({policy,update}:{policy:Policy;update:(patch:Partial<Policy>)=
   </>
 }
 
-function Settings({wid,initial,config,staff}:{wid:string;initial:Policy;config:Config;staff:RoutingStaff[]}) {
+function Settings({wid,initial,config,staff,teams}:{wid:string;initial:Policy;config:Config;staff:RoutingStaff[];teams:string[]}) {
   const [draft,setPolicy] = useState<Policy|null>(null)
   const policy = draft ?? initial
   const {rules,primary,backup,method} = policy
   const {pending,submit,status,reset,setError} = useRoutingAction(wid)
-  const teams = useId()
   const managers = staff.filter(m=>m.manager)
   function update(patch:Partial<Policy>) {
     reset()
@@ -148,23 +147,22 @@ function Settings({wid,initial,config,staff}:{wid:string;initial:Policy;config:C
     try { Intl.DateTimeFormat('en',{timeZone:policy.zone.trim()}) }
     catch { return setError('Enter a time zone such as Africa/Cairo.') }
     submit({kind:'routing',routing:{
-      ...policy,zone:policy.zone.trim(),fallback:policy.fallback.trim(),
-      rules:rules.map(rule=>({...rule,name:rule.name.trim(),team:rule.team.trim(),value:rule.value.trim()})),
+      ...policy,zone:policy.zone.trim(),
+      rules:rules.map(rule=>({...rule,name:rule.name.trim(),value:rule.value.trim()})),
     }},'Routing settings saved.',()=>setPolicy(null))
   }}>
-    <datalist id={teams}>{[...new Set(staff.flatMap(m=>m.teams))].map(team=><option key={team} value={team}/>)}</datalist>
     <fieldset className={s.stack} disabled={pending}>
       <h2>New inquiries</h2>
       <div className={s.grid}>
         <FormSelect label="Assignment method" value={method}
           options={Object.entries(methods).map(([value,[label,detail]])=>({value,label,detail}))}
           onValueChange={value=>update({method:value as Policy['method']})}/>
-        <label>Fallback team<input list={teams} value={policy.fallback} maxLength={50} placeholder="Manager review"
-          onChange={e=>update({fallback:e.target.value})}/></label>
+        <FormSelect label="Default team" value={policy.fallback} onValueChange={fallback=>update({fallback})}
+          options={[{value:'',label:'Ask a manager'},...teams.map(value=>({value,label:value}))]}/>
         <FormSelect label="Returning customers" value={policy.returning} options={options(returning)}
           onValueChange={value=>update({returning:value as Policy['returning']})}/>
       </div>
-      <p>{methods[method][1]} If no rule matches, the fallback team receives the lead. A manager reviews leads without an eligible team.</p>
+      <p>{methods[method][1]} If no rule matches, the default team gets the lead. Without a team, a manager decides.</p>
       {policy.returning!=='normal' && <p>Confirmed customers go to the selected agent when eligible. Follow-ups keep their current owner.</p>}
       <div className={s.footer}>
         <h2>Assignment rules</h2>
@@ -174,8 +172,16 @@ function Settings({wid,initial,config,staff}:{wid:string;initial:Policy;config:C
       {rules.map((rule,i)=><Rule key={i} {...{rule,config,staff,teams}}
         edit={patch=>update({rules:rules.map((r,j)=>i===j ? {...r,...patch} : r)})}
         remove={()=>update({rules:rules.filter((_,j)=>i!==j)})}/>)}
+      <h2>When nobody calls</h2>
+      <div className={s.grid}>
+        <FormSelect label={'No contact attempt after '+config.attemptMinutes+' working minutes'} className="max-w-md" value={policy.missedAttempt ?? 'remind'}
+          options={options({automatic:'Move it once, then the Team Leader decides',review:'The Team Leader decides at once',remind:'Keep the owner and remind'})}
+          onValueChange={value=>update({missedAttempt:value as Policy['missedAttempt']})}/>
+      </div>
+      <p>The next person in the team gets the same time. A lead does not move within 15 minutes after its owner opened the phone number, or while a WhatsApp
+        result is missing. <Link className="quiet-link" href={'/w/'+wid+'/crm/call-settings'}>Change the time limit</Link></p>
       <details className={s.disclosure}>
-        <CrmSummary meta={<>{primary ? managers.find(m=>m.id===primary)?.name || 'Unavailable' : 'Any authorized manager'} · {policy.minutes} min</>}>Manager alerts</CrmSummary>
+        <CrmSummary meta={<>{primary ? managers.find(m=>m.id===primary)?.name || 'Unavailable' : 'Any authorized manager'} · {policy.minutes} min</>}>Who decides</CrmSummary>
         <div className={s.stack}>
           <div className={s.grid}>
             <FormSelect label="Primary manager" value={primary} options={people(managers,'Any authorized manager',primary)}
@@ -185,11 +191,7 @@ function Settings({wid,initial,config,staff}:{wid:string;initial:Policy;config:C
             <label>Escalate after (working minutes)<input required type="number" min={1} max={1440} value={policy.minutes || ''}
               onChange={e=>update({minutes:Number(e.target.value)})}/></label>
           </div>
-          <p>Only working hours count toward the backup alert. The lead still needs a manager’s decision.</p>
-          <FormSelect label="When the first attempt is overdue" value={policy.missedAttempt ?? 'remind'}
-            options={options({remind:'Keep the owner and remind',review:'Request manager approval',automatic:'Transfer once to an available teammate'})}
-            onValueChange={value=>update({missedAttempt:value as Policy['missedAttempt']})}/>
-          <p>Deadlines follow working hours. Automatic transfers use the teammate with the fewest open leads. Missing WhatsApp outcomes and unavailable teammates require manager review.</p>
+          <p>The backup manager hears about a request that waited this long. Only working hours count.</p>
         </div>
       </details>
       <details className={s.disclosure}>
@@ -204,8 +206,8 @@ function Settings({wid,initial,config,staff}:{wid:string;initial:Policy;config:C
   </form>
 }
 
-function Review({wid,data,config,review}:Omit<Props,'page'> & {review:RoutingReview}) {
-  const {staff,now} = data
+export function Review({wid,data,config,review}:Props & {review:RoutingReview}) {
+  const {staff} = data
   const {current,proposed,team,changed} = review
   const {submit,status,pending,setError} = useRoutingAction(wid)
   const [owner,setOwner] = useState('')
@@ -214,12 +216,11 @@ function Review({wid,data,config,review}:Omit<Props,'page'> & {review:RoutingRev
   const agents = staff.filter(m=>(m.agent || m.manual) && m.id!==current)
   const selected = agents.find(m=>m.id===owner)
   const name = (id:string)=>staff.find(m=>m.id===id)?.name ?? 'Unavailable agent'
-  const waiting = Math.max(0,Math.floor((Date.parse(now)-Date.parse(review.created))/60000))
   const zone = data.routing?.zone ?? 'Africa/Cairo'
   const time = (value:string)=>new Date(value).toLocaleString('en-GB',{
     timeZone:zone,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',
   })
-  return <form className={s.item} onSubmit={e=>{
+  return <form onSubmit={e=>{
     e.preventDefault()
     const reason = String(new FormData(e.currentTarget).get('reason') ?? '').trim()
     if (!reason) return setError('Enter a reason for the decision.')
@@ -232,31 +233,25 @@ function Review({wid,data,config,review}:Omit<Props,'page'> & {review:RoutingRev
     submit({kind:'resolve',id:review.id,decision:'approve',reason,owner,team:destination,
       ...(review.pipeline ? {pipeline} : {})},'Owner assigned.')
   }}>
-    <fieldset id={review.id} className={s.stack} disabled={pending}>
-      <div className={s.row}>
-        <h3><Link className="underline underline-offset-4" href={'/w/'+wid+'/crm/leads?lead='+review.lead}>
-          <bdi>{review.interest || 'New inquiry'}</bdi>
-        </Link></h3>
-        <span className="tabular-nums">{waiting} min waiting</span>
-      </div>
-      <div className={s.grid}>
+    <fieldset className={s.stack} disabled={pending}>
+      <div className={s.grid} style={{alignItems:'start'}}>
         <div>
-          <strong>{review.reason}</strong>
+          <Link className="font-semibold underline underline-offset-4" href={'/w/'+wid+'/crm/leads?lead='+review.lead}>Open lead</Link>
           <p>Requested {time(review.created)} ({zone})</p>
-          {review.due && <p>Escalation deadline {time(review.due)}</p>}
+          {review.due && <p>Decide before {time(review.due)}</p>}
         </div>
         <div>
           <strong>{current ? 'Transfer request' : 'Unassigned'}</strong>
-          {current && <p>Current owner · <bdi>{name(current)}</bdi></p>}
-          {(proposed || team) && <p>Proposed · <bdi>{[proposed && name(proposed),team].filter(Boolean).join(' / ')}</bdi></p>}
+          {current && <p>Current owner: <bdi>{name(current)}</bdi></p>}
+          {(proposed || team) && <p>Proposed: <bdi>{[proposed && name(proposed),team].filter(Boolean).join(' / ')}</bdi></p>}
         </div>
         {!!review.rules.length && <div><strong>Matching rules</strong>
           {review.rules.map((rule,i)=><p key={i}><bdi>{rule}</bdi></p>)}</div>}
         {!!Object.keys(changed).length && <div><strong>{current ? 'Changed details' : 'Matching details'}</strong>
-          {Object.entries(changed).map(([id,value])=><p key={id}>{config.fields.find(f=>f.id===id)?.label ?? 'Field'} ·
+          {Object.entries(changed).map(([id,value])=><p key={id}>{config.fields.find(f=>f.id===id)?.label ?? 'Field'}:
             {' '}<bdi>{Array.isArray(value) ? value.join(', ') : String(value ?? 'Cleared')}</bdi></p>)}</div>}
         {!!review.commitments.length && <div><strong>Open commitments</strong>
-          {review.commitments.map((task,i)=><p key={i}>{task.kind==='meeting' ? 'Meeting' : 'Follow-up'} · {time(task.due)}</p>)}</div>}
+          {review.commitments.map((task,i)=><p key={i}>{task.kind==='meeting' ? 'Meeting' : 'Follow-up'}, {time(task.due)}</p>)}</div>}
       </div>
       {current && <p>The current owner remains responsible until approval. Open commitments transfer with their original due times.</p>}
       <div className={s.grid}>
@@ -285,17 +280,9 @@ function Review({wid,data,config,review}:Omit<Props,'page'> & {review:RoutingRev
   </form>
 }
 
-export function Routing({wid,page,data,config,group}:Props & {group?:string}) {
-  if (page==='crmRouting') return data.routing ?
-    <Settings key={wid} wid={wid} initial={data.routing} config={config} staff={data.staff}/> :
+export function Routing({wid,data,config}:Props) {
+  return data.routing ? <Settings key={wid} wid={wid} initial={data.routing} config={config} staff={data.staff} teams={data.teams}/> :
     <p>Routing settings are unavailable for this role.</p>
-  return <section className={s.editor}>
-    {group && <p>Group · <bdi>{group}</bdi> <Link className="quiet-link" href={'/w/'+wid+'/crm/approvals'}>All groups</Link></p>}
-    <h2>Waiting for a decision ({data.reviews.length})</h2>
-    {data.reviews.length ? data.reviews.map(review=>
-      <Review key={review.id} {...{wid,data,config,review}}/>) :
-      <p>No pending assignments or transfers.</p>}
-  </section>
 }
 
 export function DesignatedOwner({wid,lead,current='',staff}:{wid:string;lead:string;current?:string;staff:Staff[]}) {

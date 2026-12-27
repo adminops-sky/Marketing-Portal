@@ -4,7 +4,6 @@ import { Popover } from '@base-ui/react/popover'
 import { Bell, CheckCheck, Settings2 } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { reminderCount } from '@/modules/crm/actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { TimeLimitError, withTimeLimit } from '@/lib/time-limit'
@@ -23,9 +22,8 @@ async function getInbox(view:'count'|'inbox') {
   return response.json() as Promise<NotificationPage>
 }
 
-export function NotificationCenter({viewerId,settingsHref,crmWorkspace,inboxHref='/notifications'}: {viewerId:string;inboxHref?:string;crmWorkspace?:string;settingsHref?:string}) {
+export function NotificationCenter({viewerId,settingsHref,inboxHref='/notifications'}: {viewerId:string;inboxHref?:string;settingsHref?:string}) {
   const [open,setOpen]=useState(false)
-  const [reminders,setReminders]=useState<number|null>(null)
   const [loaded,setLoaded]=useState(false)
   const [page,setPage]=useState(initial)
   const [announced, setAnnounced] = useState<string|null>(null)
@@ -145,8 +143,6 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace,inboxHref
     if (value) {
       setLoaded(false)
       setFailed('')
-      setReminders(null)
-      if (crmWorkspace) void reminderCount(crmWorkspace).then(setReminders).catch(()=>setReminders(null))
     }
   }}>
     <Popover.Trigger aria-label={page.unread>99?`Notifications, 99+ shown, ${page.unread} unread`:page.unread?`Notifications, ${page.unread} unread`:'Notifications'}
@@ -180,9 +176,6 @@ export function NotificationCenter({viewerId,settingsHref,crmWorkspace,inboxHref
               onState={(id,read)=>void mark(id,read)} onOpen={()=>setOpen(false)}/>)}
           </ScrollArea>}
           <footer className={styles.footer+' flex flex-wrap justify-between gap-2'}>
-            {crmWorkspace && !sessionEnded && <Link href={'/w/'+crmWorkspace+'/crm/alerts'} onClick={()=>setOpen(false)} className="quiet-link">
-              CRM reminders{reminders!==null && ' · '+reminders}
-            </Link>}
             <Link href={inboxHref} onClick={()=>setOpen(false)} className="quiet-link">
             View all notifications
           </Link></footer>
