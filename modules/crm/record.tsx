@@ -26,8 +26,8 @@ import s from './sales.module.css'
 import r from './record.module.css'
 
 // A button on the lead's row opens the record on the form for that action.
-const logs:Record<string,{kind:Kind;result?:string}>={
-  Call:{kind:'call',result:'Connected'},'No answer':{kind:'call',result:'No answer'},Meeting:{kind:'meeting'},WhatsApp:{kind:'whatsapp'},Note:{kind:'note'},'Follow-up':{kind:'note'},
+const logs:Record<string,{kind:Kind;result?:string;plan?:boolean}>={
+  Call:{kind:'call',result:'Connected'},'No answer':{kind:'call',result:'No answer'},Meeting:{kind:'meeting'},WhatsApp:{kind:'whatsapp'},Note:{kind:'note'},'Follow-up':{kind:'note',plan:true},
 }
 type Props={
   lead:Lead;desk:Desk;viewer:Viewer;user:string;wid:string;save:Save;routing?:RoutingData;storage:boolean
@@ -56,8 +56,10 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
   const [tab,setTab]=useState(action || !start ? 'Activity' : start==='Review' ? 'Deal' : start)
   const [kind,setKind]=useState<Kind>(action && kinds.includes(action.kind) ? action.kind : kinds[0])
   const [result,setResult]=useState(action?.result)
+  const [plan,setPlan]=useState(!!action?.plan)
   const [editing,setEditing]=useState(start==='Details')
-  const log=(next:Kind)=>{ setKind(next);setTab('Activity') }
+  const choose=(next:Kind)=>{ setPlan(false);setKind(next) }
+  const log=(next:Kind)=>{ choose(next);setTab('Activity') }
 
   const stages=desk.config.pipelines.find(p=>p.id===lead.pipeline)?.stages ?? []
   const next=nextAction(lead,lead.closed || lead.contact?.optOut ? {attempt:null,contact:null} : deadlines(lead,desk.config),now,stages.find(stage=>stage.id===lead.stage)?.name)
@@ -108,8 +110,8 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
     <Tabs value={tab} onValueChange={value=>setTab(value as string)}>
       <TabsList aria-label={'Record of '+name}>{tabs.map(([id,count])=><TabsTrigger key={id} value={id}>{id}{!!count && <span className={r.count}>{count}</span>}</TabsTrigger>)}</TabsList>
       <TabsContent value="Activity" className={r.panel}>
-        {whatsapp && lead.whatsapp_pending_at && <WhatsAppPending {...{lead,desk,save}} answer={()=>setKind('whatsapp')}/>}
-        {active ? <LogActivity {...{lead,desk,user,viewer,save,kind,kinds,setKind,result}} saved={()=>setResult(undefined)}/>
+        {whatsapp && lead.whatsapp_pending_at && <WhatsAppPending {...{lead,desk,save}} answer={()=>choose('whatsapp')}/>}
+        {active ? <LogActivity {...{lead,desk,user,viewer,save,kind,kinds,result,plan}} setKind={choose} saved={()=>{ setResult(undefined);setPlan(false) }}/>
           : !waiting && <p className={r.quietText}>{lead.closed ? 'This lead is closed. Choose an open stage to work on it again.' : 'You can read this lead but not change it.'}</p>}
         <LeadTimeline {...{lead,desk,wid}} only="activity"/>
       </TabsContent>

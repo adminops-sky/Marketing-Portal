@@ -40,8 +40,12 @@ type TagProps={
 }
 
 /** `children` is the button that opens the list. Several leads have no tags in common, so for them the list adds or removes. */
-export function TagMenu({children,className,label,disabled,...props}:TagProps & {children:ReactNode;className?:string;label?:string;disabled?:boolean}) {
-  const [open,setOpen]=useState(false)
+export function TagMenu({children,className,label,disabled,control,...props}:TagProps & {children:ReactNode;className?:string;label?:string;disabled?:boolean
+  /** For a list that something else can open too. */
+  control?:[open:boolean,setOpen:(open:boolean)=>void]
+}) {
+  const own=useState(false)
+  const [open,setOpen]=control ?? own
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger className={className} disabled={disabled} aria-label={label}>{children}</PopoverTrigger>
     <PopoverContent align="start" className={s.tagMenu}><TagForm {...props} save={change=>{setOpen(false);props.save(change)}}/></PopoverContent>

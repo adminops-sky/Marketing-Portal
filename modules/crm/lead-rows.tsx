@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CalendarPlus, Check, Copy, ExternalLink, Handshake, Heart, History, Megaphone, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, Tag, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { BulkPick } from '@/components/bulk-actions'
@@ -78,6 +78,10 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
   const stage=stages.find(item=>item.id===lead.stage)
   const late=dueAt!=null && dueAt<now
   const show=(id:string)=>!hidden.includes(id)
+  const more=useRef<HTMLButtonElement>(null)
+  const [tagging,setTagging]=useState(false)
+  // Hidden tags show only while they are changed, so the keyboard goes back to the menu's button.
+  const tagList=(open:boolean)=>{ setTagging(open);if (!open && !show('tags')) more.current?.focus() }
   const log=(tab:string)=>()=>open(lead.id,tab)
   const outreach=can.contact && !!phone && !lead.source.startsWith('Demo · ')
   const flags=[incomplete && !lead.closed && 'Missing information',lead.whatsapp_pending_at && !lead.closed && 'WhatsApp outcome missing',
@@ -106,10 +110,11 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
         {can.edit && lead.contact && <Button size="icon" variant="outline" title="Schedule a meeting" aria-label={'Schedule a meeting with '+name} onClick={log('Meeting')}><CalendarPlus aria-hidden/></Button>}
         {can.edit && <Button size="icon" variant="outline" title="Deal" aria-label={'Open the deal for '+name} onClick={log('Deal')}><Handshake aria-hidden/></Button>}
         <DropdownMenu>
-          <DropdownMenuTrigger className={buttonVariants({size:'icon',variant:'ghost'})} aria-label={'More actions for '+name}><Plus aria-hidden/></DropdownMenuTrigger>
+          <DropdownMenuTrigger ref={more} className={buttonVariants({size:'icon',variant:'outline'})} title="More actions" aria-label={'More actions for '+name}><Plus aria-hidden/></DropdownMenuTrigger>
           <DropdownMenuContent>
             {can.edit && <><DropdownMenuItem className="menu-item" onClick={log('Follow-up')}>Schedule a follow-up</DropdownMenuItem>
               <DropdownMenuItem className="menu-item" onClick={log('Note')}>Add a note</DropdownMenuItem></>}
+            {mark && <DropdownMenuItem className="menu-item" onClick={()=>setTagging(true)}>Tags</DropdownMenuItem>}
             <DropdownMenuItem className="menu-item" onClick={log('Details')}>Details</DropdownMenuItem>
             <DropdownMenuItem className="menu-item" onClick={log('Activity')}>Activity</DropdownMenuItem>
           </DropdownMenuContent>
@@ -127,8 +132,8 @@ export function LeadRow({row,wid,config,hidden,owner,time,now,can,open,pick,pick
         await navigator.clipboard.writeText(url.href).then(()=>toast.success('Lead link copied.'),()=>toast.error('Could not copy the link.'))
       }}>#{lead.number ?? lead.id.slice(0,8)}<Copy size={12} aria-hidden/></button></li>}
       {show('rating') && (mark || lead.rating) && <li><RatingPicker value={lead.rating} name={name} pick={mark && (rating=>mark.save({kind:'rating',id:lead.id,rating}))}/></li>}
-      {show('tags') && (mark || !!lead.tags?.length) && <li>{mark
-        ? <TagMenu className={s.tags} tags={mark.tags} create={mark.create} value={lead.tags ?? []} title={'Tags for '+name} label={(lead.tags?.join(', ') || 'No tags')+'. Change the tags of '+name}
+      {(show('tags') || tagging) && (mark || !!lead.tags?.length) && <li>{mark
+        ? <TagMenu control={[tagging,tagList]} className={s.tags} tags={mark.tags} create={mark.create} value={lead.tags ?? []} title={'Tags for '+name} label={(lead.tags?.join(', ') || 'No tags')+'. Change the tags of '+name}
           save={change=>mark.save({kind:'tags',id:lead.id,...change})}>{lead.tags?.length ? <TagNames tags={lead.tags}/> : <><Tag size={13} aria-hidden/>Add tags</>}</TagMenu>
         : <span className={s.tags}><TagNames tags={lead.tags!}/></span>}</li>}
       {show('interest') && lead.contact && <li><Heart size={13} aria-hidden/><bdi>{lead.interest}</bdi></li>}

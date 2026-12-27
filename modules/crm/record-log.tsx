@@ -20,14 +20,16 @@ const kindLabels={call:'Call',whatsapp:'WhatsApp',meeting:'Meeting',note:'Note'}
 export type Kind=keyof typeof kindLabels
 type Props={lead:Lead;desk:Desk;user:string;viewer:Viewer;kind:Kind;kinds:Kind[];setKind:(kind:Kind)=>void
   /** A call result chosen on the lead's row. */
-  result?:string}
+  result?:string
+  /** "Schedule a follow-up" was chosen there, so the note form needs a time. */
+  plan?:boolean}
 
 /** One form for what happened, the stage it leads to and the next follow-up. */
 export function LogActivity({save,saved,...props}:Props & {save:Save;saved:()=>void}) {
   return <RecordForm label="Log activity" save={(data,done)=>save(logCommand(data,props.lead),()=>{ done();saved() })}><Fields {...props}/></RecordForm>
 }
 
-function Fields({lead,desk,user,viewer,kind,kinds,setKind,result:preset=''}:Props) {
+function Fields({lead,desk,user,viewer,kind,kinds,setKind,result:preset='',plan=false}:Props) {
   const {config}=desk
   const zone=desk.zone ?? 'Africa/Cairo'
   const now=Date.parse(desk.listing.asOf)
@@ -62,11 +64,11 @@ function Fields({lead,desk,user,viewer,kind,kinds,setKind,result:preset=''}:Prop
         options={['Await reply','Call','Review with manager'].map(value=>({value,label:value}))}/>}
     </div>
     {meeting && <MeetingFields {...{desk,lead,user}}/>}
-    <RecordField multiline label="Note" name="note" required={needs.includes('note') || (kind==='note' && !due)} maxLength={3000}/>
-    {!meeting && <NextFollowUp {...{due,setDue,zone,now}} required={needs.includes('due')}/>}
+    <RecordField multiline label="Note" name="note" required={needs.includes('note') || (kind==='note' && !due && !plan)} maxLength={3000}/>
+    {!meeting && <NextFollowUp {...{due,setDue,zone,now}} required={plan || needs.includes('due')}/>}
     {open.length>0 && <label className={s.check}><Checkbox key={open.map(task=>task.id+task.due).join()} name="finish" defaultChecked={open.every(task=>Date.parse(task.due)<=now)}/>
       {open.length===1 ? `Complete the open follow-up of ${displayTime(open[0].due,zone)}` : `Complete the ${open.length} open follow-ups`}</label>}
-    <RecordActions submit={kind==='call' ? 'Save call' : kind==='whatsapp' ? 'Save WhatsApp' : meeting ? 'Book meeting' : due ? 'Plan follow-up' : 'Save note'}/>
+    <RecordActions submit={kind==='call' ? 'Save call' : kind==='whatsapp' ? 'Save WhatsApp' : meeting ? 'Book meeting' : due || plan ? 'Plan follow-up' : 'Save note'}/>
   </>
 }
 
