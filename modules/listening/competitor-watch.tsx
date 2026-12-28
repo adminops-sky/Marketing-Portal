@@ -18,7 +18,7 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { LabelsButton } from './label-settings'
 import { canRemoveSignals, canSetLabels, signalAbilities } from './signal-access'
-import { sentimentChoices, signalName } from './signal-labels'
+import { sentimentChoices, signalName, textStart } from './signal-labels'
 import { SignalRow } from './signal-row'
 import { signalSentimentLabel } from './signal-sentiment'
 import { builtInCompetitorClassifications, competitorClassificationCatalog } from './work-classification'
@@ -130,7 +130,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
         {table.clear && <Link className={buttonVariants({variant:'ghost',size:'lg'})} href={table.clear}>Clear filters</Link>}</div>
     </FilterForm>
     {posts.rows.length ? <BulkRows noun="post" rows={canRemove ? posts.rows.map(post=>({id:post.id,
-      name:signalName(post,true)+' · '+(post.content.trim().slice(0,80) || formatPortalTime(post.published_at??post.observed_at))})) : []}>
+      name:signalName(post,true)+' · '+(textStart(post.content,80) || formatPortalTime(post.published_at??post.observed_at))})) : []}>
       <div className="my-2"><BulkPickAll label="Select this page"/></div>
       <div className="signal-list">{posts.rows.map(post=><SignalRow key={post.id} wid={ctx.workspace.id} signal={post} href={open(post.id)} back={here.toString()}
         sentiments={choices} can={can(post)} competitors/>)}</div>

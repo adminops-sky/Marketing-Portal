@@ -29,7 +29,7 @@ import { signalSegments, signalTopicName } from './classify'
 import { LabelsButton } from './label-settings'
 import { canRemoveSignals, canReviewSignals, canSetLabels, signalAbilities } from './signal-access'
 import { SignalDetail } from './signal-detail'
-import { platformNames, sentimentChoices, signalTopicLabel } from './signal-labels'
+import { platformNames, sentimentChoices, signalTopicLabel, textStart } from './signal-labels'
 import { SignalRow } from './signal-row'
 import { signalSentiment, signalSentimentLabel } from './signal-sentiment'
 import { removeCollectionHistory, removeListeningRecord } from './removal-actions'
@@ -315,7 +315,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
     </FilterForm>
     <p id="signal-results" className="result-count">{result.total.toLocaleString('en')} matching {result.total===1?'signal':'signals'}</p>
     {result.rows.length ? <BulkRows noun="signal" rows={bulkActions.length ? result.rows.map(row=>({id:row.id,version:row.sentiment,
-      name:row.sources.name+' · '+(row.content.trim().slice(0,80) || formatPortalTime(row.published_at??row.observed_at))})) : []}>
+      name:row.sources.name+' · '+(textStart(row.content,80) || formatPortalTime(row.published_at??row.observed_at))})) : []}>
       <div className="mb-2"><BulkPickAll/></div>
       <div className="signal-list">{result.rows.map(row=><SignalRow key={row.id} wid={wid} signal={row} sentiments={choices} can={can(row)}
         href={path+'?'+new URLSearchParams([...here,['id',row.id]])} back={here.toString()}/>)}</div>

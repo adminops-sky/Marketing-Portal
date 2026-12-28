@@ -8,7 +8,7 @@ import type { Signal } from '@/modules/workspace/data'
 import type { SignalAbilities } from './signal-access'
 import { SignalFlag, SignalTime } from './signal-facts'
 import { SignalActions, useReview } from './signal-controls'
-import { signalKind, signalName, signalNumbers, signalTopicLabel as capital, type SignalChoice } from './signal-labels'
+import { signalKind, signalName, signalNumbers, signalTopicLabel as capital, textStart, type SignalChoice } from './signal-labels'
 import s from './signal-record.module.css'
 
 function Text({text}:{text:string}) {
@@ -35,7 +35,7 @@ export function SignalRow({wid,signal,href,back,sentiments,can,competitors,reply
 }) {
   const name = reply ? 'Comment' : signalName(signal,competitors)
   // Many rows share a source, so the spoken names of the buttons start with the text too.
-  const about = name+', '+signal.content.trim().slice(0,40)
+  const about = name+', '+textStart(signal.content,40)
   const review = useReview({wid,signal,name:about,sentiments,can})
   const facts = [['Category',competitors && signal.post_category],['Topic',signal.topic],['Segment',signal.segment!=='unassigned' && signal.segment]]
     .filter((fact):fact is [string,string]=>!!fact[1])

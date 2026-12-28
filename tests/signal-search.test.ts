@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { normalizeSearch, searchPatterns } from '../modules/listening/scrapecreators.ts'
-import { listQuery, sentimentChoices } from '../modules/listening/signal-labels.ts'
+import { listQuery, sentimentChoices, textStart } from '../modules/listening/signal-labels.ts'
 
 // What the database does with the patterns: every word must be somewhere in the stored text.
 const finds=(term:string,text:string)=>searchPatterns(term).every(pattern=>new RegExp(pattern).test(normalizeSearch(text)))
@@ -34,4 +34,10 @@ test('a retired sentiment stays readable, and the built-in ones have the colors 
   const choices=sentimentChoices([{code:'custom_1',name:'Hopeful',archived:true}])
   assert.deepEqual(choices.at(-1),{value:'custom_1',label:'Hopeful',retired:true})
   assert.deepEqual(choices.find(({value})=>value==='negative'),{value:'negative',label:'Negative',color:'#b65f59'})
+})
+
+test('the start of a text never ends in half an emoji',()=>{
+  assert.equal(textStart('  Great 🏠🏠 homes',8),'Great 🏠🏠')
+  assert.equal(textStart('Great 🏠🏠 homes',7),'Great 🏠')
+  assert.equal(textStart('سعر',40),'سعر')
 })

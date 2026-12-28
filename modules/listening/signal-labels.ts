@@ -29,6 +29,9 @@ export function listQuery(value:unknown) {
   return new URLSearchParams([...new URLSearchParams(typeof value==='string' ? value.slice(0,2000) : '')].filter(([key])=>listKeys.has(key)))
 }
 
+/** The start of a text for a spoken name. Counts whole characters: half an emoji differs between server and browser. */
+export const textStart = (text:string,length:number) => [...text.trim()].slice(0,length).join('').trim()
+
 export const signalKind = (signal:Signal) => platformNames[signal.sources.platform as keyof typeof platformNames]+' '+signal.evidence_kind
 export const signalName = ({sources:{name,brand_name}}:Signal,brand?:boolean) => brand && !name.includes(brand_name) ? brand_name+' · '+name : name
 
