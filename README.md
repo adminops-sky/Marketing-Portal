@@ -44,6 +44,8 @@ In **Staff management**, owners can add and rename departments, edit job titles,
 
 Open **More actions → Permissions** on a staff row to follow the workspace role, allow a section, or block it for that member. Workspace owners can choose **View**, **Editor**, or **Full access** for each section. Available actions still depend on role and record ownership. Owners’ own access is protected.
 
+**Presence** shows who is active, away, busy, in a meeting or offline in the portal right now. It is off until a workspace owner turns it on under **Staff management**. Everyone in the workspace sees the status. Owners and admins also see since when somebody is online, and managers and team leads see it for their own reports. Only the latest visit is stored, for at most a day, and turning presence off deletes it.
+
 **User logs** records sign-ins, account changes, staff changes, and workspace activity. Events age out after 30 days. On hosted Supabase, the retention migration schedules the cleanup with pg_cron.
 
 Owners and admins can edit projects and, with Full access, delete projects that have no linked work or delete saved reports. Task managers with Full access can delete tasks in their scope from the list or board. Saved time entries are retained. The timer immediately responds to Start, Pause and Resume, and **Stop and save** writes the entry before the time log refreshes.

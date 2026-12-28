@@ -13,6 +13,11 @@ type StaffInvitationLifecycle = {
   status:string;updated_at:string;expires_at:string;reports_to:string|null;supervisor_name:string|null;can_cancel:boolean;
   inviter_name:string;invitation_id?:string
 }
+/** Who is there now. Somebody missing in `people` is offline, and `since` holds only the people this viewer may follow. */
+type PresenceNow = {
+  people:Record<string,'active'|'away'|'busy'|'meeting'>; since:Record<string,string>
+  mine:{chosen:'busy'|'meeting'|null;until:string|null}|null
+}
 type NullableArgument<Function extends { Args: object }, Key extends keyof Function['Args']> =
   Omit<Function, 'Args'> & {
     Args: Omit<Function['Args'], Key> & { [Property in Key]: Function['Args'][Property] | null }
@@ -101,8 +106,11 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       }|null }
       can_delete_workspace: { Args:{wid:string}; Returns:boolean }
       portal_shell_context: { Args:{wid:string}; Returns:{
-        workspaces:{id:string;name:string}[]; custom_role:string|null; demo:boolean; can_create:boolean; can_delete?:boolean
+        workspaces:{id:string;name:string}[]; custom_role:string|null; demo:boolean; can_create:boolean; can_delete?:boolean; presence?:boolean
       }|null }
+      presence_beat: { Args:{wid:string;idle:number}; Returns:PresenceNow|null }
+      choose_presence: { Args:{wid:string;choice:'busy'|'meeting'|null}; Returns:PresenceNow|null }
+      set_workspace_presence: { Args:{wid:string;turned_on:boolean}; Returns:undefined }
       portal_workspace_context: { Args:{wid:string}; Returns:{
         workspace:{id:string;name:string}; platform:boolean; display_name:string|null
         membership:{role:string;department_code:string|null}|null

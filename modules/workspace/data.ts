@@ -48,7 +48,7 @@ export async function workspaceShellContext(ctx: Context) {
   ])
   return {
     workspaces:read<{id:string;name:string}[]>(menu,'workspace menu'),
-    custom_role:role?.data?.[0]?.name, demo:demo.data===wid, can_create:canCreate, can_delete:ctx.role==='owner',
+    custom_role:role?.data?.[0]?.name, demo:demo.data===wid, can_create:canCreate, can_delete:ctx.role==='owner', presence:undefined,
   }
 }
 

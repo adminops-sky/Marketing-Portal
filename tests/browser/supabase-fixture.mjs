@@ -63,6 +63,7 @@ let assignedGroups={}
 const adminDuties=new Map()
 const hiddenLogs=new Set()
 const approvedEntries = new Set()
+const presenceOn = new Set()
 const analyticsCalls=[]
 let analyticsFault
 let brokenRead
@@ -389,10 +390,16 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       staff_invitation_recipient:null,
     }
     const name=route.split('/').at(-1)
-    if (name==='portal_shell_context' && actor==='admin') {
+    if (name==='portal_shell_context' && ['owner','admin'].includes(actor)) {
       const {wid}=await readBody(request)
       return json(response,{workspaces:[{id:wid,name:'Search fixture workspace'}],custom_role:null,
-        demo:wid===largeWorkspace,can_create:true,can_delete:wid===groupWorkspace || wid===largeWorkspace})
+        demo:wid===largeWorkspace,can_create:true,can_delete:actor==='owner' || wid===groupWorkspace || wid===largeWorkspace,presence:presenceOn.has(wid)})
+    }
+    if (name==='set_workspace_presence' && actor==='owner') {
+      const {wid,turned_on}=await readBody(request)
+      if (turned_on) presenceOn.add(wid)
+      else presenceOn.delete(wid)
+      return json(response,null)
     }
     if (name==='can_delete_workspace') return json(response,actor==='admin' && (await readBody(request)).wid===groupWorkspace)
     if (name==='delete_workspace' && platform) {
@@ -460,9 +467,9 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       if(after_id && index===-1) return json(response,[])
       return json(response,rows.slice(index+1).filter(row=>row.name.toLowerCase().includes(term.toLowerCase())).slice(0,31))
     }
-    if (name==='staff_roster' && actor==='admin') {
+    if (name==='staff_roster' && ['owner','admin'].includes(actor)) {
       const {wid}=await readBody(request)
-      if (wid===groupWorkspace) return pageRows(response,url,[{member_id:authorized.user.id,display_name:'Test administrator',member_role:'admin'}])
+      if (wid===groupWorkspace) return pageRows(response,url,[{member_id:authorized.user.id,display_name:'Test administrator',member_role:actor}])
     }
     if (name==='staff_manager_choices' && platform) {
       const {wid}=await readBody(request)

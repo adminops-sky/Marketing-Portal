@@ -6,6 +6,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { sourceAdmins, type Role } from './contracts'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { workspaceViewName, workspaceViewPath } from './navigation'
+import { PresenceStatus } from './presence'
 import { ProfileAvatar } from './profile-avatar-image'
 import { reportingLines } from './reporting-lines'
 import type { requireWorkspace } from './session'
@@ -21,8 +22,8 @@ export function mayEditMember(ctx:Context, member:string, role:string) {
     && !['owner','super_admin'].includes(role) && (ctx.role==='owner' || (ctx.role==='admin' && !['admin','md'].includes(role)))
 }
 
-export function RecordIdentity({ name, jobTitle, email, facts, avatar, own }: {
-  name:string; jobTitle?:string|null; email?:string|null; facts:[string,ReactNode][]; avatar:ReactNode; own?:boolean
+export function RecordIdentity({ name, jobTitle, email, facts, avatar, own, status }: {
+  name:string; jobTitle?:string|null; email?:string|null; facts:[string,ReactNode][]; avatar:ReactNode; own?:boolean; status?:ReactNode
 }) {
   const Heading = own ? 'h2' : 'h1'
   return <div className={styles.identity}>
@@ -32,6 +33,7 @@ export function RecordIdentity({ name, jobTitle, email, facts, avatar, own }: {
         <Heading id="profile-name"><bdi>{name}</bdi></Heading>
         {jobTitle && <p><bdi>{jobTitle}</bdi></p>}
         {email && email !== name && <p className={styles.email}><bdi dir="ltr">{email}</bdi></p>}
+        {status}
       </div>
     </div>
     <dl className={styles.workspaceDetails}>
@@ -69,7 +71,7 @@ export async function MemberRecord({ ctx, member, page, list = '', from = 'staff
     </Link>
     <section className={'panel '+styles.header} aria-labelledby="profile-name">
       <RecordIdentity name={name} jobTitle={person.job_title} email={person.email}
-        avatar={<ProfileAvatar initial={name} size={56} photoUrl={photos.get(member)}/>}
+        avatar={<ProfileAvatar initial={name} size={56} photoUrl={photos.get(member)}/>} status={<PresenceStatus member={member}/>}
         facts={[
           [platform ? 'Platform role' : 'Workspace role',<bdi key="role">{platform ? 'Super Admin' : person.custom_role_name ?? ctx.roleNames[person.member_role as Role] ?? person.member_role}</bdi>],
           ['Department',<bdi key="department">{person.department_name || 'Unassigned'}</bdi>],

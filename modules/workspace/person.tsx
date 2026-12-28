@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { PresenceDot } from './presence'
 import { ProfileAvatar } from './profile-avatar-image'
 import styles from './profile-photo.module.css'
 
@@ -20,5 +21,5 @@ export function PersonPhotos({photos,children}:{photos:Promise<Map<string,string
 /** The photo of a person, or the first letter of the name, next to it. */
 export function Person({id,name,initial=name,size=24}:{id?:string|null;name:string;initial?:string;size?:number}) {
   const photoUrl = useContext(Photos).get(id ?? '')
-  return <span className={styles.person}>{id && <ProfileAvatar photoUrl={photoUrl} initial={initial} size={size}/>}<bdi>{name}</bdi></span>
+  return <span className={styles.person}>{id && <ProfileAvatar photoUrl={photoUrl} initial={initial} size={size}/>}<bdi>{name}</bdi>{id && <PresenceDot member={id}/>}</span>
 }

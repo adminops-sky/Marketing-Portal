@@ -3,7 +3,7 @@ import { BulkBar } from '@/components/bulk-actions'
 import { bulkLoading, DataTable, FixedTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
 import { tableState, type TableState } from '@/lib/table-state'
-import { directoryPage, namePattern, ordering } from './data'
+import { directoryPage, namePattern, ordering, workspaceShellContext } from './data'
 import { directoryFilters } from './directory-filters'
 import { PermissionGroups, PermissionGroupsUnavailable, mayManagePermissionGroups } from './permission-groups'
 import { readPermissionGroups } from './permission-group-data'
@@ -24,6 +24,8 @@ import { changeRecords } from './bulk-changes'
 import { sourceAdmins, type Role } from './contracts'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { mayEditMember, MemberRecord } from './member-record'
+import { PresenceStatus } from './presence'
+import { PresenceSettings } from './presence-settings'
 import { ProfileAvatar } from './profile-avatar-image'
 import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 import { workspaceAccessLabels, type requireWorkspace } from './session'
@@ -192,10 +194,10 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
   const listing = staffListing(ctx,roster)
   const departmentRead = Promise.resolve(ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('is_core',{ascending:false}).order('name'))
   const departmentLookup = departmentRead.then(({data})=>new Map(data?.map(row=>[row.code,row.name])))
-  const [lifecycle, departments, groups, departmentNames, managers, crm] = await Promise.all([
+  const [lifecycle, departments, groups, departmentNames, managers, crm, shell] = await Promise.all([
     staffInvitationHistory(ctx.db,wid),departmentRead,
     mayManagePermissionGroups(ctx) ? readPermissionGroups(ctx.db,wid) : null,
-    departmentLookup,staffManagerOptions(ctx,departmentLookup),crmAccess(ctx),
+    departmentLookup,staffManagerOptions(ctx,departmentLookup),crmAccess(ctx),workspaceShellContext(ctx),
   ])
   if (departments.error) throw new Error('Staff management is unavailable')
   const legacyInvitations=lifecycle.error ? await ctx.db.rpc('staff_invitation_details',{wid}) : null
@@ -212,6 +214,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
           className={buttonVariants({variant:'outline',size:'lg'})}><Building2 aria-hidden="true"/>{isOwner ? 'Manage departments' : 'Departments'}</Link>
         {crm.pages.includes('crmTeams') && <Link href={workspaceViewPath(wid,'crmTeams')}
           className={buttonVariants({variant:'outline',size:'lg'})}><Network aria-hidden="true"/>Teams</Link>}
+        {isOwner && shell.presence!==undefined && <PresenceSettings workspace={wid} on={shell.presence}/>}
         {canManage && (inviteRoles.length > 0 || ctx.platformAdmin) && <StaffInviteDialog
           groups={groups?.status==='ready' ? groups.groups : []}
           groupNotice={groups && groups.status!=='ready' ? <PermissionGroupsUnavailable failure={groups}/> : null}
@@ -319,6 +322,7 @@ async function StaffRows({ctx,table,listing,departments,listFilters,managers}:{
           </div>
           <small className={styles.identityMore}>{title && <bdi>{title}</bdi>}
             {member.email && member.email !== name && <bdi dir="ltr">{member.email}</bdi>}</small>
+          <PresenceStatus member={member.member_id}/>
         </div>
       </div>,
       role:<>

@@ -1,0 +1,11 @@
+.status { display:inline-flex; flex-wrap:wrap; align-items:center; gap:0 .35rem; color:var(--muted-text); font-size:.75rem; font-weight:400; line-height:1.35; }
+/* The shape differs too, so the color is never the only sign. */
+.dot { flex:none; inline-size:.5rem; block-size:.5rem; border:2px solid currentColor; border-radius:50%; color:var(--muted-text); }
+[data-status="active"] > .dot { color:var(--series-qualified); background:currentColor; }
+[data-status="away"] > .dot { color:var(--series-orange); }
+[data-status="busy"] > .dot { border-radius:0; color:var(--series-orange); background:currentColor; }
+[data-status="meeting"] > .dot { border-radius:0; color:var(--series-blue); background:currentColor; }
+.note { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin-block-end:1rem;
+  border:1px solid var(--line); background:var(--surface); padding:.75rem .875rem; font-size:.875rem; }
+.note p { flex:1 1 20rem; max-inline-size:75ch; }
+.facts { display:grid; gap:.625rem; margin-block-end:1.25rem; padding-inline-start:1.125rem; list-style:square; font-size:.875rem; }

@@ -25,7 +25,7 @@ export default async function PortalLayout({children,params}: {
     initialOpen={jar.get('sidebar_state')?.value!=='false'} role={ctx.role} email={ctx.email} displayName={ctx.displayName}
     avatarRevision={ctx.avatarRevision} viewerId={ctx.user} platformAdmin={ctx.platformAdmin} demo={shell.demo} googleReports={googleReports} crm={crm.pages}
     canManageTopics={(ctx.role==='owner' || ctx.role==='admin') && ctx.features.includes('staff') && ctx.sectionLevels.staff==='full'}
-    workspaceRoleName={shell.custom_role ?? ctx.roleNames[ctx.role]}>
+    presence={shell.presence===true} workspaceRoleName={shell.custom_role ?? ctx.roleNames[ctx.role]}>
     <RefreshAccess/>
     <Toaster/>
     {children}

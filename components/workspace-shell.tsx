@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/sidebar'
 import { connectionLost } from '@/lib/connection-lost'
 import { roleLabels, type Role } from '@/modules/workspace/contracts'
+import { PresenceChoice, PresenceNote, PresenceProvider } from '@/modules/workspace/presence'
 import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
 import type { WorkspaceFeature } from '@/modules/workspace/features'
 import type { CrmPage } from '@/modules/crm/pages'
@@ -242,6 +243,7 @@ function AccountMenu({ path, email, displayName, avatarRevision, roleName, canMa
         {canManageStaff && <DropdownMenuLink className="menu-item" render={<Link href={path+'/settings/team'} onClick={()=>setOpenMobile(false)}/> }><Settings2 size={17}/> Staff management</DropdownMenuLink>}
         {platformAdmin && <DropdownMenuLink className="menu-item" render={<Link href="/platform" onClick={()=>setOpenMobile(false)}/> }><ShieldAlert size={17}/> Platform administration</DropdownMenuLink>}
         <DropdownMenuSeparator className="menu-divider"/>
+        <PresenceChoice/>
         <ThemePreference/>
         <DropdownMenuSeparator className="menu-divider"/>
         <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut().catch(error=>toast.error(connectionLost(error)))}><LogOut size={17}/> Sign out</DropdownMenuItem>
@@ -287,10 +289,10 @@ function WorkspaceHome({ path }: { path: string }) {
 }
 
 export function WorkspaceShell({ workspace, workspaces, role, features, email, displayName, avatarRevision, viewerId, initialOpen,
-  canDelete, canCreate = false, platformAdmin = false, workspaceRoleName, demo = false, googleReports = false, crm = [], canManageTopics = false, children }: {
+  canDelete, canCreate = false, platformAdmin = false, workspaceRoleName, demo = false, googleReports = false, crm = [], canManageTopics = false, presence = false, children }: {
   workspace: Workspace; workspaces: Workspace[]; role: Role; features: readonly WorkspaceFeature[];
   email: string; displayName: string; avatarRevision: string | null; viewerId:string; initialOpen: boolean; children: React.ReactNode
-  canDelete:boolean; canCreate?: boolean; platformAdmin?: boolean; workspaceRoleName?: string; demo?: boolean; googleReports?: boolean; crm?: readonly CrmPage[]; canManageTopics?: boolean
+  canDelete:boolean; canCreate?: boolean; platformAdmin?: boolean; workspaceRoleName?: string; demo?: boolean; googleReports?: boolean; crm?: readonly CrmPage[]; canManageTopics?: boolean; presence?: boolean
 }) {
   const path = '/w/'+workspace.id
   const topicSettingsPath = path+'/settings/notifications'
@@ -308,7 +310,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
     }
     previous.current = pathname
   }, [active,pathname])
-  return <SidebarProvider defaultOpen={initialOpen} className="portal-shell" data-overview={active === 'overview' || undefined}>
+  return <PresenceProvider workspace={workspace.id} viewer={viewerId} on={presence}><SidebarProvider defaultOpen={initialOpen} className="portal-shell" data-overview={active === 'overview' || undefined}>
     <a className="skip-link" href="#workspace-main">Skip to content</a>
     <Sidebar collapsible="icon">
       <SidebarHeader className="workspace-sidebar-header">
@@ -348,9 +350,10 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
           <span className="inline-flex items-center gap-2"><Box size={15} aria-hidden="true"/>Demo workspace</span>
           <Link className="quiet-link" href="/settings/demo">Manage demo data</Link>
         </aside>}
+        <PresenceNote workspace={workspace.id}/>
         {children}
       </div></div>
       <PhoneTabs workspace={workspace.id} active={active} role={role} features={features} googleReports={googleReports} crm={crm}/>
     </SidebarInset>
-  </SidebarProvider>
+  </SidebarProvider></PresenceProvider>
 }

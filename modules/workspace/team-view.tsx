@@ -23,6 +23,7 @@ import { Submit } from '@/components/submit'
 import { updateMemberRole } from './invitations'
 import { createDepartment, updateDepartment } from './department-actions'
 import { roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
+import { PresenceStatus } from './presence'
 import { ProfileAvatar } from './profile-avatar-image'
 import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 import { memberProfilePath, memberProfiles, teamDirectoryScopedRoles } from './member-profiles'
@@ -182,6 +183,7 @@ function memberColumns({wid='',access}:{wid?:string;access:boolean}):Column<Team
         : <>{name}</>}
         {title && <small>{title}</small>}
         {email && email!==name && <small>{email}</small>}
+        <PresenceStatus member={id}/>
       </div>
     </div>},
     {label:'Workspace role',sort:'role',cell:({role})=><span className="badge">{role}</span>},
