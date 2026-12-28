@@ -19,7 +19,8 @@ export const secondUserId = 'c7100000-0000-4000-8000-000000000002'
 export const secondEmail = 'second-portal@fixture.test'
 const secret = randomBytes(32)
 const port = Number(process.env.PORTAL_FIXTURE_PORT ?? 54328)
-const expireAt = Math.floor(Date.now()/1000)+1800
+// One hour, as in the service. It counts from the start of this server, and the presence test moves its clock on by half an hour.
+const expireAt = Math.floor(Date.now()/1000)+3600
 const sessionKey = process.env.PORTAL_FIXTURE_SERVICE_KEY
 const devices = new Map()
 const socialApps = new Map()
@@ -168,14 +169,14 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       const login=accounts.find(entry=>entry.user.email===email)
       if (input.refresh_token!=='fixture-recovery-only') return json(response,{msg:'invalid'},400)
       return json(response,{access_token:login.token,token_type:'bearer',refresh_token:'fixture-rotated',
-        expires_at:expireAt,expires_in:1800,user:login.user})
+        expires_at:expireAt,expires_in:3600,user:login.user})
     }
     if (route==='/auth/v1/token' && url.searchParams.get('grant_type')==='password') {
       const input=await readBody(request)
       const login=accounts.find(entry=>entry.user.email===input.email)
       if (!login || input.password!==password) return json(response,{code:'invalid_credentials',msg:'Invalid fixture credentials'},400)
       return json(response,{access_token:login.token,token_type:'bearer',refresh_token:'local-fixture-refresh',
-        expires_at:expireAt,expires_in:1800,user:login.user})
+        expires_at:expireAt,expires_in:3600,user:login.user})
     }
     const authorized=accounts.find(entry=>request.headers.authorization==='Bearer '+entry.token)
     if (sessionKey && request.headers.authorization==='Bearer '+sessionKey) {
