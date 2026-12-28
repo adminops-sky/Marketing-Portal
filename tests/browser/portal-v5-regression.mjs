@@ -161,10 +161,15 @@ test('reset dates stay reset in status links while another selection remains act
     const totals=page.locator('#dashboard-team-totals')
     await totals.getByRole('button',{name:/^Reset/}).click()
     await page.waitForURL(url=>!url.searchParams.has('range-team-totals'))
-    const link=page.getByRole('navigation',{name:'Task status'}).getByRole('link').first()
-    await link.click()
+    const status=page.locator('#dashboard-task-analytics').getByRole('button',{name:/^Status Open/})
+    await status.focus()
+    await page.keyboard.press('Enter')
+    assert.equal(await page.getByRole('menuitem').count(),9)
+    await page.getByRole('menuitem',{name:/^In review/}).press('Enter')
     await page.waitForURL(url=>url.hash==='#task-analytics')
+    await page.getByRole('button',{name:/^Status In review/}).waitFor()
     const params=new URL(page.url()).searchParams
+    assert.equal(params.get('status'),'review')
     assert.equal(params.has('range-team-totals'),false)
     assert.equal(params.get('range-team-performance'),'month')
   } finally {await browser.close()}

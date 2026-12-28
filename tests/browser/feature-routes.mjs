@@ -224,7 +224,7 @@ test('dashboard stays inside the viewport during chart resize and in forced colo
   assert.equal(await page.locator('details[data-dashboard-section]').count(),0)
   for(const section of ['client-accounts','assigned-projects']){
     const cell=page.locator('#dashboard-'+section).getByRole('cell').filter({hasText:'3 / 4'})
-    assert.deepEqual(await cell.getByRole('progressbar').evaluate(({value,max})=>[value,max]),[3,4])
+    assert.deepEqual(await cell.getByRole('progressbar').evaluate(bar=>[bar.ariaValueNow,bar.ariaValueMax]),['3','4'])
   }
   await page.getByRole('region',{name:'Team totals',exact:true}).getByRole('link',{name:/Team members/}).press('Enter')
   await page.locator('#dashboard-team-performance:focus-within').waitFor()

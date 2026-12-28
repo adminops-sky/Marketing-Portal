@@ -1,7 +1,9 @@
 import { DashboardTotals, DueTasks } from './dashboard-summary'
 import { AudioLines, ClipboardList, Flag, FolderKanban } from 'lucide-react'
 import { LoadFailure } from '@/components/load-failure'
+import { CardFooter } from '@/components/ui/card'
 import { formatPortalTime } from '@/lib/portal-time'
+import styles from './command-center.module.css'
 import { CommandCenterCharts } from './charts'
 import { personalListeningActivity } from './command-center-data'
 import { dashboardSections, type DashboardPeriod, type DashboardSection } from './dashboard-range'
@@ -31,10 +33,10 @@ export async function PersonalSection({ctx,section,period,pending}:{
   if (section==='listening-activity') {
     const {data:listening,error}=await personalListeningActivity(ctx,period)
     if (!listening) return failure(error)
-    return <section className="panel" aria-label="Listening activity">
+    return <section className={styles.personalListening} aria-label="Listening activity">
       <CommandCenterCharts series={listening.series} breakdown={listening.breakdown}
         period="range" trend="Collection activity" distribution="Signal sentiment" unit="Signals"/>
-      {listening.lastSync && <footer className="panel-footer">Last successful sync · {formatPortalTime(listening.lastSync)}</footer>}
+      {listening.lastSync && <CardFooter className={styles.footer}>Last successful sync · {formatPortalTime(listening.lastSync)}</CardFooter>}
     </section>
   }
   const totals=section==='personal-totals' ? personalTotals(ctx).catch((error:Error)=>error) : null

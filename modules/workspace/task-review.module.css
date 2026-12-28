@@ -155,7 +155,7 @@ dd .assignmentTrigger { margin-inline-start:-.5rem; }
 .missionProgress { container-type:inline-size; min-inline-size:0; }
 .missionDistribution,.missionTrend { padding:.5rem 1rem 1rem; }
 .missionTotal { display:flex; align-items:baseline; gap:.5rem; margin-block-end:.625rem; color:var(--muted-text); font-size:.875rem; }
-.missionTotal strong { color:var(--text); font-size:1.875rem; line-height:1; font-weight:650; font-variant-numeric:tabular-nums; }
+.missionTotal strong { color:var(--text); font-size:1.875rem; line-height:1; font-weight:600; font-variant-numeric:tabular-nums; }
 .missionDistribution .taskDistribution { block-size:.875rem; }
 .missionStatusCounts {
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); column-gap:1rem;
@@ -166,10 +166,9 @@ dd .assignmentTrigger { margin-inline-start:-.5rem; }
   min-inline-size:0; gap:.375rem; padding-block:.375rem; font-size:.8125rem; overflow-wrap:anywhere;
 }
 .missionStatusCounts strong,.missionStatusCounts small { text-align:end; font-variant-numeric:tabular-nums; }
-.missionStatusCounts small { color:var(--muted-text); }
+.missionStatusCounts small { color:var(--muted-text); font-size:.75rem; }
 .summary { border-block-start:1px solid var(--line); }
 .summary > p { margin:0; padding:1rem 1rem 0; }
-.summary .missionStatusCounts small { font-size:.75rem; }
 .summary .missionDistribution .taskDistribution { block-size:.5rem; }
 @container (min-width:46rem) {
   .summary .missionDistribution { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(0,4fr); align-items:center; gap:1rem; }
@@ -181,7 +180,7 @@ dd .assignmentTrigger { margin-inline-start:-.5rem; }
     padding-inline:1rem 0; border-inline-start:1px solid var(--line);
   }
   .summary .missionStatusCounts li > span:nth-child(2) { flex:1 1 calc(100% - 1rem); }
-  .summary .missionStatusCounts strong { font-size:1.375rem; margin-inline-end:.25rem; }
+  .summary .missionStatusCounts strong { font-size:1.125rem; margin-inline-end:.25rem; }
 }
 .missionLower { display:grid; grid-template-columns:minmax(0,1fr); border-block-start:1px solid var(--line); }
 .missionLower > * { min-inline-size:0; container-type:inline-size; }
@@ -198,8 +197,9 @@ dd .assignmentTrigger { margin-inline-start:-.5rem; }
 .missionTrendDetails { margin-block-start:.625rem; }
 .missionTrendDetails summary {
   display:flex; align-items:center; justify-content:space-between; gap:.5rem; cursor:pointer;
-  min-block-size:2.75rem; padding-inline:.5rem; border-block-end:1px solid var(--line); font-size:.8125rem;
+  min-block-size:2.75rem; border-block-end:1px solid var(--line); font-size:.8125rem;
 }
+.missionTrendDetails summary small { font-size:.75rem; }
 .missionTrendDetails summary:hover { background:var(--tint); }
 .missionTrendDetails[open] summary svg { rotate:180deg; }
 .missionTrendDetails :is(td,th) { padding:.5rem; overflow-wrap:anywhere; font-size:.75rem; font-variant-numeric:tabular-nums; }

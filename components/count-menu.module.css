@@ -1,0 +1,8 @@
+.trigger { width:auto; max-width:100%; font-size:.84rem; }
+.trigger > span,.trigger > strong,.menu strong { color:var(--muted-text); font-weight:500; }
+.trigger > strong,.menu strong { font-weight:600; font-variant-numeric:tabular-nums; }
+.trigger[data-active] { border-color:var(--primary); background:var(--menu-selection); }
+.trigger[data-active] > strong { color:var(--primary); }
+.menu { width:17rem; }
+.menu [data-empty] { color:var(--muted-text); }
+.menu bdi > * { vertical-align:top; }

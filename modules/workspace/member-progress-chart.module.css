@@ -1,4 +1,4 @@
-.plot,.legend { padding-inline:clamp(.875rem,2.5vw,1.25rem); min-inline-size:0; }
+.plot,.legend { padding-inline:1rem; min-inline-size:0; }
 .plot { padding-block:1rem; }
 .controls { margin-block-end:1rem; display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1rem; }
 .control { display:grid; justify-items:start; gap:.375rem; min-inline-size:0; }
@@ -14,7 +14,7 @@
 .dateControl { display:flex; align-items:center; flex:none; }
 .dateControl button { inline-size:2.75rem; block-size:2.75rem; }
 .dateControl:dir(rtl) svg { transform:scaleX(-1); }
-.dateControl time { min-inline-size:3.5rem; text-align:center; font-size:.875rem; font-weight:650; font-variant-numeric:tabular-nums; }
+.dateControl time { min-inline-size:3.5rem; text-align:center; font-size:.875rem; font-weight:600; font-variant-numeric:tabular-nums; }
 .chart { aspect-ratio:auto; inline-size:100%; min-inline-size:0; block-size:var(--dashboard-plot-height); }
 .chart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }
 .seriesLegend { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; list-style:none; margin:0; padding:0; font-size:.8125rem; }
@@ -29,7 +29,7 @@
 .legendHead,.legendActions { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; }
 .legendHead { justify-content:space-between; }
 .legendHead > div { display:flex; align-items:baseline; flex-wrap:wrap; gap:.125rem .625rem; }
-.legendHead h3 { font-size:.875rem; font-weight:650; }
+.legendHead h3 { font-size:.875rem; font-weight:600; }
 .legendHead span { color:var(--muted-text); font-size:.75rem; }
 .legendActions { margin-block-start:.5rem; }
 .memberList {

@@ -1,3 +1,4 @@
+import { CountMenu } from '@/components/count-menu'
 import { DataTable, TablePanel, type Column } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
 import { tableState } from '@/lib/table-state'
@@ -8,7 +9,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { Empty, Field } from '@/components/fields'
-import { formatPortalDate } from '@/lib/portal-time'
+import { daysLate, formatPortalDate } from '@/lib/portal-time'
 import { reportingDays, type chartPeriod, type PeriodQuery } from './command-center-period'
 import type { CommandCenterAnalytics } from './command-center-data'
 import type { requireWorkspace } from './session'
@@ -74,8 +75,10 @@ const assignmentColumns = (people:Map<string,AnalyticsMember>,showTime:boolean,t
     return <>{member?.href ? <Link className="name-link" href={member.href}><bdi>{member.name}</bdi></Link> : <bdi>{member?.name ?? 'Workspace member'}</bdi>}
       {member?.title && <small><bdi>{member.title}</bdi></small>}</>
   }},
-  {label:'Due',sort:'due',cell:row=><>{row.due ? <time dateTime={row.due}>{formatPortalDate(row.due,true)}</time> : '—'}
-    {row.due && row.due<today && workflow[row.status]<4 && <small className={styles.overdue}>Overdue</small>}</>},
+  {label:'Due',sort:'due',cell:row=>{
+    const late = row.due && workflow[row.status]<4 && daysLate(row.due,today)
+    return <>{row.due ? <time dateTime={row.due}>{formatPortalDate(row.due,true)}</time> : '—'}{late && <small className={styles.overdue}>{late}</small>}</>
+  }},
   ...(showTime ? [{label:'Tracked time',sort:'seconds',cell:(row:Assignment)=><LoggedTime seconds={row.seconds} unit="auto"/>}] : []),
 ]
 
@@ -90,6 +93,7 @@ export async function TaskAnalytics({members, assignments, filters, showTime, to
   const table = {...filters.table,page:loaded?.page ?? 1}
   const options = Array.from(people.values()).sort((a,b)=>a.name.localeCompare(b.name))
   const counts = assignmentCounts(result?.statuses ?? {})
+  const statusHref = (status:string)=>'?'+new URLSearchParams({...table.params,status})+'#task-analytics'
   return <TablePanel id="task-analytics" label="Task assignments">
     <header className={styles.analyticsHeader}>
       <DashboardFilterForm className={styles.assignmentFilter}>
@@ -110,13 +114,12 @@ export async function TaskAnalytics({members, assignments, filters, showTime, to
     </header>
     {result && <>
       <TaskDistribution totals={counts}/>
-      <nav aria-label="Task status" className={styles.statusFilters}>
-        {(['open','all',...stages] as const).map(value=><DashboardLink key={value} scroll={false} prefetch={false}
-          href={'?'+new URLSearchParams({...table.params,status:value})+'#task-analytics'} aria-current={stage===value ? 'page' : undefined}>
-          {value==='open'?'Open':value==='all'?'All':<TaskStatus status={value} variant="label"/>}
-          <strong>{(value==='open' || value==='all' ? counts[value] : result.statuses[value]??0).toLocaleString('en')}</strong>
-        </DashboardLink>)}
-      </nav>
+      <div className={styles.statusMenu}>
+        <CountMenu label="Status" value={stage} linkComponent={DashboardLink} groups={[
+          {choices:[{id:'open',label:'Open',count:counts.open,href:statusHref('open')},{id:'all',label:'All',count:counts.all,href:statusHref('all')}]},
+          {label:'By status',choices:stages.map(id=>({id,label:<TaskStatus status={id} variant="label"/>,count:result.statuses[id] ?? 0,href:statusHref(id)}))},
+        ]}/>
+      </div>
     </>}
     <DataTable label="Current task assignments" table={table} columns={assignmentColumns(people,showTime,today)} linkComponent={DashboardLink}
       rows={result?.rows ?? []} total={result?.total}

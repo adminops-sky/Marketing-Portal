@@ -4,6 +4,7 @@ import { useId, useRef, useState, useTransition, type ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import styles from './command-center.module.css'
 import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { chartPeriodParams } from './command-center-period'
 import { changeDashboardRange } from './dashboard-section-action'
 import { dashboardSections, sectionLimit, setSectionRange, usualSelection, type DashboardPeriod, type DashboardSection } from './dashboard-range'
@@ -50,14 +51,14 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,da
   }
 
   const params=chartPeriodParams(applied.period)
-  return <section id={'dashboard-'+section} tabIndex={-1} aria-labelledby={heading}
-    className={styles.rangeSection} data-dashboard-section={section}>
-    <header className={styles.rangeBar}>
+  return <Card role="region" id={'dashboard-'+section} tabIndex={-1} aria-labelledby={heading}
+    className={'gap-0 py-0 '+styles.rangeSection} data-dashboard-section={section}>
+    <CardHeader className={'border-b '+styles.rangeBar}>
       <div className={styles.rangeSummary}>
-        <h2 id={heading} className="text-base font-semibold">{title}</h2>
-        <p className="text-xs text-muted-foreground">{basis}</p>
+        <CardTitle><h2 id={heading}>{title}</h2></CardTitle>
+        <CardDescription>{basis}</CardDescription>
       </div>
-      <div className={styles.rangeActions}>
+      <CardAction className={styles.rangeActions}>
         <span className={styles.rangeDates} aria-live="polite">{differs && <>
           <CalendarDays size={15} aria-hidden="true"/>{presetName(applied.selection,applied.period)}
         </>}</span>
@@ -67,10 +68,10 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,da
           period={applied.period.label} query={Object.fromEntries(params)}/>}
         {dates && <DateMenu label={title+' dates'} follows={dates==='follow'} limit={sectionLimit(section)} pending={pending} period={applied.period}
           selection={dates==='own' && applied.selection==='default' ? usualSelection(applied.period) : applied.selection} onChange={change}/>}
-      </div>
+      </CardAction>
       {error && <p role="alert" className="action-error">{error}</p>}
       <p role="status" className="sr-only">{pending && 'Updating '+title.toLowerCase()+'…'}</p>
-    </header>
+    </CardHeader>
     <div aria-busy={pending}>{applied.content}</div>
-  </section>
+  </Card>
 }

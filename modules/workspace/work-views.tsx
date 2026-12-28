@@ -3,7 +3,7 @@ import { BulkBar, type BulkAction } from '@/components/bulk-actions'
 import { bulkLoading, DataTable, FixedTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
 import { StarRating } from '@/components/star-rating'
-import { formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
+import { daysLate, formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import { tableState, type TableState } from '@/lib/table-state'
 import { LoggedTime } from './logged-time-value'
 import { LoggedTimeControl } from './logged-time-control'
@@ -243,10 +243,10 @@ type TaskRow = ReturnType<typeof taskRows>[number]
 function DueDate({due,status}:{due:string|null;status:Task['status']}) {
   if (!due) return <span className="text-muted-foreground">No due date</span>
   const today = portalWallTime(new Date()).day
-  const days = ['approved','done','cancelled'].includes(status) ? 0 : (Date.parse(today)-Date.parse(due))/864e5
-  return <span className={styles.due} data-late={days>0 || undefined}>
+  const late = ['approved','done','cancelled'].includes(status) ? '' : daysLate(due,today)
+  return <span className={styles.due} data-late={!!late || undefined}>
     <time dateTime={due}>{formatPortalDate(due,due.slice(0,4)===today.slice(0,4))}</time>
-    {days>0 ? <small>{days===1 ? '1 day late' : days+' days late'}</small> : due===today && <small>Today</small>}
+    {late ? <small>{late}</small> : due===today && <small>Today</small>}
   </span>
 }
 

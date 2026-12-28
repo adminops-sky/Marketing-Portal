@@ -8,7 +8,7 @@ Marketing Portal uses the supplied SVG mark and a text wordmark. The task board 
 
 Operations overview puts Time tracker and Task board beside the heading when available. Keep running timers outside the date range for task progress. Show task volume by creation day and current status, with a table for exact counts. Keep Company Portfolio coverage and demo labels beside the selected account.
 
-On Tasks, keep applied time filters visible and put the status picker above the board. Selecting a column focuses its heading. On Time tracker, put the time log before working hours and link to both near the page heading. Repeat the column labels when member hours stack on small screens. In the Tasks list the name opens the task, with priority and project under it, and a late date says by how many days.
+On Tasks, keep applied time filters visible and put the status picker above the board. Selecting a column focuses its heading. On Time tracker, put the time log before working hours and link to both near the page heading. Repeat the column labels when member hours stack on small screens. In the Tasks list the name opens the task, with priority and project under it. Wherever a task is due, a late date says by how many days, through `daysLate`.
 
 One task, and one person in Staff management, is a record: who or what it is at the top, the contents in the main column, and the facts beside them on a wide screen. The pages about one person (Profile, Details, Permissions, CRM access) are tabs under the same header, and the way back returns to the same rows of the list.
 
@@ -20,7 +20,7 @@ On Company Portfolio, show each platform's total with its own small line, then o
 
 The platform pages share one header with tabs for Workspaces, Super Admins and User logs. Keep sign out in its account menu. Show approvals first only when some are waiting. User logs opens with daily activity by type and groups its rows by day.
 
-Every data table comes from `components/data-table.tsx`. A list uses `DataTable`: the server pages, sorts and filters, the address holds the state, and any change returns to page 1. When the list is the whole page, add `fill` so only the rows scroll on a desktop. On a phone rows become cards, the page scrolls and the pager stays at the bottom edge. Mark the column that holds the buttons of a row with `corner`: it stays as narrow as the buttons and moves to the corner of the card. A choice of one from many, such as the view of a day list or a stage, is a menu with counts, never a row of chips that scrolls sideways. A short table that is always shown whole uses `FixedTable`, which keeps its header in view and scrolls sideways in its own box. Record lists such as Leads keep their layout and use the same `Pagination`.
+Every data table comes from `components/data-table.tsx`. A list uses `DataTable`: the server pages, sorts and filters, the address holds the state, and any change returns to page 1. When the list is the whole page, add `fill` so only the rows scroll on a desktop. On a phone rows become cards, the page scrolls and the pager stays at the bottom edge. Mark the column that holds the buttons of a row with `corner`: it stays as narrow as the buttons and moves to the corner of the card. A choice of one from many, such as the view of a day list, a stage or a task status, is a `CountMenu`, a menu with counts, never a row of chips that scrolls sideways. A short table that is always shown whole uses `FixedTable`, which keeps its header in view and scrolls sideways in its own box. Record lists such as Leads keep their layout and use the same `Pagination`.
 
 Bulk actions come from `components/bulk-actions.tsx`. Show a checkbox only on rows the viewer may change, and select one page at a time. The bar replaces the pager while something is selected: count, Clear, then the actions, with the destructive one last behind a confirmation that lists the names. Run the same change as the single-record button. Records that are refused stay selected with the reason.
 
@@ -42,6 +42,10 @@ Use the local Base UI controls in `components/ui` and shared field labels. Keep 
 
 | Purpose | CSS contract |
 |---|---|
+| Overview sections | Use Card. Everything in it starts 1rem from the edge. Text is .75, .8125, .875 or 1rem in weights 400, 500 and 600, with 1.125 and 1.875rem for counts. Icons beside a count are muted and links are plain underlined text, so the main action is the only bright button. |
+| Buttons | Button and links with `buttonVariants` share one text size, .75rem at weight 500. Do not set a font on `button` outside a layer, because that overrides it. |
+| Shares of a total | Use Progress with the exact numbers beside it. |
+| Nothing to show | In a section use Empty from `components/ui/empty.tsx`, with a short title without a full stop. A DataTable takes the text of its own list. |
 | Workspace and panels | `--canvas` blends background and muted. `--surface` follows card. Use `--line` for borders. |
 | Content and metadata | `--text` follows foreground and `--muted-text` follows muted foreground. Retest metadata on tinted as well as plain surfaces. |
 | Actions and state | Pair `--primary` with `--primary-text`. Pair status color with words. Use `--primary` for focus outlines. |

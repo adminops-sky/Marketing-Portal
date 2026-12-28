@@ -114,13 +114,6 @@ details > .pair {padding:1rem .875rem 0}
 /* Beside a list the counters are one line high, so the rows keep the room. */
 .tiles[data-inline] a { grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:.6rem .9rem; }
 .tiles[data-inline] strong { font-size:1.35rem; }
-.countTrigger { width:auto; max-width:100%; font-size:.84rem; }
-.countTrigger > span,.countTrigger > strong,.countMenu strong { color:var(--muted-text); font-weight:500; }
-.countTrigger > strong,.countMenu strong { font-weight:600; font-variant-numeric:tabular-nums; }
-.countTrigger[data-active] { border-color:var(--primary); background:var(--menu-selection); }
-.countTrigger[data-active] > strong { color:var(--primary); }
-.countMenu { width:17rem; }
-.countMenu [data-empty] { color:var(--muted-text); }
 .share { height:3px; background:var(--line); margin:0 .375rem .75rem; }
 .share span { display:block; height:100%; }
 .more { display:block; padding:.75rem; text-align:center; font-size:.82rem; font-weight:600; color:var(--primary); }

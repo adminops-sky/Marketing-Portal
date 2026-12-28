@@ -55,7 +55,7 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
   const busyDays = trend.filter(busy).length
   const dates = trend.map(row=>shortDate.format(new Date(row.day+'T12:00:00Z')))
 
-  return <section className={'panel '+styles.missionProgress} aria-label="Task status and ratings">
+  return <section className={styles.missionProgress} aria-label="Task status and ratings">
     <div className={dashboard.activity}>
       <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
         <h3 id="mission-trend-title">Daily task volume</h3>

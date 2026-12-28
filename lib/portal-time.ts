@@ -33,3 +33,9 @@ export function portalWallTime(value: string | number | Date, timeZone = zone) {
   const parts = Object.fromEntries((timeZone === zone ? localClock : wallClock(timeZone)).formatToParts(new Date(value)).map(part => [part.type, part.value]))
   return { day: parts.year + '-' + parts.month + '-' + parts.day, time: parts.hour + ':' + parts.minute, seconds: parts.second }
 }
+
+/** "12 days late", or nothing when it is not late. Both days look like "2026-09-08". */
+export function daysLate(due: string, today: string) {
+  const days = (Date.parse(today) - Date.parse(due)) / 864e5
+  return days > 0 ? days === 1 ? '1 day late' : days + ' days late' : ''
+}

@@ -1,7 +1,7 @@
 import Link from 'next/link'
-import { AlarmClock, CalendarCheck, ChevronDown, PhoneCall, PhoneOff, Sparkles, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react'
+import { AlarmClock, CalendarCheck, PhoneCall, PhoneOff, Sparkles, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react'
+import { CountMenu } from '@/components/count-menu'
 import { PendingLink } from '@/components/pending-link'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuLink, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { filterQuery, viewLabels, type Filter, type View } from './filters'
 import type { Desk } from './journey'
 import { byPhase, phaseColors, phaseOf, phases, type Phase } from './stages'
@@ -29,29 +29,6 @@ export function ViewTiles({path,listing,views}:Props) {
       </Link>
     })}
   </nav>
-}
-
-type Choice={id:string;label:string;count:number;href:string;color?:string}
-
-/** One filter with the number of leads behind every choice. */
-function CountMenu({label,value,groups}:{label:string;value?:string;groups:{label?:string;choices:Choice[]}[]}) {
-  const all=groups.flatMap(group=>group.choices)
-  const current=all.find(choice=>choice.id===value) ?? all[0]
-  return <DropdownMenu>
-    <DropdownMenuTrigger className={'filter-trigger '+s.countTrigger} data-active={current!==all[0] || undefined}>
-      <span>{label}</span><bdi className="filter-value">{current.label}</bdi><strong>{count.format(current.count)}</strong><ChevronDown size={16} aria-hidden/>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="start" className={s.countMenu}>
-      {groups.map(group=><DropdownMenuGroup key={group.label ?? ''}>
-        {group.label && <DropdownMenuLabel className="menu-caption">{group.label}</DropdownMenuLabel>}
-        {group.choices.map(choice=><DropdownMenuLink key={choice.id} className="menu-item" closeOnClick aria-current={choice===current ? 'page' : undefined}
-          data-empty={!choice.count || undefined} render={<Link prefetch={false} scroll={false} href={choice.href}/>}>
-          {choice.color && <span aria-hidden className="chart-key" style={{background:choice.color}}/>}
-          <bdi className="menu-item-label">{choice.label}</bdi><strong>{count.format(choice.count)}</strong>
-        </DropdownMenuLink>)}
-      </DropdownMenuGroup>)}
-    </DropdownMenuContent>
-  </DropdownMenu>
 }
 
 export function ViewMenu({path,listing,views}:Props) {

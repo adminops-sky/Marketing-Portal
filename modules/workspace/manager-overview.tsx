@@ -1,5 +1,8 @@
 import { FixedTable } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
+import { CardFooter } from '@/components/ui/card'
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Progress } from '@/components/ui/progress'
 import Link from 'next/link'
 import { cache } from 'react'
 import { DashboardTotals, DueTasks } from './dashboard-summary'
@@ -38,7 +41,7 @@ export function managerSections(ctx:Context):DashboardSection[] {
 }
 
 function Finished({name,finished,assigned}:{name:string;finished:number;assigned:number}) {
-  return <>{finished} / {assigned}{assigned>0 && <progress className="team-completion block" max={assigned} value={finished} aria-label={name+' finished tasks'}/>}</>
+  return <>{finished} / {assigned}{assigned>0 && <Progress className={styles.completion} max={assigned} value={finished} aria-label={name+' finished tasks'}/>}</>
 }
 
 export async function ManagerSection({ctx,section,period,query,pending}:{
@@ -86,7 +89,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
       </div>
     case 'listening-analytics':
       return listening ? <ListeningAnalytics listening={listening} period={period} href={workspaceViewPath(wid,'listening')}
-        sentiments={listening.breakdown.length ? ctx.db.rpc('signal_sentiment_catalog',{wid}).then(result=>result.data) : null}/> : <p className="p-4">No listening analytics are visible.</p>
+        sentiments={listening.breakdown.length ? ctx.db.rpc('signal_sentiment_catalog',{wid}).then(result=>result.data) : null}/> : <Empty><EmptyHeader><EmptyTitle>No listening analytics are visible</EmptyTitle></EmptyHeader></Empty>
     case 'team-performance':
       return <PersonPhotos photos={workspaceAvatarPhotos(ctx,members.map(member=>member.id))}><TeamPerformance members={members.map(member=>({
         id:member.id,name:member.name,department:member.department,jobTitle:member.jobTitle,
@@ -100,15 +103,15 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
           assignee:member.id,status:'all'})+'#task-analytics',
       }))} showTime={hasTime} showTasks={Boolean(tasks)} period={period.label} hoursHref={workspaceViewPath(wid,'time')+'?hoursPeriod=week#working-hours'}/></PersonPhotos>
     case 'client-accounts':
-      return <section className="panel" id="client-accounts">
+      return <section id="client-accounts">
         {accounts?.length ? <FixedTable label="Client accounts"><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
           <tbody>{accounts.map(account=><tr key={account.id}><th scope="row">{account.name}<small className="block font-normal">Created {formatPortalDate(account.created_at)}</small></th><td>{account.people}</td>{tasks && <td><Finished {...account}/></td>}{hasTime && <td>{hours(account.seconds)}</td>}</tr>)}</tbody>
-        </FixedTable> : <p className="px-5 pb-5 text-sm">No client accounts are assigned.</p>}</section>
+        </FixedTable> : <Empty><EmptyHeader><EmptyTitle>No client accounts are assigned</EmptyTitle></EmptyHeader></Empty>}</section>
     case 'assigned-projects':
-      return <section className="panel" id="assigned-projects">
+      return <section id="assigned-projects">
         {projects?.length ? <FixedTable label="Assigned projects"><thead><tr><th>Project</th>{tasks && <th>Finished / assigned</th>}</tr></thead>
           <tbody>{projects.map(project=><tr key={project.id}><th scope="row">{project.name}<small className="block font-normal">Created {formatPortalDate(project.created_at)}</small></th>{tasks && <td><Finished {...project}/></td>}</tr>)}</tbody>
-        </FixedTable> : <p className="px-5 pb-5 text-sm">No projects have team assignments.</p>}</section>
+        </FixedTable> : <Empty><EmptyHeader><EmptyTitle>No projects have team assignments</EmptyTitle></EmptyHeader></Empty>}</section>
     default: return null
   }
 }
@@ -120,11 +123,11 @@ async function ListeningAnalytics({listening,period,sentiments,href}: {
   href:string
 }) {
   const names = new Map((await sentiments)?.map(item=>[item.code,item.name]))
-  return <section className={'panel '+styles.listening} id="listening-analytics"><header className="panel-header">
-    <p>{listening.signals} signals · {listening.pending} awaiting review · {listening.sources} assigned sources</p>
-    <Link className="quiet-link" prefetch={false} href={href}>Open Market Intelligence <ArrowUpRight size={16} aria-hidden="true"/></Link></header>
+  return <section className={styles.listening} id="listening-analytics"><header>
+    <p>{listening.signals} signals · {listening.sources} assigned sources</p>
+    <Link className={styles.textLink} prefetch={false} href={href}>Open Market Intelligence <ArrowUpRight size={16} aria-hidden="true"/></Link></header>
     <CommandCenterCharts series={listening.series} breakdown={listening.breakdown.map(item=>({...item,
       label:signalSentimentLabel(item.label,names),
     }))} period={period.unit} trend="Signals collected" distribution="Sentiment" unit="Signals"/>
-    {listening.lastSync && <footer className="panel-footer">Last successful sync · {formatPortalTime(listening.lastSync)}</footer>}</section>
+    {listening.lastSync && <CardFooter className={styles.footer}>Last successful sync · {formatPortalTime(listening.lastSync)}</CardFooter>}</section>
 }
