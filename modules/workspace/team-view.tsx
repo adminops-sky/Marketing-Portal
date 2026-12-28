@@ -20,7 +20,6 @@ import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import { directory } from './data'
 import { requireWorkspace } from './session'
 import { Submit } from '@/components/submit'
-import { updateMemberRole } from './invitations'
 import { createDepartment, updateDepartment } from './department-actions'
 import { roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
 import { PresenceStatus } from './presence'
@@ -29,7 +28,7 @@ import { workspaceAvatarPhotos } from './workspace-avatar-photos'
 import { memberProfilePath, memberProfiles, teamDirectoryScopedRoles } from './member-profiles'
 import { DetailSheet } from './detail-sheet'
 import { slicePage } from '@/lib/page-size'
-import { StaffPasswordResetDialog } from './staff-dialogs'
+import { StaffPasswordResetDialog, StaffRoleForm } from './staff-dialogs'
 import { StaffRowActions } from './staff-row-actions'
 import { MemberLifecycleControls } from './member-lifecycle-controls'
 import { InvitationCancelControl } from './invitation-cancel-control'
@@ -149,21 +148,14 @@ async function TeamRows({ctx,q,roleFilter,table,members,details,customRoles,depa
       name={email} email={null} filters="view=team" destinations={protectedMember ? [] : destinations}/>}>
       {(canEditRole || canEditDepartment) && <DetailSheet key={role+':'+(department??'')} title="Edit member access" description={email}
         label="Edit access" accessibleLabel={'Edit access for '+email}>
-        {canEditRole && <section className={styles.sheetSection}>
-          <form className="form-grid single" action={updateMemberRole.bind(null,wid)}>
-            <input type="hidden" name="member" value={id}/>
-            <FormSelect label="Workspace role" name="requested_role" defaultValue={role} aria-label={'Role for '+email}
-              options={[...editableRoles.filter(option=>!option.archived || option.code===role).map(({code,name})=>({value:code,label:name})),
-                ...(ctx.platformAdmin ? [{value:'super_admin',label:'Super Admin · All workspaces'}] : [])]}/>
-            <div className="form-actions"><Submit>Update role</Submit></div>
-          </form>
-        </section>}
-        {canEditDepartment && <section className={styles.sheetSection}>
+        {canEditRole ? <StaffRoleForm workspace={wid} member={id} memberRole={role} memberDepartment={department ?? ''} departments={departments}
+          roles={editableRoles.filter(option=>!option.archived || option.code===role)} allowSuperAdmin={ctx.platformAdmin}/>
+        : <section className={styles.sheetSection}>
           <form className="form-grid single" action={updateDepartment.bind(null,wid)}>
             <input type="hidden" name="member" value={id}/>
             <FormSelect label="Department" aria-label={'Department for '+email} name="department" defaultValue={department??''}
               options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(item=>({value:item.code,label:item.name}))]}/>
-            <div className="form-actions"><Submit secondary>Save department</Submit></div>
+            <div className="form-actions"><Submit>Save department</Submit></div>
           </form>
         </section>}
       </DetailSheet>}

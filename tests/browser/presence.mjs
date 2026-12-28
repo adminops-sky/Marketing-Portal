@@ -99,7 +99,6 @@ test('the owner turns presence on, everyone reads the note once, and a status ca
 test('a beat goes out once a minute, survives sleep and a lost network, and a late answer never wins',async t=>{
   const {page,beats,problems,state,flip,count,status} = await owner(t)
   await flip('off','on')
-  t.after(()=>flip('on','off').catch(()=>{}))
   await status.waitFor()
   await count(1)
   // Seconds without input, never a time of this computer.
@@ -145,5 +144,7 @@ test('a beat goes out once a minute, survives sleep and a lost network, and a la
   await page.waitForTimeout(300)
   assert.equal(await page.getByText('Your status: Busy until 15:20').count(),1)
   await page.keyboard.press('Escape')
+  // The files after this one expect a workspace without presence.
+  await flip('on','off')
   assert.deepEqual(problems,[])
 })
