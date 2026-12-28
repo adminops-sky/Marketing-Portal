@@ -1,9 +1,10 @@
 import type { Json } from '../../lib/database.types'
 
-export type Provider = 'facebook' | 'instagram' | 'tiktok' | 'meta_ads'
+export const networks = {facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',meta_ads:'Meta ads'}
+export type Provider = keyof typeof networks
 export type SocialAccount = {
   id: string; provider: Provider; display_name: string; status: string;
-  last_success_at: string | null; capabilities: string[]; demo: boolean
+  last_success_at: string | null; capabilities: string[]; demo: boolean; client_id: string | null
 }
 export type SocialSnapshot = { day: string; observed_at: string; metrics: Json; content: Json }
 export type SocialClaim = { account: string; lease: string; provider: Provider; external_id: string; credential: Json }

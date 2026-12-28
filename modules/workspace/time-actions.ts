@@ -57,7 +57,7 @@ export async function changeLiveTimer(wid: string, command: z.infer<typeof timer
     }
     const messages: Record<string,string> = {
       '23503':'Choose an available task in this workspace. The previous task may have been removed or cancelled.',
-      '42501':'You don’t have permission to change this timer or log time for the task’s client account.',
+      '42501':'You don’t have permission to change this timer or log time for the task’s client.',
       PT422:'This task’s timer needs the latest database update. Contact your administrator.',
       PT429:'Too many timer changes. Wait a minute and try again.',
       PT409:'Your timer changed in another tab. Check its current status before trying again.',
@@ -115,6 +115,8 @@ export async function timeAction(wid: string, command: Command, form: FormData) 
     const value = form.get('filter_' + key)
     if (typeof value === 'string' && /^-?[a-z0-9]{1,8}$/.test(value)) params.set(key,value)
   }
+  const client = z.uuid().safeParse(form.get('filter_client'))
+  if (client.success) params.set('client',client.data)
   const duration = durationQueryParams(Object.fromEntries(
     ['duration','unit','minimum','maximum','minimumSeconds','maximumSeconds'].flatMap(key=>{
       const value = form.get('filter_'+key)

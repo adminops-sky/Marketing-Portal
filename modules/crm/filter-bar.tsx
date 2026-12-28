@@ -31,7 +31,7 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
   board:boolean
 }) {
   const router=useRouter()
-  const {listing,config,staff}=desk
+  const {listing,config,staff,clients=[]}=desk
   const {filter}=listing
   const [open,setOpen]=useState(false)
   const [pending,start]=useTransition()
@@ -45,9 +45,10 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
   const go=(next:Filter)=>start(()=>router.push(path+filterQuery(next),{scroll:false}))
   const pipeline=config.pipelines.find(p=>p.id===filter.pipeline) ?? (config.pipelines.length===1 ? config.pipelines[0] : undefined)
   const owner=(id:string)=>id==='me' ? 'Me' : id==='none' ? 'Unassigned' : staff.find(m=>m.id===id)?.name ?? 'Former member'
+  const client=(id:string)=>clients.find(item=>item.id===id)?.name ?? 'Not in your list'
   const stages=[...new Map(config.pipelines.flatMap(p=>p.stages).map(st=>[st.id,st.name]))]
   const describe:Partial<Record<FilterKey,(value:string)=>string>>={
-    team:v=>'Assignees Groups: '+v, source:v=>'Sources: '+v, reason:v=>'Reason: '+v, state:v=>stateLabels[v] ?? v, deal:v=>'Deal stage: '+(dealStage(v)?.name ?? v),
+    client:v=>'Client: '+client(v), team:v=>'Assignees Groups: '+v, source:v=>'Sources: '+v, reason:v=>'Reason: '+v, state:v=>stateLabels[v] ?? v, deal:v=>'Deal stage: '+(dealStage(v)?.name ?? v),
     rating:v=>'Rating: '+v.split(',').map(id=>ratingLabels[id] ?? 'No rating').join(', '), tag:v=>'Tags: '+v.split(',').join(', '), sourced_by:v=>'Source Added By: '+owner(v),
     owner:v=>'Assignees: '+owner(v), quiet:v=>'No Activity Since: '+describeRange(v+'..'+v),
     previous:v=>'Assigned from: '+owner(v), creator:v=>'Creators: '+owner(v), interest:v=>'Interests: '+v, campaign:v=>'Campaigns: '+v,
@@ -142,6 +143,8 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
             <StageFields config={config} filter={filter} board={board}/>
             {leads && !board && <Choice label="Status" name="state" value={filter.state} any="Any status"
               options={Object.entries(stateLabels).filter(([id])=>id!=='deleted' || recycle)}/>}
+            {(clients.length>0 || filter.client) && <Choice label="Client" name="client" value={filter.client} any="Any client"
+              options={[...new Set([...clients.map(({id})=>id),...(filter.client ? [filter.client] : [])])].map(id=>[id,client(id)])}/>}
             {listing.interests && <Choice label="Interests" name="interest" value={filter.interest} options={listing.interests.map(v=>[v,v])}/>}
             {extended && <Choice label="Due Type" name="due" value={filter.due} options={Object.entries(dueLabels)}/>}
             {past && <Choice label="From Stages" name="from" value={filter.from} options={stages}/>}

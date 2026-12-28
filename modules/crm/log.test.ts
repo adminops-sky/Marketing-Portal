@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { logCommand, quickTime, quickTimes } from './log.ts'
+import { clientChange, logCommand, quickTime, quickTimes } from './log.ts'
 
 const zone='Africa/Cairo'
 const at=(text:string)=>Date.parse(text)
@@ -13,6 +13,11 @@ test('quick times give the workspace wall clock, and whole days start at 10:00',
   assert.equal(quickTime('Tomorrow',now,'Asia/Dubai'),'2026-12-29T10:00')
   // Clocks go forward in the night of 23 April 2026, and the choice still means 10:00.
   assert.equal(quickTime('Tomorrow',at('2026-04-23T12:00:00Z'),zone),'2026-04-24T10:00')
+})
+
+test('the history names a new client and says when it was taken away',()=>{
+  assert.equal(clientChange('Palm Clinics'),'Client: Palm Clinics')
+  assert.equal(clientChange(''),'Client removed')
 })
 
 test('one activity form becomes one command',()=>{

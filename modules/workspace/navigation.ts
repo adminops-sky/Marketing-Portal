@@ -21,7 +21,7 @@ const views = {
   projects: { path: 'operations/projects', label: 'Projects' },
   campaigns: { path: 'operations/campaigns', label: 'Campaigns' },
   time: { path: 'operations/time', label: 'Time tracker' },
-  accounts: { path: 'operations/accounts', label: 'Client accounts' },
+  accounts: { path: 'operations/accounts', label: 'Clients' },
   assets: { path: 'assets', label: 'Files' },
   integrations: { path: 'settings/integrations', label: 'Integrations' },
   team: { path: 'team', label: 'Team' },

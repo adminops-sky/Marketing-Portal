@@ -13,6 +13,9 @@ test('filters survive the address and ignore unknown or repeated values',()=>{
   assert.deepEqual(readFilter({as:'board'}),{as:'board'})
   assert.deepEqual(readFilter({as:'meetings',on:'2026-12-01'}),{as:'meetings',on:'2026-12-01'})
   assert.deepEqual(readFilter({as:'cards'}),{},'other drawings do not exist')
+  const client='3dd34279-7451-4bf9-80fb-04d53061d9f6'
+  assert.equal(filterQuery(readFilter({client,state:'open'})),'?state=open&client='+client)
+  for (const value of ['acme',client.toUpperCase(),client+'0',[client]]) assert.deepEqual(readFilter({client:value}),{},'the database refuses anything but an id')
 })
 
 test('only a search that is part of a phone number explains the 9 digits',()=>{

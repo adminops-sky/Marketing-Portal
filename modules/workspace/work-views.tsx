@@ -22,9 +22,10 @@ import { Pagination } from '@/components/pagination'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { changeRecords } from './bulk-changes'
-import { canReviewTaskAssignee, managers, priorities, sourceAdmins, taskMoves, taskStates, type Role } from './contracts'
+import { canReviewTaskAssignee, closedTasks, managers, priorities, sourceAdmins, taskMoves, taskStates, type Role } from './contracts'
 import { DirectorySelect } from './directory-select'
-import { projectDirectory, projectById, projectSorts, type Project, type Task } from './data'
+import { clientChoices, type ClientChoice } from './client-data'
+import { askedClient, projectDirectory, projectById, projectSorts, type Project, type Task } from './data'
 import { TaskBoard } from './task-board'
 import { TaskAssignee } from './task-assignee'
 import { AssigneePicker } from './assignee-picker'
@@ -52,10 +53,26 @@ export function ProjectField({ items,wid }: {items: Pick<Project,'id'|'name'>[];
     items={items.slice(0,100)} more={items.length>100}/>
 }
 
-function ProjectFields({ item }: { item?: Project }) {
+type ClientOption = Pick<ClientChoice,'id'|'name'|'ended'>
+/** Narrows a list to one client. Stays away while there are no clients to choose from. */
+export function ClientFilter({clients,value,hideLabel}:{clients:ClientOption[];value:string;hideLabel?:boolean}) {
+  if (!clients.length && !value) return null
+  return <FormSelect className="w-52!" label="Client" name="client" hideLabel={hideLabel} defaultValue={value} options={[{value:'',label:'All clients'},
+    ...clients.map(({id,name,ended})=>({value:id,label:ended ? name+' (ended)' : name})),
+    ...(value && !clients.some(({id})=>id===value) ? [{value,label:'Selected client'}] : [])]}/>
+}
+
+function ProjectFields({ item, clients }: { item?: Project; clients: ClientChoice[] }) {
+  const current = item?.client_id, brand = !current && item?.brand, active = clients.filter(({ended})=>!ended)
+  const name = clients.find(({id})=>id===current)?.name
   return <>
     <Field label="Project name"><input required maxLength={100} name="name" defaultValue={item?.name}/></Field>
-    <Field label="Primary brand"><input maxLength={100} name="brand" defaultValue={item?.brand}/></Field>
+    {(clients.length>0 || brand) && <div className="min-w-0">
+      {clients.length>0 && <FormSelect label="Client" name="client_id" defaultValue={current ?? ''} aria-describedby={brand ? 'brand-'+item.id : undefined}
+        options={[{value:'',label:'No client'},...active.map(({id,name})=>({value:id,label:name})),
+          ...(current && !active.some(({id})=>id===current) ? [{value:current,label:'Current client'+(name ? ': '+name : '')}] : [])]}/>}
+      {brand && <p id={'brand-'+item.id} className="mt-1.5 text-xs text-muted-foreground wrap-anywhere">Old brand name: <bdi>{brand}</bdi></p>}
+    </div>}
     <Field label="Description"><textarea maxLength={2000} name="description" rows={2} defaultValue={item?.description}/></Field>
   </>
 }
@@ -64,42 +81,45 @@ export async function Projects({ctx,query}: {ctx:Context;query:DirectoryQuery}) 
   const id = z.uuid().safeParse(query.project)
   if (query.project!==undefined && !id.success) notFound()
   const {q}=directoryFilters(query)
+  const client=askedClient(query)
   const wid = ctx.workspace.id
-  const table=tableState(workspaceViewPath(wid,'projects'),query,{sorts:projectSorts,sort:'name',filters:{q}})
+  const table=tableState(workspaceViewPath(wid,'projects'),query,{sorts:projectSorts,sort:'name',filters:{q,client}})
   const canCreate = managers.includes(ctx.role) && ctx.sectionLevels.projects !== 'view'
   if (id.success) {
-    const items=await projectById(ctx,id.data)
+    const [items,clients]=await Promise.all([projectById(ctx,id.data),clientChoices(ctx)])
     if (!items.length) notFound()
     return <>
       <PageHeading title={items[0].name} description="Project details"
         action={<Link className={buttonVariants({variant:'outline',size:'lg'})} href={table.href(table.page>1 ? {page:String(table.page)} : {})}>Back to projects</Link>}/>
-      <TablePanel label="Project directory"><DataTable label="Projects" table={table} rows={items} columns={projectColumns(ctx)}/></TablePanel>
+      <TablePanel label="Project directory"><DataTable label="Projects" table={table} rows={items} columns={projectColumns(ctx,clients)}/></TablePanel>
     </>
   }
-  const listing=projectDirectory(ctx,table,q)
+  const listing=projectDirectory(ctx,table,q,client)
+  const clients=await clientChoices(ctx)
   return <>
-    <PageHeading title="Projects" description="Find a project, its primary brand and the work it covers."
+    <PageHeading title="Projects" description="Find a project, its client and the work it covers."
       action={canCreate && <DetailSheet title="Create project" primary description="Set up a project for tasks, campaigns and listening sources."
         label={<><Plus aria-hidden="true"/>Create project</>}>
         <form className="form-grid single" action={workspaceAction.bind(null,wid,'project')}>
-          <ProjectFields/>
+          <ProjectFields clients={clients}/>
           <div className="form-actions"><Submit>Create project</Submit></div>
         </form>
       </DetailSheet>}/>
     <TablePanel fill label="Project directory">
-      <TableFilters label="Project directory" table={table}><TableSearch label="Project name" placeholder="Search by project name" value={q}/></TableFilters>
-      <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Projects" table={table} columns={projectColumns(ctx,table)} bulk={canDeleteProjects(ctx) ? bulkLoading : undefined}/>}>
-        <ProjectRows ctx={ctx} listing={listing} table={table} empty={q ? <Empty title="No matching projects">Try another name or clear the search.</Empty>
+      <TableFilters label="Project directory" table={table}><TableSearch label="Project name" placeholder="Search by project name" value={q}/>
+        <ClientFilter clients={clients} value={client} hideLabel/></TableFilters>
+      <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Projects" table={table} columns={projectColumns(ctx,clients,table)} bulk={canDeleteProjects(ctx) ? bulkLoading : undefined}/>}>
+        <ProjectRows ctx={ctx} clients={clients} listing={listing} table={table} empty={table.clear ? <Empty title="No matching projects">Change or clear the filters.</Empty>
           : <Empty title="No projects yet">{canCreate?'Create a project to organize tasks and campaigns.':'Projects will appear here when your team adds them.'}</Empty>}/>
       </Suspense>
     </TablePanel>
   </>
 }
 
-async function ProjectRows({ctx,listing,table,empty}:{ctx:Context;listing:ReturnType<typeof projectDirectory>;table:TableState;empty:ReactNode}) {
+async function ProjectRows({ctx,clients,listing,table,empty}:{ctx:Context;clients:ClientChoice[];listing:ReturnType<typeof projectDirectory>;table:TableState;empty:ReactNode}) {
   const {rows,total,page,error}=await listing
   const shown={...table,page}
-  return <DataTable label="Projects" table={shown} rows={rows} total={total} empty={empty} columns={projectColumns(ctx,shown)}
+  return <DataTable label="Projects" table={shown} rows={rows} total={total} empty={empty} columns={projectColumns(ctx,clients,shown)}
     failure={error && <LoadFailure what="Projects" error={error} from="Projects"/>}
     bulk={canDeleteProjects(ctx) ? {noun:'project',rows:rows.map(({id,name})=>({id,name})),bar:<BulkBar actions={[{label:'Delete',done:'deleted',
       run:changeRecords.bind(null,ctx.workspace.id,'deleteProjects'),confirm:'This is permanent. A project must be empty: one that still has work stays.'}]}/>} : undefined}/>
@@ -108,18 +128,22 @@ async function ProjectRows({ctx,listing,table,empty}:{ctx:Context;listing:Return
 const canDeleteProjects=(ctx:Context)=>sourceAdmins.includes(ctx.role) && ctx.sectionLevels.projects==='full'
 
 // Without a table state it describes one project on its own page: nothing to sort by or open.
-function projectColumns(ctx:Context,table?:TableState):Column<Project>[] {
+function projectColumns(ctx:Context,clients:ClientChoice[],table?:TableState):Column<Project>[] {
   const wid=ctx.workspace.id, level=ctx.sectionLevels.projects
   return [
     {label:'Project',sort:table && 'name',cell:({id,name})=>table ? <Link prefetch={false}
       href={table.path+'?'+new URLSearchParams({...table.params,...(table.page>1 ? {page:String(table.page)} : {}),project:id})}><bdi>{name}</bdi></Link> : <bdi>{name}</bdi>},
-    {label:'Primary brand',sort:table && 'brand',cell:({brand})=><bdi>{brand||'Not set'}</bdi>},
+    {label:'Client',cell:({client_id:client,brand})=>{
+      const name=clients.find(({id})=>id===client)?.name
+      return name ? <Link prefetch={false} href={workspaceViewPath(wid,'accounts')+'?account='+client}><bdi>{name}</bdi></Link>
+        : <><span className="text-muted-foreground">{client ? 'Unavailable' : 'No client'}</span>{!client && brand && <small>Old brand name: <bdi>{brand}</bdi></small>}</>
+    }},
     {label:'Description',wide:true,className:directoryStyles.description,cell:({description})=><bdi>{description||'No description'}</bdi>},
     ...(sourceAdmins.includes(ctx.role) && level!=='view' ? [{label:'Manage',corner:true,cell:(item:Project)=>
       <div className={directoryStyles.actions}>
         <DetailSheet title="Edit project" description={item.name} label={<><Pencil aria-hidden="true"/>Edit</>}
           triggerVariant="ghost" accessibleLabel={'Edit project '+item.name}>
-          <RecordEditForm action={editWorkspaceProject.bind(null,wid,item.id)}><ProjectFields item={item}/></RecordEditForm>
+          <RecordEditForm action={editWorkspaceProject.bind(null,wid,item.id,item.client_id)}><ProjectFields item={item} clients={clients}/></RecordEditForm>
         </DetailSheet>
         {level==='full' && <DeleteRecordDialog kind="project" name={item.name} action={deleteWorkspaceRecord.bind(null,wid,'project',item.id)}/>}
       </div>}] : []),
@@ -164,6 +188,9 @@ export async function Tasks({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
         <TableSearch label="Task title" placeholder="Search by task title" value={work.q}/>
         {companyScope && !mine && <FormSelect key={work.viewDepartment} label="Department" name="department" hideLabel defaultValue={work.viewDepartment ?? ''}
           options={[{value:'',label:'All departments'},...work.departments.map(item=>({value:item.code,label:item.name}))]}/>}
+        <ClientFilter clients={work.clientFilter} value={work.client} hideLabel/>
+        <FormSelect label="Status" name="state" hideLabel defaultValue={work.open ? 'open' : ''}
+          options={[{value:'',label:'All tasks'},{value:'open',label:'Open tasks'}]}/>
         {hasTime && <details className={styles.timeFilters} open={work.timeFiltered} key={String(work.timeFiltered)}>
           <summary><SlidersHorizontal size={15} aria-hidden="true"/>{work.timeFiltered ? 'Time filters applied' : 'Time filters'}<ChevronDown size={15} aria-hidden="true"/></summary>
           <div>
@@ -207,9 +234,9 @@ function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
       <DatePickerField label="Due date" name="due_on"/>
       <div className={styles.creationWide}><AssigneePicker label="Assignee" name="assignee" options={assignmentOptions}
         defaultValue={assignmentOptions.some(option=>option.id===person) ? person : undefined}/></div>
-    </TaskCreationForm> : <p>Add a project or an active client account before creating a task.
+    </TaskCreationForm> : <p>Add a project or an active client before creating a task.
       {hasProjects && <> <Link className="quiet-link" href={workspaceViewPath(wid,'projects')}>Go to projects</Link></>}
-      {hasAccounts && <> <Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Go to client accounts</Link></>}
+      {hasAccounts && <> <Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Go to clients</Link></>}
     </p>}
   </DetailSheet>
 }
@@ -227,7 +254,7 @@ function taskRows(work:TaskWorkspace,ctx:Context,{rows,projectName,photos,review
       ...task,canManage,
       loggedTime:ctx.features.includes('time') ? <LoggedTime seconds={task.logged_seconds} unit={work.display}/> : null,
       destination:task.project_id ? projectName.get(task.project_id) ?? 'Project'
-        : work.clientName.get(task.client_account_id ?? '') ?? 'Client account',
+        : work.clientName.get(task.client_account_id ?? '') ?? 'Client',
       assignee:renderAssignment({...work,photos},task,canManage),
       due:<DueDate due={task.due_on} status={task.status}/>,
       source:task.signal_id && ctx.listening ? <Link className="quiet-link task-source" href={work.signalPath+'?id='+task.signal_id}>Source signal</Link> : null,
@@ -243,7 +270,7 @@ type TaskRow = ReturnType<typeof taskRows>[number]
 function DueDate({due,status}:{due:string|null;status:Task['status']}) {
   if (!due) return <span className="text-muted-foreground">No due date</span>
   const today = portalWallTime(new Date()).day
-  const late = ['approved','done','cancelled'].includes(status) ? '' : daysLate(due,today)
+  const late = closedTasks.includes(status) ? '' : daysLate(due,today)
   return <span className={styles.due} data-late={!!late || undefined}>
     <time dateTime={due}>{formatPortalDate(due,due.slice(0,4)===today.slice(0,4))}</time>
     {late ? <small>{late}</small> : due===today && <small>Today</small>}
@@ -304,7 +331,7 @@ const Priority = ({value}:{value:string}) => <span className={styles.listPriorit
 
 /** One task on its own page: what to do on the left, where it stands on the right. */
 async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
-  const listing = await work.listing
+  const [listing,clients] = await Promise.all([work.listing,clientChoices(ctx)])
   const {table,wid} = work
   const [task] = taskRows(work,ctx,listing,false)
   const back = <Link className={buttonVariants({variant:'outline',size:'lg'})} href={table.href(table.page>1 ? {page:String(table.page)} : {})}><ArrowLeft aria-hidden="true"/>Back to tasks</Link>
@@ -312,9 +339,9 @@ async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
     <section className="panel"><LoadFailure what="The task" error={listing.error} from="Task"/></section></>
   if (!task) notFound()
   const linked = task.project_id ? ctx.features.includes('projects') && workspaceViewPath(wid,'projects')+'?project='+task.project_id
-    : ctx.features.includes('accounts') && workspaceViewPath(wid,'accounts')
+    : clients.some(({id})=>id===task.client_account_id) && workspaceViewPath(wid,'accounts')+'?account='+task.client_account_id
   return <>
-    <PageHeading title={task.title} description={(task.project_id ? 'Project' : 'Client account')+' · '+task.destination} action={back}/>
+    <PageHeading title={task.title} description={(task.project_id ? 'Project' : 'Client')+' · '+task.destination} action={back}/>
     <div className={directoryStyles.record} id={'task-'+task.id}>
       <div className={directoryStyles.recordMain}>
         <section className="panel" aria-labelledby="task-description">

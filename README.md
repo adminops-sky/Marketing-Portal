@@ -42,7 +42,7 @@ The workspace creator is the owner. Owners and admins open **Staff management** 
 
 Sign in at `/login` or create an account at `/register`. A workspace owner can open the workspace switcher, choose **Delete workspace**, and type its exact name to confirm permanent deletion.
 
-In **Staff management**, owners can add and rename departments, edit job titles, and set monthly hour targets. Choose **Change** in a member's **Reports to** column to assign their supervisor. The directory shows assigned client accounts and time logged over the last 30 days. Under **Client accounts → Manage account groups**, owners can create and rename groups.
+In **Staff management**, owners can add and rename departments, edit job titles, and set monthly hour targets. Choose **Change** in a member's **Reports to** column to assign their supervisor. The directory shows how many clients each person works for and the time logged over the last 30 days. Under **Clients → Client groups**, owners can create and rename groups.
 
 Open **More actions → Permissions** on a staff row to follow the workspace role, allow a section, or block it for that member. Workspace owners can choose **View**, **Editor**, or **Full access** for each section. Available actions still depend on role and record ownership. Owners’ own access is protected.
 

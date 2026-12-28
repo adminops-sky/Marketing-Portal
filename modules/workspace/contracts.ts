@@ -3,6 +3,8 @@ export const taskStates = {
   changes: 'Changes requested', approved: 'Approved', done: 'Completed', cancelled: 'Cancelled',
 } as const
 export type TaskState = keyof typeof taskStates
+/** Work that is over. Every other status is open. */
+export const closedTasks: readonly string[] = ['approved','done','cancelled']
 export const taskMoves: Record<TaskState, TaskState[]> = {
   backlog: ['todo', 'cancelled'], todo: ['doing', 'backlog', 'cancelled'], doing: ['review', 'done', 'todo', 'cancelled'],
   review: ['approved', 'changes', 'cancelled'], changes: ['doing', 'review', 'cancelled'], approved: ['done', 'changes'],

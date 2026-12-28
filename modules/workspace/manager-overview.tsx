@@ -76,7 +76,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
       const metrics=[
         ...(tasks ? [{title:'Open tasks',value:tasks.active+tasks.review,note:'From any month',icon:ClipboardList,href:workspaceViewPath(wid,'tasks')}] : []),
         ...(showTeam ? [{title:'Team members',value:members.length,note:'In your reporting scope',icon:Users,href:'#dashboard-team-performance'}] : []),
-        ...(accounts ? [{title:'Client accounts',value:accounts.length,note:accounts.filter(account=>account.seconds || account.assigned).length+' with activity',icon:BriefcaseBusiness,href:'#dashboard-client-accounts'}] : []),
+        ...(accounts ? [{title:'Clients',value:accounts.length,note:accounts.filter(account=>account.seconds || account.assigned).length+' with activity',icon:BriefcaseBusiness,href:'#dashboard-client-accounts'}] : []),
         ...(projects ? [{title:'Projects',value:projects.length,note:projects.filter(project=>project.assigned).length+' with tasks',icon:FolderKanban,href:'#dashboard-assigned-projects'}] : []),
         ...(listening ? [{title:'Signals',value:listening.signals,note:period.label,icon:AudioLines,href:'#dashboard-listening-analytics'}] : []),
       ]
@@ -104,9 +104,9 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
       }))} showTime={hasTime} showTasks={Boolean(tasks)} period={period.label} hoursHref={workspaceViewPath(wid,'time')+'?hoursPeriod=week#working-hours'}/></PersonPhotos>
     case 'client-accounts':
       return <section id="client-accounts">
-        {accounts?.length ? <FixedTable label="Client accounts"><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
+        {accounts?.length ? <FixedTable label="Clients"><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
           <tbody>{accounts.map(account=><tr key={account.id}><th scope="row">{account.name}<small className="block font-normal">Created {formatPortalDate(account.created_at)}</small></th><td>{account.people}</td>{tasks && <td><Finished {...account}/></td>}{hasTime && <td>{hours(account.seconds)}</td>}</tr>)}</tbody>
-        </FixedTable> : <Empty><EmptyHeader><EmptyTitle>No client accounts are assigned</EmptyTitle></EmptyHeader></Empty>}</section>
+        </FixedTable> : <Empty><EmptyHeader><EmptyTitle>No clients are assigned</EmptyTitle></EmptyHeader></Empty>}</section>
     case 'assigned-projects':
       return <section id="assigned-projects">
         {projects?.length ? <FixedTable label="Assigned projects"><thead><tr><th>Project</th>{tasks && <th>Finished / assigned</th>}</tr></thead>

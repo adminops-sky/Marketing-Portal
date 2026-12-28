@@ -27,7 +27,7 @@ type NullableArgument<Function extends { Args: object }, Key extends keyof Funct
 // The CLI types do not encode this distinction for RPC arguments.
 export type ApplicationDatabase = Omit<Database, 'public'> & {
   public: Omit<Database['public'], 'Functions' | 'Tables'> & {
-    Tables: Omit<Database['public']['Tables'], 'campaigns' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
+    Tables: Omit<Database['public']['Tables'], 'campaigns' | 'projects' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
       portal_notification_wakeups: { Row:{viewer:string;changed_at:string}; Insert:never; Update:never; Relationships:[] }
       crm_lead_records: { Row:{workspace_id:string;id:string;number:number;deleted_at:string|null}; Insert:never; Update:never; Relationships:[] }
       crm_leads: { Row:{workspace_id:string;id:string;source:string;interest:string|null;received_at:string;
@@ -46,7 +46,11 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         }
       }
       workspace_assets: Database['public']['Tables']['workspace_assets'] & {
-        Row: Database['public']['Tables']['workspace_assets']['Row'] & { object_revision: string | null }
+        Row: Database['public']['Tables']['workspace_assets']['Row'] & { object_revision: string | null; client_id: string | null }
+      }
+      projects: Database['public']['Tables']['projects'] & {
+        Row: Database['public']['Tables']['projects']['Row'] & { client_id: string | null }
+        Insert: Database['public']['Tables']['projects']['Insert'] & { client_id?: string | null }
       }
       workspace_members: Database['public']['Tables']['workspace_members'] & {
         Row: Database['public']['Tables']['workspace_members']['Row'] & { access_level: 'view' | 'editor' | 'full' }
@@ -464,6 +468,12 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       set_collection_monthly_quota: NullableArgument<Functions['set_collection_monthly_quota'], 'aid'>
       set_source_time_account: NullableArgument<Functions['set_source_time_account'], 'aid'>
       save_time_account: NullableArgument<Functions['save_time_account'], 'account'>
+      client_list: { Args:{wid:string}; Returns:{clients:import('../modules/workspace/clients').ClientRow[];limits?:import('../modules/workspace/clients').ClientLimits} }
+      client_page: { Args:{wid:string;client:string}; Returns:import('../modules/workspace/clients').ClientRecord }
+      save_client: { Args:{wid:string;client:string|null;seen:number|null;change:import('../modules/workspace/clients').ClientChange}; Returns:string }
+      save_client_limits: { Args:{wid:string;limits:import('../modules/workspace/clients').ClientLimits}; Returns:undefined }
+      link_client: { Args:{wid:string;kind:'project'|'social';record:string;client:string|null}; Returns:undefined }
+      reserve_client_file: { Args:{wid:string;client:string;asset_name:string;asset_format:string;asset_bytes:number}; Returns:string }
       time_account_group_catalog: { Args: { wid: string }; Returns: { code: string; name: string }[] }
       save_time_account_group: { Args: { wid: string; group_code: string | null; group_name: string }; Returns: string }
       delete_time_account_group: { Args: { wid: string; group_code: string; confirmation: string }; Returns: undefined }

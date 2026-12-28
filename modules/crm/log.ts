@@ -16,6 +16,9 @@ export function quickTime(name:Quick,now:number,timeZone:string) {
   return day.toISOString().slice(0,10)+'T10:00'
 }
 
+/** What a change says about the client of the lead. It comes with a name, or with an empty one when the client was taken away. */
+export const clientChange=(name:unknown)=>name ? 'Client: '+name : 'Client removed'
+
 /** The activity form as one command, so everything in it is saved together or not at all. */
 export function logCommand({kind,stage,due,next,finish,...data}:Record<string,string>,lead:Pick<Lead,'id'|'contact'>):Command {
   const step=kind==='whatsapp' && due ? 'Follow-up' : next

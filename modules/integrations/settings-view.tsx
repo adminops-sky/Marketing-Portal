@@ -628,7 +628,7 @@ async function IntegrationDetails({
                   credits
                 </h2>
                 <p>
-                  Charges count against the workspace and the linked client account.
+                  Charges count against the workspace and the linked client.
                   {nextMonthlyReset && <> Usage resets <time dateTime={nextMonthlyReset.toISOString()}>{formatPortalTime(nextMonthlyReset)}</time>.</>}
                 </p>
               </div>

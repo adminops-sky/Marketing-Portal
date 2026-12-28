@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { googleClient, googleMappings, unmappedClient } from './google-fixture.mjs'
-import { email, groupWorkspace, largeWorkspace, password, platformEmail, roleCases, workspace } from './supabase-fixture.mjs'
+import { demoApi, demoPerson, demoWorkspace, email, groupWorkspace, largeWorkspace, password, platformEmail, roleCases, workspace } from './supabase-fixture.mjs'
 
 const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname),'Use a loopback test server')
@@ -20,13 +20,13 @@ const routes = [
   ['/listening/competitors', 'Competitor Watch', 'No competitor posts'],
   ['/listening/watch', 'Crisis watch', 'No unresolved alerts'],
   ['/listening/reports', 'Reports', 'No report snapshots'],
-  ['/listening/google', 'Google reports', 'No client accounts available'],
+  ['/listening/google', 'Google reports', 'No clients available'],
   ['/operations', 'Operations overview'],
   ['/operations/tasks', 'Tasks', 'Fixture task'],
   ['/operations/projects', 'Projects', 'Launch project'],
   ['/operations/campaigns', 'Campaigns', 'No campaigns yet'],
   ['/operations/time', 'Time tracker'],
-  ['/operations/accounts', 'Client accounts', 'No client accounts yet'],
+  ['/operations/accounts', 'Clients', 'No clients yet'],
   ['/assets', 'Files', 'No files in this workspace'],
   ['/settings/integrations', 'Integrations'],
   ['/team', 'User management'],
@@ -213,7 +213,7 @@ test('dashboard stays inside the viewport during chart resize and in forced colo
   await menu.waitFor({state:'hidden'})
   assert.ok(await trigger.evaluate(el=>el===document.activeElement))
   await trigger.click()
-  await menu.getByRole('menuitem',{name:'Client accounts'}).click()
+  await menu.getByRole('menuitem',{name:'Clients',exact:true}).click()
   await page.waitForURL(url=>url.hash==='#dashboard-client-accounts')
   await menu.waitFor({state:'hidden'})
   await page.locator('#dashboard-client-accounts:focus').waitFor()
@@ -719,7 +719,8 @@ test('project directory keeps mobile actions visible and searches beyond the fir
   await search.fill('101')
   await search.press('Enter')
   await page.getByText('Project 101',{exact:true}).waitFor()
-  assert.equal(await page.getByText('Project 001',{exact:true}).count(),0)
+  // The first rows can still be in the document, hidden, when the search is faster than the page.
+  await page.getByText('Project 001',{exact:true}).waitFor({state:'hidden'})
   await page.getByRole('link',{name:'Project 101',exact:true}).click()
   await page.getByRole('heading',{name:'Project 101',exact:true}).waitFor()
   await page.getByRole('link',{name:'Back to projects'}).click()
@@ -779,7 +780,7 @@ test('the shared table sorts on the server, keeps keyboard focus and shows its l
   await page.getByRole('region',{name:'Campaigns table'}).and(page.locator('[aria-busy=true]')).waitFor()
   assert.equal(await search.inputValue(),'slow')
   await page.getByText('Showing 1 - 10 of 20',{exact:true}).waitFor()
-  assert.equal(new URL(page.url()).search,'?sort=-name&q=slow&status=')
+  assert.equal(new URL(page.url()).search,'?sort=-name&q=slow&status=&client=')
   await search.fill('broken')
   await search.press('Enter')
   await page.getByText('Campaigns could not be loaded',{exact:true}).waitFor()
@@ -822,24 +823,37 @@ test('only the rows of the shared table scroll on a desktop, and only the page s
   assert.equal(await page.locator('.workspace-scroll').evaluate(node=>node.scrollWidth-node.clientWidth),0)
 })
 
-test('client directory keeps assignment context and hides assignment actions on archived accounts',async t=>{
-  const page=await signIn(t,platformEmail)
+test('client directory keeps its filters and hides assignment actions on ended clients',async t=>{
+  const {rpc}=await demoApi(1), ended='Ended studio '+Date.now()
+  const id=await rpc('save_client',{client:null,seen:null,change:{name:ended,group:'ext',status:'ended'}})
+  const page=await signIn(t,demoPerson(1),'/w/'+demoWorkspace)
   await page.setViewportSize({width:320,height:740})
-  await page.goto('/w/'+largeWorkspace+'/operations/accounts')
-  const search=page.getByRole('searchbox',{name:'Account name'})
-  await search.fill('West')
+  await page.goto('/w/'+demoWorkspace+'/operations/accounts')
+  const search=page.getByRole('searchbox',{name:'Client name'}), people=page.getByRole('table',{name:'Assigned people'})
+  const openPeople=()=>page.getByRole('navigation',{name:/^Pages about/}).getByRole('link',{name:'People'}).click()
+  await search.fill('Harbour')
   await search.press('Enter')
-  await page.waitForURL(url=>url.searchParams.get('q')==='West')
-  await page.getByRole('link',{name:/assignments for West studio/i}).click()
-  await page.getByText('assigned@example.test',{exact:true}).waitFor()
-  await page.getByRole('link',{name:'Back to accounts'}).click()
-  assert.equal(await search.inputValue(),'West')
+  await page.waitForURL(url=>url.searchParams.get('q')==='Harbour')
+  await page.getByRole('link',{name:'Harbour Residences',exact:true}).click()
+  await openPeople()
+  await people.getByText(demoPerson(9),{exact:true}).waitFor()
+  assert.ok(await people.getByRole('button',{name:'Assign',exact:true}).count()>0)
+  await page.getByRole('link',{name:'Back to clients'}).click()
+  await page.waitForURL(url=>!url.searchParams.has('account'))
+  assert.equal(await search.inputValue(),'Harbour')
   await page.getByRole('link',{name:'Clear filters'}).click()
-  const archive=page.getByRole('row').filter({hasText:'East studio'})
-  await archive.getByText('Archived',{exact:true}).waitFor()
-  assert.equal(await archive.getByRole('link',{name:/assignments/i}).count(),0)
-  await archive.getByRole('button',{name:'Edit account East studio'}).click()
-  await page.getByRole('dialog').getByRole('button',{name:'Restore account'}).waitFor()
+  await page.waitForURL(url=>!url.search)
+  await search.fill(ended)
+  await search.press('Enter')
+  await page.getByRole('row').filter({hasText:ended}).getByText('Ended',{exact:true}).waitFor()
+  await page.goto('/w/'+demoWorkspace+'/operations/accounts?account='+id)
+  await page.getByRole('button',{name:'Edit client'}).click()
+  await page.getByRole('dialog',{name:'Edit client'}).getByRole('combobox',{name:'Status'}).click()
+  await page.getByRole('option',{name:'Active',exact:true}).waitFor()
+  await page.goto('/w/'+demoWorkspace+'/operations/accounts?tab=people&account='+id)
+  await people.getByText(demoPerson(9),{exact:true}).waitFor()
+  // The database refuses an assignment on an ended client.
+  assert.equal(await people.getByRole('button').count(),0)
 })
 
 test('task progress is visible and an empty duration range keeps creation closed',async t=>{
@@ -1816,6 +1830,7 @@ test('CRM leads are rated and tagged, and the list and the board share their fil
   await find.press('Enter')
   await button('Save tags').press('Enter')
   await button('ready to visit. Change the tags of Label One').waitFor()
+  await find.waitFor({state:'hidden'})
   // The same name in other letters is the same tag.
   await page.getByRole('checkbox',{name:'Select Label Two'}).check()
   const bar=page.getByRole('group',{name:'Selected leads'})

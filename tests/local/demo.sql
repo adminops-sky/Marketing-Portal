@@ -129,3 +129,29 @@ insert into public.campaigns(workspace_id,project_id,name,objective,starts_on,en
     case when n%7=0 then null else current_date-n*5+45 end,(array['active','planned','finished','active','archived'])[1+n%5]
   from generate_series(1,64) n join (select workspace_id,id,row_number() over(order by name) k,count(*) over() c from public.projects
     where workspace_id=demo.ident('ws',1)) p on p.k=1+n%p.c;
+
+-- Clients: six companies with a manager, teams, contracts, fees and contact people, and one of each health.
+do $$ declare w uuid:=demo.ident('ws',1); begin
+  update public.time_accounts a set name=c.name,manager_id=demo.ident('person',1,c.boss),paused=c.paused,contract_start=current_date-300,contract_end=current_date+c.ends,notes=c.notes
+    from (values (1,'Harbour Residences',6,false,210,'Wants the weekly report on Sunday morning. Approves copy within one day.'),(2,'Palm Clinics',6,false,18,'The contract is being renewed.'),
+      (3,'Nile Motors',7,false,160,''),(4,'Delta Foods',7,false,95,''),(5,'Orchid School',6,true,240,'On hold until the new school year.'),(6,'مطاعم الساحل',null,false,120,''))
+      c(n,name,boss,paused,ends,notes) where a.workspace_id=w and a.id=demo.ident('client',1,c.n);
+  -- The copywriters and the analyst work for two clients by name. Their teams bring the others.
+  delete from public.time_account_assignments where workspace_id=w and user_id in (demo.ident('person',1,8),demo.ident('person',1,9),demo.ident('person',1,10))
+    and account_id not in (demo.ident('client',1,1),demo.ident('client',1,2));
+  insert into private.client_teams(workspace_id,client_id,team_id,leads) select w,demo.ident('client',1,c.n),t.id,c.leads
+    from (values (1,'East',true),(1,'North',false),(2,'West',true),(3,'North',true),(4,'East',false)) c(n,team,leads) join private.teams t on t.workspace_id=w and t.name=c.team;
+  insert into private.client_fees select w,demo.ident('client',1,n),fee,'EGP' from (values (1,85000),(2,42000),(3,60000),(4,38000)) f(n,fee);
+  insert into private.client_contacts(workspace_id,client_id,n,name,job,email,phone) values
+    (w,demo.ident('client',1,1),1,'Heba Lotfy','Marketing manager','heba@harbour.example.test','+201000007001'),(w,demo.ident('client',1,1),2,'سامي رفعت','Owner','','+201000007002'),
+    (w,demo.ident('client',1,2),1,'Dr. Amal Fahmy','Clinic director','amal@palm.example.test',''),(w,demo.ident('client',1,3),1,'Tamer Aziz','Sales director','','+201000007003');
+  update public.projects p set client_id=c.client_id from demo.project_clients c where c.project_id=p.id and p.workspace_id=w and p.id<>demo.ident('project',1,12);
+  update private.social_accounts set client_id=demo.ident('client',1,1) where workspace_id=w and demo and provider<>'tiktok';
+  update public.crm_lead_records set client_id=demo.ident('client',1,(1+number%4)::int) where workspace_id=w and number%3<>0;
+  -- Harbour Residences and Nile Motors have no late work. Delta Foods has one task that is a day late.
+  update public.tasks t set due_on=current_date+3 where t.workspace_id=w and t.due_on<current_date and t.status not in ('approved','done','cancelled')
+    and exists(select from (select t.client_account_id client union select p.client_id from public.projects p where p.id=t.project_id) c
+      where c.client in (demo.ident('client',1,1),demo.ident('client',1,2),demo.ident('client',1,3),demo.ident('client',1,4)));
+  update public.tasks set due_on=current_date-1 where id=(select t.id from public.tasks t join public.projects p on p.id=t.project_id
+    where p.client_id=demo.ident('client',1,4) and t.status not in ('approved','done','cancelled') order by t.id limit 1);
+end $$;

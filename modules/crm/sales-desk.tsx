@@ -249,7 +249,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
         {!rows.length && <div className={s.empty}><h2>{filtered ? 'No matching records' : 'No leads yet'}</h2>
           <p>{viewer.scope!=='assigned' && shortNumber(filter.q) ? shortNumber(filter.q) : filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}
         </ListRows></TablePanel>
-      {isToday && <div className={'portal-scroll '+s.side} role="region" aria-label="Targets, people and tasks" tabIndex={0}>
+      {isToday && <div className={'portal-scroll '+s.side} role="region" aria-label="Targets, people, clients and tasks" tabIndex={0}>
         {listing.people && <PeoplePanel people={listing.people} names={names} href={(view,owner)=>path+filterQuery({team:filter.team,view,owner})}/>}
         {targets && <TargetProgress wid={wid} data={targets} team={team}/>}
         {aside}

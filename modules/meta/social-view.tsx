@@ -8,7 +8,7 @@ import { Submit } from '@/components/submit'
 import { FormSelect } from '@/components/ui/filter-select'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
 import type { requireWorkspace } from '@/modules/workspace/session'
-import { socialStatus, type Provider, type SocialAccount } from './social-contracts'
+import { networks, socialStatus, type Provider, type SocialAccount } from './social-contracts'
 import { field, numberAt, observationWindow, reportRows } from './social-math'
 import { chooseCompanyAccount, manageCompanyAccount } from './actions'
 import { PlatformTrend, SocialTrend } from './charts'
@@ -16,7 +16,6 @@ import { ChevronDown, TrendingDown, TrendingUp } from 'lucide-react'
 import { FixedTable } from '@/components/data-table'
 import styles from './portfolio.module.css'
 
-const networks={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',meta_ads:'Meta ads'}
 const labels:Record<string,string>={
   videoViews:'3-second video views',
   posts:'Posts',followers:'Followers',likes:'Likes',comments:'Comments',shares:'Shares',saves:'Saves',

@@ -10,20 +10,12 @@ export const periods = {
   "30": "Past 30 days",
   all: "All dates",
 } as const;
-export const legacyAccountGroups = [
-  { code: "sky", name: "Sky client" },
-  { code: "ext", name: "External client" },
-  { code: "int", name: "Internal" },
-];
 export const accountGroupCode = z.union([
   z.enum(["sky", "ext", "int"]),
   z.uuid(),
 ]);
 export const accountGroupName = z.string().trim().min(1).max(100);
-export const accountGroupCatalog = z.array(
-  z.object({ code: accountGroupCode, name: z.string() }),
-);
-export type AccountGroup = z.infer<typeof accountGroupCatalog>[number];
+export type AccountGroup = { code: string; name: string };
 export const isMissingAccountGroupRpc = (code?: string) =>
   code === "PGRST202" || code === "42883";
 export const accountOptions = z.object({
@@ -80,6 +72,17 @@ export function timeFilters(query: TimeQuery, role: string) {
     status: choice<"all" | keyof typeof reviewStates>({ all: "All", ...reviewStates }, query.status, "all"),
     page: page.success ? page.data : 1,
     size: pageSize(query.size),
+    client: z.uuid().safeParse(query.client).data ?? "",
+  };
+}
+
+/** The time of one client comes in fixed pages of 25 entries. These pages hold the wanted one, after `skip` entries. */
+export function clientTimePages(page: number, size: number) {
+  const from = (page - 1) * size;
+  const first = Math.floor(from / 25);
+  return {
+    skip: from - first * 25,
+    pages: Array.from({ length: Math.ceil((from + size) / 25) - first }, (_, n) => first + n + 1),
   };
 }
 

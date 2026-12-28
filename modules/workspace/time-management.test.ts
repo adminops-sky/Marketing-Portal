@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { timeCapabilities, timeFilters } from './time-management.ts'
+import { clientTimePages, timeCapabilities, timeFilters } from './time-management.ts'
 
 // These explicit values must compile; generic fallback inference must not narrow
 // a filter's public return type to its default value.
@@ -39,6 +39,17 @@ test('every supported kind, status and period survives parsing', () => {
   assert.equal(invalid.period, 'all')
   assert.equal(invalid.page, 1)
   assert.equal(timeFilters({page:'2'}, 'md').page, 2)
+  assert.equal(timeFilters({client:'nobody'}, 'md').client, '')
+  assert.equal(timeFilters({client:'3dd34279-7451-4bf9-80fb-04d53061d9f6'}, 'md').client, '3dd34279-7451-4bf9-80fb-04d53061d9f6')
+})
+
+test('every page of a client’s time shows the next entries, whatever its size', () => {
+  const entries = Array.from({length:260}, (_, n) => n)
+  for (const size of [10, 30, 50, 100]) for (let page = 1; (page - 1) * size < entries.length; page++) {
+    const {pages, skip} = clientTimePages(page, size)
+    const read = pages.flatMap(number => entries.slice((number - 1) * 25, number * 25))
+    assert.deepEqual(read.slice(skip, skip + size), entries.slice((page - 1) * size, page * size))
+  }
 })
 
 test('only a missing capability RPC uses existing section, review and membership limits',()=>{

@@ -37,7 +37,7 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
   const departments = await ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid)
     .order('is_core',{ascending:false}).order('name')
   return <>
-    <PageHeading title="Departments" description="Departments used in staff, tasks, and account assignments."
+    <PageHeading title="Departments" description="Departments used in staff, tasks, and client assignments."
       action={<div className={styles.departmentActions}>
         <Link className={buttonVariants({variant:'outline',size:'lg'})} href={rosterPath}>
           <ArrowLeft aria-hidden="true"/>Back to staff
@@ -120,7 +120,7 @@ export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Cont
       <dl className={directoryStyles.facts}>
         <div><dt>Last 30 days</dt><dd>{hours(logged)}</dd></div>
         <div><dt>Monthly target</dt><dd>{stats.monthly_hours===null ? 'Not set' : hours(stats.monthly_hours)}</dd></div>
-        <div><dt>Client accounts</dt><dd>{stats.active_accounts}</dd></div>
+        <div><dt>Clients</dt><dd>{stats.active_accounts}</dd></div>
       </dl>
       <div><Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Manage client assignments</Link></div>
     </aside>}

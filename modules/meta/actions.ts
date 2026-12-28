@@ -146,6 +146,15 @@ export async function manageCompanyAccount(workspace:string,account:string,form:
   redirect(metaPortfolioPath(workspace,result.data?(command==='cancel'?'paused':'queued'):'change-failed')+'&account='+account)
 }
 
+export async function linkAccountClient(workspace:string,account:string,form:FormData) {
+  const ctx=await requireWorkspaceFeature(workspace,'portfolio','full')
+  const client=z.union([z.literal(''),z.uuid()]).safeParse(form.get('client'))
+  if (!sourceAdmins.includes(ctx.role) || !z.uuid().safeParse(account).success || !client.success) notFound()
+  const {error}=await ctx.db.rpc('link_client',{wid:workspace,kind:'social',record:account,client:client.data || null})
+  const failure=error && ({PT429:'rate',P0002:'client-gone','42501':'client-denied'}[error.code] ?? 'client-failed')
+  redirect(metaPortfolioPath(workspace,failure || 'client-saved')+'&account='+account+(failure ? '' : '#account-clients'))
+}
+
 export async function disconnectPortfolio(workspace: string) {
   const ctx = await requireWorkspaceFeature(workspace,'portfolio','full')
   if (!sourceAdmins.includes(ctx.role)) notFound()

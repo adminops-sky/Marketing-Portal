@@ -6,7 +6,7 @@ export const dashboardSections = {
   'task-analytics':['Task analytics','Tasks created and time recorded in these dates.'],
   'listening-analytics':['Social listening analytics','Signals by collection date. Sources are current.'],
   'team-performance':['Team performance','Tasks by creation date, time by work start. Overdue and in review are current.'],
-  'client-accounts':['Client accounts','Tasks by creation date, time by work start.'],
+  'client-accounts':['Clients','Tasks by creation date, time by work start.'],
   'assigned-projects':['Assigned projects','Tasks by creation date.'],
   'personal-totals':['Your dashboard totals','All totals are current.'],
   'listening-activity':['Listening activity','Signals by collection date.'],

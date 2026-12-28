@@ -19,12 +19,13 @@ import { classificationProviderNames } from '@/modules/listening/work-classifica
 import { changeRecords } from './bulk-changes'
 import { changeCampaign, importCampaignsFromMeta } from './campaign-actions'
 import { campaignManagers, sourceAdmins } from './contracts'
-import { campaigns, campaignSorts, projectNames, projects, type Campaign, type Project } from './data'
+import { clientChoices } from './client-data'
+import { askedClient, campaigns, campaignSorts, projectNames, projects, type Campaign, type Project } from './data'
 import { DetailSheet } from './detail-sheet'
 import { workspaceAction } from './actions'
 import { workspaceViewPath } from './navigation'
 import type { requireWorkspace } from './session'
-import { ProjectField } from './work-views'
+import { ClientFilter, ProjectField } from './work-views'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
 const labels:Record<string,string> = {planned:'Planned',active:'Active',finished:'Stopped',archived:'Archived'}
@@ -50,11 +51,12 @@ function CampaignDates({starts_on:start,ends_on:end}:Campaign) {
 
 export async function Campaigns({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
   const {q,status}=directoryFilters(query,labels)
+  const client=askedClient(query)
   const canManage=ctx.sectionLevels.campaigns!=='view' && campaignManagers.includes(ctx.role)
   const wid = ctx.workspace.id
-  const table=tableState(workspaceViewPath(wid,'campaigns'),query,{sorts:campaignSorts,sort:'-starts_on',filters:{q,status}})
-  const listing=campaigns(ctx,table,q,status)
-  const projectRows=canManage && ctx.features.includes('projects') ? await projects(ctx) : []
+  const table=tableState(workspaceViewPath(wid,'campaigns'),query,{sorts:campaignSorts,sort:'-starts_on',filters:{q,status,client}})
+  const listing=campaigns(ctx,table,q,status,client)
+  const [projectRows,clients]=await Promise.all([canManage && ctx.features.includes('projects') ? projects(ctx) : [],clientChoices(ctx)])
   const canImport = ctx.sectionLevels.campaigns!=='view' && sourceAdmins.includes(ctx.role) && ctx.features.includes('portfolio') && projectRows.length>0
   const create = canManage && projectRows.length>0
   return <>
@@ -83,11 +85,12 @@ export async function Campaigns({ctx,query}: {ctx:Context;query:DirectoryQuery})
         <TableSearch label="Campaign name" placeholder="Search by campaign name" value={q}/>
         <FormSelect name="status" label="Campaign status" hideLabel defaultValue={status}
           options={[{value:'',label:'All statuses'},...Object.entries(labels).map(([value,label])=>({value,label}))]}/>
+        <ClientFilter clients={clients} value={client} hideLabel/>
       </TableFilters>
       <Suspense key={table.href({page:String(table.page)})}
         fallback={<DataTable label="Campaigns" table={table} columns={campaignColumns({canManage})} bulk={canManage ? bulkLoading : undefined}/>}>
         <CampaignRows ctx={ctx} listing={listing} projectRows={projectRows} table={table} canManage={canManage}
-          empty={q||status ? <Empty title="No matching campaigns">Change the name or status, or clear the filters.</Empty>
+          empty={table.clear ? <Empty title="No matching campaigns">Change or clear the filters.</Empty>
             : <Empty title="No campaigns yet">{create ? 'Add a campaign under an existing project.' :
               canManage && ctx.features.includes('projects') ? 'A project is needed before you can add a campaign.' : 'Campaigns will appear here when your team adds them.'}</Empty>}/>
       </Suspense>

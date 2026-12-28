@@ -7,7 +7,7 @@ import { directoryFilters } from './directory-filters'
 import { durationQueryParams } from './duration-filter'
 import { loggedUnit } from './logged-time'
 import { periods, reviewStates, type TimeQuery } from './time-management'
-import { projectNames, projects, signalForTask, tasks, taskSorts } from './data'
+import { askedClient, projectNames, projects, signalForTask, tasks, taskSorts } from './data'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { workspaceViewPath } from './navigation'
 import type { requireWorkspace } from './session'
@@ -33,15 +33,17 @@ export async function loadTaskWorkspace(ctx:Context, query:TimeQuery) {
   const viewDepartment = mine ? undefined : z.string().regex(/^[A-Z0-9]{2,12}$/).safeParse(query.department).data
   const sourceId = canCreate && ctx.listening ? z.uuid().safeParse(query.signal).data : undefined
   const {q} = directoryFilters(query)
+  const client = askedClient(query)
+  const open = query.state==='open'
   const chosen = (value:unknown,choices:object) => typeof value==='string' && Object.hasOwn(choices,value) && value!=='all' ? value : ''
   const timeFilters = {taskPeriod:chosen(query.taskPeriod,periods),taskReview:chosen(query.taskReview,reviewStates),
     ...(query.duration==='any' ? {} : durationQueryParams(query))}
   const display = loggedUnit(query.display)
   const list = tableState(workspaceViewPath(wid,'tasks'),query,{sorts:taskSorts,sort:'due_on',
-    filters:{q,department:viewDepartment ?? '',...timeFilters},
+    filters:{q,department:viewDepartment ?? '',client,state:open ? 'open' : '',...timeFilters},
     keep:{...(board ? {layout:'board'} : {}),...(mine && !personalOnly ? {mine:'1'} : {}),...(person ? {person} : {}),...(display==='auto' ? {} : {display})}})
   const table = {...list,size:board ? 60 : list.size}
-  const requested = tasks(ctx,table,{mine,department:viewDepartment,person,selected,term:q,time:query})
+  const requested = tasks(ctx,table,{mine,department:viewDepartment,person,client,open,selected,term:q,time:query})
   // Photos and profiles need the ids of another answer. They follow that answer directly instead of waiting for all of them.
   const rosterRead = Promise.resolve(ctx.db.rpc('workspace_people',{wid}))
   const progressRead = Promise.resolve(selected ? {data:[],error:null} : ctx.db.rpc('task_progress_details',{wid,department:viewDepartment??null,only_mine:mine}))
@@ -71,7 +73,7 @@ export async function loadTaskWorkspace(ctx:Context, query:TimeQuery) {
   })
   const signalPath = workspaceViewPath(wid,'signals')
   const clientRows = clients?.data ?? []
-  if (clients?.error) console.warn('Task client accounts unavailable',{code:clients.error.code})
+  if (clients?.error) console.warn('Task clients unavailable',{code:clients.error.code})
   const clientName = new Map(clientRows.map(client=>[client.id,client.name]))
   const membersById = new Map(members.map(member=>[member.member_id,member]))
   const memberLabel = (id: string | null) => {
@@ -106,7 +108,7 @@ export async function loadTaskWorkspace(ctx:Context, query:TimeQuery) {
     }
   })
   return {
-    table, listing, q, board, display, timeQuery:query, timeFiltered:Object.values(timeFilters).some(Boolean), selected, wid, signalPath, source, sourceId,
+    table, listing, q, client, open, clientFilter:clientRows.map(({id,name,archived_at})=>({id,name,ended:archived_at!==null})), board, display, timeQuery:query, timeFiltered:Object.values(timeFilters).some(Boolean), selected, wid, signalPath, source, sourceId,
     hasProjects, hasAccounts, projectRows, personalOnly, companyScope, mine, person, clientOptions:clientRows.filter(client=>client.archived_at===null), clientName,
     viewDepartment, departments:departments?.data ?? [], canCreate, membersById, memberLabel, photos, assignmentOptions, canAssign, view,
     progressViewRows, progressError,

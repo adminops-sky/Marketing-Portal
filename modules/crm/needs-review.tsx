@@ -40,6 +40,7 @@ function Match({wid,entry,staff}:{wid:string;entry:Dispute;staff:RoutingStaff[]}
         <strong>{input.name}</strong>
         <div><PhoneNumber wid={wid} kind="review" id={entry.id} contact={input} name={input.name || 'the new inquiry'}/></div>
         <p>{interest(input.interest) ?? 'No interest given'}</p>
+        {entry.client && <p>For <bdi>{entry.client}</bdi></p>}
         <p>{entry.source}, {entry.account}{input.campaign && ', '+input.campaign}</p>
         {input.note && <p dir="auto">{input.note}</p>}
       </div>

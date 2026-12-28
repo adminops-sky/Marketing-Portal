@@ -3,6 +3,8 @@ import type { Config, Lead, Stage } from './journey'
 export type Deal = {
   id:string; name:string; stage:string; amount:number|null; currency:string|null; expected:string|null
   closed_at:string|null; reason:string|null; closed_by?:string|null
+  /** The client that was made from this won deal. */
+  client?:string|null
 }
 /** A deal on the deals page, with the lead it belongs to. */
 export type DealRow = Deal & {lead:string}

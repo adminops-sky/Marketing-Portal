@@ -50,7 +50,7 @@ export async function PersonalSection({ctx,section,period,pending}:{
     const upcoming=names && <DueTasks title={mission.mine ? 'My next tasks' : 'Due next'} today={period.today}
       overdue={section==='mission-review' ? review.overdue : undefined}
       href={workspaceViewPath(ctx.workspace.id,'tasks')} tasks={queue.map(task=>({
-        ...task,due:task.due_on,project:task.project_id ? names.get(task.project_id) ?? 'Project' : 'Client account',
+        ...task,due:task.due_on,project:task.project_id ? names.get(task.project_id) ?? 'Project' : 'Client',
       }))}/>
     if (section==='work-queue') return upcoming
     return <TaskReviewSummary mine={mission.mine} period={period.label} totals={review} trend={trend} upcoming={upcoming}/>

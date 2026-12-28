@@ -4,7 +4,7 @@ import axe from 'axe-core'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { email, password, platformEmail, groupMember, workspace, legacyWorkspace, missingLevelWorkspace, largeWorkspace,
-  groupWorkspace, groupSchemaWorkspace, groupRetryWorkspace } from './supabase-fixture.mjs'
+  groupWorkspace, groupSchemaWorkspace, groupRetryWorkspace, demoId, demoPerson, demoWorkspace } from './supabase-fixture.mjs'
 
 const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname))
@@ -12,7 +12,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(
 const output=process.env.PORTAL_TEST_SCREENSHOTS
 const breakRead=(name='')=>fetch('http://127.0.0.1:'+(process.env.PORTAL_FIXTURE_PORT ?? 54328)+'/fixture-broken-read?name='+name,{method:'POST'})
 
-async function signedIn(t,account=platformEmail) {
+async function signedIn(t,account=platformEmail,home=workspace) {
   const browser=await chromium.launch({channel:'chromium'})
   t.after(()=>browser.close())
   const page=await browser.newPage({baseURL:origin.href,reducedMotion:'reduce'})
@@ -21,7 +21,7 @@ async function signedIn(t,account=platformEmail) {
   await page.getByLabel('Email').fill(account)
   await page.getByLabel('Password',{exact:true}).fill(password)
   await page.getByRole('button',{name:'Sign in',exact:true}).click()
-  await page.waitForURL('/w/'+workspace)
+  await page.waitForURL('/w/'+home)
   return page
 }
 
@@ -59,6 +59,8 @@ test('Try again brings back a page when a part of its code did not arrive',async
   blocked=false
   await page.getByRole('button',{name:'Try again'}).click()
   await page.getByRole('region',{name:'Task activity chart'}).waitFor()
+  // Late chunks may still be on their way when the browser closes.
+  await page.unrouteAll({behavior:'ignoreErrors'})
 })
 
 test('database trouble during the account check keeps the person on their page',async t=>{
@@ -396,11 +398,10 @@ test('workspace switcher fits mobile and account deletion can be cancelled',asyn
 })
 
 test('removing an assignment submits the named action only after confirmation',async t=>{
-  const page=await signedIn(t)
-  await page.goto('/w/'+largeWorkspace+'/operations/accounts')
-  await page.getByRole('link',{name:/assignments for West studio/i}).click()
-  const form=page.getByRole('form',{name:'Time logging access for assigned@example.test'})
-  const trigger=form.getByRole('button',{name:'Remove assignment'})
+  const page=await signedIn(t,demoPerson(1),demoWorkspace)
+  await page.goto('/w/'+demoWorkspace+'/operations/accounts?tab=people&account='+demoId('client',1,1))
+  const form=page.getByRole('form',{name:'Assignment of Mona Nassar'})
+  const trigger=form.getByRole('button',{name:'Remove Mona Nassar'})
   await trigger.waitFor()
   await form.evaluate(element=>{
     element.addEventListener('submit',event=>{
@@ -409,14 +410,14 @@ test('removing an assignment submits the named action only after confirmation',a
       element.dataset.submissions=(element.dataset.submissions??'')+data.get('assigned')
     })
   })
-  const dialog=page.getByRole('alertdialog',{name:'Remove assignment'})
+  const dialog=page.getByRole('alertdialog',{name:'Remove from client'})
   await trigger.click()
-  assert.match(await dialog.innerText(),/assigned@example.test.*West studio/)
+  assert.match(await dialog.innerText(),/Mona Nassar.*Harbour Residences/)
   await dialog.getByRole('button',{name:'Cancel'}).click()
   await dialog.waitFor({state:'hidden'})
   assert.equal(await form.getAttribute('data-submissions'),null)
   await trigger.click()
-  await dialog.getByRole('button',{name:'Remove assignment'}).click()
+  await dialog.getByRole('button',{name:'Remove from client'}).click()
   await dialog.waitFor({state:'hidden'})
   assert.equal(await form.getAttribute('data-submissions'),'no')
 })

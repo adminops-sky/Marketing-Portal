@@ -1881,6 +1881,140 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.client_health(wid uuid, only_client uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(client_id uuid, rules jsonb)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select a.id,to_jsonb(array_remove(array[
+    case when work.due<day-(lim->>'lateDays')::int then jsonb_build_object('rule','overdue','at',work.due) end,
+    case when a.contract_end<=day+(lim->>'contractDays')::int then jsonb_build_object('rule','contract','at',a.contract_end) end,
+    case when leads.earlier>=(lim->>'leadsMin')::int and leads.recent*100<=leads.earlier*(100-(lim->>'leadsDrop')::int) then '{"rule":"leads"}'::jsonb end,
+    case when work.due<day and work.due>=day-(lim->>'lateDays')::int then jsonb_build_object('rule','late','at',work.due) end,
+    case when greatest(work.finished,a.created_at)<now()-(lim->>'quietDays')::int*interval '1 day'
+      then jsonb_build_object('rule','quiet','at',greatest(work.finished,a.created_at)) end],null))
+  from public.time_accounts a
+    cross join (select private.client_limits(wid) lim,(now() at time zone 'Africa/Cairo')::date as day offset 0) x
+    cross join lateral (
+      select min(t.due_on) filter(where t.status not in ('approved','done','cancelled')) due,max(f.completed_at) finished from (
+        select id,status,due_on from public.tasks where workspace_id=wid and client_account_id=a.id
+        union all select t.id,t.status,t.due_on from public.projects p join public.tasks t on t.workspace_id=wid and t.project_id=p.id
+          where p.workspace_id=wid and p.client_id=a.id) t
+      left join private.task_first_completions f on f.task_id=t.id) work
+    cross join lateral (
+      select count(*) filter(where received_at>now()-interval '30 days') recent,count(*) filter(where received_at<=now()-interval '30 days') earlier
+      from public.crm_lead_records where workspace_id=wid and client_id=a.id and deleted_at is null and not historical and received_at>now()-interval '60 days') leads
+  where a.workspace_id=wid and (only_client is null or a.id=only_client) and a.archived_at is null and not a.paused and a.account_group<>'int'
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.client_lead_team(wid uuid, lead uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select t.name from public.crm_lead_records l join public.time_accounts a on a.workspace_id=wid and a.id=l.client_id and a.archived_at is null
+    join private.client_teams c on c.workspace_id=wid and c.client_id=a.id and c.leads
+    join private.teams t on t.workspace_id=wid and t.id=c.team_id where l.workspace_id=wid and l.id=lead
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.client_limits(wid uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select '{"lateDays":3,"contractDays":30,"leadsDrop":50,"leadsMin":10,"quietDays":14}'::jsonb
+    ||coalesce((select health from private.client_settings where workspace_id=wid),'{}')
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.client_list(wid uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if private.can_use_workspace_feature(wid,'accounts') is not true then raise insufficient_privilege; end if;
+  return jsonb_build_object('clients',(select coalesce(jsonb_agg(r order by lower(r->>'name')),'[]') from private.client_rows(wid) r))
+    ||case when private.can_manage_time_accounts(wid) then jsonb_build_object('limits',private.client_limits(wid)) else '{}' end;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.client_people(wid uuid, person uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(client_id uuid, user_id uuid)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with recursive reach(client_id,team_id,direct) as (
+    select c.client_id,c.team_id,true from private.client_teams c where c.workspace_id=wid
+    union select r.client_id,t.parent_id,false from reach r join private.teams t on t.workspace_id=wid and t.id=r.team_id and t.parent_id is not null
+  )
+  select a.account_id,a.user_id from public.time_account_assignments a where a.workspace_id=wid and (person is null or a.user_id=person)
+  union select r.client_id,m.user_id from reach r
+    join private.team_members x on x.workspace_id=wid and x.team_id=r.team_id and (person is null or x.user_id=person)
+    join public.workspace_members m on m.workspace_id=wid and m.user_id=x.user_id
+      and m.role not in ('md','viewer') and (r.direct or m.role in ('head','manager','lead'))
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.client_record(wid uuid, client uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select r||jsonb_build_object('version',a.version,'notes',a.notes,'contractStart',a.contract_start,
+      'contacts',(select coalesce(jsonb_agg(jsonb_build_object('name',c.name,'job',c.job,'email',c.email,'phone',c.phone) order by c.n),'[]')
+        from private.client_contacts c where c.workspace_id=wid and c.client_id=a.id),
+      'accounts',(select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'provider',s.provider,'name',s.display_name) order by s.provider,s.display_name),'[]')
+        from private.social_accounts s where s.workspace_id=wid and s.client_id=a.id and private.can_use_workspace_feature(wid,'portfolio')),
+      -- Only leads this person can open. Nothing instead of zero for someone who sees no leads at all.
+      'leads',case when v->>'scope' in ('workspace','team','assigned') then (select jsonb_build_object('all',count(*),
+          'open',count(*) filter(where l.closed is null),'won',count(*) filter(where l.closed='won'))
+        from public.crm_lead_records l join private.teams t on t.workspace_id=wid and t.id=l.team_id
+        where l.workspace_id=wid and l.client_id=a.id and l.deleted_at is null and private.crm_visible(v,auth.uid(),l.owner_id,t.name)) end)
+    ||case when private.can_manage_time_accounts(wid) then jsonb_build_object(
+      'fee',(select jsonb_build_object('amount',f.amount,'currency',f.currency) from private.client_fees f where f.workspace_id=wid and f.client_id=a.id),
+      'allTeams',(select jsonb_agg(jsonb_build_object('id',t.id,'name',t.name) order by lower(t.name)) from private.teams t where t.workspace_id=wid)) else '{}' end
+  from private.client_rows(wid,client) r join public.time_accounts a on a.workspace_id=wid and a.id=client
+    cross join (select private.crm_context(wid) v offset 0) viewer
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.client_rows(wid uuid, only_client uuid DEFAULT NULL::uuid)
+ RETURNS SETOF jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with me as materialized (select private.can_manage_time_accounts(wid) every,private.can_edit_workspace_feature(wid,'accounts') edits
+  ), crew as materialized (
+    select p.client_id,count(*) n from private.client_people(wid) p join public.workspace_members m on m.workspace_id=wid and m.user_id=p.user_id
+      and m.role not in ('md','viewer') where (select every from me) group by 1)
+  select jsonb_build_object('id',a.id,'name',a.name,'group',a.account_group,'groupName',g.name,
+      'status',case when a.archived_at is not null then 'ended' when a.paused then 'paused' else 'active' end,
+      'manager',(select jsonb_build_object('id',m.user_id,'name',m.display_name) from public.workspace_members m where m.workspace_id=wid and m.user_id=a.manager_id),
+      'teams',(select coalesce(jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,'leads',c.leads) order by lower(t.name)),'[]')
+        from private.client_teams c join private.teams t on t.workspace_id=wid and t.id=c.team_id where c.workspace_id=wid and c.client_id=a.id),
+      'contractEnd',a.contract_end,'health',h.rules,
+      'canEdit',me.edits and (me.every or a.manager_id is not distinct from auth.uid()),'canManage',me.edits and me.every)
+    ||case when me.every then jsonb_build_object('people',coalesce(crew.n,0),
+      'seconds',(select coalesce(sum(e.elapsed_seconds),0) from public.time_entries e where e.workspace_id=wid and e.account_id=a.id
+        and e.user_id in (select private.workspace_reporting_members(wid))
+        and e.state='stopped' and e.started_at>=((now() at time zone 'Africa/Cairo')::date-29)::timestamp at time zone 'Africa/Cairo')) else '{}' end
+  from me join public.time_accounts a on a.workspace_id=wid and (only_client is null or a.id=only_client)
+      and a.id in (select c.client_id from private.my_clients() c where c.workspace_id=wid)
+    join public.time_account_groups g on g.workspace_id=wid and g.code=a.account_group
+    left join private.client_health(wid,only_client) h on h.client_id=a.id left join crew on crew.client_id=a.id
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.command_center_analytics(wid uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -1954,8 +2088,7 @@ begin
         round(avg(review_rating) filter(where in_period),1) as rating,count(review_rating) filter(where in_period) as rated
       from visible where has_tasks group by grouping sets ((assignee),())
     ), assignments as materialized (
-      select a.account_id,a.user_id from public.time_account_assignments a join roster r on r.id=a.user_id
-      where a.workspace_id=wid
+      select a.client_id account_id,a.user_id from private.client_people(wid) a join roster r on r.id=a.user_id
     ), clients as (
       select a.id,a.name,a.created_at,count(s.user_id) as people from public.time_accounts a
       left join assignments s on s.account_id=a.id
@@ -2393,6 +2526,18 @@ CREATE OR REPLACE FUNCTION private.core_departments()
 AS $function$
   values ('AM','Account Management'),('CR','Creative'),('DG','Digital'),('PR','Production')
 $function$
+;
+
+CREATE OR REPLACE FUNCTION private.count_client_version()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare quiet text[]:='{version,credits_used_current_period,quota_period_start}';
+begin
+  new.version:=old.version+(new.version<>old.version or to_jsonb(new)-quiet is distinct from to_jsonb(old)-quiet)::int;
+  return new;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION private.count_lead_version()
@@ -2868,7 +3013,7 @@ begin
       order by h.occurred_at desc) into timeline
     from private.crm_activity h
     where h.workspace_id=wid and (h.lead_id=lead or (item.owner_id=actor and h.lead_id in (
-      select d.lead_id from private.crm_details d where d.workspace_id=wid and d.customer_id=details.customer_id)));
+      select private.crm_history_leads(wid,lead,viewer,actor))));
     result := result || jsonb_build_object('timeline',coalesce(timeline,'[]'));
   end if;
   return result;
@@ -3133,6 +3278,7 @@ begin
         insert into private.crm_activity(workspace_id,lead_id,author_id,occurred_at,kind,event)
           values(e.workspace_id,lid,coalesce(actor,e.workspace_id),coalesce(nullif(item->>'received','')::timestamptz,e.arrived),'linked inquiry',
             jsonb_build_object('source',src,'account',e.account,'reference',e.ref,'automated',true,'channel',e.channel));
+        perform private.give_lead_client(e.workspace_id,lid,item,e.account);
         result:='updated';
       else
         cfg:=private.crm_rules(e.workspace_id);
@@ -3152,7 +3298,7 @@ begin
         insert into private.crm_activity(workspace_id,lead_id,author_id,occurred_at,kind,event)
           values(e.workspace_id,lid,coalesce(actor,e.workspace_id),received,'intake',
             jsonb_build_object('source',src,'account',e.account,'reference',e.ref,'automated',true,'channel',e.channel));
-        perform private.crm_route(e.workspace_id,lid,jsonb_build_object('forceReview',
+        perform private.crm_route(e.workspace_id,lid,jsonb_build_object('account',e.account,'forceReview',
           case when cfg->>'selection'<>'default' and jsonb_array_length(cfg->'pipelines')>1 then 'Choose a pipeline' end));
         result:='inserted';
       end if;
@@ -3688,7 +3834,7 @@ CREATE OR REPLACE FUNCTION private.crm_filter_valid(filter jsonb)
  SET search_path TO ''
 AS $function$
   select jsonb_typeof(filter)='object' and filter - array['q','team','pipeline','stage','source','owner','state','view',
-      'reason','month','received','assigned','activity','quiet','meeting','qualified','expected','closed','sort','interest','previous','creator','campaign','from','due','last','feedback','has','size','tag','rating','sourced','sourced_by','as','deal']='{}'::jsonb
+      'reason','month','received','assigned','activity','quiet','meeting','qualified','expected','closed','sort','interest','previous','creator','campaign','from','due','last','feedback','has','size','tag','rating','sourced','sourced_by','as','deal','client']='{}'::jsonb
     and not exists(select from jsonb_each(filter) e where jsonb_typeof(e.value)<>'string' or length(e.value#>>'{}')>200)
 $function$
 ;
@@ -3714,7 +3860,7 @@ declare
   s_qualified tstzrange; s_expected tstzrange; s_closed tstzrange; month_from timestamptz; month_to timestamptz;
   attempt_cfg jsonb; contact_cfg jsonb; cut jsonb; r_late timestamptz; r_high timestamptz; r_medium timestamptz; f_meetings boolean:=coalesce(filter->>'as'='meetings',false); attempt_late timestamptz; contact_late timestamptz;
   a_from timestamptz; a_to timestamptz; c_from timestamptz; c_to timestamptz; first_month date;
-  needed jsonb; selected uuid[]; f_tags uuid[]; f_ratings text[]; f_adder text; s_sourced tstzrange; gone boolean; summary jsonb; page_size int:=50; f_deal text:=filter->>'deal'; f_board boolean:=coalesce(filter->>'as'='board',false);
+  needed jsonb; selected uuid[]; f_tags uuid[]; f_ratings text[]; f_adder text; s_sourced tstzrange; gone boolean; summary jsonb; page_size int:=50; f_deal text:=filter->>'deal'; f_client text:=nullif(btrim(filter->>'client'),''); f_board boolean:=coalesce(filter->>'as'='board',false);
 begin
   if v is null or v->>'scope'='none' then raise insufficient_privilege; end if;
   if (section in ('crmLeads','crmToday','crmCustomers','crmPipeline','crmCalendar','crmDeals')
@@ -3729,7 +3875,7 @@ begin
   f_previous:=filter->>'previous'; f_creator:=filter->>'creator'; f_has:=string_to_array(filter->>'has',',');
   s_last:=private.crm_span(filter->>'last',zone_name); s_feedback:=private.crm_span(filter->>'feedback',zone_name);
   if f_due not in ('late','today','tomorrow','upcoming','completed')
-    or f_previous !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' or f_creator !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    or f_client !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' or f_previous !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' or f_creator !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
     or not f_has <@ array['meeting','no_meeting','meeting_scheduled','meeting_done','meeting_canceled','deals','no_deals',
       'late','whatsapp','no_whatsapp','unanswered','contacted','qualified'] then raise check_violation; end if;
   -- shortcut: history stores the stage name, so moves made before a stage was renamed do not match. Store the id if that matters.
@@ -3825,7 +3971,7 @@ begin
     select l.id,l.received_at,t.name team,l.source,l.interest,l.owner_id,l.pending,case when l.pipeline is not null then l.id end lead_id,
       l.person_id,l.pipeline,l.stage,l.closed,l.review,l.assigned_at,l.attempt,l.connected,l.qualified_at,l.handoff_at,l.whatsapp_pending_at,l.historical,l.rating,l.deleted_at,l.last_contact_at
     from public.crm_lead_records l join private.teams t on t.workspace_id=wid and t.id=l.team_id
-    where l.workspace_id=wid and ((not gone and l.deleted_at is null) or (gone and l.deleted_at is not null and private.crm_can_recycle(v,actor,l.owner_id,t.name))) and (every or private.crm_visible(v,actor,l.owner_id,t.name))
+    where l.workspace_id=wid and (f_client is null or l.client_id=f_client::uuid) and ((not gone and l.deleted_at is null) or (gone and l.deleted_at is not null and private.crm_can_recycle(v,actor,l.owner_id,t.name))) and (every or private.crm_visible(v,actor,l.owner_id,t.name))
   ), choices as materialized (
     select team,source,interest,count(*) n from visible group by 1,2,3
   ), base as (
@@ -3995,7 +4141,7 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION private.crm_find_match(wid uuid, phone_arg text, name_arg text, interest_arg text, received timestamp with time zone, known uuid DEFAULT NULL::uuid, OUT verdict text, OUT lead uuid, OUT reason text, OUT options uuid[])
+CREATE OR REPLACE FUNCTION private.crm_find_match(wid uuid, phone_arg text, name_arg text, interest_arg text, received timestamp with time zone, known uuid DEFAULT NULL::uuid, client uuid DEFAULT NULL::uuid, OUT verdict text, OUT lead uuid, OUT reason text, OUT options uuid[])
  RETURNS record
  LANGUAGE plpgsql
  STABLE
@@ -4013,7 +4159,7 @@ begin
     return;
   end if;
   -- An imported lead has no deadlines and no alerts, so a new inquiry never disappears into it.
-  with own as (select l.id,l.received_at,l.closed is null and not l.historical active,lower(l.interest)=lower(interest_arg) same,l.interest='Interest pending' unknown
+  with own as (select l.id,l.received_at,l.closed is null and not l.historical and (client is null or l.client_id is null or l.client_id=client) active,lower(l.interest)=lower(interest_arg) same,l.interest='Interest pending' unknown
     from public.crm_lead_records l where l.workspace_id=wid and l.person_id=any(people) and l.pipeline is not null and l.deleted_at is null)
   select array_agg(id order by active and same desc,active desc,received_at desc),array_agg(id) filter(where active),
     array_agg(id) filter(where active and same),bool_or(active and unknown) into options,live,fits,vague from own;
@@ -4113,6 +4259,18 @@ begin
   end if;
   return null;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.crm_history_leads(wid uuid, lead uuid, viewer jsonb, actor uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select o.id from public.crm_lead_records l join public.crm_lead_records o on o.workspace_id=wid and o.person_id=l.person_id
+    where l.workspace_id=wid and l.id=lead and (o.client_id is null or o.client_id=l.client_id
+      or private.crm_visible(viewer,actor,o.owner_id,private.team_name(wid,o.team_id)))
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.crm_inbox_eligible(wid uuid, lead uuid, recipient uuid, kind text)
@@ -4253,7 +4411,7 @@ begin
       where value not in ('null'::jsonb,'""'::jsonb);
     if (viewer ? 'administrator') is not true then viewer:='{"code":"sender","permissions":["fields_view","fields_edit"]}'; end if;
     if decision is null then
-      m:=private.crm_find_match(wid,phone_arg,name_arg,interest_arg,received);
+      m:=private.crm_find_match(wid,phone_arg,name_arg,interest_arg,received,null,private.find_lead_client(wid,item,acct));
       options:=coalesce(m.options,'{}');
       if ext is null and sub_id is null then issue:='Missing source reference';
       elsif m.verdict='ask' then issue:=m.reason;
@@ -4272,7 +4430,7 @@ begin
     if decision='link' then
       if exists(select from private.crm_journeys where workspace_id=wid and lead_id=target and closed is not null)
         then raise check_violation using message='Choose an active inquiry'; end if;
-      lid:=target; status_arg:='updated'; if asked is null then issue:='Joined an open lead'; end if;
+      lid:=target; perform private.give_lead_client(wid,lid,item,acct); status_arg:='updated'; if asked is null then issue:='Joined an open lead'; end if;
     else
       -- Roll back provisional inserts for an uncertain identity, but still validate every supplied field.
       begin
@@ -4317,7 +4475,7 @@ begin
           else insert into private.crm_tasks(workspace_id,lead_id,kind,due) values(wid,lid,'followup',callback); end if;
         end if;
         if not hist then
-          perform private.crm_route(wid,lid,jsonb_strip_nulls(metadata||jsonb_build_object('owner',owner_arg,
+          perform private.crm_route(wid,lid,jsonb_strip_nulls(metadata||jsonb_build_object('client',item->>'client','owner',owner_arg,
             'team',group_arg,'interest',interest_arg,'forceReview',forced,'fields',changes)));
         end if;
       exception when sqlstate 'P1001' then
@@ -4408,7 +4566,7 @@ CREATE OR REPLACE FUNCTION private.crm_intake_command(wid uuid, token uuid, cmd 
  SET search_path TO ''
 AS $function$
 declare
-  v jsonb:=private.crm_context(wid); result jsonb; m record; entry jsonb; actor uuid:=auth.uid(); seen boolean;
+  v jsonb:=private.crm_context(wid); result jsonb; m record; entry jsonb; actor uuid:=auth.uid(); seen boolean; client_arg uuid;
   person_arg uuid; phone_arg text:=private.phone_e164(cmd->>'phone'); source_arg text:=coalesce(nullif(trim(cmd->>'source'),''),'Manual');
 begin
   if v is null then raise insufficient_privilege; end if;
@@ -4417,8 +4575,9 @@ begin
     or v->>'scope'='none' then raise insufficient_privilege; end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,42));
   if exists(select from private.crm_requests r where r.workspace_id=wid and r.actor=auth.uid() and r.token=$2) then return private.crm_routed_command(wid,token,cmd); end if;
+  client_arg:=private.hand_lead_client(wid,cmd);
   person_arg:=nullif(cmd->>'person','')::uuid;
-  m:=private.crm_find_match(wid,phone_arg,trim(cmd->>'name'),trim(cmd->>'interest'),now(),person_arg);
+  m:=private.crm_find_match(wid,phone_arg,trim(cmd->>'name'),trim(cmd->>'interest'),now(),person_arg,client_arg);
   if m.verdict<>'new' then
     select p.id,exists(select from public.crm_lead_records x where x.workspace_id=wid and x.person_id=p.id and x.pipeline is not null and x.deleted_at is null
         and private.crm_visible(v,actor,x.owner_id,private.team_name(wid,x.team_id))),
@@ -4431,7 +4590,7 @@ begin
   elsif m.verdict<>'new' then
     if length(coalesce(trim(cmd->>'interest'),'')) not between 1 and 200 or length(coalesce(trim(entry->>'name'),'')) not between 1 and 150
       or (nullif(cmd->>'person','') is null and coalesce(phone_arg,'') !~ '^([+]?[0-9]{6,15})?$') then raise check_violation using message='Check contact and interest'; end if;
-    entry:=jsonb_strip_nulls(entry||jsonb_build_object('ref',token,'interest',cmd->>'interest','campaign',cmd->>'campaign','form',cmd->>'form','received',now()));
+    entry:=jsonb_strip_nulls(entry||jsonb_build_object('ref',token,'client',client_arg,'interest',cmd->>'interest','campaign',cmd->>'campaign','form',cmd->>'form','received',now()));
     if m.verdict='join' then
       perform private.crm_ingest_row(wid,source_arg,'Manual entry',false,entry,'link',m.lead);
       result:=jsonb_strip_nulls(jsonb_build_object('joined',true,'id',case when private.crm_project(wid,actor,m.lead,'search') is not null then m.lead end));
@@ -5259,7 +5418,7 @@ begin
       order by a.occurred_at desc,a.id) into events
     from private.crm_activity a join private.crm_journeys h using(workspace_id,lead_id)
     left join public.workspace_members m on m.workspace_id=a.workspace_id and m.user_id=a.author_id
-    where a.workspace_id=wid and h.person_id=person.id and
+    where a.workspace_id=wid and a.lead_id in (select private.crm_history_leads(wid,lead,v,actor)) and
       (a.lead_id=lead or (base->>'owner_id')::uuid=actor or v->>'scope'='workspace');
     base:=base||jsonb_build_object('timeline',coalesce(events,'[]'));
   end if;
@@ -5269,7 +5428,7 @@ begin
   money:=v->'permissions' ? 'revenue' or (v->'permissions' ? 'edit' and (actor=(base->>'owner_id')::uuid or v->'permissions' ? 'edit_team'));
   return base||jsonb_build_object('lost_reason',case when money then (select l.lost_reason from public.crm_lead_records l where l.workspace_id=wid and l.id=lead) end,
     'deals',case when money then (select coalesce(jsonb_agg(jsonb_build_object('id',d.id,'name',d.name,'amount',d.amount,'currency',d.currency,'stage',d.stage,'expected',d.expected,
-      'closed_at',d.closed_at,'reason',d.reason,'closed_by',d.closed_by) order by d.created_at desc,d.id),'[]') from private.crm_deals d where d.workspace_id=wid and d.lead_id=lead) end,
+      'closed_at',d.closed_at,'reason',d.reason,'closed_by',d.closed_by,'client',(select a.id from public.time_accounts a where a.workspace_id=wid and a.deal_id=d.id)) order by d.created_at desc,d.id),'[]') from private.crm_deals d where d.workspace_id=wid and d.lead_id=lead) end,
     'tasks',coalesce(tasks,'[]'));
 end $function$
 ;
@@ -5424,7 +5583,7 @@ CREATE OR REPLACE FUNCTION private.crm_record_more(wid uuid, lead uuid)
  STABLE
  SET search_path TO ''
 AS $function$
-  select jsonb_build_object('version',l.version,'risk',private.crm_lead_risk(wid,lead,private.crm_risk_limits(wid)),'sources',coalesce((select jsonb_agg(jsonb_build_object('source',s.source,'campaign',s.campaign,'form',s.form,
+  select jsonb_build_object('version',l.version,'client',(select jsonb_build_object('id',a.id,'name',a.name) from public.time_accounts a where a.workspace_id=wid and a.id=l.client_id),'risk',private.crm_lead_risk(wid,lead,private.crm_risk_limits(wid)),'sources',coalesce((select jsonb_agg(jsonb_build_object('source',s.source,'campaign',s.campaign,'form',s.form,
       'page',s.page,'ad',s.ad,'ad_group',s.ad_group,'at',s.received_at,'by',m.display_name) order by s.received_at desc,s.id)
       from private.crm_lead_sources s left join public.workspace_members m on m.workspace_id=wid and m.user_id=s.added_by where s.workspace_id=wid and s.lead_id=lead),'[]'))
     ||case when p ? 'history' then jsonb_build_object('owners',coalesce((select jsonb_agg(jsonb_build_object('name',coalesce(m.display_name,'Former member'),
@@ -5509,7 +5668,7 @@ begin
     if hit<>pending.matches then
       update private.crm_routes set matches=hit where workspace_id=wid and lead_id=pending.lead_id;
       -- Replace the decision token while retaining the original waiting time and deadline.
-      update private.crm_assignment_reviews set id=gen_random_uuid(),destination=coalesce(hit#>>'{0,team}',
+      update private.crm_assignment_reviews set id=gen_random_uuid(),destination=coalesce(hit#>>'{0,team}',private.client_lead_team(wid,pending.lead_id),
           nullif(private.crm_routing_config(wid)->>'fallback',''),destination),
         proposed=nullif(hit#>>'{0,owner}','')::uuid,
         reason=case when choose_pipeline then reason when jsonb_array_length(hit)>1 then 'Multiple rules matched'
@@ -6092,11 +6251,12 @@ begin
   insert into private.crm_routes(workspace_id,lead_id,attribution,matches) values(wid,lead,attrs,matches)
     on conflict do nothing;
   if not found then return; end if;
-  dest:=coalesce(matches#>>'{0,team}',nullif(cfg->>'fallback',''));
+  perform private.give_lead_client(wid,lead,details,details->>'account');
+  dest:=coalesce(matches#>>'{0,team}',private.client_lead_team(wid,lead),nullif(cfg->>'fallback',''));
   if jsonb_array_length(matches)>1 then
     cause:=concat_ws(' · ',cause,'Multiple rules matched');
   elsif manual_owner is not null then
-    select id,coalesce(nullif(details->>'team',''),teams[1]) into picked,dest from private.crm_agents(wid)
+    select id,coalesce(nullif(details->>'team',''),(select t from unnest(teams) t where t=private.client_lead_team(wid,lead)),teams[1]) into picked,dest from private.crm_agents(wid)
       where id=manual_owner and agent and (nullif(details->>'team','') is null or details->>'team'=any(teams));
     if picked is null then cause:=coalesce(cause,'Selected agent unavailable'); end if;
   elsif exists(select from private.crm_people where workspace_id=wid and id=j.person_id and customer_since is not null) then
@@ -6113,7 +6273,7 @@ begin
         l.received_at desc,l.id limit 1;
     end if;
     if preferred is not null then
-      select id into picked from private.crm_agents(wid) where id=preferred and agent;
+      select id into picked from private.crm_agents(wid) where id=preferred and agent and (dest=any(teams) or private.client_lead_team(wid,lead) is null);
       if found then
         select case when dest=any(teams) then dest else teams[1] end into dest from private.crm_agents(wid) where id=picked;
       end if;
@@ -6174,9 +6334,10 @@ begin
   end if;
   result:=private.crm_journey_command(wid,token,cmd);
   lid:=(result->>'id')::uuid;
+  if op='create' then perform private.give_lead_client(wid,lid,cmd,null); end if;
   if op='configure' then
     perform private.crm_refresh_reviews(wid);
-  elsif op='create' and configured then
+  elsif op='create' and (configured or (concat(cmd->>'owner',cmd->>'team')='' and private.client_lead_team(wid,lid) is not null)) then
     if v->'permissions' ? 'assign' then owner_arg:=nullif(cmd->>'owner','')::uuid;
     else select a.id into owner_arg from private.crm_agents(wid) a where a.id=auth.uid() and a.agent
       and (nullif(cmd->>'team','') is null or cmd->>'team'=any(a.teams)); end if;
@@ -6543,6 +6704,11 @@ CREATE OR REPLACE FUNCTION private.crm_save_profile(w private.crm_change, cmd js
 AS $function$
 begin
   w.filled:=coalesce(cmd->'values','{}');
+  if cmd ? 'client' and nullif(cmd->>'client','')::uuid is distinct from (w.lead).client_id then
+    if (w.lead).client_id is not null and not private.opens_client(w.wid,(w.lead).client_id) then raise insufficient_privilege; end if;
+    update public.crm_lead_records set client_id=private.hand_lead_client(w.wid,jsonb_build_object('client',cmd->>'client')) where workspace_id=w.wid and id=(w.lead).id;
+    w.event:=w.event||jsonb_build_object('client',coalesce((select name from public.time_accounts where workspace_id=w.wid and id=nullif(cmd->>'client','')::uuid),''));
+  end if;
   if cmd->>'kind'='profile' and cmd ? 'name' then
     -- Without a number the saved one stays, because the person may never have seen it.
     if not w.viewer->'permissions' ? 'contacts' or nullif(trim(cmd->>'name'),'') is null or (cmd ? 'phone' and private.phone_e164(coalesce(cmd->>'phone','')) !~ '^[+]?[0-9]{6,15}$' and coalesce(cmd->>'phone','')<>(w.person).phone)
@@ -7256,7 +7422,7 @@ CREATE OR REPLACE FUNCTION private.crm_waiting_matches(wid uuid, v jsonb)
  STABLE
  SET search_path TO ''
 AS $function$
-  select coalesce(jsonb_agg(to_jsonb(r)-'number'||jsonb_build_object(
+  select coalesce(jsonb_agg(to_jsonb(r)-'number'||jsonb_build_object('client',(select a.name from public.time_accounts a where a.workspace_id=wid and a.id=private.find_lead_client(wid,r.input,r.account)),
     'input',(select jsonb_object_agg(key,value) from jsonb_each(private.hide_input(r.input)) where key in ('ref','name','hidden','interest','campaign','form','note','received')),
     'candidates',coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'name',p.name,'hidden',private.hide_phone(p.phone),'same',p.phone=private.phone_e164(r.number),
         'interest',l.interest,'at',l.received_at,'source',l.source,'closed',l.closed,'owner',o.name) order by array_position(r.candidates,l.id))
@@ -7594,6 +7760,7 @@ begin
   if not found then raise no_data_found; end if;
   if account_name is distinct from confirmation then raise check_violation; end if;
   if not private.consume_budget((select auth.uid()),wid,'mutation') then raise sqlstate 'PT429'; end if;
+  delete from public.workspace_assets where workspace_id=wid and client_id=account and state<>'ready';
   delete from public.time_accounts where workspace_id=wid and id=account;
 end $function$
 ;
@@ -8163,6 +8330,23 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.find_lead_client(wid uuid, details jsonb, account text)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with hit(n,client_id) as (
+    select 0,nullif(details->>'client','')::uuid
+    union all select case when c.meta_campaign_id=details->>'campaign' then 1 else 3 end,p.client_id
+      from public.campaigns c join public.projects p on p.workspace_id=wid and p.id=c.project_id
+      where c.workspace_id=wid and (c.meta_campaign_id=details->>'campaign' or lower(btrim(c.name))=lower(btrim(details->>'campaign')))
+    union all select 2,s.client_id from private.social_accounts s where s.workspace_id=wid and s.external_id=account and s.provider<>'meta_ads')
+  select min(a.id::text)::uuid from hit join public.time_accounts a on a.workspace_id=wid and a.id=hit.client_id and a.archived_at is null
+    where hit.n=(select min(n) from hit where client_id is not null) having count(distinct a.id)=1
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.finish_collection_page(rid uuid, result text, charged integer, evidence jsonb, continuation text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -8276,7 +8460,7 @@ begin
   end if;
   if uploaded is null then raise check_violation; end if;
   select coalesce(a.object_revision,a.id) into current_revision
-    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' for update;
+    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and (a.client_id is null or private.opens_client(wid,a.client_id)) for update;
   if not found then raise no_data_found; end if;
   if current_revision is distinct from expected_revision then raise serialization_failure; end if;
   update public.workspace_assets a set object_revision=staged,object_name=upload.object_name,
@@ -8403,6 +8587,16 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.give_lead_client(wid uuid, lead uuid, details jsonb, account text)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+  update public.crm_lead_records l set client_id=c.id from (select private.find_lead_client(wid,details,account) id) c
+    where l.workspace_id=wid and l.id=lead and l.client_id is null and c.id is not null
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.google_admin_for(wid uuid, actor uuid)
  RETURNS boolean
  LANGUAGE sql
@@ -8525,6 +8719,20 @@ begin
   end if;
   if tg_op='DELETE' then return old; end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.hand_lead_client(wid uuid, cmd jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare client uuid:=private.find_lead_client(wid,cmd,null);
+begin
+  if private.opens_client(wid,client) then return client; end if;
+  if coalesce(cmd->>'client','')<>'' then raise insufficient_privilege; end if;
+  return null;
 end $function$
 ;
 
@@ -8874,6 +9082,27 @@ begin
     raise sqlstate 'PT429' using message='Collection request limit reached';
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.link_client(wid uuid, kind text, record uuid, client uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if kind='project' then perform private.require_project_report_write(wid,'projects',false);
+  elsif kind is distinct from 'social' then raise check_violation;
+  elsif not private.social_operator(wid,auth.uid()) then raise insufficient_privilege;
+  elsif not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
+  if client is not null then
+    perform 1 from public.time_accounts where workspace_id=wid and id=client and archived_at is null for share;
+    if not found then raise no_data_found; end if;
+  end if;
+  if kind='project' then update public.projects set client_id=client where workspace_id=wid and id=record;
+  else update private.social_accounts set client_id=client where workspace_id=wid and id=record; end if;
+  if not found then raise no_data_found; end if;
 end $function$
 ;
 
@@ -9438,6 +9667,18 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.my_clients()
+ RETURNS TABLE(workspace_id uuid, client_id uuid)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select w,a.id from private.my_workspaces('accounts') w join public.time_accounts a on a.workspace_id=w where private.can_manage_time_accounts(w)
+  union select w,p.client_id from private.my_workspaces('accounts') w cross join lateral private.client_people(w,(select auth.uid())) p
+    where private.workspace_role(w)<>'viewer'
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.my_demo_workspace()
  RETURNS uuid
  LANGUAGE sql
@@ -9565,8 +9806,7 @@ begin
         and a.report_id=event.resource_id and a.reviewer=actor and a.notification_event_id=event.id);
   end if;
   if event.area='client' then
-    return role_name in ('owner','admin','md') or exists(select from public.time_account_assignments a
-      where a.workspace_id=event.workspace_id and a.account_id=event.resource_id and a.user_id=actor);
+    return role_name in ('owner','admin','md') or exists(select from private.client_people(event.workspace_id,actor) p where p.client_id=event.resource_id);
   end if;
   if event.area='collection' then return event.subject_id=actor or role_name in ('owner','admin','md','head','manager','analyst'); end if;
   if event.area='report_draft' then return event.subject_id=actor or role_name in ('owner','admin','md','manager','analyst'); end if;
@@ -9656,6 +9896,16 @@ CREATE OR REPLACE FUNCTION private.oauth_client()
  SET search_path TO ''
 AS $function$
   select nullif((select auth.jwt())->>'client_id','')
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.opens_client(wid uuid, client uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select exists(select from private.my_clients() c where c.workspace_id=wid and c.client_id=client)
 $function$
 ;
 
@@ -10332,7 +10582,7 @@ AS $function$
     ('report_draft','Report draft',array['created','updated']),
     ('file','Workspace file',array['created','updated','removed']),
     ('time','Time entry',array['submitted','pending','approved','returned']),
-    ('client','Client account',array['created','updated','removed']),
+    ('client','Client',array['created','updated','removed']),
     ('invitation','Workspace invitation',array['created','accepted']),
     ('staff','Workspace membership',array['created','updated','removed']),
     ('permissions','Workspace permissions',array['created','updated','removed']),
@@ -10487,8 +10737,7 @@ begin
   end if;
   if event.area='client' then
     return private.can_manage_time_accounts(event.workspace_id) is true or exists(
-      select 1 from public.time_account_assignments a where a.workspace_id=event.workspace_id
-        and a.account_id=event.resource_id and a.user_id=viewer);
+      select 1 from private.client_people(event.workspace_id,viewer) p where p.client_id=event.resource_id);
   end if;
   if event.area='report_draft' then
     return (event.subject_id=viewer or role_name in ('owner','admin','md','manager','analyst')) is true;
@@ -11063,7 +11312,7 @@ begin
     or coalesce(private.workspace_role(wid),'viewer') not in ('owner','admin','manager','lead')
     then raise insufficient_privilege; end if;
   select coalesce(a.object_revision,a.id) into current_revision
-    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and a.lead_id is null for update;
+    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and (a.client_id is null or private.opens_client(wid,a.client_id)) and a.lead_id is null for update;
   if not found then raise no_data_found; end if;
   if current_revision is distinct from expected_revision then raise serialization_failure; end if;
   if not private.consume_budget((select auth.uid()),wid,'mutation') then raise sqlstate 'PT429'; end if;
@@ -11320,9 +11569,8 @@ begin
       raise sqlstate 'PT422' using message='Select an assigned account';
     end if;
   else
-    perform 1 from public.time_accounts a join public.time_account_assignments m
-      on m.workspace_id=a.workspace_id and m.account_id=a.id
-      where a.workspace_id=wid and a.id=account and a.archived_at is null and m.user_id=auth.uid() for share of a,m;
+    perform 1 from public.time_accounts a where a.workspace_id=wid and a.id=account and a.archived_at is null
+      and a.id in (select client_id from private.client_people(wid,auth.uid())) for share of a;
     if not found then raise insufficient_privilege using message='Account is unavailable to this member'; end if;
   end if;
 end $function$
@@ -11336,6 +11584,24 @@ CREATE OR REPLACE FUNCTION private.require_workspace_access(wid uuid)
 AS $function$
 begin
   if private.workspace_role(wid) is null or private.current_account_is_approved() is not true then raise insufficient_privilege; end if;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.reserve_client_file(wid uuid, client uuid, asset_name text, asset_format text, asset_bytes integer)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare reserved uuid;
+begin
+  if private.can_edit_workspace_feature(wid,'assets') is not true
+    or coalesce(private.workspace_role(wid),'viewer') not in ('owner','admin','manager','lead')
+    or not private.opens_client(wid,client) then raise insufficient_privilege; end if;
+  if not private.consume_budget(auth.uid(),wid,'upload') then raise sqlstate 'PT429'; end if;
+  insert into public.workspace_assets(workspace_id,client_id,created_by,object_name,file_format,byte_size)
+    values(wid,client,auth.uid(),asset_name,asset_format,asset_bytes) returning id into reserved;
+  return reserved;
 end $function$
 ;
 
@@ -11373,7 +11639,7 @@ begin
     or coalesce(private.workspace_role(wid),'viewer') not in ('owner','admin','manager','lead')
     then raise insufficient_privilege; end if;
   select coalesce(a.object_revision,a.id) into current_revision
-    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and a.lead_id is null;
+    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and (a.client_id is null or private.opens_client(wid,a.client_id)) and a.lead_id is null;
   if not found then raise no_data_found; end if;
   if current_revision is distinct from expected_revision then raise serialization_failure; end if;
   if not private.consume_budget((select auth.uid()),wid,'upload') then raise sqlstate 'PT429'; end if;
@@ -11540,6 +11806,105 @@ begin
       values(wid,label,definition) returning * into saved;
   end if;
   return jsonb_build_object('name',saved.name,'description',saved.description,'built_in',false);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.save_client(wid uuid, client uuid, seen integer, change jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare every boolean:=private.can_manage_time_accounts(wid); cid uuid:=client; old public.time_accounts; viewer jsonb;
+  boss uuid:=nullif(change->>'manager','')::uuid; won_deal uuid:=nullif(change->>'deal','')::uuid; goal text:=change->>'status';
+begin
+  if private.can_edit_workspace_feature(wid,'accounts') is not true then raise insufficient_privilege; end if;
+  if (jsonb_typeof(change)='object' and octet_length(change::text)<=65536
+    and change-array['name','group','status','manager','contractStart','contractEnd','notes','contacts','teams','fee']
+      -case when client is null then 'deal' else '' end='{}'
+    and (goal is null or goal in ('active','paused','ended'))
+    and (not change ? 'contacts' or (jsonb_typeof(change->'contacts')='array' and jsonb_array_length(change->'contacts')<=20))
+    and (not change ? 'teams' or jsonb_typeof(change->'teams')='array')
+    and (not change ? 'fee' or change->'fee'='null' or (change#>>'{fee,amount}' ~ '^[0-9]{1,14}([.][0-9]{1,2})?$' and change#>>'{fee,currency}' ~ '^[A-Z]{3}$')))
+    is not true then raise check_violation using message='Check the client details'; end if;
+
+  if client is null then
+    if not every then raise insufficient_privilege; end if;
+    if won_deal is not null then
+      viewer:=private.crm_context(wid);
+      if (viewer->'permissions' ? 'contacts') is not true or not exists(select from private.crm_deals d join public.crm_lead_records l on l.workspace_id=wid and l.id=d.lead_id
+        where d.workspace_id=wid and d.id=won_deal and d.stage='won' and l.deleted_at is null
+          and private.crm_visible(viewer,auth.uid(),l.owner_id,private.team_name(wid,l.team_id))) then raise insufficient_privilege; end if;
+      if exists(select from public.time_accounts where workspace_id=wid and deal_id=won_deal) then
+        raise sqlstate 'PT409' using message='This deal already has a client'; end if;
+    end if;
+    cid:=public.save_time_account(wid,null,change->>'name',change->>'group',false);
+  elsif not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429';
+  end if;
+  select * into old from public.time_accounts where workspace_id=wid and id=cid for update;
+  if not found or (every or (old.manager_id=auth.uid() and private.workspace_role(wid)<>'viewer')) is not true
+    or (not every and change ?| array['name','group','manager','teams','fee']) then raise insufficient_privilege; end if;
+  if client is not null and old.version is distinct from seen then
+    raise sqlstate 'PT409' using message='This client was changed by someone else'; end if;
+
+  if boss is distinct from old.manager_id and boss is not null then
+    if not exists(select from public.workspace_members where workspace_id=wid and user_id=boss and role not in ('md','viewer'))
+      then raise check_violation using message='Choose an account manager who can work on clients'; end if;
+    insert into public.time_account_assignments(workspace_id,account_id,user_id) values(wid,cid,boss) on conflict do nothing;
+  end if;
+  if change ? 'contacts' then
+    delete from private.client_contacts where workspace_id=wid and client_id=cid;
+    insert into private.client_contacts(workspace_id,client_id,n,name,job,email,phone)
+      select wid,cid,n,coalesce(btrim(c->>'name'),''),coalesce(btrim(c->>'job'),''),coalesce(btrim(c->>'email'),''),coalesce(private.phone_e164(c->>'phone'),'')
+      from jsonb_array_elements(change->'contacts') with ordinality x(c,n);
+  end if;
+  if change ? 'teams' then
+    -- A team brings all its people, so who may not assign people may not choose teams either.
+    if private.member_action_blocked(wid,auth.uid(),'time_account_assignments.insert') or private.member_action_blocked(wid,auth.uid(),'time_account_assignments.delete')
+      then raise insufficient_privilege using message='This action is blocked for this member'; end if;
+    if (select count(*) from jsonb_array_elements(change->'teams') t where t->>'leads'='true')>1
+      then raise check_violation using message='Only one team can get the new leads'; end if;
+    delete from private.client_teams where workspace_id=wid and client_id=cid;
+    insert into private.client_teams(workspace_id,client_id,team_id,leads)
+      select wid,cid,(t->>'id')::uuid,t->>'leads'='true' from jsonb_array_elements(change->'teams') t;
+  end if;
+  if change->'fee'='null' then delete from private.client_fees where workspace_id=wid and client_id=cid;
+  elsif change ? 'fee' then
+    insert into private.client_fees values(wid,cid,(change#>>'{fee,amount}')::numeric,change#>>'{fee,currency}')
+      on conflict(workspace_id,client_id) do update set amount=excluded.amount,currency=excluded.currency;
+  end if;
+
+  update public.time_accounts a set version=a.version+1,deal_id=coalesce(won_deal,a.deal_id),
+    paused=case when goal is null then a.paused else goal='paused' end,
+    manager_id=case when change ? 'manager' then boss else a.manager_id end,
+    contract_start=case when change ? 'contractStart' then nullif(change->>'contractStart','')::date else a.contract_start end,
+    contract_end=case when change ? 'contractEnd' then nullif(change->>'contractEnd','')::date else a.contract_end end,
+    notes=case when change ? 'notes' then coalesce(btrim(change->>'notes'),'') else a.notes end
+    where a.workspace_id=wid and a.id=cid;
+  -- On its own, because naming these columns tells the client's people that the client changed.
+  if (goal='ended')<>(old.archived_at is not null) or change->>'name'<>old.name or change->>'group'<>old.account_group then
+    update public.time_accounts a set name=btrim(coalesce(change->>'name',a.name)),account_group=coalesce(change->>'group',a.account_group),
+      archived_at=case when goal is null then a.archived_at when goal='ended' then coalesce(a.archived_at,clock_timestamp()) end where a.workspace_id=wid and a.id=cid;
+  end if;
+  return cid;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.save_client_limits(wid uuid, limits jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if (private.can_manage_time_accounts(wid) and private.can_edit_workspace_feature(wid,'accounts')
+    and not private.member_action_blocked(wid,auth.uid(),'time_accounts.update')) is not true then raise insufficient_privilege; end if;
+  if (jsonb_typeof(limits)='object' and limits-array['lateDays','contractDays','leadsDrop','leadsMin','quietDays']='{}'
+    and (limits->>'lateDays')::int between 0 and 90 and (limits->>'contractDays')::int between 1 and 365 and (limits->>'leadsDrop')::int between 1 and 100
+    and (limits->>'leadsMin')::int between 1 and 10000 and (limits->>'quietDays')::int between 1 and 365) is not true
+    then raise check_violation using message='Check the client health limits'; end if;
+  if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
+  insert into private.client_settings values(wid,limits) on conflict(workspace_id) do update set health=excluded.health;
 end $function$
 ;
 
@@ -12441,16 +12806,16 @@ end $function$
 ;
 
 CREATE OR REPLACE FUNCTION private.social_accounts(wid uuid)
- RETURNS TABLE(id uuid, provider text, display_name text, status text, last_success_at timestamp with time zone, capabilities text[], demo boolean)
+ RETURNS TABLE(id uuid, provider text, display_name text, status text, last_success_at timestamp with time zone, capabilities text[], demo boolean, client_id uuid)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select a.id,a.provider,a.display_name,a.status,a.last_success_at,a.capabilities,a.demo
+  select a.id,a.provider,a.display_name,a.status,a.last_success_at,a.capabilities,a.demo,a.client_id
   from private.social_accounts a where a.workspace_id=wid and private.current_account_is_approved()
     and private.oauth_client() is null and private.can_use_workspace_feature(wid,'portfolio')
   union all
-  select t.id,'tiktok',t.display_name,'confirm',null,'{}'::text[],false
+  select t.id,'tiktok',t.display_name,'confirm',null,'{}'::text[],false,null
   from private.tiktok_offers t where t.workspace_id=wid and t.actor_id=auth.uid()
     and t.expires_at>now() and private.social_operator(wid,auth.uid())
   order by provider,display_name,id
@@ -13294,8 +13659,8 @@ CREATE OR REPLACE FUNCTION private.workspace_action_catalog()
 AS $function$
   values ('tasks','tasks','Tasks'), ('projects','projects','Projects'),
     ('campaigns','campaigns','Campaigns'), ('time','time_entries','Time entries'),
-    ('time','time_entry_notes','Time entry notes'), ('accounts','time_accounts','Client accounts'),
-    ('accounts','time_account_groups','Account groups'), ('accounts','time_account_assignments','Account assignments'),
+    ('time','time_entry_notes','Time entry notes'), ('accounts','time_accounts','Clients'),
+    ('accounts','time_account_groups','Client groups'), ('accounts','time_account_assignments','Client assignments'),
     ('listening','sources','Listening sources'), ('listening','signals','Signals'), ('listening','sync_runs','Collection runs'),
     ('listening','workspace_signal_keywords','Segmentation keywords'), ('listening','competitor_classifications','Segmentation categories'),
     ('listening','workspace_signal_sentiments','Signal sentiments'),
@@ -14430,6 +14795,41 @@ begin
     join public.sync_runs r on r.id=n.run_id
     left join public.signals p on p.id=r.parent_signal_id and p.source_id=r.source_id
     left join private.collection_checkpoints c on c.source_id=r.source_id;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.client_list(wid uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$ select private.client_list(wid) $function$
+;
+
+CREATE OR REPLACE FUNCTION public.client_page(wid uuid, client uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare page jsonb:=private.client_record(wid,client); day date:=(now() at time zone 'Africa/Cairo')::date;
+begin
+  if page is null then raise insufficient_privilege; end if;
+  return page||(with owned as materialized (
+    select p.id,p.name from public.projects p where p.workspace_id=wid and p.client_id=client
+  ), work as materialized (
+    select null::uuid project_id,t.status,t.due_on from public.tasks t where t.workspace_id=wid and t.client_account_id=client
+    union all select o.id,t.status,t.due_on from owned o join public.tasks t on t.workspace_id=wid and t.project_id=o.id
+  ) select jsonb_build_object(
+    'projects',(select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,
+        'campaigns',(select count(*) from public.campaigns c where c.workspace_id=wid and c.project_id=o.id),
+        'open',(select count(*) from work w where w.project_id=o.id and w.status not in ('approved','done','cancelled'))) order by lower(o.name),o.id),'[]') from owned o),
+    'tasks',(select jsonb_build_object('open',count(*) filter(where status not in ('approved','done','cancelled')),
+        'late',count(*) filter(where status not in ('approved','done','cancelled') and due_on<day)) from work),
+    'logged',(select coalesce(sum(e.elapsed_seconds),0) from public.time_entries e where e.workspace_id=wid and e.account_id=client
+        and e.state='stopped' and e.started_at>=(day-29)::timestamp at time zone 'Africa/Cairo'),
+    'files',(select count(*) from public.workspace_assets f where f.workspace_id=wid and f.client_id=client),
+    'google',exists(select from public.google_report_mappings g where g.workspace_id=wid and g.client_id=client)));
 end $function$
 ;
 
@@ -16475,6 +16875,13 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.link_client(wid uuid, kind text, record uuid, client uuid)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.link_client(wid,kind,record,client) $function$
+;
+
 CREATE OR REPLACE FUNCTION public.list_agent_reports(resource text, wid uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -17018,8 +17425,8 @@ AS $function$
       and (select private.personnel_role(wid))='owner'
   ), accounts as (
     select a.user_id,count(*) as total from roster r
-    join public.time_account_assignments a on a.workspace_id=wid and a.user_id=r.user_id
-    join public.time_accounts c on c.workspace_id=wid and c.id=a.account_id
+    join private.client_people(wid) a on a.user_id=r.user_id
+    join public.time_accounts c on c.workspace_id=wid and c.id=a.client_id
     where c.archived_at is null and c.account_group<>'int'
     group by a.user_id
   ), hours as (
@@ -17300,7 +17707,7 @@ begin
       union all
       select 'client',a.id,a.name from public.time_accounts a
       where search_kind in ('all','client') and a.workspace_id=wid and a.archived_at is null
-        and ((select private.workspace_role(wid)) in ('owner','admin','md') or exists(
+        and ((select private.workspace_role(wid)) in ('owner','admin','md') or (wid,a.id) in (select c.workspace_id,c.client_id from private.my_clients() c) or exists(
           select 1 from public.time_account_assignments x where x.workspace_id=wid and x.account_id=a.id and x.user_id=(select auth.uid())
         ))
         and (a.id=identifier or lower(a.name) like ('%'||literal_pattern||'%'))
@@ -17350,7 +17757,7 @@ begin
       union all
       select 'client',a.id,a.name from public.time_accounts a
       where search_kind in ('all','client') and a.workspace_id=wid and a.archived_at is null
-        and ((select private.workspace_role(wid)) in ('owner','admin','md') or exists(
+        and ((select private.workspace_role(wid)) in ('owner','admin','md') or (wid,a.id) in (select c.workspace_id,c.client_id from private.my_clients() c) or exists(
           select 1 from public.time_account_assignments x where x.workspace_id=wid and x.account_id=a.id and x.user_id=(select auth.uid())
         ))
         and (a.id=identifier or lower(a.name) like ('%'||literal_pattern||'%'))
@@ -18024,6 +18431,13 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.reserve_client_file(wid uuid, client uuid, asset_name text, asset_format text, asset_bytes integer)
+ RETURNS uuid
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.reserve_client_file(wid,client,asset_name,asset_format,asset_bytes) $function$
+;
+
 CREATE OR REPLACE FUNCTION public.reserve_staff_invitation_delivery(wid uuid, invite_code text)
  RETURNS TABLE(delivery_id uuid, recipient text)
  LANGUAGE sql
@@ -18234,6 +18648,20 @@ begin
   end if;
   return jsonb_build_object('snapshot_id',draft.report_id,'draft_id',draft.id,'state',draft.state);
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.save_client(wid uuid, client uuid, seen integer, change jsonb)
+ RETURNS uuid
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.save_client(wid,client,seen,change) $function$
+;
+
+CREATE OR REPLACE FUNCTION public.save_client_limits(wid uuid, limits jsonb)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.save_client_limits(wid,limits) $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.save_owner_staff_details(wid uuid, member uuid, member_name text, title text, supervisor uuid, hours_per_month numeric)
@@ -18895,6 +19323,8 @@ begin
     insert into public.time_account_assignments(workspace_id,account_id,user_id)
       values(wid,account,member) on conflict do nothing;
   else
+    if exists(select from public.time_accounts where workspace_id=wid and id=account and manager_id=member) then
+      raise check_violation using message='Choose another account manager first'; end if;
     delete from public.time_account_assignments where workspace_id=wid and account_id=account and user_id=member;
   end if;
 end $function$
@@ -18997,13 +19427,11 @@ $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.social_accounts(wid uuid)
- RETURNS TABLE(id uuid, provider text, display_name text, status text, last_success_at timestamp with time zone, capabilities text[], demo boolean)
+ RETURNS TABLE(id uuid, provider text, display_name text, status text, last_success_at timestamp with time zone, capabilities text[], demo boolean, client_id uuid)
  LANGUAGE sql
  STABLE
  SET search_path TO ''
-AS $function$
-  select * from private.social_accounts(wid)
-$function$
+AS $function$ select * from private.social_accounts(wid) $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.social_connect(wid uuid, actor_id uuid, network text, external_key text, label text, revision_id uuid, page_token text)
@@ -19524,7 +19952,12 @@ begin
   if not exists(select 1 from public.time_accounts a where a.workspace_id=wid and a.id=account) then raise no_data_found; end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id',m.user_id,'email',u.email,'role',m.role,
-      'department',m.department_code,'assigned',x.user_id is not null) order by u.email,m.user_id)
+      'department',m.department_code,'assigned',x.user_id is not null,'team',(
+      with recursive reach(id,parent_id,name,direct) as (
+        select t.id,t.parent_id,t.name,true from private.client_teams c join private.teams t on t.workspace_id=wid and t.id=c.team_id where c.workspace_id=wid and c.client_id=account
+        union select t.id,t.parent_id,t.name,false from reach r join private.teams t on t.workspace_id=wid and t.id=r.parent_id
+      ) select min(r.name) from reach r join private.team_members b on b.workspace_id=wid and b.team_id=r.id and b.user_id=m.user_id
+        where r.direct or m.role in ('head','manager','lead'))) order by u.email,m.user_id)
     from public.workspace_members m join auth.users u on u.id=m.user_id
     left join public.time_account_assignments x on x.workspace_id=m.workspace_id and x.user_id=m.user_id and x.account_id=account
     where m.workspace_id=wid and m.role not in ('md','viewer')
@@ -19543,8 +19976,7 @@ begin
     or private.workspace_role(wid) is null then raise insufficient_privilege; end if;
   return jsonb_build_object('required',private.time_accounts_configured(wid),'accounts',coalesce((
     select jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'group',a.account_group,'groupName',g.name) order by a.name,a.id)
-    from public.time_accounts a join public.time_account_assignments m
-      on m.workspace_id=a.workspace_id and m.account_id=a.id
+    from public.time_accounts a join private.client_people(wid,auth.uid()) m on m.client_id=a.id
     join public.time_account_groups g on g.workspace_id=a.workspace_id and g.code=a.account_group
     where a.workspace_id=wid and a.archived_at is null and m.user_id=auth.uid()
       and private.workspace_role(wid)<>'viewer'

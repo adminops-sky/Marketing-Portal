@@ -47,11 +47,11 @@ export function TaskDestination({ wid,projects, clients }: { wid:string; project
     <FormSelect label="Link task to" value={destination} onValueChange={setDestination}
       options={[
         {value:'project',label:'Project',disabled:!projects.length},
-        {value:'client',label:'Client account',disabled:!clients.length},
+        {value:'client',label:'Client',disabled:!clients.length},
       ]}/>
     {project ? <DirectorySelect wid={wid} scope="projects" name="project_id" placeholder="Select a project"
       items={projects.slice(0,100)} more={projects.length>100}/>
-      : <FormSelect label="Client account" name="client_account_id" placeholder="Select a client account" required
+      : <FormSelect label="Client" name="client_account_id" placeholder="Select a client" required
         options={clients.map(option=>({value:option.id,label:option.name}))}/>}
   </>
 }

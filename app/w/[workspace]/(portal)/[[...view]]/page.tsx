@@ -21,7 +21,9 @@ import { Portfolio } from '@/modules/meta/portfolio-view'
 import { canOpenWorkspaceView, workspaceView, workspaceViewName, workspaceViewPath } from '@/modules/workspace/navigation'
 import { Overview } from '@/modules/workspace/overview'
 import { DepartmentManager } from '@/modules/workspace/owner-staff-view'
-import { ClientAccounts, Operations } from '@/modules/workspace/operations-view'
+import { ClientPage } from '@/modules/workspace/client-page'
+import { Clients } from '@/modules/workspace/clients-view'
+import { Operations } from '@/modules/workspace/operations-view'
 import { Profile } from '@/modules/workspace/profile-view'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { Team } from '@/modules/workspace/team-view'
@@ -92,7 +94,7 @@ export default async function Workspace({ params,searchParams }: {
     competitors: <CompetitorWatch ctx={ctx} query={query}/>,
     watch: <CrisisWatch ctx={ctx}/>,
     operations: <Operations ctx={ctx} query={query}/>,
-    accounts: <ClientAccounts ctx={ctx} query={query}/>,
+    accounts: query.account===undefined ? <Clients ctx={ctx} query={query}/> : <ClientPage ctx={ctx} query={query}/>,
     staff: <StaffManagement ctx={ctx} query={query}/>,
     departments: <DepartmentManager ctx={ctx} query={query}/>,
     roles: <CustomRoles ctx={ctx} editing={query.role}/>,

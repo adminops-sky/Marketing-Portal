@@ -12,6 +12,14 @@ _Avoid_: Tenant, account
 A business that the workspace's company does work for. A workspace can have many clients, or none when the company only sells for itself.
 _Avoid_: Client account, customer, brand
 
+**Account manager**:
+The one person who looks after a client. They can change its details, and it must be someone who can work on clients.
+_Avoid_: Client owner, account director
+
+**Client health**:
+How a client is doing: At risk, Watch or Good. Rules decide it, and each one that matches gives a reason. A paused, ended or internal client has none.
+_Avoid_: Score, rating
+
 **Super Admin**:
 A person with full access to every workspace, including all leads and settings.
 _Avoid_: Platform admin, platform administrator

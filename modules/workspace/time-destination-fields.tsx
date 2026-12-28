@@ -24,12 +24,12 @@ export function TimeDestinationFields({ tasks, entry, accounts }: {
         onValueChange={setTask} options={accounts ? [{value:'',label:'Workspace time'},...options] : options}/>
       {destination && <p className="mt-1.5 text-xs text-muted-foreground wrap-anywhere" role="status" dir="auto">{destination}</p>}
     </div>
-    {showAccount && <FormSelect label="Client account" name="account" defaultValue={entry?.accountId ?? ''}
-      required={accounts.required && !entry} placeholder="Select account"
+    {showAccount && <FormSelect label="Client" name="account" defaultValue={entry?.accountId ?? ''}
+      required={accounts.required && !entry} placeholder="Select a client"
       options={[
-        ...(entry && !entry.accountId ? [{value:'',label:'Keep without an account'}] : []),
+        ...(entry && !entry.accountId ? [{value:'',label:'Keep without a client'}] : []),
         ...(entry?.accountId && !accounts.accounts.some(item=>item.id===entry.accountId)
-          ? [{value:entry.accountId,label:entry.accountName ?? 'Existing account'}] : []),
+          ? [{value:entry.accountId,label:entry.accountName ?? 'Current client'}] : []),
         ...accounts.accounts.map(item=>({value:item.id,label:item.name})),
       ]}/>}
   </>

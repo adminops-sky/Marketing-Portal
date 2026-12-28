@@ -3,7 +3,9 @@ import Link from 'next/link'
 import { Plus, Plug } from 'lucide-react'
 import { SectionLinks } from './dashboard-section-links'
 import { buttonVariants } from '@/components/ui/button'
+import { crmAccess } from '@/modules/crm/access'
 import { groupBy } from '@/lib/group-by'
+import { ClientAttention } from './client-attention'
 import { commandCenterAnalytics } from './command-center-data'
 import { chartPeriodParams, type PeriodQuery } from './command-center-period'
 import { sourceAdmins, taskOperators } from './contracts'
@@ -31,6 +33,12 @@ function pageDates(sections:DashboardSection[],query:PeriodQuery) {
     of:(section:DashboardSection)=>dated.length>1 && dated.includes(section) ? 'follow' as const : undefined}
 }
 
+/** Who opens Today in the CRM sees these clients there. Without a skeleton, because most people have nothing here. */
+const attention=(ctx:Context)=>ctx.features.includes('accounts') && <Suspense><OwnClients ctx={ctx}/></Suspense>
+async function OwnClients({ctx}:{ctx:Context}) {
+  return !(await crmAccess(ctx)).pages.includes('crmToday') && <ClientAttention ctx={ctx}/>
+}
+
 export function Overview({ctx,query={}}:{ctx:Context;query?:PeriodQuery}) {
   if (taskOperators.includes(ctx.role)) return <ManagerOverview ctx={ctx} query={query}/>
   const sections=personalSections(ctx)
@@ -49,7 +57,7 @@ export function Overview({ctx,query={}}:{ctx:Context;query?:PeriodQuery}) {
       counts={load(page.period).then(({data})=>data?.review ? {
         overdue:data.review.overdue ?? 0,review:data.review.waiting ?? data.review.in_review,href:'#dashboard-work-queue',reviewHref:board,
       } : null)}/>}/>
-    <div className={styles.dashboard}>{sections.map(section=><DashboardRangeRegion key={section} ctx={ctx} section={section} query={query} dates={page.of(section)}
+    <div className={styles.dashboard}>{attention(ctx)}{sections.map(section=><DashboardRangeRegion key={section} ctx={ctx} section={section} query={query} dates={page.of(section)}
       render={period=><PersonalSection ctx={ctx} section={section} period={period}
         pending={tasks && section!=='listening-activity' ? load(period) : undefined}/>}/>)}</div>
   </>
@@ -74,6 +82,7 @@ function ManagerOverview({ctx,query}:{ctx:Context;query:PeriodQuery}) {
         href:'#dashboard-member-progress',reviewHref:workspaceViewPath(ctx.workspace.id,'tasks')+'?layout=board',
       } : null)}/>}/>
     <div className={styles.dashboard}>
+      {attention(ctx)}
       {[...reports].map(([group,items])=><section key={group} aria-label={group}
         className={styles.dashboard+(group==='Clients and projects' && items.length>1 ? ' '+styles.pair : '')}>
         {group!=='Team' && items.length>1 && <h2>{group}</h2>}

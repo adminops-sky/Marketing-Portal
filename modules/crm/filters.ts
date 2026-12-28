@@ -8,10 +8,10 @@ export const dateRanges = {
 } as const
 export const dealRanges = { qualified:'Qualified', expected:'Expected close', closed:'Closed' } as const
 const keys = ['q','team','pipeline','stage','source','owner','state','view','reason','month','on','quiet','period','by','sort',
-  'interest','previous','creator','campaign','from','due','has','size','tag','rating','sourced_by','as','deal',
+  'interest','previous','creator','campaign','from','due','has','size','tag','rating','sourced_by','as','deal','client',
   ...Object.keys(dateRanges),...Object.keys(dealRanges)] as FilterKey[]
 export type FilterKey = 'q'|'team'|'pipeline'|'stage'|'source'|'owner'|'state'|'view'|'reason'|'month'|'quiet'|'period'|'by'|'sort'
-  | 'on'|'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'|'tag'|'rating'|'sourced_by'|'as'|'deal'
+  | 'on'|'interest'|'previous'|'creator'|'campaign'|'from'|'due'|'has'|'size'|'tag'|'rating'|'sourced_by'|'as'|'deal'|'client'
   | keyof typeof dateRanges | keyof typeof dealRanges
 export type Filter = Partial<Record<FilterKey,string>>
 
@@ -50,6 +50,7 @@ export function readFilter(query:Record<string,string|string[]|undefined>):Filte
     const value=query[key]
     if (key==='view' && !Object.hasOwn(viewLabels,String(value))) return []
     if (key==='size' && !pageSizes.some(size=>String(size)===value)) return []
+    if (key==='client' && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(value))) return []
     if (key==='as' && value!=='board' && value!=='meetings') return []
     // shortcut: a choice of many long tags is cut at 200 characters, like every value. Send tag ids if teams need more.
     return typeof value==='string' && value.trim() ? [[key,value.trim().slice(0,200)]] : []

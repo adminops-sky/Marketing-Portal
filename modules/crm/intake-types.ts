@@ -14,6 +14,8 @@ export type ImportBatch = {
 export type Prospect = {received?:string; ref?:string; name:string; phone?:string; hidden?:string; interest:string; campaign?:string; note?:string; followup?:string}
 export type Dispute = {
   id:string; source:string; account:string; historical:boolean; created_at:string; reason:string; input:Prospect
+  /** The name of the client it is for. */
+  client?:string|null
   candidates:{id:string;name:string;interest:string;phone?:string;hidden?:string;same?:boolean;source:string;owner:string|null;closed:string|null;at:string}[]
 }
 export type IntakeData = RoutingData & {

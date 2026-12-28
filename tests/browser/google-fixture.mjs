@@ -13,9 +13,6 @@ export const googleMappings = ['ads','ads','ga4','search_console'].map((source,i
 
 export async function googleFixture({route,url,request,response,json,readBody,largeWorkspace}) {
   if (url.searchParams.get('workspace_id')==='eq.'+largeWorkspace) {
-    if (route==='/rest/v1/time_accounts') return json(response,[
-      {id:unmappedClient,name:'First without reports'},{id:googleClient,name:'Google fixture · حساب تجريبي'},
-    ])
     if (route==='/rest/v1/google_report_mappings') {
       const source=url.searchParams.get('source')
       const client=url.searchParams.get('client_id')
@@ -24,6 +21,11 @@ export async function googleFixture({route,url,request,response,json,readBody,la
         (!source || source==='eq.'+row.source || source==='in.(ads,ga4,search_console)'))
       return json(response,rows.slice(0,Number(url.searchParams.get('limit')??rows.length)))
     }
+  }
+  if (route==='/rest/v1/rpc/client_list') {
+    const {wid}=await readBody(request)
+    return json(response,{clients:wid!==largeWorkspace ? [] : [[unmappedClient,'First without reports'],[googleClient,'Google fixture · حساب تجريبي']].map(([id,name])=>({
+      id,name,group:'ext',groupName:'External client',status:'active',contractEnd:null,manager:null,teams:[],health:null,canEdit:false,canManage:false}))})
   }
   if (route!=='/rest/v1/rpc/google_report_rollup') return false
   const {mapping}=await readBody(request)

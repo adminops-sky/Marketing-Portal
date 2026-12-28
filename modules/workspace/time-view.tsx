@@ -1,7 +1,7 @@
 import { BulkBar, type BulkAction } from '@/components/bulk-actions'
 import { bulkLoading, DataTable, TablePanel, type Column } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
-import type { TableState } from '@/lib/table-state'
+import { tableState, type TableState } from '@/lib/table-state'
 import directoryStyles from './directory.module.css'
 import type { TimeCapabilities } from '@/lib/access-contracts'
 import { ReportsTo } from './reporting-lines'
@@ -21,6 +21,7 @@ import { DatePickerField } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
 import { taskOperators } from "./contracts";
+import { clientChoices } from "./client-data";
 import { taskChoicePage, timeTaskChoices } from "./data";
 import { requireWorkspace } from "./session";
 import { changeRecords } from "./bulk-changes";
@@ -32,7 +33,7 @@ import { durationReportParams, loadDurationReport, timeTable } from './duration-
 import { TaskTimeReport } from './task-time-report';
 import { TimeExport, TimeReportControls, TimeSummary } from './time-report-controls';
 import { Pagination } from "@/components/pagination";
-import { accountOptions, kinds, reviewStates, timeDashboard, timeFilters, canReviewTeamTime, timeCapabilities, type AccountOptions, type TimeEntry, type TimeQuery } from "./time-management";
+import { accountOptions, clientTimePages, kinds, reviewStates, timeDashboard, timeFilters, canReviewTeamTime, timeCapabilities, type AccountOptions, type TimeEntry, type TimeQuery } from "./time-management";
 import { compactDuration } from "./duration-filter";
 import { workspaceViewPath } from "./navigation";
 import { DetailSheet } from "./detail-sheet";
@@ -55,7 +56,7 @@ const notices: Record<string, string> = {
   permission: "Your role cannot change this entry.",
   reference: "Choose a task from this workspace.",
   state: "The review state changed. Refresh and check your selection.",
-  account: "Choose a client account assigned to you.",
+  account: "Choose a client assigned to you.",
   rate: "Too many updates. Try again in a minute.",
   failed: "The change could not be saved. Try again.",
 };
@@ -262,7 +263,7 @@ function EntryDetails({
           <div><dt>Work type</dt><dd>{kinds[item.kind]}</dd></div>
           {item.taskTitle && <div><dt>Task</dt><dd>{tasksPath && item.taskId
             ? <Link className="quiet-link" href={tasksPath + "?task=" + item.taskId}><bdi>{item.taskTitle}</bdi></Link> : <bdi>{item.taskTitle}</bdi>}</dd></div>}
-          {item.accountName && <div><dt>Client account</dt><dd><bdi>{item.accountName}</bdi></dd></div>}
+          {item.accountName && <div><dt>Client</dt><dd><bdi>{item.accountName}</bdi></dd></div>}
           <div><dt>Entry method</dt><dd>{recorded(item)}</dd></div>
         </dl>
       </section>
@@ -315,6 +316,19 @@ function EntryDetails({
   );
 }
 
+type LogArgs = { wid:string; period_code:string; scope_code:string; kind_filter:string; status_filter:string };
+async function clientTime(ctx: Context, args: LogArgs, client: string, page: number, size: number) {
+  const {pages, skip} = clientTimePages(page, size);
+  const parts = await Promise.all(pages.map((page_number) => ctx.db.rpc("time_insights", {
+    ...args, page_number, start_date: null, end_date: null, person_id: null, account_filter: client,
+  })));
+  const error = parts.find((part) => part.error)?.error;
+  if (error) return {data: null, error};
+  const read = timeDashboard.array().safeParse(parts.map((part) => part.data)).data;
+  if (!read) return {data: null, error: {code: "shape"}};
+  return {data: {...read[0], rows: read.flatMap(({rows}) => rows).slice(skip, skip + size)}, error: null};
+}
+
 export async function TimeTracker({
   ctx,
   query = {},
@@ -327,9 +341,12 @@ export async function TimeTracker({
   const canReview = canReviewTeamTime(ctx.role);
   const path = workspaceViewPath(wid, "time");
   if (query.report==='tasks' && ctx.features.includes('tasks')) return <TaskTimeReport ctx={ctx} query={query}/>;
-  const logQuery = {...query,report:undefined};
-  const table = timeTable(ctx,logQuery);
-  const filters = { ...timeFilters(query,ctx.role),sort:table.sort,display:loggedUnit(query.display),durationParams:durationQueryParams(query) };
+  const {client} = timeFilters(query,ctx.role);
+  // The time of one client comes newest first and cannot be filtered by duration.
+  const logQuery: TimeQuery = {...query,report:undefined,...(client ? {sort:undefined,duration:"any",unit:undefined} : {})};
+  const everyone = timeTable(ctx,logQuery);
+  const table = client ? tableState(everyone.path,logQuery,{hash:"#time-log-title",filters:{...everyone.params,client},keep:everyone.kept}) : everyone;
+  const filters = { ...timeFilters(query,ctx.role),sort:table.sort,display:loggedUnit(query.display),durationParams:client ? {} : durationQueryParams(query) };
   const duration = durationBounds(logQuery);
   const today = portalWallTime(new Date()).day;
   const isFortnight = filters.period === "2w" && filters.scope === "review";
@@ -346,8 +363,8 @@ export async function TimeTracker({
     status_filter: filters.status,
     page_number: filters.page,
   };
-  const durationRequest = loadDurationReport(ctx,logQuery);
-  const dashboardRequest = !duration.valid || !durationRequest ? Promise.resolve({data:null,error:{code:'invalid_duration'}})
+  const durationRequest = client ? null : loadDurationReport(ctx,logQuery);
+  const dashboardRequest = client ? clientTime(ctx,logArgs,client,table.page,table.size) : !duration.valid || !durationRequest ? Promise.resolve({data:null,error:{code:'invalid_duration'}})
     : duration.min!==null || duration.max!==null ? Promise.resolve(durationRequest)
     : readTimeLog(
     () => durationRequest,
@@ -365,7 +382,7 @@ export async function TimeTracker({
   const reportsTo = ReportsTo({ctx});
   const hours = WorkingHours({ctx,query,today});
   const people = filters.scope === "mine" ? null : Promise.resolve(ctx.db.rpc("workspace_people", { wid }));
-  const [activeResult, loadedTasks, options, savedTimers, capabilities] = await Promise.all([
+  const [activeResult, loadedTasks, options, savedTimers, capabilities, clients] = await Promise.all([
     eligible ? ctx.db
       .from("time_entries")
       .select("id,task_id,note,state,elapsed_seconds,resumed_at,tasks(title)")
@@ -377,6 +394,7 @@ export async function TimeTracker({
       .eq("workspace_id",wid).eq("user_id",ctx.user).eq("state","stopped").eq("entry_source","timer")
       .not("task_id","is",null).order("ended_at",{ascending:false}).order("id",{ascending:false}).limit(5) : null,
     ctx.db.rpc('workspace_time_capabilities',{wid}),
+    clientChoices(ctx),
   ]);
   const access = timeCapabilities(capabilities,eligible,canReview,ctx.sectionLevels.time!=="view")
   const canLog = eligible && access?.update===true
@@ -417,7 +435,7 @@ export async function TimeTracker({
               {canStart && (
                 <DetailSheet
                   title="Add manual entry"
-                  description="Choose a task or account and enter the start and end times."
+                  description="Choose a task or client and enter the start and end times."
                   label={
                     <>
                       <Plus aria-hidden="true" />
@@ -451,7 +469,7 @@ export async function TimeTracker({
         : !eligible ? <p className="text-sm text-muted-foreground">{!ctx.membershipRole ? 'Personal logging requires a workspace membership.' : 'Your access allows viewing time, without personal logging.'}</p>
         : !access.start ? <p role="status">Creating entries is restricted for your account.</p>
         : !parsedAccounts ? <p role="status" className="notice warning">Time destinations could not load. Refresh to try again.</p>
-        : !canStart ? <p role="status">Ask a manager to assign you a client account or a task before logging time.</p> : null}
+        : !canStart ? <p role="status">Ask a manager to assign you a client or a task before logging time.</p> : null}
       {message && (
         <div
           className={
@@ -493,7 +511,7 @@ export async function TimeTracker({
             </div>
             <Pagination label="Task choices" page={loadedTasks.page} total={loadedTasks.total} size={taskChoicePage}
               href={n=>path+'?'+new URLSearchParams({
-                ...durationReportParams(logQuery,ctx.role),taskPage:String(n),
+                ...durationReportParams(logQuery,ctx.role),...(client ? {client} : {}),taskPage:String(n),
               })+'#task-choices'}/>
           </header>
         </section>
@@ -506,13 +524,14 @@ export async function TimeTracker({
           </div>
           <div className={styles.logTools}>
             <LoggedTimeControl/>
-            {ctx.features.includes('tasks') && <Link prefetch={false} className={buttonVariants({variant:'outline'})}
+            {/* The task report and the export know no client, so they would show everybody's time. */}
+            {!client && ctx.features.includes('tasks') && <Link prefetch={false} className={buttonVariants({variant:'outline'})}
               href={path+'?'+new URLSearchParams({...durationReportParams(logQuery,ctx.role),report:'tasks',page:'1'})+'#time-log-title'}>View task time</Link>}
-            <TimeExport path={path} role={ctx.role} query={logQuery}/>
+            {!client && <TimeExport path={path} role={ctx.role} query={logQuery}/>}
           </div>
         </header>
-        <TimeReportControls table={table} role={ctx.role} query={logQuery}/>
-        <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Time entries" table={table} columns={entryColumns} bulk={canReview || canLog ? bulkLoading : undefined}/>}>
+        <TimeReportControls table={table} role={ctx.role} query={logQuery} clients={clients}/>
+        <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Time entries" table={table} columns={columnsFor(filters)} bulk={canReview || canLog ? bulkLoading : undefined}/>}>
           <TimeLog ctx={ctx} table={table} filters={filters} dashboardRequest={dashboardRequest} people={people} taskChoices={taskChoices}
             accounts={accounts} today={today} access={access} canLog={canLog}/>
         </Suspense>
@@ -550,6 +569,9 @@ const entryColumns: Column<EntryRow>[] = [
   {label:'Review',sort:'status',cell:item=><EntryReview item={item}/>},
   {label:'Details',corner:true,cell:item=><div className={directoryStyles.actions}>{item.details}</div>},
 ];
+
+// One client's time has a fixed order, so its headings are plain text.
+const columnsFor = ({client}: Filters) => client ? entryColumns.map((column) => ({...column,sort:undefined})) : entryColumns;
 
 async function TimeLog({ctx,table,filters,dashboardRequest,people:peopleRequest,taskChoices,accounts,today,access,canLog}: {
   ctx: Context;
@@ -590,7 +612,7 @@ async function TimeLog({ctx,table,filters,dashboardRequest,people:peopleRequest,
   ];
   return <>
     {dashboard?.summary && <TimeSummary summary={dashboard.summary} display={filters.display}/>}
-    <DataTable label="Time entries" table={table} columns={entryColumns} rows={rows} total={dashboard?.summary?.entries ?? 0}
+    <DataTable label="Time entries" table={table} columns={columnsFor(filters)} rows={rows} total={dashboard?.summary?.entries ?? 0}
       bulk={{noun:"entry",rows:rows.filter((item) => approvable(item) || removable(item)).map(({id,title}) => ({id,name:title})),bar:<BulkBar actions={actions}/>}}
       failure={result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
         : !dashboard && <LoadFailure what="Time log" from="Time log" error={result.error}/>}

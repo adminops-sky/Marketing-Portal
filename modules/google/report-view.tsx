@@ -138,8 +138,8 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
         href={'/api/google/export?'+new URLSearchParams({workspace:wid,client:client.id,mapping:mapping.id,source,from:period.from,to:period.to})}>
         <Download aria-hidden="true"/>Export CSV
       </a>}/>
-    {!client ? <section className="panel"><Empty title="No client accounts available">
-      Google reports follow access to client accounts in this workspace.
+    {!client ? <section className="panel"><Empty title="No clients available">
+      You see the Google reports of the clients you can open.
     </Empty></section> : <>
       {retired && <p role="status">That report is no longer available. Choose an active Google source.</p>}
       <section className={'panel ' + styles.filters} aria-label="Google report filters">

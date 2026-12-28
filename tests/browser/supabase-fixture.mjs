@@ -1,6 +1,6 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { googleFixture } from './google-fixture.mjs'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { storage } from '../local/storage.mjs'
 
 export const workspace = 'c7300000-0000-4000-8000-000000000001'
@@ -17,8 +17,28 @@ export const userId = 'c7100000-0000-4000-8000-000000000004'
 export const platformEmail = 'platform-portal@fixture.test'
 export const secondUserId = 'c7100000-0000-4000-8000-000000000002'
 export const secondEmail = 'second-portal@fixture.test'
-const secret = randomBytes(32)
 const port = Number(process.env.PORTAL_FIXTURE_PORT ?? 54328)
+/** The fixed ids of tests/seed/seed.sql: `demoId('person',1,6)` is team1.6 of the first demo company. */
+export const demoId = (kind,company,n=0) => {
+  const hex=createHash('md5').update('mp-local-v1/'+kind+'/'+company+'/'+n).digest('hex')
+  return [hex.slice(0,8),hex.slice(8,12),'4'+hex.slice(13,16),'8'+hex.slice(17,20),hex.slice(20)].join('-')
+}
+export const demoWorkspace = demoId('ws',1)
+const demoPort = port+1000
+const demoEmail = /@portal\.example\.test$/
+export const demoPerson = (n,company=1) => 'team'+company+'.'+n+'@portal.example.test'
+/** The database as one demo person, so a test can make its own records and read what a screen saved. */
+export async function demoApi(n,company=1) {
+  const wid=demoId('ws',company), headers={'content-type':'application/json',apikey:'local-publishable-key'}
+  async function post(path,body) {
+    const response=await fetch('http://127.0.0.1:'+port+path,{method:'POST',headers,body:JSON.stringify(body)}), text=await response.text()
+    if (!response.ok) throw Error(path+' '+text)
+    return text && JSON.parse(text)
+  }
+  headers.authorization='Bearer '+(await post('/auth/v1/token?grant_type=password',{email:demoPerson(n,company),password})).access_token
+  return {rpc:(name,args)=>post('/rest/v1/rpc/'+name,{wid,...args}),insert:(table,row)=>post('/rest/v1/'+table,{workspace_id:wid,...row})}
+}
+const secret = randomBytes(32)
 // One hour, as in the service. It counts from the start of this server, and the presence test moves its clock on by half an hour.
 const expireAt = Math.floor(Date.now()/1000)+3600
 const sessionKey = process.env.PORTAL_FIXTURE_SERVICE_KEY
@@ -125,7 +145,21 @@ async function readBody(request) {
   return value ? JSON.parse(value) : {}
 }
 
+// The people of the demo companies work on the database of the test site: every migration, function and row rule is the real one.
+function askDemo(request,response,body) {
+  const ask=httpRequest({host:'127.0.0.1',port:demoPort,path:request.url,method:request.method,headers:request.headers},
+    answer=>answer.pipe(response.writeHead(answer.statusCode,answer.headers)))
+  if (body) ask.end(JSON.stringify(body))
+  else request.pipe(ask)
+}
+function isDemo(request) {
+  try { return demoEmail.test(JSON.parse(Buffer.from(request.headers.authorization.split('.')[1],'base64url')).email) } catch { return false }
+}
+
 if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href) {
+  Object.assign(process.env,{PORTAL_LOCAL_PORT:String(demoPort),PORTAL_LOCAL_PASSWORD:password})
+  process.env.SUPABASE_SERVICE_ROLE_KEY??=randomBytes(32).toString('hex')
+  const demo=import('../local/server.mjs')
   const crm = {
     revision:numbered('c8100000',1),history:[],
     members:[{id:userId,name:'Mariam Hassan',teams:[],code:'marketing'}],
@@ -157,6 +191,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       // The CRM database replays every migration on first use. A test with short limits must not wait for that.
       const {crmFixture}=await import('./crm-fixture.mjs')
       for (const wid of [workspace,groupWorkspace]) await crmFixture('crm_context',{wid},accounts.find(entry=>entry.role==='admin').user.id)
+      await demo
       return json(response,{ready:true})
     }
     if (route==='/fixture-collecting') {
@@ -173,11 +208,13 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     }
     if (route==='/auth/v1/token' && url.searchParams.get('grant_type')==='password') {
       const input=await readBody(request)
+      if (demoEmail.test(input.email)) return askDemo(request,response,input)
       const login=accounts.find(entry=>entry.user.email===input.email)
       if (!login || input.password!==password) return json(response,{code:'invalid_credentials',msg:'Invalid fixture credentials'},400)
       return json(response,{access_token:login.token,token_type:'bearer',refresh_token:'local-fixture-refresh',
         expires_at:expireAt,expires_in:3600,user:login.user})
     }
+    if (isDemo(request)) return askDemo(request,response)
     const authorized=accounts.find(entry=>request.headers.authorization==='Bearer '+entry.token)
     if (sessionKey && request.headers.authorization==='Bearer '+sessionKey) {
       if (route.startsWith('/rest/v1/rpc/crm_')) {
@@ -367,7 +404,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       workspace_builtin_roles:[], workspace_member_custom_roles:actor==='custom' ? [{name:'Project reviewer',member_id:authorized.user.id}] : [], my_demo_workspace:actor==='admin'?largeWorkspace:null, can_administer_accounts:actor==='admin',
       workspace_people:[], workspace_member_profiles:[], member_profiles:[],
       task_progress_details:[{assignee:null,active:1,in_review:0,finished:0,statuses:{todo:1},titles:{todo:['Fixture task']}}],
-      time_account_registry:[],time_account_group_catalog:[{code:'ext',name:'External client'}],
+      client_list:{clients:[]},time_account_group_catalog:[{code:'ext',name:'External client'}],
       workspace_directory:[],workspace_team_directory:[],member_move_destinations:[],staff_roster:[],
       staff_reporting_lines:[],staff_reporting_options:[],staff_invitation_delivery_lifecycle:[],staff_manager_choices:[],workspace_custom_roles:[],
       listening_breakdown:[],listening_flags:[],listening_activity:[],signal_keyword_rules:{},workspace_signal_topic_types:[],
@@ -438,13 +475,6 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       return json(response,{evidence:4,denominator:4,sources:['Fixture source'],brands:[
         {brand:'Studio A',mentions:3,sentiment:[],audience:[]},{brand:'Studio B',mentions:1,sentiment:[],audience:[]},
       ]})
-    if (name==='time_account_registry' && platform && (await readBody(request)).wid===largeWorkspace)
-      return json(response,['West studio','East studio'].map((name,index)=>({
-        id:numbered('c7600000',index+1),name,group:'ext',people:2,seconds:5400,archived:index===1,
-      })))
-    if (name==='time_account_members' && platform) return json(response,[{
-      id:userId,email:'assigned@example.test',department:null,assigned:true,
-    }])
     if (name==='platform_pending_invitations' && platform) {
       const {search_text}=await readBody(request)
       if(search_text==='pending-fixture') await new Promise(resolve=>setTimeout(resolve,300))

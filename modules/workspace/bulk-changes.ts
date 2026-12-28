@@ -6,10 +6,11 @@ import { z } from 'zod'
 import { eachRecord, type BulkResult, type BulkRow } from '@/lib/bulk'
 import { signalSentiment } from '@/modules/listening/signal-sentiment'
 import { campaignManagers, listeningRoles, readOnlyRoles, reviews, sourceAdmins, taskOperators, type Role } from './contracts'
+import { clientStatuses, type ClientStatus } from './clients'
 import { taskStatusInput } from './inputs'
 import type { WorkspaceFeature } from './features'
 import { requireWorkspaceFeature, type WorkspaceAccessLevel } from './session'
-import { accountGroupCode, canManageAccounts } from './time-management'
+import { canManageAccounts } from './time-management'
 
 type Database=Awaited<ReturnType<typeof requireWorkspaceFeature>>['db']
 type Change={
@@ -54,12 +55,17 @@ const changes={
     run:(db,wid,{id:rid,name:confirmation})=>db.rpc('delete_workspace_report',{wid,rid,confirmation}),why:{'23514':renamed}},
   startCampaigns:campaign('start'),
   stopCampaigns:campaign('stop'),
-  setAccountStatus:{feature:'accounts',level:'editor',allowed:canManageAccounts,value:z.enum(['active','archived']),
-    run:(db,wid,{id:account,name:account_name,version},status)=>db.rpc('save_time_account',{
-      wid,account,account_name,group_code:accountGroupCode.parse(version),is_archived:status==='archived'})},
-  deleteAccounts:{feature:'accounts',level:'full',allowed:canManageAccounts,
+  setClientStatus:{feature:'accounts',level:'editor',value:z.enum(Object.keys(clientStatuses)),
+    // The list has no version. It sends the status it showed, so a client that someone else changed to another one stays as it is.
+    run:async(db,wid,{id:client,version:shown},status)=>{
+      const {data,error}=await db.rpc('client_page',{wid,client})
+      return error || data.status!==shown ? {data:null,error:error ?? {code:'PT409'}}
+        : db.rpc('save_client',{wid,client,seen:data.version,change:{status:status as ClientStatus}})
+    },
+    why:{PT409:'Someone else changed it. Refresh the list and review it first.'}},
+  deleteClients:{feature:'accounts',level:'full',allowed:canManageAccounts,
     run:(db,wid,{id:account,name:confirmation})=>db.rpc('delete_time_account',{wid,account,confirmation}),
-    why:{'23514':renamed,'23503':'Tasks, time entries, sources or reports still use it. Archive it to keep that history.'}},
+    why:{'23514':renamed,'23503':'Tasks, projects, files, time, sources or reports still use it. Set its status to Ended to keep that history.'}},
   setSupervisors:{feature:'staff',level:'full',allowed:isAdmin,value:optionalId,
     run:(db,wid,{id:member,version},supervisor)=>db.rpc('set_staff_supervisor',{wid,member,supervisor:supervisor || null,previous:version || null}),
     why:{'23514':'A managing director can report to an owner or admin.',PT409:'The reporting line changed or would go in a circle.',

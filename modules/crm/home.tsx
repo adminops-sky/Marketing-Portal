@@ -17,11 +17,14 @@ import type { LoadError } from '@/lib/load-problem'
 import { serviceDatabase } from '@/lib/supabase'
 import { classificationProviderNames } from '@/modules/listening/work-classification'
 import { chartPeriod } from '@/modules/workspace/command-center-period'
+import { ClientAttention } from '@/modules/workspace/client-attention'
+import { clientChoices } from '@/modules/workspace/client-data'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { PersonPhotos } from '@/modules/workspace/person'
 import { workspaceAvatarPhotos } from '@/modules/workspace/workspace-avatar-photos'
 import { PersonalSection } from '@/modules/workspace/personal-section'
+import { canManageAccounts } from '@/modules/workspace/time-management'
 import type { WorkspaceSession } from './access'
 import { canRecycle, crmViews, type CrmPage } from './pages'
 import type { Viewer } from './roles'
@@ -57,6 +60,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const failure = (...results:({error:LoadError} | null | undefined)[]) =>
     <>{heading}<LoadFailure what={label} from={'CRM '+page} error={results.find(result=>result?.error)?.error}/></>
   const deleted=page==='crmLeads' && filter.state==='deleted'
+  const attention=ctx.features.includes('accounts') && <Suspense fallback={panel}><ClientAttention ctx={ctx}/></Suspense>
   if (deleted && !canRecycle(viewer)) notFound()
   if (page==='crmLeads' && viewer.scope==='none') {
     if (lead !== undefined) notFound()
@@ -81,7 +85,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (page==='crmToday' && viewer.scope==='none') {
     if (lead !== undefined) notFound()
-    return <><PageHeading title={label} description="This month so far, next to the same number of days before it."/><MonthTotals {...{wid,viewer}}/></>
+    return <><PageHeading title={label} description="This month so far, next to the same number of days before it."/>{attention}<MonthTotals {...{wid,viewer}}/></>
   }
   if (page==='crmSocial' || page==='crmWhatsapp') {
     if (lead !== undefined) notFound()
@@ -138,7 +142,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (lead && !reviewing && (capture || routing || imports)) notFound()
   const intakePage = capture || routing || imports
   const optionsOnly=workflow || imports || routing
-  const [desk, detail, intake, options, targets, social] = await Promise.all([
+  const [desk, detail, intake, options, targets, social, clients] = await Promise.all([
     // The board is the open leads of one pipeline. The database still knows it by its old name.
     capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page==='crmLeads' && filter.as==='board' && !deleted ? 'crmPipeline' : page,filter:{...filter,size:String(size)},page_index:index}),
     lead && !reviewing ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
@@ -147,6 +151,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     optionsOnly ? db.rpc('crm_workflow_options',{wid}) : null,
     today ? db.rpc('crm_targets',{wid,cmd:{kind:'data'}}) : null,
     reviewing && viewer.administrator ? db.rpc('crm_social',{wid,cmd:{kind:'review'}}) : null,
+    capture || optionsOnly ? undefined : clientChoices(ctx),
   ])
   let data = intake?.data as IntakeData | undefined
   if (team && data?.reviews.length && (today || reviewing)) {
@@ -186,9 +191,10 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   <SalesDesk routing={data} storage={!!cloudinaryConfig()} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
     aside={today && <>
       {viewer.administrator && <Suspense><FailedSources wid={wid}/></Suspense>}
+      {attention}
       {ctx.features.includes('tasks') && <Suspense fallback={panel}><section className="panel @container"><PersonalSection ctx={ctx} section="work-queue" period={chartPeriod({})}/></section></Suspense>}
       {viewer.scope!=='assigned' && viewer.permissions.includes('reports') && viewer.permissions.includes('revenue') && <Suspense fallback={panel}><MonthPanels {...{wid,viewer}}/></Suspense>}
     </>}
     deleted={deleted ? order.flatMap(id=>entries.find(row=>row.id===id) ?? []) : undefined}
-    desk={desk.data} detail={detail?.data} gone={!!lead && !detail?.data} now={new Date().getTime()} /></PersonPhotos></>
+    desk={{...desk.data,clients,addClient:canManageAccounts(ctx.role) && ctx.features.includes('accounts') && ctx.sectionLevels.accounts!=='view'}} detail={detail?.data} gone={!!lead && !detail?.data} now={new Date().getTime()} /></PersonPhotos></>
 }

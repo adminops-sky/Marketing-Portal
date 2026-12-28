@@ -126,14 +126,14 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
         <LeadTimeline {...{lead,desk,wid}} only="activity"/>
       </TabsContent>
       <TabsContent value="Details" className={r.panel}>
-        <Details {...{lead,desk,viewer,user,save}} canEdit={edit} edit={editing} setEdit={setEditing}
+        <Details {...{lead,desk,viewer,user,wid,save}} canEdit={edit} edit={editing} setEdit={setEditing}
           action={lead.person && lead.contact && can('create') && <Button type="button" variant="ghost" onClick={()=>leave(add)}><Plus aria-hidden/>New inquiry from this person</Button>}>
           {routing && lead.person && lead.contact && can('assign') && can('contacts') &&
             <DesignatedOwner wid={wid} lead={lead.id} current={routing.designated[lead.person]} staff={routing.staff.filter(member=>member.agent)}/>}
         </Details>
         {!waiting && !lead.legacy && <Qualification {...{lead,desk,viewer,user,save,wid}}/>}
       </TabsContent>
-      {deals && <TabsContent value="Deals" className={r.panel}><Deals {...{lead,desk,save}} edit={edit} form={deal} setForm={setDeal}/></TabsContent>}
+      {deals && <TabsContent value="Deals" className={r.panel}><Deals {...{lead,desk,wid,save}} edit={edit} form={deal} setForm={setDeal}/></TabsContent>}
       <TabsContent value="Tasks" className={r.panel}><Tasks {...{lead,desk,save,edit,now,zone}}/></TabsContent>
       {lead.files && <TabsContent value="Files" className={r.panel}><LeadFiles {...{wid,lead,zone,edit,storage}} leads={can('edit_team')}/></TabsContent>}
       <TabsContent value="History" className={r.panel}><LeadHistory {...{lead,desk,wid}}/></TabsContent>

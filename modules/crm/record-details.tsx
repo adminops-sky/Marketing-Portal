@@ -5,7 +5,7 @@ import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormSelect } from '@/components/ui/filter-select'
-import { RecordActions, RecordField, RecordForm } from '@/modules/workspace/record-sheet'
+import { RecordActions, RecordField, RecordForm, RecordLink } from '@/modules/workspace/record-sheet'
 import { CrmSummary } from './disclosure'
 import { applicable, displayTime, missingByStage, type Answers, type Desk, type Field, type Lead, type Save } from './journey'
 import { dealValue } from './lead-rows'
@@ -17,7 +17,9 @@ type Props={lead:Lead;desk:Desk;viewer:Viewer;user:string;save:Save}
 
 /** Someone who may assign leads chooses the owner first, and then one of that person's teams. */
 export function Ownership({desk,user,lead,configured}:{desk:Desk;user:string;lead?:Lead;configured?:boolean}) {
-  const [owner,setOwner]=useState(configured ? '' : lead?.owner_id || user)
+  const [chosen,setOwner]=useState('')
+  // `configured` can change with the client of a new lead. An owner that this person chose stays.
+  const owner=chosen || (configured ? '' : lead?.owner_id || user)
   const teams=desk.staff.find(member=>member.id===owner)?.teams ?? []
   return <div className={s.pair}>
     <FormSelect label="Owner" name="owner" value={owner} onValueChange={setOwner} options={[...(configured ? [{value:'',label:'Use workspace routing'}] : []),
@@ -26,6 +28,16 @@ export function Ownership({desk,user,lead,configured}:{desk:Desk;user:string;lea
     {owner && <FormSelect key={owner} label="Team" name="team" defaultValue={lead && teams.includes(lead.team) ? lead.team : teams[0] ?? 'General'}
       options={(teams.length ? teams : ['General']).map(value=>({value,label:value}))}/>}
   </div>
+}
+
+/** Which client a lead is for. An ended client is only a choice for the lead that has it. */
+export function ClientField({desk,lead,pick}:{desk:Desk;lead?:Lead;pick?:(client:string)=>void}) {
+  const current=lead?.client?.id ?? ''
+  const clients=(desk.clients ?? []).filter(client=>!client.ended || client.id===current)
+  // Someone who cannot open the client of this lead cannot change it either.
+  if (!clients.length || (current && !clients.some(client=>client.id===current))) return null
+  return <FormSelect label="Client" name="client" defaultValue={current} onValueChange={pick}
+    options={[{value:'',label:'No client'},...clients.map(({id,name})=>({value:id,label:name}))]}/>
 }
 
 export function ContactInputs({lead}:{lead?:Lead}) {
@@ -83,8 +95,8 @@ function Facts({title,rows}:{title:string;rows:[string,ReactNode][]}) {
     <dl className={r.facts}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value || <span className={r.quietText}>Not set</span>}</bdi></dd></div>)}</dl></section>
 }
 
-export function Details({lead,desk,viewer,user,save,edit,setEdit,canEdit,action,children}:Props & {
-  edit:boolean;setEdit:(edit:boolean)=>void;canEdit:boolean
+export function Details({lead,desk,viewer,user,wid,save,edit,setEdit,canEdit,action,children}:Props & {
+  wid:string;edit:boolean;setEdit:(edit:boolean)=>void;canEdit:boolean
   action?:ReactNode
   /** Settings of this customer that have their own form. */
   children?:ReactNode
@@ -93,15 +105,19 @@ export function Details({lead,desk,viewer,user,save,edit,setEdit,canEdit,action,
   const fields=openFields(desk,viewer,lead.fields ?? {})
   const contact=canEdit && !!lead.contact
   const needed=missingByStage(lead,desk.config)
-  if (edit && (contact || canEdit)) return <RecordForm label="Edit details" save={({optOut,interest,...data},done)=>{
+  const {client}=lead
+  if (edit && (contact || canEdit)) return <RecordForm label="Edit details" save={({optOut,interest,client:picked,...data},done)=>{
     const values=JSON.parse(data.values ?? '{}')
     delete data.values
-    save({kind:'profile',id:lead.id,values,...(contact && {...contactValues(data),optOut:!!optOut,...(interest && interest!==lead.interest && {interest})})},()=>{ done();setEdit(false) })
+    save({kind:'profile',id:lead.id,values,...(picked!==undefined && picked!==(client?.id ?? '') && {client:picked}),...(contact && {...contactValues(data),optOut:!!optOut,...(interest && interest!==lead.interest && {interest})})},()=>{ done();setEdit(false) })
   }}><Editor {...{lead,desk,viewer,contact}}/><RecordActions submit="Save details" cancel={()=>setEdit(false)}/></RecordForm>
   return <>
     {needed.map(({stage,fields:required})=><p key={stage.id} className={r.hint}><strong>Needed for {stage.name}:</strong> {required.map(field=>fields.includes(field) ? field.label : 'ask a manager').join(', ')}</p>)}
     <div className={s.actions}>{canEdit && !lead.legacy && <Button type="button" variant="outline" onClick={()=>setEdit(true)}><Pencil aria-hidden/>Edit details</Button>}{action}</div>
-    <Facts title="Inquiry" rows={[['Interested in',lead.interest==='Interest pending' ? '' : lead.interest],['Source',lead.source],
+    <Facts title="Inquiry" rows={[['Interested in',lead.interest==='Interest pending' ? '' : lead.interest],
+      ...(client || desk.clients?.length ? [['Client',client && (desk.clients?.some(({id})=>id===client.id)
+        ? <RecordLink className="underline underline-offset-4" href={'/w/'+wid+'/operations/accounts?account='+client.id}>{client.name}</RecordLink> : client.name)] as [string,ReactNode]] : []),
+      ['Source',lead.source],
       ['Received',time(lead.received_at)],['Assigned',time(lead.assigned_at)],['Qualified',time(lead.qualified_at)],
       ...(lead.customerSince ? [['Customer since',time(lead.customerSince)] as [string,ReactNode]] : []),...(dealValue(lead) ? [['Deal value',dealValue(lead)] as [string,ReactNode]] : []),
       ...(lead.contact ? [['Calls and messages',lead.contact.optOut ? 'Not allowed' : 'Allowed'] as [string,ReactNode]] : [])]}/>
@@ -129,6 +145,7 @@ function Editor({lead,desk,viewer,contact}:{lead:Lead;desk:Desk;viewer:Viewer;co
       <ContactInputs lead={lead}/>
       <RecordField label="Interested in" name="interest" defaultValue={lead.interest==='Interest pending' ? '' : lead.interest} maxLength={200} placeholder="Confirm with the customer"/>
     </>}
+    <ClientField {...{desk,lead}}/>
     <FieldInputs {...{fields,answers,viewer}} shared change={(field,value)=>setChanged(old=>({...old,[field]:value}))}/>
   </>
 }

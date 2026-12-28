@@ -9,14 +9,20 @@ import { collectionPlatforms, validateReference } from '@/modules/listening/scra
 import { workspaceViewPath } from './navigation'
 import { requireWorkspaceFeature } from './session'
 
-export async function editWorkspaceProject(wid: string, pid: string, _: string, form: FormData) {
+/** `shown` is the client the form opened with. */
+export async function editWorkspaceProject(wid: string, pid: string, shown: string | null, _: string, form: FormData) {
   const { db, role } = await requireWorkspaceFeature(wid, 'projects', 'editor')
   if (!sourceAdmins.includes(role) || !z.uuid().safeParse(pid).success) notFound()
 
   const input = projectInput.safeParse(Object.fromEntries(form))
-  if (!input.success) return 'Check the project name, brand, and description.'
+  if (!input.success) return 'Check the project name, client, and description.'
+  const { name, client_id: client, description } = input.data
+  // The old brand text is not on the form, but the database call replaces it.
+  const old = await db.from('projects').select('brand').eq('workspace_id', wid).eq('id', pid).maybeSingle()
+  if (old.error) return 'The project could not be saved. Try again.'
+  if (!old.data) return 'This project is no longer available.'
   const { error } = await db.rpc('update_workspace_project', {
-    wid, pid, label: input.data.name, brand_name: input.data.brand, details: input.data.description,
+    wid, pid, label: name, brand_name: old.data.brand, details: description,
   })
   if (error?.code === '42501') notFound()
   if (error?.code === 'P0002') return 'This project is no longer available.'
@@ -24,6 +30,14 @@ export async function editWorkspaceProject(wid: string, pid: string, _: string, 
   if (error?.code === 'PGRST202' || error?.code === '42883') return 'Editing projects requires the latest database migration.'
   if (error) return 'The project could not be saved. Try again.'
   revalidatePath('/w/' + wid, 'layout')
+  // Without clients to choose from the form has no such field, and the project keeps its client.
+  if (form.has('client_id') && client !== shown) {
+    const link = await db.rpc('link_client', { wid, kind: 'project', record: pid, client })
+    if (link.error) return 'The name and description are saved, but the client is not. ' + ({
+      P0002: 'This client has ended or is no longer available. Choose another one.',
+      '42501': 'You cannot change the client of this project.', PT429: 'Too many requests. Wait a minute, then try again.',
+    }[link.error.code] ?? 'Choose it again and save.')
+  }
   return 'saved'
 }
 

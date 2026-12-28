@@ -3,6 +3,7 @@ import { ArrowRightLeft, Bell, CalendarDays, CircleDot, FileText, Handshake, Mes
 import { Timeline, type TimelineItem } from '@/modules/workspace/timeline'
 import { ratingLabels } from './filters'
 import { displayTime, type Desk, type Lead, type LeadSource } from './journey'
+import { clientChange } from './log'
 import { whatsappResults } from './whatsapp'
 import r from './record.module.css'
 
@@ -31,12 +32,12 @@ const labels:Record<string,string>={reason:'Reason',next:'Next step',ends:'Ends'
   attended:'Attended',mode:'Format',organizer:'Organizer',value:'Value',currency:'Currency',expected:'Expected close',actual:'Closed',previous:'Before',owner:'Owner',team:'Team',
   added:'Added',removed:'Removed',source:'Source',campaign:'Campaign',form:'Form',ad:'Ad',interest:'Interest',rating:'Rating',method:'Method',submittedBy:'Sent by',
   decision:'Decision',due:'Next follow-up',verifiedAt:'Verified',followup:'Follow-up'}
-const quiet=new Set(['deal','created','automated','verified','task','outcome','note','stage','from','completed','feedback','name','workflow','run','historical','account','reference','channel'])
+const quiet=new Set(['deal','created','automated','verified','task','outcome','note','stage','from','completed','feedback','name','workflow','run','historical','account','reference','channel','client'])
 const times=new Set(['due','ends','previousEnd','callback','verifiedAt','actual'])
 const people=new Set(['owner','organizer','submittedBy'])
 
 function Detail({event:{kind,event,fields},desk}:{event:Event;desk:Desk}) {
-  const {note,stage,from,completed,feedback,name}=event
+  const {note,stage,from,completed,feedback,name,client}=event
   const person=(id:unknown)=>desk.staff.find(member=>member.id===id)?.name ?? 'Staff member'
   const owners=kind==='transfer' || kind.startsWith('transfer ') || kind==='assignment approved'
   const shown=(key:string,value:unknown):ReactNode=>times.has(key) || (key==='previous' && kind==='meeting rescheduled') ? displayTime(String(value),desk.zone)
@@ -48,6 +49,7 @@ function Detail({event:{kind,event,fields},desk}:{event:Event;desk:Desk}) {
   return <>
     {!!note && <p className={r.note} dir="auto">{String(note)}</p>}
     {!!name && <p><bdi>{String(name)}</bdi></p>}
+    {client!=null && <p><bdi>{clientChange(client)}</bdi></p>}
     {!!stage && <p>{from ? <><bdi>{String(from)}</bdi> to </> : 'Stage: '}<strong><bdi>{String(stage)}</bdi></strong></p>}
     {lines.map(([key,value])=><p key={key}>{kind==='meeting' && key==='due' ? 'Starts' : kind.startsWith('followup ') && key==='due' ? 'Due' : labels[key] ?? key}: <bdi>{shown(key,value)}</bdi></p>)}
     {!!completed && <p>{completed===1 ? 'Completed 1 follow-up' : `Completed ${completed} follow-ups`}</p>}

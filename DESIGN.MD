@@ -24,7 +24,7 @@ Every data table comes from `components/data-table.tsx`. A list uses `DataTable`
 
 Bulk actions come from `components/bulk-actions.tsx`. Show a checkbox only on rows the viewer may change, and select one page at a time. The bar replaces the pager while something is selected: count, Clear, then the actions, with the destructive one last behind a confirmation that lists the names. Run the same change as the single-record button. Records that are refused stay selected with the reason.
 
-Client accounts, Projects and Campaigns use one directory pattern. Put search and status above records. Keep row actions with their record at narrow widths, repeat column labels where useful and retain the table semantics for assistive technology. Use a sheet for editing and a dedicated assignment view for long member lists.
+Clients, Projects and Campaigns use one directory pattern. Put search and status above records. Keep row actions with their record at narrow widths, repeat column labels where useful and retain the table semantics for assistive technology. Use a sheet for editing. One client is a page with tabs, and the tab is in the address.
 
 ## Sign-in pages
 

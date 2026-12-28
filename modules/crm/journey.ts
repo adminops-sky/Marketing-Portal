@@ -1,4 +1,5 @@
 import { dayText } from '../../lib/portal-time.ts'
+import type { ClientChoice } from '../workspace/client-data'
 import type { Deal, DealRow, DealTotal } from './deal-stages'
 import type { Filter, View } from './filters'
 import type { Risk, RiskLimits } from './risk'
@@ -40,7 +41,7 @@ export type LeadFile = {id:string;name:string;bytes:number;at:string;by:string;m
 export type LeadOwner = {name:string;from:string;until:string|null;by:string|null;reason:string|null}
 export type LeadSource = {source:string;campaign:string|null;form:string|null;page:string|null;ad:string|null;ad_group:string|null;at:string;by:string|null}
 export type Lead = {
-  version?:number; files?:LeadFile[]; owners?:LeadOwner[]; sources?:LeadSource[]
+  version?:number; files?:LeadFile[]; owners?:LeadOwner[]; sources?:LeadSource[]; client?:{id:string;name:string}|null
   id:string; number?:number; rating?:string|null; tags?:string[]; source:string; interest:string; legacy?:boolean; owner_id:string|null; team:string; pending:boolean; released:boolean
   pipeline:string; stage:string; person?:string; customerSince?:string; convertedBy?:string
   /** `hidden` stands in for `phone` when someone else owns the lead. */
@@ -69,6 +70,10 @@ export type Desk = {
   whatsapp?:{mode:'manual'|'required'|'automatic';sent:boolean;reply:boolean}
   config:Config; staff:{id:string;name:string;teams:string[]}[];roles:{code:string;name:string}[]
   leads:Lead[]
+  /** The clients this person can open, ended ones too. */
+  clients?:ClientChoice[]
+  /** May create a client, also from a won deal. */
+  addClient?:boolean
 }
 // The database says this when someone saved the lead after this person opened it.
 export const leadChanged='This lead changed after you opened it, so nothing was saved. Load the latest version and save again. What you typed stays here.'

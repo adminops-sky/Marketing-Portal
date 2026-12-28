@@ -35,7 +35,7 @@ const categories = [
   { value:'work', label:'Workspace activity' },
 ]
 const workspaceEntities: Record<string, string> = {
-  project: 'Project', task: 'Task', time_entry: 'Time entry', client_account: 'Client account',
+  project: 'Project', task: 'Task', time_entry: 'Time entry', client_account: 'Client',
   campaign: 'Campaign', listening_source: 'Listening source', report: 'Report',
 }
 const eventLabels: Record<string,string> = {

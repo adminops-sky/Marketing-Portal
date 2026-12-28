@@ -5,6 +5,7 @@ import { cache } from 'react'
 import { cachedAnalytics } from './report-cache'
 import { z } from 'zod'
 import { serviceDatabase } from '@/lib/supabase'
+import { clientList } from '@/modules/workspace/client-data'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import {
   googleHistoryDays, googlePrioritiesLimit, googleRefreshHours, googleSources, type GoogleClient, type GoogleDateRange,
@@ -63,20 +64,12 @@ function mappingError(code: string) {
   return new GoogleError('unavailable')
 }
 
+/** The clients this person can open. Their reports follow the same rule. */
 export const getGoogleClients = cache(async (ctx:GoogleContext):Promise<GoogleClient[]> => {
   if (!ctx.features.includes('accounts')) return []
-  const clients:GoogleClient[] = []
-  const limit = 500
-  for (;;) {
-    const query = ctx.db.from('time_accounts').select('id,name').eq('workspace_id',ctx.workspace.id)
-      .is('archived_at',null).order('id').limit(limit)
-    const last=clients.at(-1)
-    if(last) query.gt('id',last.id)
-    const {data,error}=await query.abortSignal(AbortSignal.timeout(8000))
-    if (error) throw new GoogleError('unavailable')
-    clients.push(...data)
-    if (data.length<limit) return clients.sort((a,b)=>a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
-  }
+  const {data,error} = await clientList(ctx)
+  if (error) throw new GoogleError('unavailable')
+  return data.clients.filter(({status})=>status!=='ended').map(({id,name})=>({id,name}))
 })
 
 type MappingRecord = {

@@ -105,7 +105,7 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
           options={settings.clients.map(client => ({ value: client.id, label: client.name }))}/>
         {selectedSource && <input type="hidden" name="googleSource" value={selectedSource}/>}
         <Button variant="outline" size="lg" type="submit">Show client mappings</Button>
-      </FilterForm> : <Empty title="No client accounts available">Add a client account in Mission Control to save its source mappings.</Empty>}
+      </FilterForm> : <Empty title="No clients available">Add a client under Clients to save its source mappings.</Empty>}
       <div className={styles.settingsSources}>
         {settings.sources.map(({ source, status }) => {
           const mappings = settings.mappings.filter(item => item.source === source && item.clientId === selected?.id)

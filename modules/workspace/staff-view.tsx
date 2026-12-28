@@ -345,7 +345,7 @@ async function StaffRows({ctx,table,listing,departments,listFilters,managers}:{
       workload:stats ? <div className={styles.workload}>
           <span><strong>{hoursFormat.format(stats.logged_seconds/3600)} h</strong>{stats.monthly_hours !== null && ' of '+hoursFormat.format(stats.monthly_hours)+' h'}</span>
           {!!stats.monthly_hours && <meter min={0} max={stats.monthly_hours} value={stats.logged_seconds/3600} aria-label={'Hours logged by '+name+' in 30 days'}/>}
-          <small>{stats.active_accounts} {stats.active_accounts === 1 ? 'account' : 'accounts'}</small>
+          <small>{stats.active_accounts} {stats.active_accounts === 1 ? 'client' : 'clients'}</small>
         </div> : '—',
       actions:isOwner || canEdit || canRemove || canSeeDuties ? <StaffRowActions name={name} removalActions={canRemove && <MemberLifecycleControls
           wid={wid} member={member.member_id} name={name} email={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? member.email : null} filters={listFilters}

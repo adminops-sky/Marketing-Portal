@@ -8,7 +8,7 @@ const optionalText = (max: number) => z.string().trim().max(max).default('')
 const optionalId = z.preprocess(v => v || null, z.uuid().nullable())
 const date = z.preprocess(v => v || null, z.iso.date().nullable())
 export const workspaceName = formText('a workspace name', 100)
-export const projectInput = z.object({ name: formText('a project name', 100), brand: optionalText(100), description: optionalText(2000) })
+export const projectInput = z.object({ name: formText('a project name', 100), client_id: optionalId, description: optionalText(2000) })
 export const taskInput = z.object({
   project_id: optionalId, client_account_id: optionalId,
   signal_id: optionalId, campaign_id: optionalId, assignee: optionalId, title: formText('a task title',160),

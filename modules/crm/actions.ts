@@ -39,7 +39,7 @@ export async function saveJourney(wid: string, token: string, cmd: import('./jou
 }
 
 function journeyError(error:{code:string;message:string}) {
-  if (error.code === '42501') return 'This was not saved. You can no longer change this lead, or the chosen owner cannot take it. Refresh the page, then choose an owner from its team.'
+  if (error.code === '42501') return 'This was not saved. You can no longer change this lead, or you cannot use the chosen owner or client. Refresh the page and choose again.'
   if (error.code === 'PT429') return tooMany
   if (error.code === 'PT409') return error.message.startsWith('This lead changed') ? leadChanged : 'Workflow settings changed. Refresh before publishing.'
   if (error.code === '23514' && !error.message.includes('constraint') && error.message !== 'check_violation')

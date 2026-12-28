@@ -15,7 +15,7 @@ export type NotificationPage = {unread:number;latestUnread:string|null;items:Not
 export const notificationAreaLabels:Record<NotificationEvent['area'],string> = {
   crm:'CRM leads',account:'Account',workspace:'Workspace',task:'Task',project:'Project',campaign:'Campaign',source:'Listening source',
   signal:'Signal review',collection:'Collection run',report:'Report',report_draft:'Report draft',file:'Workspace file',
-  time:'Time entry',client:'Client account',invitation:'Workspace invitation',staff:'Workspace membership',
+  time:'Time entry',client:'Client',invitation:'Workspace invitation',staff:'Workspace membership',
   permissions:'Workspace permissions',segmentation:'Segmentation settings',integration:'Integration settings',
 }
 export const notificationGroups = {

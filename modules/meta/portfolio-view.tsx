@@ -9,15 +9,18 @@ import { ChevronDown, ExternalLink, Facebook, Instagram, Link2, MessageSquare, R
 import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
+import { FormSelect } from '@/components/ui/filter-select'
 import { buttonVariants } from '@/components/ui/button'
+import { clientChoices, type ClientChoice } from '@/modules/workspace/client-data'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { workspaceViewName, workspaceViewPath } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { MetaAccountDirectory } from './account-directory'
-import { disconnectPortfolio, refreshPortfolio } from './actions'
+import { disconnectPortfolio, linkAccountClient, refreshPortfolio } from './actions'
 import { listMetaAccounts, metaPostUrl, portfolioComments } from './graph'
 import { metaPortfolioPath } from './oauth'
 import { metaDatabase } from './server'
+import { networks, type SocialAccount } from './social-contracts'
 import styles from './portfolio.module.css'
 
 type Context = Awaited<ReturnType<typeof requireWorkspace>>
@@ -32,6 +35,9 @@ const notices: Record<string, string> = {
   queued: 'Refresh queued for the next scheduled run.',
   paused: 'Refreshes paused. Choose Refresh to resume.',
   removed: 'Account disconnected and saved analytics removed.',
+  'client-gone': 'That client or account is no longer available. Choose again.',
+  'client-denied': 'You can no longer change these accounts. Ask a workspace administrator to check your access.',
+  'client-failed': 'Could not save the client. Reload the page and try again.',
   'mapping-failed': 'Could not connect that account. Verify ownership and authorize again.',
   'change-failed': 'Could not change this account. Check permissions and retry after the current refresh or cooldown.',
   'tiktok-setup': 'TikTok Login Kit requires server configuration and an approved HTTPS callback.',
@@ -99,12 +105,13 @@ async function loadPortfolio(ctx: Context, query: Query) {
   const wid = ctx.workspace.id
   const isAdmin = ctx.sectionLevels.portfolio==='full' && sourceAdmins.includes(ctx.role)
   const admin = metaDatabase()
-  const [result, authorization, social, apps] = await Promise.all([
+  const [result, authorization, social, apps, clients] = await Promise.all([
     ctx.db.from('meta_portfolios').select(portfolioColumns)
       .eq('workspace_id', wid).abortSignal(AbortSignal.timeout(8000)).maybeSingle(),
     admin && isAdmin ? ctx.db.rpc('social_meta_status',{wid}) : null,
     ctx.db.rpc('social_accounts',{wid}),
     isAdmin ? socialApps() : null,
+    clientChoices(ctx),
   ])
   const config=apps?.meta
   if (result.error) throw new Error('Company Portfolio could not load')
@@ -136,14 +143,36 @@ async function loadPortfolio(ctx: Context, query: Query) {
     wid, isAdmin, tikTokReady:!!apps?.tiktok, configured: !!admin, oauthConfigured: !!admin && !!config, hasUserToken:!!authorizationRow && !!config,
     portfolio, status, showPages, connected: !!authorizationRow || portfolio?.origin==='graph', expired,
     authorizationFailed: !!authorization?.error, snapshots: daily?.data ?? [], dailyFailed: !!daily?.error,
-    directory, social, pageIssue,
+    directory, social, pageIssue, clients,
   }
+}
+
+/** Whose page or ad account each one is. Who manages the accounts chooses it, everybody else reads the clients they can open. */
+function AccountClients({wid,accounts,clients,edit,saved}:{wid:string;accounts:SocialAccount[];clients:ClientChoice[];edit:boolean;saved:boolean}) {
+  const rows=accounts.filter(({status,client_id})=>status!=='confirm' && clients.some(({id})=>edit || id===client_id))
+  if (!rows.length) return null
+  return <section className="panel" aria-labelledby="account-clients">
+    <header className="panel-header"><div><h2 id="account-clients" className="scroll-mt-28">Clients of these accounts</h2>
+      <p>New leads from a page belong to its client.</p></div></header>
+    {saved && <p className="px-4 pb-3 text-sm" role="status">Client saved.</p>}
+    <ul>{rows.map(({id,provider,display_name,client_id})=>{
+      const client=clients.find(item=>item.id===client_id)
+      return <li key={id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-2.5 text-sm wrap-anywhere">
+        <p>{networks[provider]}: <bdi>{display_name}</bdi></p>
+        {edit && (client || !client_id) ? <form action={linkAccountClient.bind(null,wid,id)} aria-label={'Client of '+networks[provider]+' '+display_name} className="flex items-center gap-2 max-sm:w-full">
+          <FormSelect hideLabel className="w-60 max-sm:flex-1" label={'Client of '+networks[provider]+' '+display_name} name="client" defaultValue={client_id ?? ''}
+            options={[{value:'',label:'No client'},...clients.filter(item=>!item.ended || item===client).map(item=>({value:item.id,label:item.name}))]}/>
+          <Submit secondary>Save</Submit>
+        </form> : client && <Link className="quiet-link" href={workspaceViewPath(wid,'accounts')+'?account='+client.id}><bdi>{client.name}</bdi></Link>}
+      </li>
+    })}</ul>
+  </section>
 }
 
 export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) {
   const {
     wid, isAdmin, tikTokReady, configured, oauthConfigured, hasUserToken, portfolio, status, showPages, connected, expired, authorizationFailed,
-    snapshots: storedSnapshots, dailyFailed, directory, social, pageIssue,
+    snapshots: storedSnapshots, dailyFailed, directory, social, pageIssue, clients,
   } = await loadPortfolio(ctx, query)
   const snapshots = storedSnapshots.map(snapshot => portfolio?.origin === 'graph' && snapshot.instagram_id !== portfolio.instagram_id
     ? { ...snapshot, ig_followers: null, ig_media: null } : snapshot)
@@ -169,6 +198,7 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
     {authorizationFailed && <p className="notice warning" role="status">Facebook authorization could not be checked. Try reloading.</p>}
     {social.error ? <p role="alert" className="notice warning">Could not load your company accounts. Try reloading.</p> :
       <CompanyInsights ctx={ctx} query={query} accounts={social.data} canManage={isAdmin}/>}
+    <AccountClients wid={wid} accounts={social.data ?? []} clients={clients} edit={isAdmin} saved={status==='client-saved'}/>
     {portfolio && <>
       <section className="panel" aria-labelledby="portfolio-page">
         <header className={styles.portfolioHeader}>
