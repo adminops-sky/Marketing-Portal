@@ -14,7 +14,7 @@ type Database = NonNullable<Awaited<ReturnType<typeof browserDatabase>>>
 type Now = NonNullable<ApplicationDatabase['public']['Functions']['presence_beat']['Returns']>
 type Choice = 'busy' | 'meeting' | null
 
-const words = { active:'Active', away:'Away', busy:'Busy', meeting:'In a meeting', offline:'Offline' }
+const words = { active:'Online', away:'Away', busy:'Busy', meeting:'In a meeting', offline:'Offline' }
 const minute = 60_000
 // The database calls somebody offline after the same time without a beat.
 const lost = 150_000
@@ -81,7 +81,7 @@ export function PresenceStatus({ member }: { member:string }) {
   const status = known.now.people[member] ?? 'offline', since = known.now.since[member]
   return <span className={styles.status} data-status={status}>
     <span className={styles.dot} aria-hidden="true"/>{words[status]}
-    {since && <span> · online since <time dateTime={since}>{portalWallTime(since).time}</time></span>}
+    {since && <span>{status==='active' ? 'since ' : '· online since '}<time dateTime={since}>{portalWallTime(since).time}</time></span>}
   </span>
 }
 

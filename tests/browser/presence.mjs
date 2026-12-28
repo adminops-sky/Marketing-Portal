@@ -51,7 +51,7 @@ async function owner(t) {
     for (let turn=0;turn<100 && beats.length<wanted;turn++) await new Promise(done=>setTimeout(done,20))
     assert.equal(beats.length,wanted)
   }
-  return {page,beats,choices,problems,state,flip,count,status:page.locator('#staff-members').getByText('· online since 09:10')}
+  return {page,beats,choices,problems,state,flip,count,status:page.locator('#staff-members').getByText(/online\s*since 09:10/i)}
 }
 
 test('the owner turns presence on, everyone reads the note once, and a status can be chosen',async t=>{
@@ -62,7 +62,7 @@ test('the owner turns presence on, everyone reads the note once, and a status ca
   assert.equal(await page.getByText('Offline').count(),0)
   await flip('off','on')
   await status.waitFor()
-  assert.match(await page.locator('#staff-members [data-status]').innerText(),/^Active/)
+  assert.match(await page.locator('#staff-members [data-status]').innerText(),/^Online/)
 
   const note = page.getByRole('complementary',{name:'About presence'})
   await note.getByRole('button',{name:'OK'}).click()
@@ -83,7 +83,7 @@ test('the owner turns presence on, everyone reads the note once, and a status ca
   assert.equal(await menu.getByRole('menuitemradio',{name:'Busy for 1 hour'}).getAttribute('aria-checked'),'true')
   state.choose = ()=>({json:answer('active')})
   await menu.getByRole('menuitemradio',{name:'Automatic'}).click()
-  await menu.getByText('Your status: Active').waitFor()
+  await menu.getByText('Your status: Online').waitFor()
   assert.deepEqual(choices.map(({choice})=>choice),['busy','meeting',null])
   await page.keyboard.press('Escape')
 

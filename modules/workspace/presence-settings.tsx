@@ -16,9 +16,9 @@ export function PresenceSettings({ workspace, on }: { workspace:string; on:boole
     return problem
   },'')
   return <DetailSheet title="Presence" label={<><CircleDot aria-hidden="true"/>Presence: {on ? 'on' : 'off'}</>}
-    description="Shows who is active in the portal right now.">
+    description="Shows who is online in the portal right now.">
     <ul className={styles.facts}>
-      <li>Everyone in this workspace sees whether a person is active, away, busy, in a meeting or offline.</li>
+      <li>Everyone in this workspace sees whether a person is online, away, busy, in a meeting or offline.</li>
       <li>Owners and admins also see since when somebody is online. Managers and team leads see it for the people who report to them.</li>
       <li>Away means five minutes without input in the portal. It does not mean that somebody is not working.</li>
       <li>Nothing about earlier days is kept. Turning presence off deletes what is stored.</li>
