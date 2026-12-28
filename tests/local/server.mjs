@@ -77,7 +77,8 @@ function condition(alias,column,expression) {
 function anyOf(alias,text) {
   return '('+split(text.slice(1,-1)).map(item=>{
     const [column,...rest]=item.split('.')
-    return condition(alias,column,rest.join('.'))
+    // A value in quotes is written like JSON, as in the real API.
+    return condition(alias,column,rest.join('.').replace(/".*"$/s,JSON.parse))
   }).join(' or ')+')'
 }
 async function projection(tx,table,select,params) {
