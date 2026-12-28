@@ -47,6 +47,20 @@ test('a failed read keeps the menu, and Try again asks the database again',async
   await page.getByRole('heading',{name:'Signals',exact:true}).waitFor()
 })
 
+test('Try again brings back a page when a part of its code did not arrive',async t=>{
+  const page=await signedIn(t)
+  let blocked=true
+  await page.route('**/_next/static/chunks/**',async route=>{
+    const response=await route.fetch(), body=await response.text()
+    return blocked && body.includes('Compare members') ? route.abort() : route.fulfill({response,body})
+  })
+  await page.reload()
+  await page.getByRole('heading',{name:'This page couldn’t load'}).waitFor()
+  blocked=false
+  await page.getByRole('button',{name:'Try again'}).click()
+  await page.getByRole('region',{name:'Task activity chart'}).waitFor()
+})
+
 test('database trouble during the account check keeps the person on their page',async t=>{
   const page=await signedIn(t)
   t.after(()=>breakRead())
