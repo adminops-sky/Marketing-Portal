@@ -122,7 +122,7 @@ function KpiEvidence({ kpis }: { kpis: ManagementKpi[] }) {
 }
 
 export default function AdvisorResults({result}:{result:Exclude<ManagementAdviceResult,{error:string}|null>}) {
-  return <div className={styles.advisorContent}>
+  return <div>
     <p className={styles.advisorSource} role="status">
       {result.source}{'notice' in result && result.notice && ' · ' + result.notice}
     </p>

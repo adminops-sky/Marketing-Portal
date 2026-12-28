@@ -12,7 +12,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(
 const output = process.env.PORTAL_TEST_SCREENSHOTS
 const base = '/w/'+workspace
 const routes = [
-  ['', 'Command center'],
+  ['', 'Overview'],
   ['/portfolio', 'Company Portfolio'],
   ['/listening', 'Market Intelligence', 'Listening activity'],
   ['/listening/signals', 'Signals', 'No matching signals'],
@@ -152,6 +152,44 @@ test('mobile section jumps keep the heading visible when an earlier chart finish
   }
 })
 
+test('a section jump keeps its place when the code of an earlier chart arrives late',async t=>{
+  const page=await signIn(t,platformEmail)
+  await page.setViewportSize({width:390,height:780})
+  let release, held=0
+  const late=new Promise(resolve=>{release=resolve})
+  await page.route('**/_next/static/chunks/**',async route=>{
+    const response=await route.fetch(), body=await response.text()
+    if (body.includes('Compare members')) {
+      held++
+      await late
+    }
+    await route.fulfill({response,body})
+  })
+  await page.reload({waitUntil:'commit'})
+  const destination=page.locator('#dashboard-assigned-projects')
+  await page.locator('#dashboard-member-progress').getByRole('region',{name:'Due next'}).waitFor()
+  await destination.getByRole('table').waitFor()
+  // Safari has no scroll anchoring to hide the move.
+  await page.evaluate(()=>{document.documentElement.style.overflowAnchor='none'})
+  const sections=page.getByRole('button',{name:'Sections',exact:true})
+  // The late chart must not keep the rest of the page from answering clicks.
+  await sections.evaluate(node=>new Promise(resolve=>{
+    const check=()=>Object.keys(node).some(key=>key.startsWith('__reactProps')) ? resolve() : setTimeout(check,20)
+    check()
+  }))
+  await sections.click()
+  await page.getByRole('menuitem',{name:'Assigned projects',exact:true}).click()
+  await page.locator('#dashboard-assigned-projects:focus').waitFor()
+  const top=()=>destination.evaluate(node=>Math.round(node.getBoundingClientRect().top))
+  const before=await top()
+  assert.equal(held,1)
+  release()
+  await page.getByRole('region',{name:'Task activity chart'}).waitFor()
+  await page.waitForFunction(()=>!document.querySelector('[data-dashboard-loading]'))
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  assert.ok(Math.abs(await top()-before)<=2,before+' to '+await top())
+})
+
 test('dashboard stays inside the viewport during chart resize and in forced colors',async t=>{
   const page=await signIn(t,platformEmail)
   const activity=page.locator('#dashboard-member-progress')
@@ -184,10 +222,9 @@ test('dashboard stays inside the viewport during chart resize and in forced colo
     return top>=document.querySelector('.topbar').getBoundingClientRect().bottom && top<innerHeight/2
   })
   assert.equal(await page.locator('details[data-dashboard-section]').count(),0)
-  for(const [section,label] of [['client-accounts','Client'],['assigned-projects','Project']]){
-    const area=page.locator('#dashboard-'+section)
-    await area.getByRole('group',{name:label+' task progress'}).locator('.recharts-surface').waitFor()
-    await area.getByRole('cell',{name:'3 / 4',exact:true}).waitFor()
+  for(const section of ['client-accounts','assigned-projects']){
+    const cell=page.locator('#dashboard-'+section).getByRole('cell').filter({hasText:'3 / 4'})
+    assert.deepEqual(await cell.getByRole('progressbar').evaluate(({value,max})=>[value,max]),[3,4])
   }
   await page.getByRole('region',{name:'Team totals',exact:true}).getByRole('link',{name:/Team members/}).press('Enter')
   await page.locator('#dashboard-team-performance:focus-within').waitFor()
@@ -354,15 +391,15 @@ test('operations keeps board and timer actions in reach while dates change',asyn
     const bounds=await link.boundingBox()
     assert.ok(bounds && bounds.y>=0 && bounds.y+bounds.height<780)
   }
-  const dates=main.getByRole('form',{name:'Task progress dates'})
-  await dates.getByRole('combobox').click()
-  await page.getByRole('option',{name:'Last 7 days',exact:true}).click()
-  await dates.getByRole('button',{name:'Apply'}).click()
+  const dates=main.getByRole('button',{name:/^Task progress dates: /})
+  await dates.click()
+  await page.getByRole('menuitemradio',{name:'Last 7 days',exact:true}).click()
   await page.waitForURL(url=>url.searchParams.get('range-mission-review')==='last7')
   await main.getByRole('region',{name:'Due next'}).waitFor()
   assert.equal(await main.getByRole('region',{name:'Current timers'}).count(),0)
   await main.getByRole('heading',{name:'Average rating'}).waitFor()
-  await dates.getByRole('button',{name:'Reset'}).click()
+  await dates.click()
+  await page.getByRole('menuitemradio',{name:'This month',exact:true}).click()
   await page.waitForURL(url=>!url.searchParams.has('range-mission-review'))
   await board.click()
   await page.waitForURL(base+'/operations/tasks?layout=board')
@@ -374,7 +411,7 @@ test('project-only operations hides task and timer controls',async t=>{
   const main=page.locator('#workspace-main')
   await main.getByRole('link',{name:/Projects/}).waitFor()
   assert.equal(await main.getByRole('link',{name:/Task board|Time tracker|Fortnight review/}).count(),0)
-  assert.equal(await main.getByRole('form',{name:'Task progress dates'}).count(),0)
+  assert.equal(await main.getByRole('button',{name:/^Task progress dates/}).count(),0)
 })
 
 test('task filters and the board status picker work from the keyboard',async t=>{
@@ -864,21 +901,24 @@ test('overdue work and reviews are current, and only signals follow the dates',a
   assert.equal(await page.getByRole('link',{name:'1 waiting for review'}).getAttribute('href'),tasks+'?layout=board')
   const open=page.locator('#dashboard-team-totals').getByRole('link',{name:/^Open tasks/})
   assert.equal(await open.getAttribute('href'),tasks)
-  assert.match(await open.innerText(),/3[\s\S]*1 in review · 2 overdue/)
+  assert.match(await open.innerText(),/3[\s\S]*From any month/)
   const own=await signIn(t,email)
   await own.locator('#dashboard-personal-totals').waitFor()
-  assert.equal(await own.locator('#dashboard-personal-totals').getByRole('button',{name:'Apply'}).count(),0)
-  assert.equal(await own.locator('#dashboard-listening-activity').getByRole('button',{name:'Apply'}).count(),1)
+  // Only one section here has dates, so the menu of the page is enough.
+  assert.equal(await own.getByRole('button',{name:/^Dates: This month/}).count(),1)
+  assert.equal(await own.locator('[data-dashboard-section]').getByRole('button',{name:/dates$/}).count(),0)
 })
 
 test('full management overview visits every section and revisits selections',async t=>{
   const page=await signIn(t,platformEmail)
-  await checkOverviewSections(page,['member-progress','team-totals','team-performance','task-analytics','management-advisor','client-accounts','assigned-projects','listening-analytics'])
+  await checkOverviewSections(page,['member-progress','team-totals','team-performance','task-analytics','client-accounts','assigned-projects','listening-analytics'])
 })
 
 test('advisor settings save per workspace and reopen from the keyboard',async t=>{
   const page=await signIn(t,platformEmail)
-  const toggle=page.getByRole('button',{name:'Advisor settings'})
+  const ask=page.getByRole('button',{name:'Ask advisor'})
+  const toggle=page.getByRole('dialog',{name:'Management advisor'}).getByRole('button',{name:'Advisor settings'})
+  await ask.press('Enter')
   await toggle.press('Enter')
   const prompt=page.getByLabel('System prompt')
   const criteria=page.getByLabel('Decision criteria')
@@ -887,6 +927,7 @@ test('advisor settings save per workspace and reopen from the keyboard',async t=
   await page.getByRole('button',{name:'Save instructions'}).click()
   await page.getByText('Instructions saved for this workspace.').waitFor()
   await page.reload()
+  await ask.press('Enter')
   await toggle.press('Enter')
   await prompt.waitFor()
   assert.equal(await prompt.inputValue(),'Prefer one clear action per risk.')

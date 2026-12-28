@@ -38,12 +38,12 @@ export async function commandCenterAnalytics(ctx:Awaited<ReturnType<typeof requi
     : period ? await ctx.db.rpc('command_center_period_analytics',{wid,period_unit:period.unit,anchor_day:period.date})
       : await ctx.db.rpc('command_center_analytics',{wid})
   if (result.error) {
-    console.warn('Command center analytics lookup failed', result.error.code || result.status)
-    return null
+    console.warn('Overview numbers failed to load', result.error.code || result.status)
+    return {data:null,error:result.error}
   }
   const analytics = schema.safeParse(result.data)
-  if (!analytics.success) console.warn('Unexpected Command center analytics response', analytics.error.issues.map(issue=>issue.path.join('.')))
-  return analytics.data ?? null
+  if (!analytics.success) console.warn('Unexpected answer for the Overview numbers', analytics.error.issues.map(issue=>issue.path.join('.')))
+  return {data:analytics.data ?? null,error:null}
 }
 
 
@@ -55,9 +55,9 @@ export async function personalListeningActivity(ctx:Awaited<ReturnType<typeof re
     if (days.to_day===period.today && Date.parse(days.to_day)-Date.parse(days.from_day)===6*86_400_000) {
       const previous=await ctx.db.rpc('overview',{wid:ctx.workspace.id}).abortSignal(AbortSignal.timeout(8000))
       const legacy=z.object({series,last_sync:z.string().nullable()}).safeParse(previous.data).data
-      return legacy ? {series:legacy.series,breakdown:[],lastSync:legacy.last_sync} : null
+      return {data:legacy ? {series:legacy.series,breakdown:[],lastSync:legacy.last_sync} : null,error:previous.error}
     }
   }
-  if (result.error) return null
-  return z.object({series,breakdown,lastSync:z.string().nullable()}).safeParse(result.data).data ?? null
+  if (result.error) return {data:null,error:result.error}
+  return {data:z.object({series,breakdown,lastSync:z.string().nullable()}).safeParse(result.data).data ?? null,error:null}
 }

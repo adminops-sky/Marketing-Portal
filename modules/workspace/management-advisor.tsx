@@ -2,23 +2,24 @@
 
 import dynamic from 'next/dynamic'
 import { useActionState, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal, Sparkles } from 'lucide-react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { connectionLost } from '@/lib/connection-lost'
 import type { AdvisorSettings } from './management-advice'
+import { DetailSheet } from './detail-sheet'
 import { editAdvisorSettings, generateManagementAdvice } from './management-advice-action'
 import styles from './command-center.module.css'
 
 const AdvisorResults = dynamic(() => import('./advisor-results'), {
-  loading: () => <p className="p-4 text-sm" role="status">Loading decisions…</p>,
+  loading: () => <p className="text-sm" role="status">Loading decisions…</p>,
 })
 
-type Props = { workspace:string; query:Record<string,string>; canConfigure:boolean }
+type Props = { workspace:string; query:Record<string,string>; period:string; canConfigure:boolean }
 
-export function ManagementAdvisor({workspace,query,canConfigure}:Props) {
+export function ManagementAdvisor({workspace,query,period,canConfigure}:Props) {
   const [settings,setSettings] = useState<AdvisorSettings>()
   const [revision,setRevision] = useState(0)
   const [open,setOpen] = useState(false)
@@ -34,33 +35,29 @@ export function ManagementAdvisor({workspace,query,canConfigure}:Props) {
     result:await generateManagementAdvice(workspace,query).catch(error=>({error:connectionLost(error)})), revision,
   }),null)
   const result = advice?.revision===revision ? advice.result : null
-  return <section className="panel" aria-label="AI management advisor">
-    <header className={'panel-header ' + styles.advisorHeader}>
-      <div>
-        <p>Review up to three actions based on the selected period and your team access.</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {canConfigure && <form action={update}>
-          <Button variant="outline" size="lg" name="intent" value="load" disabled={saving || pending}
-            aria-expanded={open} aria-controls="advisor-settings" type={settings?'button':'submit'}
-            onClick={settings ? ()=>setOpen(!open) : undefined}>
-            <SlidersHorizontal aria-hidden="true"/>{saving && !settings ? 'Loading…' : 'Advisor settings'}
-          </Button>
-        </form>}
-        <form action={generate}><Button type="submit" size="lg" disabled={pending || saving}>
-          {pending ? 'Reviewing…' : result && 'suggestions' in result ? 'Refresh advice' : 'Get advice'}
-        </Button></form>
-      </div>
-    </header>
+  return <DetailSheet title="Management advisor" label={<><Sparkles aria-hidden="true"/>Ask advisor</>}
+    description={'Up to three actions for '+period+', based on your team access.'}>
+    <div className={styles.advisorHeader}>
+      <form action={generate}><Button type="submit" size="lg" disabled={pending || saving}>
+        {pending ? 'Reviewing…' : result && 'suggestions' in result ? 'Refresh advice' : 'Get advice'}
+      </Button></form>
+      {canConfigure && <form action={update}>
+        <Button variant="outline" size="lg" name="intent" value="load" disabled={saving || pending}
+          aria-expanded={open} aria-controls="advisor-settings" type={settings?'button':'submit'}
+          onClick={settings ? ()=>setOpen(!open) : undefined}>
+          <SlidersHorizontal aria-hidden="true"/>{saving && !settings ? 'Loading…' : 'Advisor settings'}
+        </Button>
+      </form>}
+    </div>
     {canConfigure && <div id="advisor-settings" hidden={!open}>
       {settings && <AdvisorEditor settings={settings} update={update} disabled={pending || saving}/>}
     </div>}
-    {feedback && (open || !settings) && <p className="px-4 pb-3 text-sm" role="status">{feedback}</p>}
+    {feedback && (open || !settings) && <p className="text-sm" role="status">{feedback}</p>}
     <div aria-busy={pending}>
-      {result && 'error' in result && <p className="px-4 py-3 text-sm" role="status">{result.error}</p>}
+      {result && 'error' in result && <p className="text-sm" role="status">{result.error}</p>}
       {result && 'suggestions' in result && <AdvisorResults result={result}/>}
     </div>
-  </section>
+  </DetailSheet>
 }
 
 function AdvisorEditor({settings,update,disabled}:{
@@ -68,7 +65,7 @@ function AdvisorEditor({settings,update,disabled}:{
 }) {
   const [instructions,setInstructions] = useState(settings.instructions)
   const [criteria,setCriteria] = useState(settings.criteria)
-  return <div className="grid gap-3 px-4 pb-4">
+  return <div className="grid gap-3 border-b pb-4">
     <p className="text-sm text-muted-foreground" id="advisor-guidance">
       Workspace guidance is shared with task managers and sent to the configured AI provider. Leave out names, secrets and client data.
       The provider can only select actions supported by your evidence.

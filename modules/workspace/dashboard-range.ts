@@ -1,19 +1,18 @@
 import { activityRangeDays, activityRangeLimit, chartPeriod, type PeriodQuery } from './command-center-period.ts'
 
 export const dashboardSections = {
-  'team-totals':['Team totals','Signals use the selected dates. Open tasks, team, client and project counts are current.'],
-  'member-progress':['Member progress','Compare task activity across the team or inspect one member. Due next lists all open tasks.'],
-  'task-analytics':['Task analytics','Tasks created and stopped time entries recorded in this range.'],
-  'listening-analytics':['Social listening analytics','Signals by collection date. Assigned sources and provider sync reflect current state.'],
-  'team-performance':['Team performance','Assignments by creation date and time by work start. Overdue and in review are current. Targets use scheduled weeks.'],
-  'client-accounts':['Client accounts','Current client assignments, tasks by creation and time by work start.'],
-  'assigned-projects':['Assigned projects','Current projects and tasks created in the selected range.'],
-  'management-advisor':['Management advisor','Recorded task history and backlog at the selected cutoff.'],
+  'team-totals':['Team totals','Only signals use the dates. The other counts are current.'],
+  'member-progress':['Member progress','Task activity by day. Due next lists every open task.'],
+  'task-analytics':['Task analytics','Tasks created and time recorded in these dates.'],
+  'listening-analytics':['Social listening analytics','Signals by collection date. Sources are current.'],
+  'team-performance':['Team performance','Tasks by creation date, time by work start. Overdue and in review are current.'],
+  'client-accounts':['Client accounts','Tasks by creation date, time by work start.'],
+  'assigned-projects':['Assigned projects','Tasks by creation date.'],
   'personal-totals':['Your dashboard totals','All totals are current.'],
   'listening-activity':['Listening activity','Signals by collection date.'],
   'work-queue':['Work queue','All open tasks, earliest due first.'],
-  'task-review':['Task progress','Tasks by creation date, grouped by current status and recorded ratings.'],
-  'mission-review':['Task progress','Tasks by creation date, grouped by current status and recorded ratings. Due next lists all open tasks.'],
+  'task-review':['Task progress','Tasks by creation date, with their status and ratings now.'],
+  'mission-review':['Task progress','Tasks by creation date, with their status and ratings now. Due next lists every open task.'],
 } as const
 /** These show how things stand now, so they have no dates to choose. */
 export const currentSections:readonly string[]=['personal-totals','work-queue']
@@ -21,7 +20,7 @@ export const currentSections:readonly string[]=['personal-totals','work-queue']
 export type DashboardSection = keyof typeof dashboardSections
 export const dashboardGroups:Record<DashboardSection,string>={
   'team-totals':'Team', 'member-progress':'Team', 'team-performance':'Team',
-  'task-analytics':'Workload', 'management-advisor':'Workload',
+  'task-analytics':'Workload',
   'client-accounts':'Clients and projects', 'assigned-projects':'Clients and projects',
   'listening-analytics':'Listening',
   'personal-totals':'My work', 'work-queue':'My work', 'task-review':'My work',
@@ -30,7 +29,7 @@ export const dashboardGroups:Record<DashboardSection,string>={
 
 export type DashboardPeriod = ReturnType<typeof chartPeriod>
 export const dashboardPresets = {
-  default:'Default range',today:'Today',yesterday:'Yesterday',week:'This week',month:'This month',last7:'Last 7 days',
+  today:'Today',yesterday:'Yesterday',week:'This week',month:'This month',last7:'Last 7 days',
   last30:'Last 30 days',previousMonth:'Previous month',custom:'Custom range',
 } as const
 
@@ -50,16 +49,19 @@ export function setSectionRange(params:URLSearchParams,section:DashboardSection,
   if (section==='task-analytics') params.delete('taskPage')
 }
 
+/** One period for the whole page. Sections that had their own dates follow it again. */
+export function setPageRange(params:URLSearchParams,next:string) {
+  for (const key of [...params.keys()]) if (key.startsWith('range-') || ['range','period','date','from','to','taskPage'].includes(key)) params.delete(key)
+  if (next!=='month') params.set('range',next)
+}
+
 function offset(day:string,days:number) {
   return new Date(Date.parse(day)+days*86_400_000).toISOString().slice(0,10)
 }
 
-export function sectionPeriod(section:DashboardSection,selection:string,query:PeriodQuery):DashboardPeriod|null {
-  const limit=sectionLimit(section)
-  const legacy=chartPeriod(query,limit)
-  const {today}=legacy
+function namedPeriod(selection:string,limit:number):DashboardPeriod|null {
+  const {today}=chartPeriod({})
   const range=(from:string,to:string)=>chartPeriod({period:'range',from,to},limit)
-  if (selection==='default') return section==='listening-activity' ? range(offset(today,-6),today) : legacy
   if (selection==='today') return chartPeriod({period:'day',date:today})
   if (selection==='yesterday') return chartPeriod({period:'day',date:offset(today,-1)})
   if (selection==='month') return chartPeriod({period:'month',date:today})
@@ -72,6 +74,26 @@ export function sectionPeriod(section:DashboardSection,selection:string,query:Pe
   if (from>to || to>today || activityRangeDays(from,to)>limit) return null
   const parsed=range(from,to)
   return parsed.unit==='range' && parsed.date===from && parsed.end===to ? parsed : null
+}
+
+/** The dates of the page. Older addresses name them with period, date, from and to. */
+export function pagePeriod(query:PeriodQuery,limit:number):{period:DashboardPeriod;selection:string} {
+  const asked=typeof query.range==='string' ? query.range : ''
+  const named=namedPeriod(asked,limit)
+  if (named) return {period:named,selection:asked}
+  const period=chartPeriod(query,limit)
+  return {period,selection:usualSelection(period)}
+}
+
+/** The choice in the menu that stands for dates nobody picked there. Another month or a whole year has none. */
+export function usualSelection(period:DashboardPeriod) {
+  if (period.unit==='range') return 'custom:'+period.date+':'+period.end
+  return period.unit==='month' && period.date.slice(0,7)===period.today.slice(0,7) ? 'month' : ''
+}
+
+export function sectionPeriod(section:DashboardSection,selection:string,query:PeriodQuery):DashboardPeriod|null {
+  const limit=sectionLimit(section)
+  return selection==='default' ? pagePeriod(query,limit).period : namedPeriod(selection,limit)
 }
 
 export function taskAnalyticsSearch(value:unknown) {
@@ -87,6 +109,6 @@ export function initialSectionPeriod(section:DashboardSection,query:PeriodQuery)
 
 export function dashboardQuery(query:PeriodQuery) {
   return new URLSearchParams(Object.entries(query).flatMap(([key,value])=>
-    typeof value==='string' && (['period','date','from','to'].includes(key) ||
+    typeof value==='string' && (['range','period','date','from','to'].includes(key) ||
       (key.startsWith('range-') && Object.hasOwn(dashboardSections,key.slice(6)))) ? [[key,value]] : []))
 }

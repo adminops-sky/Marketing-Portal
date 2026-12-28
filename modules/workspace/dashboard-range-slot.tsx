@@ -1,47 +1,34 @@
 'use client'
 
-import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, useTransition, type ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import styles from './command-center.module.css'
 import { Button } from '@/components/ui/button'
-import { FormSelect } from '@/components/ui/filter-select'
-import { DatePickerField } from '@/components/ui/date-picker'
+import { chartPeriodParams } from './command-center-period'
 import { changeDashboardRange } from './dashboard-section-action'
-import { currentSections, dashboardPresets, dashboardSections, sectionLimit, setSectionRange, type DashboardPeriod, type DashboardSection } from './dashboard-range'
-import { activityRangeDays, reportingDays } from './command-center-period'
+import { dashboardSections, sectionLimit, setSectionRange, usualSelection, type DashboardPeriod, type DashboardSection } from './dashboard-range'
+import { DateMenu, presetName } from './date-menu'
+import { ManagementAdvisor } from './management-advisor'
 
-const presetOptions=Object.entries(dashboardPresets).map(([value,label])=>({value,label}))
+/** `follow`: the section shows the dates of the page and can differ. `own`: it is the only one on the page with dates. */
+export type SectionDates = 'follow'|'own'
 
-export function DashboardRangeSlot({workspace,viewer,section,selection,period,children}: {
-  workspace:string;viewer:string;section:DashboardSection;selection:string;period:DashboardPeriod;children:ReactNode
+export function DashboardRangeSlot({workspace,viewer,section,selection,period,dates,advisor,children}: {
+  workspace:string;viewer:string;section:DashboardSection;selection:string;period:DashboardPeriod;dates?:SectionDates
+  advisor?:{canConfigure:boolean};children:ReactNode
 }) {
   const heading=useId()
-  const hint=useId()
   const [title,basis]=dashboardSections[section]
-  const dated=!currentSections.includes(section)
   const [override,setApplied]=useState<{initial:ReactNode;selection:string;period:DashboardPeriod;content:ReactNode}>()
   const applied=override && override.initial===children ? override : {selection,period,content:children}
-  const [preset,setPreset]=useState(selection.startsWith('custom:') ? 'custom' : selection)
-  const [from,setFrom]=useState(()=>reportingDays(period).from_day)
-  const [to,setTo]=useState(()=>reportingDays(period).to_day)
   const [error,setError]=useState('')
   const generation=useRef(0)
   const [pending,start]=useTransition()
-  const invalid=preset==='custom' && (!from || !to || from>to || to>applied.period.today ||
-    activityRangeDays(from,to)>sectionLimit(section))
+  const differs=dates==='follow' && applied.selection!=='default'
 
-  function selectPreset(next:string) {
-    if (next==='custom' && preset!=='custom') {
-      const days=reportingDays(applied.period)
-      setFrom(days.from_day)
-      setTo(days.to_day)
-    }
-    setError('')
-    setPreset(next)
-  }
-
-  function change(next:string) {
-    // Sections can render their own failure, so Apply must retry even for the same range.
+  function change(picked:string) {
+    // The last choice wins when an earlier one is still on its way.
+    const next=dates==='own' && picked==='month' ? 'default' : picked
     const request=++generation.current
     setError('')
     start(async()=>{
@@ -62,46 +49,27 @@ export function DashboardRangeSlot({workspace,viewer,section,selection,period,ch
     })
   }
 
-  function submit(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!invalid && !pending) change(preset==='custom' ? 'custom:'+from+':'+to : preset)
-  }
-
-  const active=applied.selection!=='default'
-  const changed=(preset==='custom' ? 'custom:'+from+':'+to : preset)!==applied.selection
-  const titleRow=<h2 aria-labelledby={heading} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-    <span id={heading} className="text-base font-semibold">{title}</span>
-    {dated && <span className={styles.rangeDates} aria-live="polite">
-      <CalendarDays size={15} aria-hidden="true"/>
-      {applied.period.label} · Cairo
-    </span>}
-  </h2>
+  const params=chartPeriodParams(applied.period)
   return <section id={'dashboard-'+section} tabIndex={-1} aria-labelledby={heading}
     className={styles.rangeSection} data-dashboard-section={section}>
     <header className={styles.rangeBar}>
       <div className={styles.rangeSummary}>
-        {titleRow}
-        <p id={hint} className="text-xs text-muted-foreground">{basis}</p>
+        <h2 id={heading} className="text-base font-semibold">{title}</h2>
+        <p className="text-xs text-muted-foreground">{basis}</p>
       </div>
-      {dated && <form onSubmit={submit} aria-label={title+' dates'} className={styles.rangeForm}>
-        <FormSelect label={title+' preset'} hideLabel aria-describedby={hint} value={preset} disabled={pending}
-          options={presetOptions} onValueChange={selectPreset}/>
-        {preset==='custom' && <div className={styles.rangeFields}>
-          <DatePickerField label="From" required disabled={pending} value={from} max={applied.period.today}
-            aria-invalid={invalid} onValueChange={setFrom}/>
-          <DatePickerField label="Through" required disabled={pending} value={to} min={from} max={applied.period.today}
-            aria-invalid={invalid} onValueChange={setTo}/>
-        </div>}
-        <div className="flex items-center gap-1">
-          <Button type="submit" variant={changed ? 'default' : 'outline'} className="min-h-9" disabled={invalid || pending}>Apply</Button>
-          {active && <Button type="button" variant="ghost" className="min-h-9" disabled={pending}
-            onClick={()=>{setPreset('default');change('default')}}>Reset</Button>}
-        </div>
-      </form>}
-      {invalid && <p role="status" className={styles.rangeMessage}>{!from || !to?'Choose both dates.':from>to?
-        'The end date must be on or after the start date.':to>applied.period.today?'Choose today or an earlier date.':'Choose up to '+sectionLimit(section)+' days.'}</p>}
-      {error && <p role="alert" className={styles.rangeMessage}>{error}</p>}
-      {pending && <p role="status" className={styles.rangeMessage}>Updating {title.toLowerCase()}…</p>}
+      <div className={styles.rangeActions}>
+        <span className={styles.rangeDates} aria-live="polite">{differs && <>
+          <CalendarDays size={15} aria-hidden="true"/>{presetName(applied.selection,applied.period)}
+        </>}</span>
+        {differs && <Button type="button" variant="ghost" size="lg" aria-label={'Reset '+title.toLowerCase()+' to the dates of the page'}
+          onClick={()=>change('default')}>Reset</Button>}
+        {advisor && <ManagementAdvisor key={params.toString()} workspace={workspace} canConfigure={advisor.canConfigure}
+          period={applied.period.label} query={Object.fromEntries(params)}/>}
+        {dates && <DateMenu label={title+' dates'} follows={dates==='follow'} limit={sectionLimit(section)} pending={pending} period={applied.period}
+          selection={dates==='own' && applied.selection==='default' ? usualSelection(applied.period) : applied.selection} onChange={change}/>}
+      </div>
+      {error && <p role="alert" className="action-error">{error}</p>}
+      <p role="status" className="sr-only">{pending && 'Updating '+title.toLowerCase()+'…'}</p>
     </header>
     <div aria-busy={pending}>{applied.content}</div>
   </section>

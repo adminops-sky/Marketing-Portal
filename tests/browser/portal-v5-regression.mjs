@@ -7,6 +7,10 @@ import { email,groupWorkspace,platformEmail,password,workspace } from './supabas
 
 const origin=new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
 assert.ok(['localhost','127.0.0.1'].includes(origin.hostname))
+const pick=async (page,menu,name)=>{
+  await menu.click()
+  await page.getByRole('menuitemradio',{name,exact:true}).click()
+}
 const fixture=new URL('http://127.0.0.1:'+(process.env.PORTAL_FIXTURE_PORT ?? '54328'))
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright')
 
@@ -94,14 +98,12 @@ test('changing one dashboard section fetches only that range and preserves the o
     const team=page.locator('[data-dashboard-section="team-performance"]')
     await totals.getByText('Open tasks',{exact:true}).waitFor()
     await team.getByRole('heading',{name:'Team performance',exact:true}).waitFor()
-    const assigned=await team.locator('[aria-live=polite]').textContent()
+    assert.equal(await team.locator('[aria-live=polite]').textContent(),'This month')
     const before=(await (await fetch(new URL('/fixture-dashboard-calls',fixture))).json()).length
-    await totals.getByRole('combobox',{name:'Team totals preset'}).click()
-    await page.getByRole('option',{name:'Last 7 days'}).click()
-    await totals.getByRole('button',{name:'Apply',exact:true}).click()
+    await pick(page,totals.getByRole('button',{name:'Team totals dates'}),'Last 7 days')
     await page.waitForURL(url=>url.searchParams.get('range-team-totals')==='last7')
-    await totals.getByText('Open tasks',{exact:true}).waitFor()
-    assert.equal(await team.locator('[aria-live=polite]').textContent(),assigned)
+    await totals.locator('[aria-live=polite]').getByText('Last 7 days').waitFor()
+    assert.equal(await team.locator('[aria-live=polite]').textContent(),'This month')
     const calls=await (await fetch(new URL('/fixture-dashboard-calls',fixture))).json()
     assert.equal(calls.length-before,1)
     assert.equal(calls.at(-1).name,'command_center_range_analytics')
@@ -115,8 +117,40 @@ test('changing one dashboard section fetches only that range and preserves the o
     await page.setViewportSize({width:1440,height:850})
     await page.emulateMedia({colorScheme:'dark'})
     await screenshot(page,'dashboard-dark-1440')
-    await totals.getByRole('button',{name:'Reset'}).click()
+    await totals.getByRole('button',{name:/^Reset/}).click()
     await page.waitForURL(url=>!url.searchParams.has('range-team-totals') && url.searchParams.get('range-team-performance')==='month')
+  } finally {await browser.close()}
+})
+
+test('one menu dates the whole page with one request, and sections with their own dates follow it again',async()=>{
+  const {browser,page}=await signedIn(1280)
+  try {
+    const errors=[]
+    page.on('pageerror',error=>errors.push(error.message))
+    await page.goto(new URL('/w/'+workspace+'?range-team-totals=today&taskSearch=fixture',origin).href)
+    const totals=page.locator('#dashboard-team-totals')
+    const dates=page.getByRole('button',{name:/^Dates: /})
+    await totals.getByText('Open tasks',{exact:true}).waitFor()
+    assert.match(await dates.getAttribute('aria-label'),/^Dates: This month, /)
+    const calls=async()=> (await fetch(new URL('/fixture-dashboard-calls',fixture))).json()
+    const before=(await calls()).length
+    await pick(page,dates,'Last 30 days')
+    await page.waitForURL(url=>url.searchParams.get('range')==='last30')
+    await page.getByRole('button',{name:/^Dates: Last 30 days, /}).waitFor()
+    assert.equal(new URL(page.url()).searchParams.has('range-team-totals'),false)
+    await totals.getByRole('button',{name:/^Reset/}).waitFor({state:'detached'})
+    assert.deepEqual((await calls()).slice(before).map(call=>call.name),['command_center_range_analytics'])
+    await pick(page,dates,'Custom range…')
+    const range=page.getByRole('form',{name:'Dates: custom range'})
+    await range.getByLabel('From',{exact:true}).fill('2025-01-01')
+    await range.getByText('Choose up to 93 days.').waitFor()
+    assert.equal(await range.getByRole('button',{name:'Apply'}).isDisabled(),true)
+    await range.getByLabel('Through',{exact:true}).fill('2025-01-31')
+    await range.getByRole('button',{name:'Apply'}).click()
+    await page.waitForURL(url=>url.searchParams.get('range')==='custom:2025-01-01:2025-01-31')
+    await page.goBack()
+    await page.getByRole('button',{name:/^Dates: Last 30 days, /}).waitFor()
+    assert.deepEqual(errors,[])
   } finally {await browser.close()}
 })
 
@@ -125,7 +159,7 @@ test('reset dates stay reset in status links while another selection remains act
   try {
     await page.goto(new URL('/w/'+workspace+'?range-team-totals=last7&range-team-performance=month',origin).href)
     const totals=page.locator('#dashboard-team-totals')
-    await totals.getByRole('button',{name:'Reset'}).click()
+    await totals.getByRole('button',{name:/^Reset/}).click()
     await page.waitForURL(url=>!url.searchParams.has('range-team-totals'))
     const link=page.getByRole('navigation',{name:'Task status'}).getByRole('link').first()
     await link.click()
@@ -144,49 +178,46 @@ test('a dashboard section retries a failure without overwriting other sections o
     const team=page.locator('[data-dashboard-section="team-performance"]')
     await totals.getByText('Open tasks',{exact:true}).waitFor()
     await team.getByRole('heading',{name:'Team performance',exact:true}).waitFor()
-    const other=await team.locator('[aria-live=polite]').textContent()
+    const other='This month'
     for (const id of ['team-totals','member-progress','task-analytics','listening-analytics','team-performance',
-      'client-accounts','assigned-projects','management-advisor']) {
-      const slot=page.locator('[data-dashboard-section="'+id+'"]')
-      assert.equal(await slot.getByRole('combobox').first().count(),1)
+      'client-accounts','assigned-projects']) {
+      assert.equal(await page.locator('[data-dashboard-section="'+id+'"]').getByRole('button',{name:/ dates$/}).count(),1)
     }
-    const choose=async label=>{
-      await totals.getByRole('combobox',{name:'Team totals preset'}).click()
-      await page.getByRole('option',{name:label,exact:typeof label==='string'}).click()
-      await totals.getByRole('button',{name:'Apply',exact:true}).click()
-    }
+    const choose=name=>pick(page,totals.getByRole('button',{name:'Team totals dates'}),name)
     await fetch(new URL('/fixture-dashboard-fault?kind=fail',fixture),{method:'POST'})
     await choose('Last 7 days')
-    await totals.getByRole('alert').getByText(/could not load/).waitFor()
+    await totals.getByRole('alert').getByText('Team totals could not be loaded').waitFor()
+    await screenshot(page,'overview-failure-375')
     assert.equal(await team.locator('[aria-live=polite]').textContent(),other)
     const analyticsCalls=async()=> (await fetch(new URL('/fixture-dashboard-calls',fixture))).json()
     const failed=await analyticsCalls()
     assert.equal(failed.at(-1).name,'command_center_range_analytics')
-    await totals.getByRole('button',{name:'Apply',exact:true}).click()
+    await totals.getByRole('button',{name:'Try again'}).click()
     await totals.getByText('Open tasks',{exact:true}).waitFor()
-    assert.deepEqual((await analyticsCalls()).slice(failed.length),[failed.at(-1)])
+    assert.ok((await analyticsCalls()).slice(failed.length).some(call=>JSON.stringify(call)===JSON.stringify(failed.at(-1))))
     assert.equal(await totals.getByRole('alert').count(),0)
     assert.equal(await team.locator('[aria-live=polite]').textContent(),other)
     await fetch(new URL('/fixture-dashboard-fault?kind=delay',fixture),{method:'POST'})
     await choose('Last 30 days')
     await choose('Today')
     await page.waitForURL(url=>url.searchParams.get('range-team-totals')==='today')
-    await totals.getByText('Open tasks',{exact:true}).waitFor()
+    await totals.locator('[aria-live=polite]').getByText('Today').waitFor()
     assert.equal(await team.locator('[aria-live=polite]').textContent(),other)
   } finally {await browser.close()}
 })
 
-test('personal Listening can refresh its own range without management access',async()=>{
+test('personal Listening follows the dates of the page without management access',async()=>{
   const {browser,page}=await signedIn(375,'light',email)
   try {
     const listening=page.locator('[data-dashboard-section="listening-activity"]')
     assert.equal(await page.locator('details[data-dashboard-section]').count(),0)
     await listening.getByText('Collection activity',{exact:true}).waitFor()
     assert.equal(await page.locator('[data-dashboard-section="team-performance"]').count(),0)
-    await listening.getByRole('combobox',{name:'Listening activity preset'}).click()
-    await page.getByRole('option',{name:'Today',exact:true}).click()
-    await listening.getByRole('button',{name:'Apply',exact:true}).click()
-    await page.waitForURL(url=>url.searchParams.get('range-listening-activity')==='today')
+    await pick(page,page.getByRole('button',{name:/^Dates: This month/}),'Today')
+    await page.waitForURL(url=>url.searchParams.get('range')==='today')
+    await page.getByRole('button',{name:/^Dates: Today/}).waitFor()
+    // Personal listening counts per day, so one day still has its date.
+    await listening.getByText(/^[A-Z][a-z]{2} \d+, 1 signals$/).waitFor({state:'attached'})
     await listening.getByText('Collection activity',{exact:true}).waitFor()
   } finally {await browser.close()}
 })

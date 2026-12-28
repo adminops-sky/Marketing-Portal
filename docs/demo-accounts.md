@@ -2,7 +2,7 @@
 
 [Create a private fixture cluster](seed-data.md) first. The generated team and platform addresses end in `@portal.example.test`. A profile’s random test password lives only in its private environment file. Source that file locally, never paste it into a ticket, shared log or application environment file. The local gateway checks the password in memory. These accounts are fixtures, with no hosted sign-in or password recovery.
 
-The hosted **Demo workspace** page creates a separate Northstar sample with projects, tasks and time entries. The four fictional teams and example provider charts below appear only in the local preview. To see them, use the owner account and open Command center, Brand Portfolio and Google reports in Demo · Strada Properties. An empty Market Intelligence section is expected.
+The hosted **Demo workspace** page creates a separate Northstar sample with projects, tasks and time entries. The four fictional teams and example provider charts below appear only in the local preview. To see them, use the owner account and open Overview, Brand Portfolio and Google reports in Demo · Strada Properties. An empty Market Intelligence section is expected.
 
 ## Optional local operator
 

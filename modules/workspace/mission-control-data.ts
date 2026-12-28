@@ -27,5 +27,5 @@ export async function loadMissionControl(ctx:Awaited<ReturnType<typeof requireWo
     wid:ctx.workspace.id,only_mine:mine,show_tasks:showTasks,show_time:showTime,
   }).abortSignal(AbortSignal.timeout(8000))
   if (error) console.warn('Mission Control summary could not load',error.code)
-  return {mine,data:error?undefined:schema.safeParse(data).data}
+  return {mine,error,data:error?undefined:schema.safeParse(data).data}
 }

@@ -28,7 +28,7 @@ Use a clean, disposable copy with no environment files or provider credentials. 
 
 **Market Intelligence** monitors eligible public Facebook groups and competitor Facebook, Instagram and TikTok sources. Review posts, comments, sentiment, topic clusters and crisis alerts. **Create task from signal** opens the Operations task form with a link back to the source evidence.
 
-**Command center** gives managers separate task and social listening charts for their own assignments and those of their direct and indirect reports. Use the day, month, or year filter to review activity in Cairo time. Search the roster by name to open a member profile and review assignments, ratings, and logged hours. The AI management advisor uses the workspace’s configured provider and offers metric-based guidance when a provider is unavailable.
+**Overview** gives managers separate task and social listening charts for their own assignments and those of their direct and indirect reports. One date menu in the heading sets the period of the whole page in Cairo time, and each section can show other dates. Search the roster by name to open a member profile and review assignments, ratings, and logged hours. The AI management advisor uses the workspace’s configured provider and offers metric-based guidance when a provider is unavailable.
 
 **Mission Control** shows each report's current tasks, status, due dates, and recorded stage changes. The interactive **Member progress** chart compares tasks created and completed by member for the selected period. Start separate timers for different tasks in **Time tracker**, then pause or save each one independently. Owners and admins can import campaigns from a Meta ad account with `ads_read` access.
 

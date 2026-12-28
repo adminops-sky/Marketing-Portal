@@ -12,6 +12,9 @@ export const DropdownMenuGroup = Menu.Group
 export const DropdownMenuLabel = Menu.GroupLabel
 export const DropdownMenuCheckboxItem = Menu.CheckboxItem
 export const DropdownMenuCheckboxItemIndicator = Menu.CheckboxItemIndicator
+export const DropdownMenuRadioGroup = Menu.RadioGroup
+export const DropdownMenuRadioItem = Menu.RadioItem
+export const DropdownMenuRadioItemIndicator = Menu.RadioItemIndicator
 
 export function DropdownMenuContent({ children, className, side = 'bottom', align = 'end', positionMethod, ...props }:
   Menu.Popup.Props & Pick<Menu.Positioner.Props, 'side' | 'align' | 'positionMethod'>) {

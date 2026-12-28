@@ -3,7 +3,6 @@ import 'server-only'
 import type { ReactNode } from 'react'
 import dashboard from './command-center.module.css'
 import { ChevronDown } from 'lucide-react'
-import { Empty } from '@/components/fields'
 import { StarRating } from '@/components/star-rating'
 import type { MissionControlData } from './mission-control-data'
 import { TaskRatingChart } from './task-rating-chart'
@@ -47,7 +46,7 @@ export function TaskDistribution({totals}:{totals:Pick<NonNullable<MissionContro
 
 export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
   mine:boolean
-  totals:MissionControlData['review']
+  totals:NonNullable<MissionControlData['review']>
   trend:MissionControlData['trend']
   period:string
   upcoming:ReactNode
@@ -57,45 +56,42 @@ export function TaskReviewSummary({mine,totals,trend,period,upcoming}:{
   const dates = trend.map(row=>shortDate.format(new Date(row.day+'T12:00:00Z')))
 
   return <section className={'panel '+styles.missionProgress} aria-label="Task status and ratings">
-    {!totals ? <Empty title="Task progress could not load">Refresh the page to try again.</Empty>
-      : <>
-        <div className={dashboard.activity}>
-          <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
-            <h3 id="mission-trend-title">Daily task volume</h3>
-            {busyDays>0 ? <TaskStatusTrend trend={trend} series={statuses}/>
-              : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
-            {busyDays>0 && <details className={styles.missionTrendDetails}>
-              <summary><span>Daily task counts</span><small>{busyDays} of {trend.length} days had tasks</small><ChevronDown size={14} aria-hidden="true"/></summary>
-              <FixedTable label="Daily task counts">
-                <caption className="sr-only">Tasks created by date and current status</caption>
-                <thead><tr>
-                  <th scope="col">Created</th>
-                  {statuses.map(({key,label})=><th key={key} scope="col">{label}</th>)}
-                </tr></thead>
-                <tbody>{trend.map((row,index)=>busy(row) && <tr key={row.day}>
-                  <th scope="row"><time dateTime={row.day}>{dates[index]}</time></th>
-                  {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
-                </tr>)}</tbody>
-              </FixedTable>
-            </details>}
-          </section>
-          <div className={styles.summary}>
-            <p className={styles.missionNote}>{mine ? 'Your assignments' : 'Visible tasks'} created in {period}</p>
-            <TaskDistribution totals={totals}/>
-          </div>
+    <div className={dashboard.activity}>
+      <section className={styles.missionTrend} aria-labelledby="mission-trend-title">
+        <h3 id="mission-trend-title">Daily task volume</h3>
+        {busyDays>0 ? <TaskStatusTrend trend={trend} series={statuses}/>
+          : <p className={styles.missionNote}>{trend.length ? 'No tasks were created in this period.' : 'Daily activity could not load.'}</p>}
+        {busyDays>0 && <details className={styles.missionTrendDetails}>
+          <summary><span>Daily task counts</span><small>{busyDays} of {trend.length} days had tasks</small><ChevronDown size={14} aria-hidden="true"/></summary>
+          <FixedTable label="Daily task counts">
+            <caption className="sr-only">Tasks created by date and current status</caption>
+            <thead><tr>
+              <th scope="col">Created</th>
+              {statuses.map(({key,label})=><th key={key} scope="col">{label}</th>)}
+            </tr></thead>
+            <tbody>{trend.map((row,index)=>busy(row) && <tr key={row.day}>
+              <th scope="row"><time dateTime={row.day}>{dates[index]}</time></th>
+              {statuses.map(({key})=><td key={key}>{formatCount.format(row[key])}</td>)}
+            </tr>)}</tbody>
+          </FixedTable>
+        </details>}
+      </section>
+      <div className={styles.summary}>
+        <p className={styles.missionNote}>{mine ? 'Your assignments' : 'Visible tasks'} created in {period}</p>
+        <TaskDistribution totals={totals}/>
+      </div>
+    </div>
+    <div className={styles.missionLower}>
+      {upcoming}
+      <div className={operationsStyles.ratings}>
+        <div className={operationsStyles.ratingSummary}>
+          <h3>Average rating</h3>
+          {totals.rated>0 && <small>{formatCount.format(totals.rated)} rated {totals.rated===1 ? 'task' : 'tasks'}</small>}
+          {totals.rated ? <StarRating rating={Math.round(totals.rating_points/totals.rated*10)/10}/>
+            : <small>No ratings for these assignments.</small>}
         </div>
-        <div className={styles.missionLower}>
-          {upcoming}
-          <div className={operationsStyles.ratings}>
-            <div className={operationsStyles.ratingSummary}>
-              <h3>Average rating</h3>
-              {totals.rated>0 && <small>{formatCount.format(totals.rated)} rated {totals.rated===1 ? 'task' : 'tasks'}</small>}
-              {totals.rated ? <StarRating rating={Math.round(totals.rating_points/totals.rated*10)/10}/>
-                : <small>No ratings for these assignments.</small>}
-            </div>
-            {totals.rated>0 && <TaskRatingChart ratings={totals.ratings}/>}
-          </div>
-        </div>
-      </>}
+        {totals.rated>0 && <TaskRatingChart ratings={totals.ratings}/>}
+      </div>
+    </div>
   </section>
 }

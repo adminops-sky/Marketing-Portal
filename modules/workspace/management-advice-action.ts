@@ -58,7 +58,7 @@ export async function generateManagementAdvice(wid: string, query: PeriodQuery):
   const period = chartPeriod(query)
   // All reads use the authenticated session. The KPI RPC rechecks permissions and
   // resolves current department and reporting membership before returning any facts.
-  const [analytics, evidenceResult, guidance] = await Promise.all([
+  const [{data:analytics}, evidenceResult, guidance] = await Promise.all([
     commandCenterAnalytics(ctx, period),
     ctx.db.rpc('management_advisor_period', { wid: ctx.workspace.id, ...reportingDays(period) }),
     readSettings(ctx),

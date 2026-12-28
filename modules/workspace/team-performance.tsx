@@ -73,7 +73,7 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
     </ul>}
     {quiet.length > 0 && <div className="border-t px-4 py-3 sm:px-5">
       <h3 className="text-sm font-semibold">Nothing recorded in {period}</h3>
-      <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-4" aria-label="Members with nothing recorded">
+      <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-x-4" aria-label="Members with nothing recorded">
         {quiet.map(member => <li key={member.id} className="min-w-0 py-1.5 text-sm wrap-anywhere">
           {member.profile ? <Link prefetch={false} className="name-link" href={member.profile}><Person id={member.id} name={member.name}/></Link> : <strong className="font-semibold"><Person id={member.id} name={member.name}/></strong>}
           <small className="block text-xs text-muted-foreground">{member.jobTitle || member.role}</small>

@@ -67,7 +67,7 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
       {canSeeTime && mission && <Suspense>
         <MissionTimerPanel mission={mission}/>
       </Suspense>}
-      {canSeeTasks && <DashboardRangeRegion ctx={ctx} section="mission-review" query={query}
+      {canSeeTasks && <DashboardRangeRegion ctx={ctx} section="mission-review" query={query} dates="own"
         render={selected=><PersonalSection ctx={ctx} section="mission-review" period={selected} pending={mission}/>}/>}
       {links.length>0 && <nav aria-label="Work and approvals" className="panel">
         <ul className={styles.missionLinks}>

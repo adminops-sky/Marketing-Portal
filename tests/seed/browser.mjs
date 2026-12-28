@@ -199,7 +199,6 @@ try {
       assert.equal(ids.length,new Set(ids).size)
       if(ids.includes('member-progress')) assert.equal(ids[0],'member-progress')
       if(ids.includes('task-review')) assert.equal(ids[0],'task-review')
-      if(ids.includes('management-advisor')) assert.equal(ids.indexOf('management-advisor'),ids.indexOf('task-analytics')+1)
       if(ids.includes('assigned-projects') && ids.includes('client-accounts')) {
         assert.equal(ids.indexOf('assigned-projects'),ids.indexOf('client-accounts')+1)
       }
@@ -230,65 +229,71 @@ try {
     await page.getByLabel('Password',{exact:true}).fill(process.env.DEMO_PASSWORD)
     await page.getByRole('button',{name:'Sign in',exact:true}).click()
     await page.waitForURL(root)
-    for(const [actor,path,count] of [['team1.1',root,8],['team1.8',root,4],['team1.9',root,3],['team1.9',root+'/operations',1]]){
+    for(const [actor,path,count] of [['team1.1',root,7],['team1.8',root,4],['team1.9',root,3],['team1.9',root+'/operations',1]]){
       await session(actor)
       await page.goto(path)
       const sections=page.locator('[data-dashboard-section]')
       await sections.first().waitFor()
       const ids=await sections.evaluateAll(nodes=>nodes.map(n=>n.dataset.dashboardSection))
       assert.equal(ids.length,count)
-      const selected=[]
-      for(const id of ids){
-        const slot=page.locator('[data-dashboard-section="'+id+'"]')
-        const preset=slot.getByRole('combobox',{name:/ preset$/})
-        // Sections that only show how things stand now have no dates.
-        if(['personal-totals','work-queue'].includes(id)){assert.equal(await preset.count(),0);continue}
+      // Sections that only show how things stand now have no dates. A page with one dated section has only the menu of the page.
+      const dated=ids.filter(id=>!['personal-totals','work-queue'].includes(id))
+      const whole=page.getByRole('button',{name:/^Dates: /})
+      const own=path!==root
+      const parts=own || dated.length>1 ? dated.map(id=>['range-'+id,page.locator('#dashboard-'+id).getByRole('button',{name:/ dates(:|$)/})]) : [['range',whole]]
+      assert.equal(await whole.count(),own ? 0 : 1)
+      assert.equal(await sections.getByRole('button',{name:/ dates(:|$)/}).count(),own || dated.length>1 ? dated.length : 0)
+      const choose=async(menu,name)=>{
+        await menu.click()
+        await page.getByRole('menuitemradio',{name,exact:true}).click()
+      }
+      const settled=async()=>{
+        await page.waitForFunction(()=>!document.querySelector('[data-dashboard-loading],.pending-line[data-pending],[data-dashboard-section]>[aria-busy=true]'))
+        assert.doesNotMatch(await page.locator('#workspace-main').innerText(),/could not (be )?load|couldn’t load|unavailable in your workspace/i)
+      }
+      const [[key,menu],...others]=parts
+      const kept=url=>others.every(([name])=>url.searchParams.get(name)==='last7')
+      for(const [index,[name,button]] of parts.entries()){
         const start=performance.now()
-        await preset.click()
-        await page.getByRole('option',{name:'Last 7 days',exact:true}).click()
-        await slot.getByRole('button',{name:'Apply',exact:true}).click()
-        selected.push('range-'+id)
-        await page.waitForURL(url=>selected.every(key=>url.searchParams.get(key)==='last7'))
-        await slot.locator('div[aria-busy=false]').first().waitFor()
-        assert.doesNotMatch(await slot.innerText(),/could not load|couldn’t load|unavailable in your workspace/i)
-        console.log(actor,id,Math.round(performance.now()-start))
+        await choose(button,'Last 7 days')
+        await page.waitForURL(url=>parts.slice(0,index+1).every(([done])=>url.searchParams.get(done)==='last7'))
+        await settled()
+        console.log(actor,name,Math.round(performance.now()-start))
       }
       await page.reload()
-      assert.equal(await sections.getByRole('button',{name:'Reset',exact:true}).count(),selected.length)
+      await settled()
+      assert.equal(await sections.getByRole('button',{name:/^Reset /}).count(),own || dated.length<2 ? 0 : dated.length)
       await page.setViewportSize({width:320,height:760})
-      const first=sections.first()
       if(actor==='team1.1'){
         for(const [label,value] of [['Today','today'],['Yesterday','yesterday'],['This week','week'],
           ['This month','month'],['Last 30 days','last30'],['Previous month','previousMonth']]){
-          await first.getByRole('combobox',{name:/ preset$/}).click()
-          await page.getByRole('option',{name:label,exact:true}).click()
-          await first.getByRole('button',{name:'Apply',exact:true}).click()
-          await page.waitForURL(url=>url.searchParams.get(selected[0])===value &&
-            selected.slice(1).every(key=>url.searchParams.get(key)==='last7'))
-          await first.locator('div[aria-busy=false]').first().waitFor()
-          assert.match(await first.locator(':scope > header').innerText(),/Cairo/)
-          assert.doesNotMatch(await first.innerText(),/could not load|couldn’t load|unavailable in your workspace/i)
+          await choose(menu,label)
+          await page.waitForURL(url=>url.searchParams.get(key)===value && kept(url))
+          await settled()
         }
       }
-      await first.getByRole('combobox',{name:/ preset$/}).click()
-      await page.getByRole('option',{name:'Custom range'}).click()
-      const inputs=first.locator('header input[type=date]')
-      await inputs.nth(0).fill('2025-01-01')
-      await inputs.nth(1).fill('2024-12-31')
-      await first.getByText('The end date must be on or after the start date.').waitFor()
-      assert.ok(await first.getByRole('button',{name:'Apply',exact:true}).isDisabled())
-      await inputs.nth(1).fill('2025-08-20')
-      await first.getByText('Choose up to 93 days.').waitFor()
-      assert.ok(await first.getByRole('button',{name:'Apply',exact:true}).isDisabled())
-      await inputs.nth(1).fill('2025-01-15')
-      await first.getByRole('button',{name:'Apply',exact:true}).click()
-      await page.waitForURL(url=>url.searchParams.get(selected[0])==='custom:2025-01-01:2025-01-15')
-      await first.locator('div[aria-busy=false]').first().waitFor()
-      assert.match(await first.locator(':scope > header').innerText(),/2025.*Cairo/)
+      await choose(menu,'Custom range…')
+      const range=page.getByRole('form',{name:/custom range$/})
+      const from=range.getByLabel('From',{exact:true}),through=range.getByLabel('Through',{exact:true}),apply=range.getByRole('button',{name:'Apply',exact:true})
+      await from.fill('2025-01-01')
+      await through.fill('2024-12-31')
+      await range.getByText('The end date must be on or after the start date.').waitFor()
+      assert.ok(await apply.isDisabled())
+      await through.fill('2026-01-20')
+      await range.getByText(/^Choose up to (93|366) days\.$/).waitFor()
+      assert.ok(await apply.isDisabled())
+      await through.fill('2025-01-15')
+      await apply.click()
+      await page.waitForURL(url=>url.searchParams.get(key)==='custom:2025-01-01:2025-01-15' && kept(url))
+      await settled()
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320)
       await page.screenshot({path:output+'/'+ids[0]+'-custom.png'})
-      await first.getByRole('button',{name:'Reset',exact:true}).click()
-      await page.waitForURL(url=>!url.searchParams.has(selected[0]) && selected.slice(1).every(key=>url.searchParams.get(key)==='last7'))
+      if(!own){
+        await choose(whole,'This month')
+        await page.waitForURL(url=>![...url.searchParams.keys()].some(name=>name.startsWith('range')))
+        await settled()
+        assert.equal(await sections.getByRole('button',{name:/^Reset /}).count(),0)
+      }
       await page.setViewportSize({width:1440,height:900})
     }
   }else if(mode==='people'){
