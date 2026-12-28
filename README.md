@@ -19,6 +19,8 @@ Requirements are Node 24.x, npm, and a dedicated Supabase development project or
 Use a clean, disposable copy with no environment files or provider credentials. Use Node 24.x, npm and Bash. Install dependencies with `npm ci`, then run `npx playwright install --no-shell chromium` (add `--with-deps` on Linux CI). Run `npm run test:ci` from the repository root. It runs lint, typecheck, unit tests, SQL replay, the production build and both HTTP and browser tests. The GitHub workflow uses this sequence for pull requests and manual checks.
 
 - `npm test` runs Node tests. `npm run test:sql` uses an in-memory PGlite database with synthetic Auth and Vault objects. It checks the migration chain, application contracts and SQL fixtures. See [database limitations](docs/refactor/database-evidence.md).
+- After a new migration, run `npm run test:sql -- --write`. It rewrites `tests/sql/functions.sql`, the running text of every database function, so a review shows what really changes. `npm run test:sql` fails while that file is out of date.
+- A new table in `public` starts closed for the browser. Its migration must grant what `authenticated` may do.
 - `bash tests/run-browser.sh` builds the fixture application and runs `test:contracts` and `test:browser`. Leave ports 3216 and 54328 free. The script starts two loopback servers and stops them on exit. It refuses local production environment files. Set `PORTAL_TEST_SCREENSHOTS` to an absolute directory outside the checkout to save captures.
 - [Release checks](docs/refactor/release-verification.md) distinguish fixture results from the outstanding integration checks.
 

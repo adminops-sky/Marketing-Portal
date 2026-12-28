@@ -11,10 +11,24 @@ const selection=z.array(z.object({
   id:z.union([z.uuid(),z.string().regex(/^[1-9]\d{0,15}$/)]),name:z.string().max(400),version:z.string().max(400).optional(),
 })).min(1).max(100)
 
+const once=(rows:BulkRow[])=>[...new Map(selection.parse(rows).map(row=>[row.id,row])).values()]
+
+type Refused={code:string;message:string}
+
+/** Changes one page of records in one request. The database checks each record by itself and returns the refused ones with their place.
+    Without an answer nothing is known. With an error nothing was saved. */
+export async function inOneRequest(rows:BulkRow[],change:(rows:BulkRow[])=>PromiseLike<{data:(Refused & {n:number})[]|null;error:Refused|null}>,
+  why:(refused:Refused)=>string):Promise<BulkResult> {
+  const picked=once(rows)
+  const {data,error}=await change(picked)
+  if (error || !data) return {failed:picked.map(({id})=>id),...(error?.code ? {error:why(error)} : notConfirmed)}
+  return {failed:data.map(({n})=>picked[n].id),error:data[0] && why(data[0])}
+}
+
 /** Changes one page of records at most, each with its own check, so one refusal does not stop the rest. `change` returns the
     database error, and `why` says what its code means. After the limit of changes a minute, or a lost connection, the rest is left alone. */
 export async function eachRecord(rows:BulkRow[],change:(row:BulkRow)=>Promise<{code?:string}|null|undefined>,why:Record<string,string>={}):Promise<BulkResult> {
-  const picked=[...new Map(selection.parse(rows).map(row=>[row.id,row])).values()]
+  const picked=once(rows)
   const failed:string[]=[]
   let error:string|undefined
   for (const [index,row] of picked.entries()) {

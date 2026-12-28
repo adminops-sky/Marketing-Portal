@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { performance } from 'node:perf_hooks'
@@ -17,6 +17,18 @@ for(const name of (await readdir('supabase/migrations')).filter(s=>s.endsWith('.
   catch(error){ console.error(name,error.code,error.message,error.detail); await db.close();process.exit(1) }
 }
 console.log('Migration replay passed')
+
+// Later migrations change parts of earlier functions, so this file is where their running text can be read and reviewed.
+const listing='tests/sql/functions.sql'
+const {rows:[{text}]}=await db.query(`select string_agg(pg_get_functiondef(p.oid)||';',E'\\n\\n' order by n.nspname collate "C",p.proname collate "C",
+    pg_get_function_identity_arguments(p.oid) collate "C")||E'\\n' as text
+  from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f'
+    and not exists(select from pg_depend d where d.objid=p.oid and d.deptype='e')`)
+if (process.argv.includes('--write')) await writeFile(listing,text)
+else if (await readFile(listing,'utf8').catch(()=>'')!==text) {
+  console.error('FAIL '+listing+' is not the running text. Write it again with: npm run test:sql -- --write')
+  process.exitCode=1
+}
 await checkContracts(db)
 async function fixtureSql(path) {
   const source = await readFile(path,'utf8')

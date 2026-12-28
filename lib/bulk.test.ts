@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
-import { eachRecord } from './bulk.ts'
+import { eachRecord, inOneRequest } from './bulk.ts'
 
 const row=(n:number)=>({id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,name:'Record '+n})
 
@@ -44,4 +44,24 @@ for (const [name,answer] of Object.entries({
   assert.deepEqual(result.failed,[2,3].map(n=>row(n).id))
   assert.equal(result.unconfirmed,true)
   assert.match(result.error!,/Refresh the list/)
+})
+
+test('one request for all: only the refused records stay selected, with the first reason',async()=>{
+  const sent:string[]=[]
+  const result=await inOneRequest([row(1),row(2),row(3),row(3)],async rows=>{
+    sent.push(...rows.map(({id})=>id))
+    return {data:[{n:1,code:'42501',message:'no'},{n:2,code:'PT409',message:'late'}],error:null}
+  },({code})=>'Reason '+code)
+  assert.deepEqual(sent,[1,2,3].map(n=>row(n).id))
+  assert.deepEqual(result,{failed:[row(2).id,row(3).id],error:'Reason 42501'})
+  assert.deepEqual(await inOneRequest([row(1)],async()=>({data:[],error:null}),()=>''),{failed:[],error:undefined})
+})
+
+test('one request for all: a refusal saves nothing, and a lost connection is never reported as saved',async()=>{
+  const refused=await inOneRequest([row(1),row(2)],async()=>({data:null,error:{code:'PT429',message:''}}),()=>'Wait a minute.')
+  assert.deepEqual(refused,{failed:[row(1).id,row(2).id],error:'Wait a minute.'})
+  const db=createClient('http://portal.test','key',{global:{fetch:async()=>{ throw new TypeError('fetch failed') }}})
+  const lost=await inOneRequest([row(1),row(2)],()=>db.rpc('change'),()=>'')
+  assert.equal(lost.unconfirmed,true)
+  assert.deepEqual(lost.failed,[row(1).id,row(2).id])
 })

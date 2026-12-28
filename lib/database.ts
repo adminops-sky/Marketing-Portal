@@ -95,6 +95,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_find: { Args:{wid:string;section:string;filter:import('../modules/crm/filters').Filter;page_index:number}; Returns:import('../modules/crm/journey').Desk }
       crm_saved: { Args:{wid:string;cmd:Record<string,unknown>}; Returns:undefined }
       crm_command: { Args:{wid:string;token:string;cmd:import('../modules/crm/journey').Command}; Returns:{id?:string;joined?:boolean} }
+      crm_commands: { Args:{wid:string;cmds:import('../modules/crm/journey').Command[]}; Returns:{n:number;code:string;message:string}[] }
       crm_record: { Args:{wid:string;lead:string;purpose:'read'}; Returns:import('../modules/crm/journey').Lead | null }
       pending_account_workspace_options: { Args:{requested_members:string[]}; Returns:{member_id:string;workspace_id:string;workspace_name:string}[] }
       approve_workspace_account: { Args:{wid:string;member:string}; Returns:undefined }
