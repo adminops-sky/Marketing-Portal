@@ -84,6 +84,19 @@ do $$ begin
 end $$;
 reset role;
 
+-- An account cannot move itself to another address. The dashboard writes the address directly.
+do $$ begin
+  begin
+    update auth.users set email_change='newly-invited@ownership.test' where email='member@ownership.test';
+    raise exception 'An account could ask for another address';
+  exception when insufficient_privilege then null; end;
+  update auth.users set email_change='' where email='member@ownership.test';
+  -- Supabase fills this field when an administrator soft-deletes an account.
+  update auth.users set email_change='hash',deleted_at=now() where email='uninvited@ownership.test';
+  update auth.users set email='renamed@ownership.test' where email='member@ownership.test';
+  if not exists(select 1 from auth.users where email='renamed@ownership.test') then raise exception 'An administrator could not change an address'; end if;
+end $$;
+
 set local role service_role;
 do $$ declare office uuid:='94000000-0000-4000-8000-000000000001'; person uuid:='94000000-0000-4000-8000-000000000002'; begin
   for n in 1..11 loop

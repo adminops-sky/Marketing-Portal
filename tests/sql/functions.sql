@@ -11542,6 +11542,16 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.refuse_email_change()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  raise insufficient_privilege using message='Sign-in emails cannot be changed';
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION private.reject_demo_connections()
  RETURNS trigger
  LANGUAGE plpgsql

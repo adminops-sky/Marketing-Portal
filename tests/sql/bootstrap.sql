@@ -15,7 +15,7 @@ create function vault.update_secret(id uuid, secret text, name text, description
 language sql as 'update vault.secrets set secret=$2 where id=$1';
 create table auth.users(
   id uuid primary key default gen_random_uuid(), email text unique, raw_user_meta_data jsonb default '{}',
-  raw_app_meta_data jsonb default '{}', email_confirmed_at timestamptz, encrypted_password text, invited_at timestamptz,
+  raw_app_meta_data jsonb default '{}', email_confirmed_at timestamptz, encrypted_password text, invited_at timestamptz, email_change text,
   created_at timestamptz default now(), updated_at timestamptz default now(), last_sign_in_at timestamptz,
   banned_until timestamptz, deleted_at timestamptz
 );
