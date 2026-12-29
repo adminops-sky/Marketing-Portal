@@ -245,7 +245,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     const authorized=accounts.find(entry=>request.headers.authorization==='Bearer '+entry.token)
     if (sessionKey && request.headers.authorization==='Bearer '+sessionKey) {
       // Only the demo companies have a provider key for a business search.
-      if (['worker_collection_provider_key','finish_business_search'].some(name=>route.endsWith('/'+name))) return askDemo(request,response)
+      if (['worker_collection_provider_key','finish_business_search','worker_signal_classification_with_topics'].some(name=>route.endsWith('/'+name))) return askDemo(request,response)
       if (route.startsWith('/rest/v1/rpc/crm_')) {
         const {crmWorkerFixture}=await import('./crm-fixture.mjs')
         return json(response,await crmWorkerFixture(route.split('/').at(-1),await readBody(request)))

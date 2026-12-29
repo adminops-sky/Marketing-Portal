@@ -317,6 +317,66 @@ test('a business found by its ads becomes a lead once, and only some people may 
   }
 })
 
+test('the setup of Find businesses keeps your own words in the browser, and AI suggests more',async t=>{
+  const drawer=page=>page.getByRole('dialog',{name:'Set up Find businesses'}), mine=page=>page.getByRole('group',{name:'Your words'}).getByRole('button')
+  const ask=async (page,about)=>{
+    await page.goto(market+'businesses')
+    await page.getByRole('button',{name:'Set up',exact:true}).click()
+    const suggest=drawer(page).getByRole('button',{name:'Suggest words with AI'})
+    assert.ok(await suggest.isDisabled(),'AI needs a description first')
+    await drawer(page).getByLabel('Businesses you look for').fill(about)
+    await suggest.click()
+  }
+  // Nobody saved an AI key yet. Only a person who can save one gets the way there.
+  const lead=await signIn(t,6), page=await signIn(t,1)
+  await ask(lead,'Family restaurants that deliver')
+  await drawer(lead).getByRole('alert').getByText('Ask an Owner or Admin to save an AI key.',{exact:true}).waitFor()
+  assert.equal(await drawer(lead).getByRole('alert').getByRole('link').count(),0)
+  await ask(page,'Family restaurants that deliver')
+  assert.equal(await drawer(page).getByRole('link',{name:'Open Integrations'}).getAttribute('href'),base+'/settings/integrations?setup=ai')
+
+  await admin.rpc('save_workspace_credential',{wid:demoWorkspace,provider_name:'gemini',app_identifier:null,secret_value:'invented-key'})
+  t.after(()=>admin.rpc('remove_workspace_credential',{wid:demoWorkspace,provider_name:'gemini'}))
+  await drawer(page).getByRole('button',{name:'Suggest words with AI'}).click()
+  // What a person does while the AI thinks stays.
+  const about='Family restaurants that deliver, also in Giza', add=async word=>{
+    await drawer(page).getByLabel('Add a word').fill(word)
+    await drawer(page).getByRole('button',{name:'Add',exact:true}).click()
+  }
+  await drawer(page).getByRole('button',{name:'Asking'}).waitFor()
+  await drawer(page).getByLabel('Businesses you look for').fill(about)
+  await add('catering')
+  await drawer(page).getByText('4 words added. Remove the ones you do not want.',{exact:true}).waitFor()
+  await drawer(page).getByRole('button',{name:'Remove family meals'}).click()
+  await add('Free Delivery')
+  await add('  ')
+  assert.equal(await drawer(page).getByLabel('Businesses you look for').inputValue(),about)
+  const words=['catering','توصيل مجاني','مطعم عائلي','free delivery'], sent=[]
+  // A word that is typed but not added waits in the field.
+  await drawer(page).getByLabel('Add a word').fill('bakery')
+  await page.mouse.click(5,400)
+  await drawer(page).waitFor({state:'hidden'})
+  assert.deepEqual(await mine(page).allInnerTexts(),words)
+  await page.getByRole('button',{name:'Set up',exact:true}).click()
+  assert.equal(await drawer(page).getByLabel('Add a word').inputValue(),'bakery')
+  await page.keyboard.press('Escape')
+  await drawer(page).waitFor({state:'hidden'})
+  // A word fills the field and waits, because a search costs a credit.
+  page.on('request',request=>request.method()==='POST' && request.postData()?.includes('free delivery') && sent.push(request.url()))
+  await mine(page).filter({hasText:'free delivery'}).click()
+  assert.equal(await page.getByLabel('Market word').inputValue(),'free delivery')
+  await page.reload()
+  await mine(page).first().waitFor()
+  assert.deepEqual(await mine(page).allInnerTexts(),words)
+  assert.deepEqual(sent,[])
+  // The next person on the same computer starts with their own setup.
+  await lead.evaluate(saved=>saved.forEach(([key,value])=>localStorage.setItem(key,value)),await page.evaluate(()=>Object.entries(localStorage)))
+  await lead.reload()
+  await lead.getByRole('button',{name:'Set up',exact:true}).click()
+  await drawer(lead).getByText('No words yet. Add your own, or let AI suggest some.',{exact:true}).waitFor()
+  assert.equal(await drawer(lead).getByLabel('Businesses you look for').inputValue(),'Family restaurants that deliver')
+})
+
 test('dismissing an alert on Crisis watch closes it for one client only',async t=>{
   // Dismissing reaches back in time, so the alert that has to stay is the older one.
   const [stays,goes]=[unique('First alert'),unique('Second alert')], clients=[]

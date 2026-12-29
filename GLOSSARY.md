@@ -154,6 +154,10 @@ _Avoid_: Team Today, home, dashboard
 Every lead a manager may see, as it stands now and without dates: by phase, person and source, with what waits.
 _Avoid_: CRM dashboard, Report
 
+**Market word**:
+The word that Find businesses looks for in active ads. A person keeps their own list in the setup of the page, and the AI provider of the workspace can suggest some.
+_Avoid_: Keyword, search term
+
 **Report**:
 The one overview of a period for everything a role may see: leads, speed, work, deals, campaigns and targets.
 _Avoid_: Sales reports, dashboard

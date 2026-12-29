@@ -2,6 +2,12 @@
 // Loaded with NODE_OPTIONS=--import. The field names are the real ones of December 2026, every value is invented.
 // These search words answer with a problem: refused, no credits, pause, broken, nothing.
 const outside=globalThis.fetch, hosts=['api.scrapecreators.com','api.creatorcrawl.com']
+// Gemini suggests market words here and answers nothing else, so a key typed in a test goes nowhere. It takes a second, like the real one, so a test can type meanwhile.
+const words=['توصيل مجاني','مطعم عائلي','free delivery','family meals']
+const gemini=async init=>{
+  await new Promise(done=>setTimeout(done,1000))
+  return /"word"/.test(String(init?.body)) ? Response.json({candidates:[{content:{parts:[{text:JSON.stringify(words.map(word=>({word})))}]}}]}) : new Response('{}',{status:503})
+}
 const problems={refused:[401,'Invalid API key'],'no credits':[402,'Out of credits'],pause:[429,'Too many requests']}
 const ago=days=>Date.now()-days*864e5
 
@@ -40,5 +46,6 @@ function answer({pathname,searchParams}) {
 
 globalThis.fetch=async(input,init)=>{
   const url=new URL(input instanceof Request ? input.url : input,'http://localhost')
+  if (url.hostname==='generativelanguage.googleapis.com') return gemini(init)
   return hosts.includes(url.hostname) ? answer(url) : outside(input,init)
 }

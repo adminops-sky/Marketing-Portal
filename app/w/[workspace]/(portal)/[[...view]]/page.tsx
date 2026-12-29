@@ -65,10 +65,11 @@ export default async function Workspace({ params,searchParams }: {
     const { viewer, pages, problem } = await crmAccess(ctx)
     if (problem) return <LoadFailure what="CRM access" from="CRM access" error={problem}/>
     if (!viewer || !canOpenWorkspaceView(view,ctx.role,ctx.features,false,pages)) notFound()
-    if (view === 'businesses') return <Businesses wid={ctx.workspace.id}/>
+    if (view === 'businesses') return <Businesses wid={ctx.workspace.id} me={ctx.user}/>
     if (view === 'crm') {
       if (Array.isArray(query.lead)) notFound()
-      redirect(workspaceViewPath(ctx.workspace.id,pages[0]) + (query.lead ? '?lead='+encodeURIComponent(query.lead) : ''))
+      // The Sales overview is first in the menu, but Today has the leads that a saved link names.
+      redirect(workspaceViewPath(ctx.workspace.id,pages.includes('crmToday') ? 'crmToday' : pages[0]) + (query.lead ? '?lead='+encodeURIComponent(query.lead) : ''))
     }
     return <Suspense key={ctx.workspace.id + viewer.code + view} fallback={<WorkspaceSkeleton view={view} role={ctx.role}/>}>
       <CrmHome page={view} viewer={viewer} ctx={ctx} lead={query.lead}

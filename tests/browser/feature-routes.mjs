@@ -673,14 +673,16 @@ test('Integration settings separate demos from usable connections and show missi
     assert.ok(await social.evaluate(el=>el.scrollWidth<=el.clientWidth))
     if (output) await social.screenshot({path:resolve(output,'social-settings-'+width+'.png')})
   }
-  const drawer=page.getByRole('dialog')
+  const drawer=page.getByRole('dialog'), leave=page.getByRole('alertdialog',{name:'Leave without saving?'})
   for (const [name,key,secret,network,row] of [['Meta','Meta app ID','Meta app secret','meta','Facebook and Instagram'],['TikTok','TikTok client key','TikTok client secret','tiktok','TikTok']]) {
     await social.getByRole('button',{name:'Set up '+row,exact:true}).click()
     await drawer.getByRole('heading',{name:row,exact:true}).waitFor()
     await drawer.getByText(name+' API credentials',{exact:true}).click()
     await drawer.getByLabel(key,{exact:true}).fill(network==='meta'?'123456':'fixture-key')
-    // A click beside the drawer must not lose what was typed.
+    // A press beside the drawer closes it, but asks first when something was typed.
     await page.mouse.click(5,400)
+    await leave.getByRole('button',{name:'Keep editing'}).click()
+    await leave.waitFor({state:'hidden'})
     assert.equal(await drawer.getByLabel(key,{exact:true}).inputValue(),network==='meta'?'123456':'fixture-key')
     const input=drawer.getByLabel(secret,{exact:true})
     assert.equal(await input.getAttribute('type'),'password')
@@ -693,19 +695,34 @@ test('Integration settings separate demos from usable connections and show missi
     await drawer.getByRole('checkbox',{name:'Replace '+name+' app credentials for all workspaces',includeHidden:true}).waitFor({state:'attached'})
     assert.ok(!page.url().includes('fixture-only-secret'))
     assert.ok(!(await page.content()).includes('fixture-only-secret'))
-    await page.keyboard.press('Escape')
+    await page.mouse.click(5,400)
     await drawer.waitFor({state:'hidden'})
     assert.equal(new URL(page.url()).search,'','a closed drawer leaves nothing in the address')
   }
-  // The same link opens the drawer again after it was closed, without the old answer.
-  for (let round=0;round<2;round++) {
+  // A changed menu is not saved either, so the drawer asks before it closes.
+  await page.getByRole('button',{name:/ AI setup$/}).click()
+  await choose(drawer,'Active provider','Keyword rules only')
+  await page.mouse.click(5,400)
+  await leave.getByRole('button',{name:'Leave without saving'}).click()
+  await drawer.waitFor({state:'hidden'})
+  // The same link opens the drawer again after it was closed, without the old answer or the old question.
+  for (const close of ['Back','Escape','']) {
     await social.getByRole('link',{name:'Set up Instagram'}).click()
     await drawer.getByRole('link',{name:'Connect with Facebook'}).waitFor()
     assert.equal(await drawer.getByText('app credentials saved').count(),0)
-    if (!round) {
-      await page.keyboard.press('Escape')
-      await drawer.waitFor({state:'hidden'})
+    if (close==='Escape') await page.keyboard.press('Escape')
+    if (close==='Back') {
+      const app=drawer.getByLabel('Meta app ID',{exact:true})
+      await drawer.getByText('Meta API credentials',{exact:true}).click()
+      await app.fill('654321')
+      await page.evaluate(()=>history.back())
+      await leave.getByRole('button',{name:'Keep editing'}).click()
+      await leave.waitFor({state:'hidden'})
+      assert.equal(await app.inputValue(),'654321')
+      await page.evaluate(()=>history.back())
+      await leave.getByRole('button',{name:'Leave without saving'}).click()
     }
+    if (close) await drawer.waitFor({state:'hidden'})
   }
   const login=await page.request.get('/api/auth/meta/login?workspace='+largeWorkspace,{maxRedirects:0})
   assert.equal(login.status(),307)

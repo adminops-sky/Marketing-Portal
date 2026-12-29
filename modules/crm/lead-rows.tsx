@@ -93,10 +93,19 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
   return <article className={s.lead} aria-label={name} aria-busy={busy || undefined}>
     <div className={s.leadMain}>
       {pickable && <span data-pick><BulkPick id={lead.id}/></span>}
-      <Link {...link} className={s.leadName}>
-        <strong className="record-number"><bdi>{name}</bdi></strong>
-        {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}
-      </Link>
+      <div className={s.leadTitle}>
+        <Link {...link} className={s.leadName}>
+          <strong className="record-number"><bdi>{name}</bdi></strong>
+          {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}
+        </Link>
+        {show('id') && <button type="button" title="Copy the link to this lead" aria-label={'Copy the link to '+name} onClick={async()=>{
+          const url=new URL('/w/'+wid+'/crm/leads',location.origin)
+          url.searchParams.set('lead',lead.id)
+          await navigator.clipboard.writeText(url.href).then(()=>toast.success('Lead link copied.'),()=>toast.error('Could not copy the link.'))
+        }}>#{lead.number ?? lead.id.slice(0,8)}<Copy size={12} aria-hidden/></button>}
+      </div>
+      {show('owner') && <div className={s.leadWho}><Person id={lead.owner_id} name={owner} initial={ownerInitial} size={16}/>{lead.team && <> · <bdi>{lead.team}</bdi></>}
+        {assign && <button type="button" aria-label={'Change the owner of '+name} onClick={assign}><Pencil size={13} aria-hidden/></button>}</div>}
       <div className={s.leadPhone}>{lead.contact && phone ? <>
         {country && <abbr>{countries[country]}</abbr>}<PhoneNumber wid={wid} id={lead.id} contact={lead.contact} name={name} call={outreach}/>
       </> : lead.contact && can.edit ? <button type="button" aria-label={'Add a phone number for '+name} onClick={log('Details')}>Add number</button>
@@ -134,11 +143,6 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
     <ul className={s.leadMeta} aria-label={'Details for '+name}>
       {lead.risk && <li><RiskBadge risk={lead.risk} now={now}/></li>}
       {flags.map(flag=><li key={flag} className="badge normal-case">{flag}</li>)}
-      {show('id') && <li><button type="button" title="Copy the link to this lead" aria-label={'Copy the link to '+name} onClick={async()=>{
-        const url=new URL('/w/'+wid+'/crm/leads',location.origin)
-        url.searchParams.set('lead',lead.id)
-        await navigator.clipboard.writeText(url.href).then(()=>toast.success('Lead link copied.'),()=>toast.error('Could not copy the link.'))
-      }}>#{lead.number ?? lead.id.slice(0,8)}<Copy size={12} aria-hidden/></button></li>}
       {show('rating') && (mark || lead.rating) && <li><RatingPicker value={lead.rating} name={name} pick={mark && (rating=>mark.save({kind:'rating',id:lead.id,rating}))}/></li>}
       {(show('tags') || tagging) && (mark || !!lead.tags?.length) && <li>{mark
         ? <TagMenu control={[tagging,tagList]} className={s.tags} tags={mark.tags} create={mark.create} value={lead.tags ?? []} title={'Tags for '+name} label={(lead.tags?.join(', ') || 'No tags')+'. Change the tags of '+name}
@@ -147,12 +151,10 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
       {show('interest') && lead.contact && <li><Heart size={13} aria-hidden/><bdi>{lead.interest}</bdi></li>}
       {show('source') && <li><Megaphone size={13} aria-hidden/><bdi>{lead.source}</bdi></li>}
       {show('created') && <li>Created <time dateTime={lead.received_at}>{time(lead.received_at)}</time></li>}
-      {show('owner') && <li><span><Person id={lead.owner_id} name={owner} initial={ownerInitial} size={20}/>{lead.team && <> · <bdi>{lead.team}</bdi></>}</span>
-        {assign && <button type="button" aria-label={'Change the owner of '+name} onClick={assign}><Pencil size={13} aria-hidden/></button>}</li>}
       {detailFields(config).filter(field=>show(field.id) && lead.fields?.[field.id]).map(field=>
         <li key={field.id}><span>{field.label}</span> <strong>{String(lead.fields![field.id])}</strong></li>)}
       {show('deal') && dealValue(lead) && <li><Handshake size={13} aria-hidden/><strong>{dealValue(lead)}</strong></li>}
-      <li><button type="button" onClick={log('Activity')}><History size={13} aria-hidden/>Activity</button></li>
+      <li><button type="button" title="Activity" aria-label={'Activity of '+name} onClick={log('Activity')}><History size={15} aria-hidden/></button></li>
     </ul>
   </article>
 }

@@ -12,6 +12,6 @@ export function ClientHealth({rules,reasons}:{rules:HealthRule[]|null;reasons?:b
   return <>
     <span className="badge normal-case!" data-risk={level==='risk' ? 'high' : level==='watch' ? 'medium' : undefined}>
       <Icon size={13} aria-hidden="true"/><strong>{healthLabels[level]}</strong></span>
-    {reasons && !!rules?.length && <ul className="text-sm">{rules.map(rule=><li key={rule.rule}>{healthText(rule,today)}</li>)}</ul>}
+    {reasons && !!rules?.length && <ul className="grid gap-1 text-[.8125rem] leading-snug">{rules.map(rule=><li key={rule.rule}>{healthText(rule,today)}</li>)}</ul>}
   </>
 }

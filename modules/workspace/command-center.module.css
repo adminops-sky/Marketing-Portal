@@ -186,6 +186,24 @@
 .due li a:hover strong { text-decoration:underline; text-underline-offset:.2em; }
 .due strong { font-weight:500; }
 .due li :is(strong,span) { overflow-wrap:anywhere; }
+.member { min-inline-size:0; overflow-wrap:anywhere; font-size:.875rem; }
+/* The role starts under the name, not under the photo. */
+.member > p { padding-inline-start:2rem; color:var(--muted-text); font-size:.75rem; }
+.members { border-block-start:1px solid var(--line); }
+.memberLabels { display:none; }
+.members li { display:grid; gap:.75rem; padding:.75rem 1rem; }
+.members li + li { border-block-start:1px solid var(--line); }
+.members dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem 1rem; margin:0; font-size:.875rem; }
+.members dt,.members .note { color:var(--muted-text); font-size:.75rem; font-weight:400; }
+.members dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums; }
+.members .progress { display:grid; grid-template-columns:4ch minmax(0,8rem); align-items:center; gap:.625rem; }
+@container (width > 48rem) {
+  .members { --columns:minmax(12rem,1.6fr) repeat(var(--metrics),minmax(0,1fr)); }
+  .members :is(li,.memberLabels) { display:grid; grid-template-columns:var(--columns); align-items:start; gap:0 1.5rem; }
+  .memberLabels { padding:.625rem 1rem; border-block-end:1px solid var(--line); color:var(--muted-text); font-size:.75rem; font-weight:600; }
+  .members dl { grid-column:2/-1; grid-template-columns:subgrid; column-gap:1.5rem; }
+  .members dt { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
 .due time { font-size:.8125rem; font-variant-numeric:tabular-nums; text-align:end; }
 .due time[data-late] { color:var(--warning); }
 .due time span { display:block; font-size:.75rem; }

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { Empty, Field } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
@@ -13,6 +13,7 @@ import { connectionLost } from '@/lib/connection-lost'
 import { dayText, portalWallTime } from '@/lib/portal-time'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { mergeBusinesses, searchCountries, type Business, type SearchCountry } from './business-search'
+import { BusinessSetup, useBusinessSetup } from './business-setup'
 import { addBusiness, findBusinesses } from './businesses-actions'
 
 /** `added` is the first business that "More results" brought. */
@@ -64,12 +65,17 @@ function Row({ wid, business, results, known }: { wid: string; business: Busines
   </li>
 }
 
-export function Businesses({ wid }: { wid: string }) {
+/** What the button costs, beside its word instead of inside the sentence. */
+const Price = () => <span className="ms-1 border-s border-current/30 ps-2.5 font-normal">1 credit</span>
+
+export function Businesses({ wid, me }: { wid: string; me: string }) {
   const [results,setResults] = useState<Results>()
   const [leads,setLeads] = useState<Record<string,string | null>>({})
   const [problem,setProblem] = useState<{ error: string; link?: string }>()
   const [more,setMore] = useState(false)
   const [pending,start] = useTransition()
+  const { setup, change } = useBusinessSetup(wid,me)
+  const field = useRef<HTMLInputElement>(null)
 
   function search(word: string, country: SearchCountry, before?: Results) {
     setProblem(undefined)
@@ -90,15 +96,21 @@ export function Businesses({ wid }: { wid: string }) {
   const fresh = pending && !more
   const message = problem && <p role="alert" className="action-error">{problem.error} {problem.link && <Link className="quiet-link" href={problem.link}>Open Integrations</Link>}</p>
   return <>
-    <PageHeading title="Find businesses" description="Search for businesses that pay for ads on Facebook and Instagram."/>
-    <form className="panel grid items-end gap-3 p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]" onSubmit={event => {
+    <PageHeading title="Find businesses" description="Search for businesses that pay for ads on Facebook and Instagram."
+      action={<BusinessSetup {...{ wid, setup, change }}/>}/>
+    <form className="panel grid items-end gap-x-3 gap-y-4 p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]" onSubmit={event => {
       event.preventDefault()
       const data = new FormData(event.currentTarget)
       search(String(data.get('word')),data.get('country') as SearchCountry)
     }}>
-      <Field label="Market word"><Input name="word" type="search" dir="auto" required minLength={2} maxLength={80} autoComplete="off"/></Field>
-      <FormSelect label="Country" name="country" options={Object.entries(searchCountries).map(([value,label]) => ({ value, label }))}/>
-      <Button type="submit" size="lg" disabled={pending}><Search aria-hidden="true"/>{pending ? 'Searching' : 'Search, 1 credit'}</Button>
+      <Field label="Market word"><Input ref={field} name="word" type="search" dir="auto" required minLength={2} maxLength={80} autoComplete="off"/></Field>
+      <FormSelect label="Country" name="country" value={setup.country} onValueChange={country => change({ country:country as SearchCountry })} options={Object.entries(searchCountries).map(([value,label]) => ({ value, label }))}/>
+      <Button type="submit" size="lg" disabled={pending} aria-label={pending ? undefined : 'Search, 1 credit'}><Search aria-hidden="true"/>{pending ? 'Searching' : <>Search<Price/></>}</Button>
+      {/* A word only fills the field. The search itself costs a credit, so it stays a step of its own. */}
+      {setup.words.length > 0 && <div className="flex flex-wrap items-center gap-2 sm:col-span-full" role="group" aria-label="Your words">
+        <span className="me-1 text-xs text-muted-foreground" aria-hidden="true">Your words</span>
+        {setup.words.map(word => <Button key={word} type="button" variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal text-start [overflow-wrap:anywhere]" onClick={() => { if (field.current) { field.current.value = word;field.current.focus() } }}><bdi>{word}</bdi></Button>)}
+      </div>}
     </form>
     {!more && message && <div className="mt-4">{message}</div>}
     <section className="mt-4 grid gap-3" aria-label="Businesses found" aria-busy={pending || undefined}>
@@ -111,8 +123,8 @@ export function Businesses({ wid }: { wid: string }) {
         : nothing ? <div className="panel"><Empty title={nothing}>{hint}</Empty></div>
         : !results.cursor && <p className="text-sm text-muted-foreground">No more businesses for this word.</p>}
       {more && message}
-      {results?.cursor && !fresh && <div><Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" disabled={pending}
-        onClick={() => search(results.word,results.country,results)}>{pending ? 'Searching' : 'More results, 1 credit'}</Button></div>}
+      {results?.cursor && !fresh && <div><Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" disabled={pending} aria-label={pending ? undefined : 'More results, 1 credit'}
+        onClick={() => search(results.word,results.country,results)}>{pending ? 'Searching' : <>More results<Price/></>}</Button></div>}
     </section>
   </>
 }

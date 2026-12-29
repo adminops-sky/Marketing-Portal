@@ -25,15 +25,8 @@ export const useLeave=()=>useContext(RecordGuard).leave
 type Traverse=Event & {navigationType:string;destination:{key:string}}
 type History=EventTarget & {traverseTo:(key:string)=>unknown}
 
-/** The drawer that holds one record. It asks before anything typed in its forms is lost. */
-export function RecordSheet({open,close,busy,status,children}:{open:boolean;close:()=>void;busy:boolean;status?:ReactNode;children:ReactNode}) {
-  const [unsaved,setUnsaved]=useState<string[]>([])
-  const [leaving,setLeaving]=useState<{go:()=>void}>()
-  const touch=useCallback((form:string)=>setUnsaved(forms=>forms.includes(form) ? forms : [...forms,form]),[])
-  const clear=useCallback((form:string)=>setUnsaved(forms=>forms.includes(form) ? forms.filter(id=>id!==form) : forms),[])
-  const waiting=unsaved.length>0
-  const leave=(go:()=>void,form?:string)=>{ if (form ? unsaved.includes(form) : waiting) setLeaving({go}); else go() }
-
+/** While something typed is `waiting` to be saved, Back and closing the page ask first. `ask` gets what to run when the person leaves anyway. */
+export function useAskOnLeave(waiting:boolean,ask:(leaving:{go:()=>void})=>void) {
   useEffect(()=>{
     if (!waiting) return
     const unload=(event:BeforeUnloadEvent)=>event.preventDefault()
@@ -45,11 +38,23 @@ export function RecordSheet({open,close,busy,status,children}:{open:boolean;clos
       const {navigationType,cancelable,destination}=event as Traverse
       if (allowed || navigationType!=='traverse' || !cancelable) return
       event.preventDefault()
-      setLeaving({go:()=>{ allowed=true;history?.traverseTo(destination.key) }})
+      ask({go:()=>{ allowed=true;history?.traverseTo(destination.key) }})
     }
     history?.addEventListener('navigate',back)
     return ()=>{ window.removeEventListener('beforeunload',unload);history?.removeEventListener('navigate',back) }
-  },[waiting])
+  },[waiting,ask])
+}
+
+/** The drawer that holds one record. It asks before anything typed in its forms is lost. */
+export function RecordSheet({open,close,busy,status,children}:{open:boolean;close:()=>void;busy:boolean;status?:ReactNode;children:ReactNode}) {
+  const [unsaved,setUnsaved]=useState<string[]>([])
+  const [leaving,setLeaving]=useState<{go:()=>void}>()
+  const touch=useCallback((form:string)=>setUnsaved(forms=>forms.includes(form) ? forms : [...forms,form]),[])
+  const clear=useCallback((form:string)=>setUnsaved(forms=>forms.includes(form) ? forms.filter(id=>id!==form) : forms),[])
+  const waiting=unsaved.length>0
+  const leave=(go:()=>void,form?:string)=>{ if (form ? unsaved.includes(form) : waiting) setLeaving({go}); else go() }
+
+  useAskOnLeave(waiting,setLeaving)
 
   return <RecordGuard value={{busy,touch,clear,leave}}>
     <Sheet open={open} onOpenChange={next=>{ if (!next) leave(close) }}>
@@ -58,22 +63,27 @@ export function RecordSheet({open,close,busy,status,children}:{open:boolean;clos
         <fieldset disabled={busy} className={styles.content}>{children}</fieldset>
       </SheetContent>
     </Sheet>
-    <AlertDialog.Root open={!!leaving} onOpenChange={next=>{ if (!next) setLeaving(undefined) }}>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>
-        <AlertDialog.Popup className="panel overlay-surface record-confirmation fixed inset-x-0 top-1/2 z-50 mx-auto w-[calc(100%-2rem)] max-w-lg -translate-y-1/2">
-          <div className="record-confirmation-heading"><div>
-            <AlertDialog.Title>Leave without saving?</AlertDialog.Title>
-            <AlertDialog.Description>What you typed here is not saved yet. If you leave now, it is lost.</AlertDialog.Description>
-          </div></div>
-          <div className="record-confirmation-form"><div className="record-confirmation-actions">
-            <AlertDialog.Close render={<Button type="button" size="lg"/>}>Keep editing</AlertDialog.Close>
-            <Button type="button" variant="outline" size="lg" onClick={()=>{ setUnsaved([]);setLeaving(undefined);leaving?.go() }}>Leave without saving</Button>
-          </div></div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <LeaveQuestion open={!!leaving} stay={()=>setLeaving(undefined)} leave={()=>{ setUnsaved([]);setLeaving(undefined);leaving?.go() }}/>
   </RecordGuard>
+}
+
+/** Asked before a drawer closes over something that was typed and not saved. */
+export function LeaveQuestion({open,stay,leave}:{open:boolean;stay:()=>void;leave:()=>void}) {
+  return <AlertDialog.Root open={open} onOpenChange={next=>{ if (!next) stay() }}>
+    <AlertDialog.Portal>
+      <AlertDialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>
+      <AlertDialog.Popup className="panel overlay-surface record-confirmation fixed inset-x-0 top-1/2 z-50 mx-auto w-[calc(100%-2rem)] max-w-lg -translate-y-1/2">
+        <div className="record-confirmation-heading"><div>
+          <AlertDialog.Title>Leave without saving?</AlertDialog.Title>
+          <AlertDialog.Description>What you typed here is not saved yet. If you leave now, it is lost.</AlertDialog.Description>
+        </div></div>
+        <div className="record-confirmation-form"><div className="record-confirmation-actions">
+          <AlertDialog.Close render={<Button type="button" size="lg"/>}>Keep editing</AlertDialog.Close>
+          <Button type="button" variant="outline" size="lg" onClick={leave}>Leave without saving</Button>
+        </div></div>
+      </AlertDialog.Popup>
+    </AlertDialog.Portal>
+  </AlertDialog.Root>
 }
 
 /** A link inside a record. It asks first, like closing the record does. */

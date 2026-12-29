@@ -715,7 +715,7 @@ button[data-removal-variant=destructive]:is(:hover,[aria-expanded=true]) { backg
 
 /* Keep roster searches legible across the portal's input density settings. */
 .team-member-search {
-  display:flex; align-items:center; gap:.55rem; width:min(100%,16rem); min-height:2.75rem;
+  display:flex; align-items:center; gap:.55rem; width:min(100%,16rem); min-height:var(--control-height);
   padding-inline:.7rem; border:1px solid var(--input); background:var(--surface);
 }
 .team-member-search:focus-within { outline:2px solid var(--primary); outline-offset:2px; }

@@ -31,7 +31,7 @@ export const crmViews = {
 } as const
 
 export type CrmPage = keyof typeof crmViews
-export const crmSalesPages = ['crmToday','crmOverview','crmLeads','crmCustomers','crmDeals','crmCalendar','crmTargets','crmReports','crmAssistant'] as const
+export const crmSalesPages = ['crmOverview','crmToday','crmLeads','crmCustomers','crmDeals','crmCalendar','crmTargets','crmReports','crmAssistant'] as const
 export const crmIntakePages = ['crmNeedsReview','crmImports','crmBatches'] as const
 export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
@@ -45,7 +45,6 @@ export function isCrmPage(view: string): view is CrmPage {
 /** Deleting leads, and finding and restoring the deleted ones. The database checks each lead again. */
 export const canRecycle = (viewer: Viewer) => !!viewer.recycle || viewer.permissions.includes('delete')
 
-// First permitted page is the destination for old /crm links.
 export function pagesFor(viewer: Viewer | null): CrmPage[] {
   if (!viewer || !crmDestination(viewer)) return []
   const can = (permission: string) => viewer.permissions.includes(permission)

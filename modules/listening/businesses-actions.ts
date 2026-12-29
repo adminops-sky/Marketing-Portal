@@ -4,14 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { portalWallTime } from '@/lib/portal-time'
 import { serviceDatabase } from '@/lib/supabase'
-import { tooMany } from '@/modules/crm/access'
+import { crmAccess, tooMany } from '@/modules/crm/access'
+import { providerConfig } from '@/modules/crm/assistant-provider'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { searchBusinesses, searchCountries, type SearchCountry } from './business-search'
+import { marketWord, suggestWords } from './market-words'
 
 const searchInput = z.object({
-  word:z.string().trim().min(2).max(80).regex(/^[^\p{Cc}]*$/u),
+  word:marketWord,
   country:z.enum(Object.keys(searchCountries) as [SearchCountry, ...SearchCountry[]]),
   cursor:z.string().min(1).max(8000).nullable(),
 })
@@ -31,6 +33,22 @@ function notSent(code: string | undefined) {
   if (code === 'P1001') return 'The search was not sent. Today’s credits are used up. They start again at '+portalWallTime(Math.ceil(Date.now()/864e5)*864e5).time+'.'
   console.error('Business search did not start', { code })
   return 'The search was not sent. Try again.'
+}
+
+/** Market words for the businesses a person looks for, from the AI provider of the workspace. Nothing is stored, and no search credit is used. */
+export async function suggestMarketWords(wid: string, input: { about: string; country: SearchCountry }) {
+  const ctx = await requireWorkspaceFeature(wid,'listening','editor')
+  const ask = z.object({ about:z.string().trim().min(10).max(500), country:searchInput.shape.country }).safeParse(input).data
+  if (!ask) return { error:'Describe the businesses in 10 to 500 letters.' }
+  if (!(await crmAccess(ctx)).pages.includes('businesses')) return { error:notSent('42501') }
+  const provider = await providerConfig(serviceDatabase(),wid)
+  if (!provider) return sourceAdmins.includes(ctx.role) && ctx.sectionLevels.integrations === 'full'
+    ? { error:'Save an AI key and choose the provider in Integrations first.', link:workspaceViewPath(wid,'integrations')+'?setup=ai' }
+    : { error:'Ask an Owner or Admin to save an AI key.' }
+  const budget = await ctx.db.rpc('take_workspace_budget',{ wid, operation_name:'mutation' })
+  if (budget.error || !budget.data) return { error:budget.error ? 'The words could not be asked for. Try again.' : tooMany }
+  const words = await suggestWords(ask,provider)
+  return words.length ? { words } : { error:'The AI provider returned no usable words. Try again. If it keeps happening, an Owner or Admin can check the AI key in Integrations.' }
 }
 
 /** One page of businesses for a market word. The word and the results are not stored. */

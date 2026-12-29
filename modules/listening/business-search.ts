@@ -4,6 +4,14 @@ export type Business = { page: string; name: string; kind: string; likes: number
 export const searchCountries = { EG:'Egypt', SA:'Saudi Arabia', AE:'United Arab Emirates' } as const
 export type SearchCountry = keyof typeof searchCountries
 
+/** How many market words the setup of one person keeps. */
+export const wordLimit = 20
+/** `words` in their order without repeats, whatever way the letters were typed, and never more than the limit. */
+export function joinWords(...words: string[]) {
+  const seen = new Set<string>()
+  return words.filter(word => !seen.has(word.toLowerCase()) && seen.add(word.toLowerCase())).slice(0,wordLimit)
+}
+
 // The provider does not mark a person's own profile, so the kind of page has to tell.
 const persons = new Set(['actor','artist','athlete','author','blogger','comedian','dancer','digital creator','entrepreneur','fashion model',
   'gamer','gaming video creator','government official','journalist','motivational speaker','musician','musician/band','news personality','personal blog',

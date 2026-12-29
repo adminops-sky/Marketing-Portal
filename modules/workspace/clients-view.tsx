@@ -136,11 +136,11 @@ const none = (text:string)=><span className="text-muted-foreground">{text}</span
 function columns({wid,canDelete,manages,peak,open}:{wid:string;canDelete:boolean;manages:boolean;peak:number;open:(client:string)=>string}):Column<ClientRow>[] {
   return [
     {label:'Client',sort:'name',className:'@min-[50rem]:min-w-28! @min-[60rem]:min-w-32!',cell:({id,name,groupName})=><><Link prefetch={false} href={open(id)}><bdi>{name}</bdi></Link><small><bdi>{groupName}</bdi></small></>},
-    {label:'Health',sort:'health',className:'@min-[50rem]:min-w-32! @min-[60rem]:min-w-40!',cell:({health})=>health ? <ClientHealth rules={health} reasons/> : none('Not rated')},
+    {label:'Health',sort:'health',className:'@min-[50rem]:min-w-40! @min-[70rem]:min-w-64!',cell:({health})=>health ? <div className="grid justify-items-start gap-1.5"><ClientHealth rules={health} reasons/></div> : none('Not rated')},
     {label:'Status',sort:'status',className:'min-w-0!',cell:({status})=><ClientStatusBadge status={status}/>},
     {label:'Account manager',sort:'manager',className:'whitespace-normal!',cell:({manager})=>manager ? <bdi>{manager.name}</bdi> : none('Nobody yet')},
     {label:'Teams',className:'min-w-0! @min-[50rem]:min-w-16! @min-[60rem]:min-w-20!',cell:({teams})=>teams.length ? <bdi>{teams.map(team=>team.name).join(', ')}</bdi> : none('No teams')},
-    {label:'Contract end',sort:'contractEnd',className:'min-w-0! @min-[60rem]:min-w-27! whitespace-normal!',cell:({contractEnd})=>contractEnd ? <time dateTime={contractEnd}>{dayText(contractEnd,'UTC')}</time> : none('No date')},
+    {label:'Contract end',sort:'contractEnd',className:'min-w-0! @min-[60rem]:min-w-27! whitespace-normal!',cell:({contractEnd})=>contractEnd ? <time className="whitespace-nowrap" dateTime={contractEnd}>{dayText(contractEnd,'UTC')}</time> : none('No date')},
     // A narrow table has no room for the number of people. It is also on the page of the client.
     ...(manages ? [{label:'People',sort:'people',className:'min-w-0! @min-[50rem]:@max-[60rem]:hidden!',cell:({people})=>people},
       {label:'Hours (30 days)',sort:'seconds',className:'min-w-0! whitespace-normal!',cell:({seconds=0})=><span className={directory.hours}>{hours.format(seconds/3600)} h
@@ -152,7 +152,7 @@ function columns({wid,canDelete,manages,peak,open}:{wid:string;canDelete:boolean
 }
 
 export const ClientStatusBadge = ({status}:Pick<ClientRow,'status'>)=>
-  <span className={'badge'+(status==='active' ? ' badge-green' : '')}>{clientStatuses[status]}</span>
+  <span className="badge">{clientStatuses[status]}</span>
 
 function GroupEditor({wid,group}:{wid:string;group?:AccountGroup}) {
   return <DetailSheet title={group ? 'Edit client group' : 'Create client group'} description={group?.name ?? 'Groups sort the clients in time logging and reports.'}

@@ -175,19 +175,38 @@ details > .pair {padding:1rem .875rem 0}
 .leadName::after,.board article > a::after { content:""; position:absolute; inset:0; }
 .leadName:focus-visible,.board article > a:focus-visible { outline:none; }
 .leadName:focus-visible::after,.board article > a:focus-visible::after { outline:2px solid var(--primary); outline-offset:-2px; }
-.leadMain > :not(.leadName,.leadDue),.leadMeta :is(button,a),.board article > button { position:relative; z-index:1; }
-.lead { position:relative; padding:.75rem 1rem .5rem; }
+.leadMain > :not(.leadTitle,.leadWho,.leadDue),.leadTitle > button,:is(.leadWho,.leadMeta) :is(button,a),.board article > button { position:relative; z-index:1; }
+.lead { position:relative; padding:.75rem 1rem .625rem; }
 .lead:hover { background:var(--tint); }
 .lead:has(input:checked),.recoveryRow:has(input:checked) { background:var(--menu-selection); }
 .lead + .lead { border-top:1px solid var(--line); }
 .leadMain > [data-pick] { display:grid; width:1rem; }
 /* Name and due date keep a readable minimum. The list, not the page, decides when the row wraps: it can share the page with a side column. */
-.leadMain { display:grid; grid-template-columns:minmax(10rem,1.3fr) 11.5rem minmax(11rem,1.2fr) var(--buttons,14.5rem) 11.5rem; align-items:center; gap:.65rem 1rem; }
-.leadMain:has(> [data-pick]) { grid-template-columns:auto minmax(10rem,1.3fr) 11.5rem minmax(11rem,1.2fr) var(--buttons,14.5rem) 11.5rem; }
+.leadMain { display:grid; grid-template:"name phone due actions stage" "who phone due actions stage" / minmax(10rem,1.7fr) 11.5rem minmax(11.25rem,1fr) var(--buttons,14.5rem) 11.5rem; align-items:center; gap:0 .875rem; }
+.leadMain:has(> [data-pick]) { grid-template:"pick name phone due actions stage" ". who phone due actions stage" / auto minmax(10rem,1.7fr) 11.5rem minmax(11.25rem,1fr) var(--buttons,14.5rem) 11.5rem; }
+.leadMain > [data-pick] { grid-area:pick; }
+/* A long name takes two lines. The checkbox stays on the first one, beside the number. */
+.leadMain:has(> .leadWho) > [data-pick] { align-self:start; block-size:1.5rem; }
+.leadPhone { grid-area:phone; }
+.leadDue { grid-area:due; }
+.leadActions { grid-area:actions; }
+.leadMain > .stagePicker { grid-area:stage; }
+/* The number of the row hangs before the name. Who has the lead and what it is about start under the name, so a row has one left edge. */
+.lead { --name:2.05rem; }
+.lead:has([data-pick]) { --name:3.925rem; }
+.leadTitle { grid-area:name; align-self:start; display:flex; flex-wrap:wrap; align-items:center; gap:0 .625rem; min-width:0; padding-inline-start:2.05rem; }
+.leadTitle :global(.record-number)::before { flex:none; min-inline-size:1.4rem; margin-inline-start:-2.05rem; }
+.leadTitle:not(:has(+ .leadWho)) { grid-row:1/-1; align-self:center; }
+.leadMain:not(:has(> .leadWho)) > [data-pick] { grid-row:1/-1; }
+.leadWho { grid-area:who; align-self:start; display:flex; flex-wrap:wrap; align-items:center; gap:0 .3rem; min-width:0; padding-inline-start:2.05rem; }
+.leadWho,.leadTitle > button { font-size:.76rem; color:var(--muted-text); }
+:is(.leadTitle,.leadWho) > button { display:inline-flex; align-items:center; gap:.3rem; min-width:24px; min-height:24px; }
+:is(.leadTitle,.leadWho) > button:hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
+.leadWho svg { flex:none; }
 /* Room for six buttons. WhatsApp and Delete together make seven. An open menu adds hidden elements beside its button, so count only buttons. */
 .leadMain:has(> .leadActions > :nth-child(7 of button)) { --buttons:17rem; }
 .leadName { display:grid; gap:.15rem; min-width:0; text-align:start; }
-.leadName strong { display:flex; align-items:center; gap:.4rem; font-weight:600; }
+.leadName strong { display:flex; align-items:baseline; gap:.4rem; font-weight:600; }
 .leadName svg { flex:none; color:var(--muted-text); }
 .leadName:hover strong { text-decoration:underline; text-underline-offset:3px; }
 .leadPhone { display:flex; align-items:center; gap:.5rem; min-height:36px; padding-inline:.6rem; border:1px solid var(--line); background:var(--surface); font-size:.82rem; min-width:0; }
@@ -209,7 +228,9 @@ details > .pair {padding:1rem .875rem 0}
 .leadActions { display:flex; gap:.3rem; }
 .leadActions > :is(button,a) { width:34px; height:34px; }
 .lead > [role=alert] { margin-block-start:.65rem; }
-.leadMeta { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem 1rem; margin-block-start:.25rem; font-size:.76rem; color:var(--muted-text); }
+.leadMeta { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .875rem; margin-block-start:.5rem; padding-inline-start:var(--name); font-size:.76rem; color:var(--muted-text); }
+.leadMeta > :last-child { margin-inline-start:auto; }
+.leadMeta > :last-child button { justify-content:center; min-width:24px; }
 .leadMeta li { display:inline-flex; align-items:center; gap:.35rem; min-width:0; }
 .leadMeta strong { font-weight:600; color:var(--text); }
 /* The due date beside it is already red. One red per row keeps what is late easy to find. */
@@ -226,19 +247,19 @@ details > .pair {padding:1rem .875rem 0}
 .facts dd { margin:.1rem 0 0; font-weight:550; }
 @container (max-width:69rem) {
   /* The phone sits under the name and the buttons under the stage, so no corner of the row stays empty. */
-  .leadMain,.leadMain:has(> [data-pick]) { grid-template:"name due stage" "phone due actions" / minmax(0,1.2fr) minmax(0,1fr) var(--buttons,14.5rem); gap:.4rem 1rem; }
-  .leadMain:has(> [data-pick]) { grid-template:"pick name due stage" ". phone due actions" / auto minmax(0,1.2fr) minmax(0,1fr) var(--buttons,14.5rem); }
-  .leadMain > [data-pick] { grid-area:pick; }
-  .leadName { grid-area:name; }
-  .leadPhone { grid-area:phone; justify-self:start; }
-  .leadDue { grid-area:due; }
-  .leadActions { grid-area:actions; }
-  .leadMain > .stagePicker { grid-area:stage; width:100%; }
+  .leadMain,.leadMain:has(> [data-pick]) { grid-template:"name due stage" "who due stage" "phone due actions" / minmax(0,1.2fr) minmax(0,1fr) var(--buttons,14.5rem); gap:.25rem .875rem; }
+  .leadMain:has(> [data-pick]) { grid-template:"pick name due stage" ". who due stage" ". phone due actions" / auto minmax(0,1.2fr) minmax(0,1fr) var(--buttons,14.5rem); }
+  .leadTitle:not(:has(+ .leadWho)),.leadMain:not(:has(> .leadWho)) > [data-pick] { grid-row:1/span 2; }
+  .leadPhone { justify-self:start; margin-inline-start:2.05rem; }
+  .leadMain > .stagePicker { width:100%; }
 }
 @container (max-width:42rem) {
-  .leadMain { grid-template:"name phone" "due stage" "actions actions" / minmax(0,1fr) 10.5rem; gap:.25rem .75rem; }
-  .leadMain:has(> [data-pick]) { grid-template:"pick name phone" ". due stage" "actions actions actions" / auto minmax(0,1fr) 10.5rem; }
-  .leadPhone { padding:0; border:0; background:none; justify-self:stretch; }
+  .leadMain { grid-template:"name name" "who who" "phone stage" "due due" "actions actions" / minmax(10rem,1fr) minmax(9rem,1fr); gap:.25rem .75rem; }
+  .leadMain:has(> [data-pick]) { grid-template:"pick name name" ". who who" "phone phone stage" "due due due" "actions actions actions" / auto minmax(8.25rem,1fr) minmax(9rem,1fr); }
+  .leadTitle:not(:has(+ .leadWho)),.leadMain:not(:has(> .leadWho)) > [data-pick] { grid-row:1; }
+  .leadPhone { padding:0; border:0; background:none; justify-self:stretch; margin-inline-start:0; }
+  .leadMeta { padding-inline-start:0; }
+  .leadMeta > :last-child { margin-inline-start:0; }
   .leadPhone abbr,.leadName svg { display:none; }
   .leadActions { flex-wrap:wrap; margin-block-start:.35rem; }
   .leadActions > :is(button,a),.leadPhone a { width:44px; height:44px; }
@@ -253,9 +274,9 @@ details > .pair {padding:1rem .875rem 0}
 .phases[data-deals] a { grid-row:span 3; grid-template-rows:subgrid; }
 .phases small span { display:block; }
 @container (max-width:42rem) { .phases[data-deals] { grid-auto-columns:minmax(8.25rem,1fr); } }
-@container (max-width:19rem) {
-  .leadMain { grid-template:"name" "phone" "due" "stage" "actions" / minmax(0,1fr); }
-  .leadMain:has(> [data-pick]) { grid-template:"pick name" "phone phone" "due due" "stage stage" "actions actions" / auto minmax(0,1fr); }
+@container (max-width:22rem) {
+  .leadMain { grid-template:"name" "who" "phone" "due" "stage" "actions" / minmax(0,1fr); }
+  .leadMain:has(> [data-pick]) { grid-template:"pick name" ". who" "phone phone" "due due" "stage stage" "actions actions" / auto minmax(0,1fr); }
   .leadActions { flex-wrap:wrap; }
 }
 .phase { min-height:1.9rem; padding:.55rem .375rem 0; font-size:.75rem; font-weight:600; color:var(--muted-text); }
