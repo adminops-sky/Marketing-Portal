@@ -201,10 +201,11 @@ begin
 end $$;
 
 -- 4. A search cannot be used to guess a hidden number. The whole number still finds its lead.
+-- The list of deleted leads also searches the random id, so a part of a number is written with a space: no id holds one.
 do $$
 declare wid uuid:=pg_temp.space('a'); q record;
 begin
-  for q in select * from (values('admin','2222',0),('admin','+20102222',0),('admin','+201022222222',1),('admin','01022222222',1),('admin','5555',1),('sales','1111',1),('manager','111 111',0),('leader','+20 10 2222 2222',1),('nameless','+201022222222',0)) x(who,term,n) loop
+  for q in select * from (values('admin','22 22',0),('admin','+20102222',0),('admin','+201022222222',1),('admin','01022222222',1),('admin','55 55',1),('sales','1111',1),('manager','111 111',0),('leader','+20 10 2222 2222',1),('nameless','+201022222222',0)) x(who,term,n) loop
     if (pg_temp.ask(q.who,format('public.crm_find(%L,''crmLeads'',%L,0)',wid,jsonb_build_object('q',q.term)))#>>'{listing,total}')::int is distinct from q.n
       then raise exception '% searched % and did not get %',q.who,q.term,q.n; end if;
     if q.who='admin' and (pg_temp.ask(q.who,format('public.crm_recycle(%L,%L)',wid,jsonb_build_object('kind','active','term',q.term)))->>'total')::int is distinct from q.n
