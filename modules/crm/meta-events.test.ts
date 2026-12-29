@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { seal, unseal, verifyPage, sendConversion, subscribePage, tokenProblem } from './meta-events.ts'
+import { needsToken, seal, unseal, verifyPage, sendConversion, subscribePage, tokenProblem } from './meta-events.ts'
 import { otherAnswers } from './social-events.ts'
 
 test('Meta credentials are private, workspace, Page and purpose bound',()=>{
@@ -57,6 +57,16 @@ test('A saved Page is subscribed to forms, comments and messages with its own to
   assert.equal(await subscribePage('123',token,noLeads,undefined,false),'feed,messages')
 })
 
+test('The first lead form of a connected Page needs the Page token again, so Facebook starts to send its leads',()=>{
+  assert.equal(needsToken({forms:[]},true,''),true)
+  assert.equal(needsToken({forms:[],igForms:[]},true,''),true)
+  assert.equal(needsToken(undefined,false,''),true)
+  assert.equal(needsToken({forms:['1'],instagram:'7'},true,'8'),true)
+  // Facebook sends the leads of every form of a Page, so one more form of either kind needs nothing.
+  assert.equal(needsToken({forms:['1']},true,''),false)
+  assert.equal(needsToken({forms:[],igForms:['2'],instagram:'7'},true,'7'),false)
+  assert.equal(needsToken({forms:[]},false,''),false)
+})
 test('A Page token that ends or cannot read leads is refused with the reason',async()=>{
   const app={appId:'55',secret:'app-secret'}
   const debug=(data:object):typeof fetch=>async(url,options)=>{

@@ -132,8 +132,8 @@ export function PresenceNote({ workspace }: { workspace:string }) {
   const read = useSyncExternalStore(subscribe,()=>{ try { return localStorage.getItem(key)!==null } catch { return false } },()=>true)
   if (!known?.now.mine || read || closed) return null
   return <aside className={styles.note} aria-label="About presence">
-    <p><strong>Colleagues see whether you are online.</strong> Owners, admins and your managers also see since when. Nothing about earlier days
-      is kept. Choose your status in the account menu. With Offline nobody sees that you are here.</p>
+    <p><strong>Colleagues see whether you are online.</strong> Owners, admins and your managers also see since when. Only your latest
+      visit is kept. Choose your status in the account menu. With Offline nobody sees that you are here.</p>
     <Button type="button" variant="outline" onClick={()=>{
       setClosed(true)
       try { localStorage.setItem(key,'1') } catch { /* It comes back with the next page load. */ }

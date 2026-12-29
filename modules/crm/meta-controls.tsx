@@ -58,7 +58,7 @@ function PageEditor({wid,page,storage,delivery,onSaved}:Pick<Props,'wid'|'storag
         </div>
         <p>Leave forms blank for messages and comments only. Assign each form to one platform. A lead from a form that is not listed waits in Needs review. Removing a form drops its queued conversions.</p>
         <label>Page access token<Input type="password" required={!page} name="page" autoComplete="new-password" maxLength={4096}
-          placeholder={page?'Enter again when linking Instagram':'Page token without an end date'}/></label>
+          placeholder={page?'Enter again for the first form or a new Instagram account':'Page token without an end date'}/></label>
         <p>Extend the User token in Meta’s Access Token Debugger before you copy the Page token, or use a system user. Otherwise it ends within hours. Lead forms need leads_retrieval, pages_manage_metadata, pages_show_list, pages_read_engagement, pages_manage_ads and ads_management. Messages also need pages_messaging.</p>
         <div className={s.block+' pt-2'}>
           <label className={s.check}>

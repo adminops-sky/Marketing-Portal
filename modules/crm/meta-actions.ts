@@ -7,7 +7,7 @@ import { requireWorkspace } from '@/modules/workspace/session'
 import { crmMetaApp } from './meta-app'
 import { mergeChannels, verifier } from './channel-accounts'
 import { connections } from './social-connections'
-import { configured, seal, inspectMeta, subscribePage, tokenProblem } from './meta-events'
+import { configured, seal, inspectMeta, needsToken, subscribePage, tokenProblem } from './meta-events'
 
 const id=/^[1-9][0-9]{0,29}$/
 const token=/^[!-~]{20,4096}$/
@@ -58,11 +58,12 @@ export async function updateMetaPage(wid:string,form:FormData) {
         }
       }
       const page=value('page')
-      if (!current || page || (instagram && current.instagram!==instagram)) {
+      const leads=!!(forms.length||igForms.length)
+      if (page || needsToken(current,leads,instagram)) {
+        if (current && !page) return 'Enter the Page access token again. The first lead form and a new Instagram account need it.'
         if (!token.test(page)) return 'Enter a fresh Page access token to verify this connection.'
         const app=await crmMetaApp()
         const info=await inspectMeta(account,page,'page',instagram,fetch,app.secret)
-        const leads=!!(forms.length||igForms.length)
         const problem=await tokenProblem(page,app,leads)
         if (problem) return problem
         if (!info) return 'Check the Page ID, linked Instagram account and Page access token.'

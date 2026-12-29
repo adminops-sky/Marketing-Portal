@@ -248,7 +248,7 @@ export default async function PlatformUsers({searchParams}:{
               <div className={styles.picked}><BulkPick id={account.member_id}/>
                 <div className={styles.withPhoto}><strong><Person id={account.member_id} name={account.display_name || account.email} size={32}/></strong>
                   {account.display_name && <small><bdi>{account.email}</bdi></small>}</div></div>
-              <div className={styles.userAccess}>{account.has_workspace?'Still in another workspace':'No workspace'}
+              <div className={styles.userAccess}>{account.has_workspace?'Still in a workspace':'No workspace'}
                 {account.workspace_name && <small>Removed from <bdi>{account.workspace_name}</bdi>
                   {account.removed_at && <> on <time dateTime={account.removed_at}>{formatPortalTime(account.removed_at)}</time></>}</small>}</div>
               <div className={styles.userActions}>{!account.has_workspace && <RecordRemovalDialog label="Delete account" accessibleLabel={'Permanently delete account for '+(account.display_name || account.email)}

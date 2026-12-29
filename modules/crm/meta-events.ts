@@ -54,6 +54,12 @@ export async function inspectMeta(account:string,token:string,kind:'page'|'whats
   return {label:String(kind==='page'?result.name||account:result.display_phone_number).slice(0,120)}
 }
 
+/** Whether a Page can only be saved with its token. A Page connected without forms may have a token that cannot read leads, and Facebook
+    may not send them, so its first form needs the token as much as a new Page or another Instagram account. */
+export function needsToken(current:{forms:string[];igForms?:string[];instagram?:string|null}|undefined,leads:boolean,instagram:string) {
+  return !current || (leads && !current.forms.length && !current.igForms?.length) || (!!instagram && current.instagram!==instagram)
+}
+
 /** Why a Page token will not last or not do, in words for the admin, or nothing. Meta answers only about tokens of the same app,
     so without the app ID, or when Meta gives no answer, the token is taken as it is. */
 export async function tokenProblem(token:string,app:{appId?:string;secret?:string},forms:boolean,request=fetch) {
