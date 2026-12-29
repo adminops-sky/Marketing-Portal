@@ -95,13 +95,14 @@ function Inquiry({wid,event:{id,input,channel,account}}:{wid:string;event:Submis
         <p>{sources[channel]}, account {account}, reference <bdi>{input.ref}</bdi>{input.sender && ', sender '+input.sender}</p>
         {input.excerpt && <blockquote dir="auto">{input.excerpt}</blockquote>}
         {[input.form,input.campaign,input.ad].some(Boolean) && <p>{[input.form&&'Form '+input.form,input.campaign&&'Campaign '+input.campaign,input.ad&&'Ad '+input.ad].filter(Boolean).join(', ')}</p>}
+        {input.note && <p dir="auto" className="whitespace-pre-line">{input.note}</p>}
         {input.sender && <p>Check the original platform for sales interest. Leave the phone blank until the customer shares a number.</p>}
         {input.hidden && <p>Received number <PhoneNumber wid={wid} kind="form" id={id} contact={input} name={input.name || 'this inquiry'}/></p>}
       </div>
       {!input.fetchFailed && <div className={s.grid}>
         <label>Contact name<Input required={!input.sender} name="name" maxLength={150} defaultValue={input.name}/></label>
-        <label>Phone with country code<Input required={!input.sender && !input.hidden} name="phone" type="tel" pattern="[+][0-9]{6,15}" defaultValue={input.phone}
-          placeholder={input.hidden && 'Leave empty to keep the received number'}/></label>
+        <label>Phone with country code<Input name="phone" type="tel" pattern="[+][0-9]{6,15}" defaultValue={input.phone}
+          placeholder={input.hidden ? 'Leave empty to keep the received number' : 'Leave empty if there is none'}/></label>
         <label>Interest<Input name="interest" maxLength={200} defaultValue={input.interest}/></label>
       </div>}
       <div className={s.footer}>
@@ -116,6 +117,11 @@ function Inquiry({wid,event:{id,input,channel,account}}:{wid:string;event:Submis
   </form>
 }
 
+/** What to do when Meta does not hand over a lead. Every other failure keeps the words of the database. */
+const refused:Record<string,string|undefined>={
+  token:'The Page token no longer works. Save the Page again with a new one under Social sources',
+  access:'Meta does not let this token read the lead. Check leads_retrieval and Leads Access in Meta Business settings',
+}
 const kinds={assignments:['Assignments',UserCheck],repeats:['Repeat inquiries',CopyCheck],forms:['New inquiries',ScanSearch]} as const satisfies Record<string,[string,LucideIcon]>
 type Kind=keyof typeof kinds
 type Item={kind:Kind;id:string;lead?:string;at:string;late?:boolean;title:string;reason:string;body:ReactNode}
@@ -136,7 +142,7 @@ export function NeedsReview({wid,data,config,events,path,by,lead,group}:{
     ...(group ? [] : data.disputes).map(entry=>({kind:'repeats' as const,id:entry.id,at:entry.created_at,
       title:[entry.input.name,interest(entry.input.interest)].filter(Boolean).join(', '),reason:entry.reason,body:<Match {...{wid,entry}} staff={data.staff}/>})),
     ...(group ? [] : events ?? []).map(event=>({kind:'forms' as const,id:event.id,at:event.arrived,
-      title:event.input.name || sources[event.channel],reason:event.reason,body:<Inquiry {...{wid,event}}/>})),
+      title:event.input.name || sources[event.channel],reason:refused[event.input.fetchFailed] ?? event.reason,body:<Inquiry {...{wid,event}}/>})),
   ].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
   const kind=by && Object.hasOwn(kinds,by) ? by as Kind : undefined
   const items=kind ? all.filter(item=>item.kind===kind) : all

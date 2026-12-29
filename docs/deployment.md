@@ -58,7 +58,7 @@ Owners and admins can enter a Facebook Page ID and matching Page access token un
 
 Under **Campaigns → Import from Meta**, enter your Meta ad account ID and a token with `ads_read`, or use the stored Facebook User authorization if you granted ad account access in Integrations. The portal reads up to 200 campaigns per import and preserves edits to previously imported records. Start and Stop update the campaign status in Marketing Portal. [Meta ad account campaigns](https://developers.facebook.com/docs/marketing-api/reference/ad-account/campaigns/)
 
-For daily snapshots even when nobody opens Brand Hub, set a unique `META_SNAPSHOT_CRON_SECRET` of at least 32 characters. Configure an hourly HTTPS `POST` to `/api/internal/meta/snapshots` with `Authorization: Bearer <secret>`. The endpoint refreshes eligible portfolios in batches and stores at most one snapshot per Page and Cairo calendar day.
+For daily snapshots even when nobody opens Brand Hub, set a unique `META_SNAPSHOT_CRON_SECRET` of at least 32 characters. Configure an HTTPS `POST` every five minutes to `/api/internal/meta/snapshots` with `Authorization: Bearer <secret>`. The endpoint refreshes eligible portfolios in batches and stores at most one snapshot per Page and Cairo calendar day.
 
 ## Security review
 

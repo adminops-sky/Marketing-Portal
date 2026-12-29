@@ -26,7 +26,6 @@ export function getMetaConfig(env: Record<string,string | undefined>) {
   const input = z.object({
     META_APP_ID: z.string().regex(/^\d{5,32}$/),
     META_APP_SECRET: z.string().min(8),
-    META_GRAPH_VERSION: z.preprocess(value=>value===''?undefined:value,graphVersion.default('v26.0')),
   }).safeParse(env)
   const origin = canonicalAppOrigin(env)
   if (!input.success || !origin) return null
@@ -36,7 +35,7 @@ export function getMetaConfig(env: Record<string,string | undefined>) {
   return {
     appId: values.META_APP_ID,
     appSecret: values.META_APP_SECRET,
-    version: values.META_GRAPH_VERSION,
+    version: metaGraphVersion(env.META_GRAPH_VERSION),
     origin: app.origin,
     callback: metaCallbackUrl(app.origin),
     cookieName: secure ? '__Secure-jupiter-meta-oauth' : 'jupiter-meta-oauth',

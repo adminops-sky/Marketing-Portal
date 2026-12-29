@@ -25,6 +25,8 @@ test('Facebook login uses the canonical callback for each environment, including
       assert.equal(target.href.includes(credentials.META_APP_SECRET),false)
     }
   }
+  // A mistyped version falls back, so it does not switch the whole app off.
+  assert.equal(getMetaConfig({...credentials,APP_URL:'http://localhost:3000',META_GRAPH_VERSION:'26.0'}).version,'v26.0')
   assert.equal(getMetaConfig({...credentials,APP_URL:'https://marketing-portal-sky-test.vercel.app'}),null)
   assert.equal(getMetaConfig({...credentials,APP_URL:'http://localhost:3000',VERCEL_ENV:'production'}),null)
 })
@@ -56,6 +58,14 @@ test('TikTok refresh rotates the refresh token and refuses grant, subject or sco
   }
   await assert.rejects(exchangeTikTok(config,request,async()=>Response.json({error:'invalid_grant'},{status:400})),{reason:'access'})
   await assert.rejects(ownedTikTokProfile(token,async()=>ok({user:{...user,open_id:'two'}})),{reason:'access'})
+  // The key or secret of the portal is wrong. The person who signed in did nothing wrong.
+  await assert.rejects(exchangeTikTok(config,request,async()=>Response.json({error:'invalid_client'},{status:401})),{reason:'issuer'})
+})
+
+test('a title cut inside an emoji can still be stored',async()=>{
+  const title='x'.repeat(179)+'😀'
+  const report=await tiktokReport(token,async url=>ok(url.pathname.includes('user/') ? {user} : {videos:[{id:'1',create_time:1700000000,title}],has_more:false}))
+  assert.ok(report.posts[0].title.isWellFormed())
 })
 
 test('TikTok follows video cursors, deduplicates overlapping pages and keeps unknown counts distinct from zero',async()=>{
@@ -216,7 +226,7 @@ test('Meta expired credentials, identity mismatch and rate limits remain distinc
 
 test('Meta ads keeps account and ad grain separate with source currency and conversions by type',async()=>{
   const base={date_start:'2026-05-01',date_stop:'2026-05-30',account_currency:'EGP',spend:'50.50',
-    impressions:'2000',clicks:'65',conversions:[{action_type:'lead',value:'2'}]}
+    impressions:'2000',clicks:'65',conversions:[{action_type:'purchase',value:'1'}],actions:[{action_type:'link_click',value:'60'},{action_type:'lead',value:'2'}]}
   const result=await readOwnedMeta(graph,'meta_ads','123','fixture',async(url)=>{
     const row=url.searchParams.get('level')==='account'?base:{...base,ad_id:'3',ad_name:'Ad 3',campaign_name:'Launch'}
     return Response.json({data:[row],paging:row.ad_id && !url.searchParams.has('after')
@@ -224,7 +234,7 @@ test('Meta ads keeps account and ad grain separate with source currency and conv
   })
   assert.equal(result.metrics.spend,50.5)
   assert.equal(result.metrics.currency,'EGP')
-  assert.deepEqual(result.metrics.conversions,[{type:'lead',count:2}])
+  assert.deepEqual(result.metrics.conversions,[{type:'lead',count:2},{type:'purchase',count:1}])
   assert.equal(result.posts.length,1)
   assert.equal(result.posts[0].title,'Launch / Ad 3')
 })

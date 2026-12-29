@@ -80,7 +80,7 @@ export function BulkBar({actions=[],children}:{actions?:BulkAction[];children?:R
     if (had.current && !any && document.activeElement===document.body) status.current?.focus({preventScroll:true})
     had.current=any
   },[any])
-  return <div role="group" aria-label={'Selected '+countOf(2,noun).slice(2)} aria-busy={pending} className={any ? s.bar : 'sr-only'}>
+  return <div role="group" aria-label={'Selected '+countOf(2,noun).slice(2)} aria-busy={pending} className={any || error ? s.bar : 'sr-only'}>
     <strong ref={status} role="status" tabIndex={-1}>{pending ? 'Saving…' : any && countOf(selected.length,noun)+' selected'}</strong>
     {any && <>
       <Button type="button" variant="ghost" size="lg" disabled={pending} onClick={()=>pick(selected.map(row=>row.id),false)}><X aria-hidden="true"/>Clear</Button>
@@ -95,7 +95,8 @@ export function BulkBar({actions=[],children}:{actions?:BulkAction[];children?:R
         : confirm ? <ConfirmAction key={label} label={label} title={label+' '+countOf(selected.length,noun)} disabled={pending} onConfirm={()=>change(rows=>run(rows,''),done)}
           description={<>{confirm}<span className={s.names}>{selected.map(row=><bdi key={row.id}>{row.name}</bdi>)}</span></>}/>
         : <Button key={label} type="button" variant="outline" size="lg" disabled={pending} onClick={()=>change(rows=>run(rows,''),done)}>{label}</Button>)}
-      {error && <p role="alert">{error}</p>}
     </>}
+    {/* Also when the refused record left the list, and the selection with it. */}
+    {error && <p role="alert">{error}</p>}
   </div>
 }

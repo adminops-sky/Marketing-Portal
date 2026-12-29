@@ -16,11 +16,9 @@ export function InviteForm({workspace,roles,managers,departments}:{workspace:str
   const [role,setRole] = useState<string>(roles.find(option=>option.code==='member')?.code ?? roles[0]?.code ?? '')
 
   return <form action={action} className="form-grid">
-    <FormSelect label="Delivery" name="delivery" defaultValue="code" options={[
-      {value:'code',label:'Create a private code · 48 hours'},
-      {value:'email',label:'Email code and setup link · 1 hour'},
-    ]}/>
-    <Field label="Invitee email"><Input type="email" name="email" required maxLength={254}/></Field>
+    <Field label="Full name"><Input name="name" autoComplete="off" required maxLength={80}/></Field>
+    <Field label="Invitee email"><Input type="email" name="email" autoComplete="off" required maxLength={254}/></Field>
+    <Field label="Job title"><Input name="title" autoComplete="off" maxLength={100}/></Field>
     <FormSelect label="Workspace role" name="requested_role" value={role} onValueChange={setRole}
       options={roles.map(({code,name})=>({value:code,label:name}))}/>
     {!roleHasNoDepartment(role) && <FormSelect label="Department" name="department" required={role==='head'}
@@ -28,6 +26,10 @@ export function InviteForm({workspace,roles,managers,departments}:{workspace:str
     <div className="col-span-full"><AssigneePicker key={role} label="Reports to" name="supervisor"
       options={role==='md'?managers.filter(manager=>['owner','admin'].includes(manager.role)):managers} emptyLabel="No manager"
       placeholder="Search managers" triggerLabel="Show reporting managers"/></div>
+    <FormSelect label="Delivery" name="delivery" defaultValue="code" options={[
+      {value:'code',label:'Create a private code · 48 hours'},
+      {value:'email',label:'Email code and setup link · 1 hour'},
+    ]}/>
     {(state.queued || state.sent) && <p className="notice success form-actions" role="status">{state.queued ? 'Invitation saved. Setup email queued.' : 'Email accepted for delivery to '+state.sent+'.'}</p>}
     {state.error ? <div className="notice warning form-actions" role="status">{state.error}</div> : null}
     <div className="form-actions"><Submit>Create invitation</Submit></div>

@@ -98,9 +98,10 @@ export async function graphGet<T>(config: GraphConfig, path: string, query: Reco
       }
       throw new MetaGraphError('issuer')
     }
+    if (/validating client secret/i.test(message)) throw new MetaGraphError('issuer')
     if (/token.+(?:different app|does not belong to (?:this |the )?application)/i.test(message)) throw new MetaGraphError('issuer')
     if (code === 190 || code === 2500 || response.status === 401) throw new MetaGraphError('expired')
-    if ([4, 17, 32, 613, 80001, 80002].some(rateCode => rateCode === code)) throw new MetaGraphError('rate')
+    if ([4, 17, 32, 613, 80000, 80001, 80002, 80004].some(rateCode => rateCode === code)) throw new MetaGraphError('rate')
     if (response.status === 403 || code === 10 || code === 200 || code === 283 || (code === 100 && graphIssue?.error_subcode === 33)) {
       throw new MetaGraphError('access')
     }
@@ -344,7 +345,7 @@ function recentComments(feed: z.infer<typeof commentFeed>, platform: PortfolioCo
     for (const item of post.comments?.data ?? []) {
       const fb = platform === 'Facebook' ? facebookComment.safeParse(item).data : undefined
       const ig = platform === 'Instagram' ? instagramComment.safeParse(item).data : undefined
-      const text = (fb?.message ?? ig?.text)?.trim().slice(0, 1800)
+      const text = (fb?.message ?? ig?.text)?.trim().slice(0, 1800).toWellFormed()
       const at = Date.parse(fb?.created_time ?? ig?.timestamp ?? '')
       const id = fb?.id ?? ig?.id
       if (!id || !text || !Number.isFinite(at) || (fb?.from ?? ig?.user)?.id === owner) continue

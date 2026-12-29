@@ -37,7 +37,7 @@ Complete server-managed pairs take precedence over saved app settings. Alternati
 | `META_APP_ID` | Open the Facebook Login app in [Meta for Developers](https://developers.facebook.com/apps/). Copy its App ID. Register the origin plus `/api/auth/meta/callback`. |
 | `META_APP_SECRET` | Reveal the same app's secret under [App settings → Basic](https://developers.facebook.com/docs/development/create-an-app/app-dashboard/basic-settings/). |
 | `META_GRAPH_VERSION` | Optional. Choose a [Graph API version](https://developers.facebook.com/docs/graph-api/changelog/versions/) supported by the app. The portal defaults to `v26.0`. |
-| `META_SNAPSHOT_CRON_SECRET` | Generate a separate random secret of at least 32 characters. Configure the scheduler calling `/api/internal/meta/snapshots` with the same bearer secret for Meta and TikTok snapshots. |
+| `META_SNAPSHOT_CRON_SECRET` | Generate a separate random secret of at least 32 characters. Configure the scheduler calling `/api/internal/meta/snapshots` with the same bearer secret for Meta and TikTok snapshots. The database can be that scheduler: store the secret as `jupiter_meta_snapshot_secret` in Vault, see section 4.3 of [the deployment checklist](../deployment.md). |
 | `TIKTOK_CLIENT_KEY` | In [TikTok for Developers](https://developers.tiktok.com/doc/getting-started-create-an-app/), open the app configured for Login Kit and Display API. Copy the client key. Register the HTTPS origin plus `/api/auth/tiktok/callback`. |
 | `TIKTOK_CLIENT_SECRET` | Copy the secret paired with that TikTok client key from the same environment. |
 | `GEMINI_MODEL` | Optional model ID from the [Gemini model list](https://ai.google.dev/gemini-api/docs/models). Save provider API keys in workspace Integrations. Set the override separately in the collection worker environment if it should use the same model. |
@@ -48,7 +48,7 @@ The bell and inbox work without external delivery credentials. For scheduled del
 
 | Name | Where to get it and what to enter |
 |---|---|
-| `PORTAL_DELIVERY_CRON_SECRET` | Generate an independent random secret of at least 32 characters. Match Vault’s `jupiter_portal_delivery_secret` and set `jupiter_portal_delivery_origin` to the hosted origin. Used by `/api/internal/delivery`. |
+| `PORTAL_DELIVERY_CRON_SECRET` | Generate an independent random secret of at least 32 characters. Match Vault’s `jupiter_portal_delivery_secret` and set `jupiter_portal_delivery_origin` to the hosted origin. Used by `/api/internal/delivery`, which also asks Facebook again for leads it did not hand over. |
 | `PORTAL_INVITATION_DELIVERY_KEY` | Generate a stable, independent 32-byte **base64url** key for queued invitation links. |
 | `PORTAL_WEB_PUSH_PRIVATE_KEY` | Generate the VAPID P-256 private key below. The app derives the public key. Preserve the private key across releases to keep subscriptions working. |
 | `PORTAL_WEB_PUSH_CONTACT_EMAIL` | Use a monitored technical contact address, without a display name or mailto prefix. |

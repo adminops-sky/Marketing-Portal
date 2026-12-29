@@ -16,6 +16,7 @@ import type { ApplicationDatabase } from '@/lib/database'
 import { AssigneePicker } from '@/modules/workspace/assignee-picker'
 import { staffManagerOptions } from '@/modules/workspace/staff-manager-options'
 import { RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
+import { directoryPage } from '@/modules/workspace/data'
 import { hasPlatformAccess, requireWorkspace } from '@/modules/workspace/session'
 import { WorkspaceRemovalControl } from '@/modules/workspace/member-lifecycle-controls'
 import { StaffRowActions } from '@/modules/workspace/staff-row-actions'
@@ -23,10 +24,12 @@ import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { Person, PersonPhotos } from '@/modules/workspace/person'
 import { platformAvatarPhotos, workspaceAvatarPhotos } from '@/modules/workspace/workspace-avatar-photos'
 import { InvitationCancelControl } from '@/modules/workspace/invitation-cancel-control'
+import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-actions'
+import { FormSection } from '../form-section'
 import { AccountRoleFields } from './account-role-fields'
 import { PlatformInviteForm } from './invite-form'
 import { PlatformHeader } from '../platform-header'
-import { createPlatformUser, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser,
+import { createPlatformUser, deleteAccountsWithoutWorkspace, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser,
   removeUnfinishedInvitationAccount } from './actions'
 import styles from '../platform.module.css'
 
@@ -60,7 +63,7 @@ export default async function PlatformUsers({searchParams}:{
     ctx ? db.from('workspace_departments').select('code,name').eq('workspace_id',ctx.workspace.id).order('name') : null,
     !ctx ? db.rpc('platform_invitation_workspaces') : null,
     !ctx ? staffInvitationHistory(db,null) : null,
-    !ctx ? db.rpc('platform_recoverable_accounts',undefined,{count:'exact'}).range((recoveryPage-1)*size,recoveryPage*size-1) : null,
+    !ctx ? directoryPage(recoveryPage,size,(from,to)=>db.rpc('platform_recoverable_accounts',undefined,{count:'exact'}).range(from,to)) : null,
     !ctx ? db.rpc('platform_unfinished_invitation_accounts') : null,
   ])
   if (list.error?.code==='42501' || list.error?.code==='PGRST103') notFound()
@@ -128,15 +131,19 @@ export default async function PlatformUsers({searchParams}:{
       <div className={styles.userEditor}>
         <RecordEditForm kind="account" submitLabel={person?'Save changes':'Create account'}
           action={person ? savePlatformUser.bind(null,wid,person.member_id) : createPlatformUser.bind(null,wid)}>
-          <Field label="Display name"><Input name="name" autoComplete="off" required maxLength={80} defaultValue={person?.display_name}/></Field>
-          <Field label="Job title"><Input name="title" autoComplete="off" maxLength={100} defaultValue={person?.job_title}/></Field>
-          {person ? person.email && <Field label="Sign-in email"><Input value={person.email} readOnly type="email"/></Field> : <>
+          <FormSection title="Person" about="The name colleagues see in the portal.">
+            <Field label="Display name"><Input name="name" autoComplete="off" required maxLength={80} defaultValue={person?.display_name}/></Field>
+            <Field label="Job title"><Input name="title" autoComplete="off" maxLength={100} defaultValue={person?.job_title}/></Field>
+            {person?.email && <Field label="Sign-in email"><Input value={person.email} readOnly type="email"/></Field>}
+          </FormSection>
+          {creating && <FormSection title="Sign-in" about="Share the password privately. The person can change it after signing in.">
             <Field label="Sign-in email"><Input name="email" autoComplete="off" type="email" required maxLength={254}/></Field>
             <Field label="Initial password"><Input name="password" autoComplete="new-password" type="password" required={!localPasswordConfigured} minLength={8} maxLength={128}
               aria-describedby="initial-password-help"/></Field>
-            <p className={styles.formHelp} id="initial-password-help">{localPasswordConfigured?'Leave blank to use the configured local test password.':'Use at least 8 characters and share the password privately. The user can change it after signing in.'}</p>
-          </>}
-          {ctx && !person?.custom_role_name && roleOptions.length>0 && <AccountRoleFields
+            <p className={styles.wide+' '+styles.formHelp} id="initial-password-help">{localPasswordConfigured?'Leave the password blank to use the configured local test password.':'Use at least 8 characters for the password.'}</p>
+          </FormSection>}
+          {ctx && <FormSection title="Access" about={creating ? 'What they may open, and who they report to.' : 'What they may open.'}>
+          {!person?.custom_role_name && roleOptions.length>0 && <AccountRoleFields
             options={roleOptions} departments={departmentRows}
             initialRole={person?.member_role ?? (roleOptions.some(option=>option.value==='member')?'member':roleOptions[0].value)}
             initialDepartment={person?.department_code ?? ''}/>}
@@ -144,6 +151,7 @@ export default async function PlatformUsers({searchParams}:{
             placeholder="Search managers" triggerLabel="Show reporting managers"
             description={managers===null?'Manager choices are temporarily unavailable. You can set the reporting line in Staff management.':undefined}/>}
           {person?.custom_role_name && <p className={styles.formHelp}>This account uses the <bdi>{person.custom_role_name}</bdi> custom role. Manage its role in Staff management.</p>}
+          </FormSection>}
         </RecordEditForm>
       </div>
     </section>}
@@ -164,7 +172,7 @@ export default async function PlatformUsers({searchParams}:{
               : null
             const deletable=row.deletable ? row.email : null
             return <li key={row.member_id} className={styles.userRow}>
-              <div>
+              <div className={styles.withPhoto}>
                 <strong><Person id={row.member_id} name={name} size={32}/></strong>
                 {row.member_id===user && <span className={styles.selfLabel}>You</span>}
                 {row.email && row.email!==name && <small><bdi>{row.email}</bdi></small>}
@@ -229,22 +237,34 @@ export default async function PlatformUsers({searchParams}:{
         </li>)}</ul>
       </section> : null}
       <section className={styles.directory} aria-labelledby="recoverable-accounts" id="recoverable">
-        <header className={styles.directoryHeader}><h2 id="recoverable-accounts">Removed and unassigned accounts</h2></header>
+        <header className={styles.directoryHeader}><h2 id="recoverable-accounts">Removed and unassigned accounts</h2>
+          {!!recoverable?.total && <span>{recoverable.total} total</span>}</header>
         {recoverable?.error ? <p className={styles.empty} role="status">Recoverable accounts are unavailable.</p> :
-          recoverable?.data.length ? <ul className={styles.list+' '+styles.accounts}>{recoverable.data.map(account=>
+          recoverable?.rows.length ? <BulkRows noun="account" rows={recoverable.rows.filter(account=>!account.has_workspace).map(account=>
+            ({id:account.member_id,name:account.email,version:account.email}))}>
+          <div className={styles.logPick}><BulkPickAll/></div>
+          <ul className={styles.list+' '+styles.accounts}>{recoverable.rows.map(account=>
             <li className={styles.userRow} key={account.member_id}>
-              <div><strong><bdi>{account.display_name || account.email}</bdi></strong><small><bdi>{account.email}</bdi></small></div>
-              <div className={styles.userAccess}><strong>{account.has_workspace?'Has workspace access':'No workspace access'}</strong>
+              <div className={styles.picked}><BulkPick id={account.member_id}/>
+                <div className={styles.withPhoto}><strong><Person id={account.member_id} name={account.display_name || account.email} size={32}/></strong>
+                  {account.display_name && <small><bdi>{account.email}</bdi></small>}</div></div>
+              <div className={styles.userAccess}>{account.has_workspace?'Still in another workspace':'No workspace'}
                 {account.workspace_name && <small>Removed from <bdi>{account.workspace_name}</bdi>
                   {account.removed_at && <> on <time dateTime={account.removed_at}>{formatPortalTime(account.removed_at)}</time></>}</small>}</div>
-              <div className={styles.userActions}><DetailSheet title="Reinvite account" label="Reinvite" triggerSize="sm"
+              <div className={styles.userActions}>{!account.has_workspace && <RecordRemovalDialog label="Delete account" accessibleLabel={'Permanently delete account for '+(account.display_name || account.email)}
+                size="icon" pendingLabel="Deleting…" confirmationEmail={account.email} action={removePlatformUser.bind(null,null,account.member_id)}
+                description={<>Permanently delete the sign-in and profile for <strong><bdi>{account.display_name || account.email}</bdi></strong>? Shared work is kept, but personal time entries and completion history are removed.</>}/>}
+                <DetailSheet title="Reinvite account" label="Reinvite" triggerSize="sm"
                 description="Choose the workspace and role for this existing account.">
                 <PlatformInviteForm workspaces={invitationWorkspaces?.data ?? []} account={{email:account.email,
-                  name:account.display_name || account.email,workspace:account.workspace_id}}/>
+                  name:account.display_name,workspace:account.workspace_id}}/>
               </DetailSheet></div>
-            </li>)}</ul> : <p className={styles.empty}>No removed or unassigned accounts.</p>}
-        <Pagination label="Recoverable account pages" className={styles.pagination} page={recoveryPage}
-          total={recoverable?.count ?? 0} size={size} href={n=>path({...here,recover:String(n)})+'#recoverable'}
+            </li>)}</ul>
+          <BulkBar actions={[{label:'Delete',done:'deleted',run:deleteAccountsWithoutWorkspace,
+            confirm:'Their sign-ins, profiles, personal time entries and completion history are deleted for good. Shared work is kept.'}]}/>
+          </BulkRows> : <p className={styles.empty}>No removed or unassigned accounts.</p>}
+        <Pagination label="Recoverable account pages" className={styles.pagination} page={recoverable?.page ?? 1}
+          total={recoverable?.total ?? 0} size={size} href={n=>path({...here,recover:String(n)})+'#recoverable'}
           sizeHref={n=>path({size:String(n)})+'#recoverable'}/>
       </section>
     </>}

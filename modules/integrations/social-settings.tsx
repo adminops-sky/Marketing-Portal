@@ -45,6 +45,7 @@ export function SocialSettings({wid,platform,metaAppId,writable,revision,tiktokR
     </Link>)
   const facebook=socialStanding(saved('facebook'),pageStatus && !['access','unknown'].includes(pageStatus) ? 'Saved Page' : pageStatus)
   const instagram=socialStanding(saved('instagram'),instagramLinked ? 'Linked to Page' : undefined)
+  const ads=socialStanding(saved('meta_ads'))
   const tiktok=socialStanding(saved('tiktok'))
   const answer=typeof result==='string' && Object.hasOwn(results,result) &&
     <p role={result==='meta'||result==='tiktok'?'status':'alert'} className="notice">{results[result]}</p>
@@ -117,6 +118,10 @@ export function SocialSettings({wid,platform,metaAppId,writable,revision,tiktokR
       <IntegrationRow name="Instagram" about="Comes with the Facebook Page it is linked to" standing={instagram} detail={details('instagram')}>
         <Link className={buttonVariants({variant:'outline',size:'lg'})} prefetch={false} scroll={false} href="?setup=meta" aria-label={label(instagram)+' Instagram'}>{label(instagram)}</Link>
       </IntegrationRow>
+      {/* Ad accounts come with the Facebook login and stop with it, so they show only once one is connected. */}
+      {!!saved('meta_ads')?.length && <IntegrationRow name="Meta ads" about="Comes with the Facebook login" standing={ads} detail={details('meta_ads')}>
+        <Link className={buttonVariants({variant:'outline',size:'lg'})} prefetch={false} scroll={false} href="?setup=meta" aria-label={label(ads)+' Meta ads'}>{label(ads)}</Link>
+      </IntegrationRow>}
       <IntegrationRow name="TikTok" standing={tiktok} detail={details('tiktok')}
         about={tiktokReady?'Authorize a company profile and confirm it in Company Portfolio.':'TikTok Login Kit and Display API need app credentials and an HTTPS callback.'}>
         <SetupSheet name="tiktok" answer={answer} title="TikTok" description="Public videos and follower totals of the company profile."

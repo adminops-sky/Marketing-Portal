@@ -134,9 +134,8 @@ function ProviderCredential({
   );
   return saved ? (
     <>
-      <StandingMark standing={{tone:"ok",label:"Key saved "+formatPortalDate(saved)}}/>
-      <details className={styles.disclosure}>
-        <summary>Replace API key</summary>
+      <details className={styles.disclosure+" "+styles.savedKey}>
+        <summary><StandingMark standing={{tone:"ok",label:"Key saved "+formatPortalDate(saved)}}/><span>Replace API key</span></summary>
         {form}
       </details>
       <details className="integration-remove">
@@ -391,7 +390,7 @@ async function IntegrationDetails({
                 <div className={styles.connectActions}>
                   {metaConfigured && social?.data && (
                     <a
-                      href={`/api/auth/meta/login?workspace=${wid}${connectedPage?"&retry=1":""}`}
+                      href={`/api/auth/meta/login?workspace=${wid}&retry=1`}
                       className={buttonVariants({ size: "lg" })}
                     >
                       {connectedPage?"Reconnect with Facebook":"Connect with Facebook"}
@@ -430,6 +429,7 @@ async function IntegrationDetails({
                     </Field>
                     <Submit>Connect Page</Submit>
                     <p className="basis-full text-xs text-muted-foreground">
+                      Only for a workspace that is not signed in with Facebook.
                       Copy the Page ID and Page access token from the same{" "}
                       <code>me/accounts</code> result in{" "}
                       <a
@@ -440,8 +440,10 @@ async function IntegrationDetails({
                       >
                         Graph API Explorer
                       </a>
-                      . Use Facebook OAuth to include a linked Instagram
-                      professional account.
+                      . Extend the User token in Meta’s Access Token Debugger
+                      first, otherwise the Page token ends within hours. Connect
+                      with Facebook is the normal way and also includes
+                      Instagram.
                     </p>
                   </form>
                 </details>

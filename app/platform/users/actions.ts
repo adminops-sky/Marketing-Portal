@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import { eachRecord, type BulkResult, type BulkRow } from '@/lib/bulk'
 import { supabaseConfig } from '@/lib/config'
 import { authenticated, serviceDatabase } from '@/lib/supabase'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
@@ -127,12 +128,29 @@ export async function removePlatformUser(wid:string|null, member:string, _previo
   if (error?.code==='PT409') return 'Transfer workspace ownership or check whether the account has a protected role before deleting it.'
   if (error?.code==='23514') return 'Enter the account’s current sign-in email.'
   if (error || !data) return (error && errors[error.code]) ?? 'The account could not be deleted. Try again.'
-  const revisions=new Set([data.avatar_revision,data.avatar_cleanup_revision])
-  const cleanup=await Promise.allSettled([...revisions].flatMap(value=>{
+  return destination(wid,await deletePhotos(member,data) ? 'staffAccountDeleted' : 'staffAccountDeletedCleanup')
+}
+
+/** False when a stored photo of a deleted account is still there. */
+async function deletePhotos(member:string,{avatar_revision,avatar_cleanup_revision}:{avatar_revision:string|null;avatar_cleanup_revision:string|null}) {
+  const cleanup=await Promise.allSettled([...new Set([avatar_revision,avatar_cleanup_revision])].flatMap(value=>{
     const revision=z.uuidv4().safeParse(value)
     return revision.success ? [deleteProfilePhoto(member,revision.data)] : []
   }))
-  return destination(wid,cleanup.some(result=>result.status==='rejected')?'staffAccountDeletedCleanup':'staffAccountDeleted')
+  return cleanup.every(result=>result.status==='fulfilled')
+}
+
+/** Accounts from "Removed and unassigned accounts". The database refuses one that is in a workspace again. `version` is the email the person confirmed. */
+export async function deleteAccountsWithoutWorkspace(rows:BulkRow[]):Promise<BulkResult> {
+  const {db}=await authenticated()
+  if (!await hasPlatformAccess()) return {failed:rows.map(({id})=>id),error:'Only a Super Admin can delete accounts.'}
+  const result=await eachRecord(rows,async({id,version})=>{
+    const {data,error}=await db.rpc('delete_platform_user',{wid:null,member:id,confirmation:version ?? ''})
+    if (data && !await deletePhotos(id,data)) console.error('Photos of a deleted account are still stored',{member:id})
+    return error
+  },{PGRST202:errors.PGRST202,PT409:errors.PT409,'23514':'The email address changed. Refresh the list.','42501':'It is in a workspace again, or it was already deleted. Refresh the list.'})
+  revalidatePath('/platform/users')
+  return result
 }
 
 export async function removeUnfinishedInvitationAccount(wid:string,target:string,member:string,_previous:string,form:FormData) {

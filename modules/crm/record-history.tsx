@@ -63,7 +63,9 @@ function Detail({event:{kind,event,fields},desk}:{event:Event;desk:Desk}) {
 export function LeadTimeline({lead,desk,wid,only}:{lead:Lead;desk:Desk;wid:string;only:'activity'|'changes'}) {
   if (!lead.timeline) return <p className={r.quietText}>Your role does not show the history of a lead.</p>
   const items=lead.timeline.flatMap((entry,index):TimelineItem[]=>{
-    if (changes.has(entry.kind)!==(only==='changes')) return []
+    // What the customer wrote in the form belongs in front of whoever calls, so it is under Activity too.
+    const answers=only==='activity' && (entry.kind==='intake' || entry.kind==='linked inquiry') && entry.event?.note
+    if (changes.has(entry.kind)!==(only==='changes') && !answers) return []
     const [title,icon]=entry.kind==='deal' && entry.event?.created ? ['Deal added',Handshake] as const : kinds[entry.kind] ?? [entry.kind[0].toUpperCase()+entry.kind.slice(1),CircleDot]
     const {outcome,verified,automated}=entry.event ?? {}
     const result=outcome && (entry.kind==='whatsapp' && whatsappResults.find(option=>option.value===outcome)?.label || String(outcome))

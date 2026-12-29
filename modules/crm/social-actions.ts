@@ -16,7 +16,7 @@ export async function changeSocial(wid:string,cmd:Record<string,string>) {
       if (!event || !event.input.fetchFailed) return 'Review changed. Refresh the page.'
       const list=await retryConnections(event.account)
       const binding=list.find(b=>b.wid===wid && b.channel===event.channel && b.account===event.account)
-      if (!binding?.forms?.includes(event.input.form)) return 'Reconnect this account before retrying.'
+      if (!binding?.forms?.length) return 'Reconnect this account before retrying.'
       status=await receive({binding,payload:event.input})
     } else {
       if (cmd.kind==='configure' && cmd.mode!=='off') {

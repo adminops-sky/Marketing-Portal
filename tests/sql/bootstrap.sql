@@ -19,7 +19,7 @@ create table auth.users(
   created_at timestamptz default now(), updated_at timestamptz default now(), last_sign_in_at timestamptz,
   banned_until timestamptz, deleted_at timestamptz
 );
-create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id), created_at timestamptz default now(), oauth_client_id uuid, not_after timestamptz);
+create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id) on delete cascade, created_at timestamptz default now(), oauth_client_id uuid, not_after timestamptz);
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),'')::jsonb,'{}'::jsonb) $$;
 create function auth.uid() returns uuid language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),auth.jwt()->>'sub')::uuid $$;
 create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role',true),''),auth.jwt()->>'role') $$;

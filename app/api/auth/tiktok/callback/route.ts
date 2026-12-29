@@ -34,7 +34,7 @@ export async function GET(request:NextRequest) {
     return respond(error?'tiktok-failed':'tiktok-confirm')
   } catch (error) {
     return respond(error instanceof TikTokFailure
-      ? 'tiktok-'+(error.reason==='expired'?'access':error.reason)
+      ? error.reason==='issuer' ? 'app-secret' : 'tiktok-'+(error.reason==='expired'?'access':error.reason)
       : 'tiktok-failed')
   }
 }

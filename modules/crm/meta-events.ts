@@ -54,17 +54,40 @@ export async function inspectMeta(account:string,token:string,kind:'page'|'whats
   return {label:String(kind==='page'?result.name||account:result.display_phone_number).slice(0,120)}
 }
 
-// Without this, Facebook never sends the Page's forms, comments or messages to the portal.
-export async function subscribePage(account:string,token:string,request=fetch,secret=process.env.CRM_META_APP_SECRET) {
+/** Why a Page token will not last or not do, in words for the admin, or nothing. Meta answers only about tokens of the same app,
+    so without the app ID, or when Meta gives no answer, the token is taken as it is. */
+export async function tokenProblem(token:string,app:{appId?:string;secret?:string},forms:boolean,request=fetch) {
+  if (!app.appId || !app.secret) return null
   try {
-    const response=await request(graph()+account+'/subscribed_apps',{
-      method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
-      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({subscribed_fields:'leadgen,feed,messages',
-        ...(secret && {appsecret_proof:createHmac('sha256',secret).update(token).digest('hex')})}),
-    })
-    return response.ok && (await response.json()).success===true
-  } catch {return false}
+    const url=new URL(graph()+'debug_token')
+    url.searchParams.set('input_token',token)
+    const response=await request(url,{headers:{Authorization:'Bearer '+app.appId+'|'+app.secret},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
+    const found=(await response.json()).data
+    if (!response.ok || !found) return null
+    if (found.is_valid===false) return 'This token no longer works, or it is not from this Meta app. Create a new one.'
+    if (Number(found.expires_at)>0) return 'This token stops working on '+new Date(found.expires_at*1000).toISOString().slice(0,10)+
+      '. Use a Page token without an end date: extend the User token in the Access Token Debugger before you copy the Page token, or use a system user.'
+    if (forms && Array.isArray(found.scopes) && !found.scopes.includes('leads_retrieval')) return 'This token cannot read leads. Create it with leads_retrieval.'
+    return null
+  } catch {return null}
+}
+
+/** Without this, Facebook never sends the Page's forms, comments or messages to the portal. One missing permission refuses the whole
+    request, so it asks for less until Meta agrees. Returns what Meta will send, or nothing. */
+export async function subscribePage(account:string,token:string,request=fetch,secret=process.env.CRM_META_APP_SECRET,forms=true) {
+  try {
+    for (const fields of forms ? ['leadgen,feed,messages','leadgen,feed','leadgen'] : ['leadgen,feed,messages','feed,messages','feed']) {
+      const response=await request(graph()+account+'/subscribed_apps',{
+        method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({subscribed_fields:fields,
+          ...(secret && {appsecret_proof:createHmac('sha256',secret).update(token).digest('hex')})}),
+      })
+      if (response.ok) return (await response.json()).success===true ? fields : ''
+      await response.body?.cancel()
+    }
+  } catch { /* Not reached: the same as refused. */ }
+  return ''
 }
 
 export async function sendConversion(job:ConversionJob,token:string,request=fetch) {

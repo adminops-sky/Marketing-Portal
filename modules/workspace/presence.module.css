@@ -8,4 +8,5 @@
 .note { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin-block-end:1rem;
   border:1px solid var(--line); background:var(--surface); padding:.75rem .875rem; font-size:.875rem; }
 .note p { flex:1 1 20rem; max-inline-size:75ch; }
-.facts { display:grid; gap:.625rem; margin-block-end:1.25rem; padding-inline-start:1.125rem; list-style:square; font-size:.875rem; }
+.choice { display:grid; place-items:center; flex:none; inline-size:1rem; }
+.about { display:block; color:var(--muted-text); font-size:.75rem; font-weight:400; }

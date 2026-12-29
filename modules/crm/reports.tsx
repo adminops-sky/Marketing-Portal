@@ -16,7 +16,17 @@ import s from './sales.module.css'
 export async function readReport(wid:string,filter:Filter,download=false) {
   const {db}=await requireWorkspace(wid)
   // "all" has no dates to send. Undefined filters are left out of the request.
-  return db.rpc('crm_report',{wid,filter:{...filter,period:filter.period==='all' ? undefined : filter.period},download})
+  const result=await db.rpc('crm_report',{wid,filter:{...filter,period:filter.period==='all' ? undefined : filter.period},download})
+  // A lead form sends the number of its campaign. An imported campaign has a name for it.
+  const rows=filter.by==='campaign' && result.data?.rows || [], numbers=rows.map(row=>row.label).filter(label=>/^\d{6,30}$/.test(label))
+  if (numbers.length) {
+    const {data}=await db.from('campaigns').select('meta_campaign_id,name').eq('workspace_id',wid).in('meta_campaign_id',numbers)
+    for (const {meta_campaign_id,name} of data ?? []) {
+      const row=rows.find(row=>row.label===meta_campaign_id)
+      if (row && !rows.some(other=>other.label===name)) row.label=name
+    }
+  }
+  return result
 }
 
 const openLists=(wid:string,viewer:Viewer):Lists=>({root:'/w/'+wid,leads:viewer.scope!=='none',deals:pagesFor(viewer).includes('crmDeals')})

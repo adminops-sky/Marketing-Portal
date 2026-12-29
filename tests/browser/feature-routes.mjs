@@ -511,7 +511,7 @@ test('company portfolio compares saved observations per provider on mobile and d
     await page.getByRole('navigation',{name:'Company platforms'}).getByRole('link',{name:new RegExp('^'+network+' [0-9]+ ')}).waitFor()
     await page.getByText('+7 vs previous',{exact:true}).first().waitFor()
     await page.getByRole('rowheader',{name:/Launch/}).waitFor()
-    const measure=['Views','Reach','Likes','Rolling 30-day Clicks'][i]
+    const measure=['One-day Views','One-day Reach','Likes','Rolling 30-day Clicks'][i]
     const measures=page.getByRole('group',{name:'Choose the measure to plot'})
     await measures.getByRole('button',{name:new RegExp('^'+measure+' ')}).click()
     assert.equal(await measures.locator('[aria-pressed=true]').count(),1)

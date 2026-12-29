@@ -7,7 +7,7 @@ Use the [local realistic profile](seed-data.md) and [fictional identities](demo-
 3. Find the first project, then the first campaign. Follow its tasks through the approved time aggregates below. The fixture models client links and operational reviews in the private demo schema because the product report table holds listening reports. Asset rows represent PDF metadata without a hosted file. Approval totals come from time entries.
 4. Compare team1.2 and team1.3 in the inbox. Run the legacy regression to reproduce promotion, two independent recipients and one read. Use the private operator query in tests/sql/recipient-review.sql with a single workspace ID for a read-only anomaly summary. A rejoining employee may have a new membership timestamp. Investigate prior eligibility before any reconciliation.
 5. Open Platform as the platform identity. Filter by failed delivery, expired status or a team name. Inspect deletion confirmation and cancel with Escape. For actual revocation and competing acceptance use the temporary race clone. Queuing a message never demonstrates live delivery.
-6. Check Brand Portfolio and Google reports. Client 2 in workspace 1 has the Google examples. Missing authorization is expected. The scheduler and provider credentials remain absent. Listening surfaces must stay empty.
+6. Check Company Portfolio and Google reports. Client 2 in workspace 1 has the Google examples. Missing authorization is expected. The scheduler and provider credentials remain absent. Listening surfaces must stay empty.
 
 ```sql
 select a.name as client, p.name as project, c.name as campaign,

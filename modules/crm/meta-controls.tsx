@@ -56,9 +56,10 @@ function PageEditor({wid,page,storage,delivery,onSaved}:Pick<Props,'wid'|'storag
           <label>Instagram professional account ID<Input name="instagram" inputMode="numeric" defaultValue={page?.instagram??''} placeholder="Optional linked account" maxLength={30}/></label>
           <label>Instagram lead form IDs<Input name="igForms" defaultValue={page?.igForms?.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>
         </div>
-        <p>Leave forms blank for messages and comments only. Assign each form to one platform. Changing forms pauses that capture rule and drops queued conversions for removed forms.</p>
+        <p>Leave forms blank for messages and comments only. Assign each form to one platform. A lead from a form that is not listed waits in Needs review. Removing a form drops its queued conversions.</p>
         <label>Page access token<Input type="password" required={!page} name="page" autoComplete="new-password" maxLength={4096}
-          placeholder={page?'Enter again when linking Instagram':'Page token with leads retrieval access'}/></label>
+          placeholder={page?'Enter again when linking Instagram':'Page token without an end date'}/></label>
+        <p>Extend the User token in Meta’s Access Token Debugger before you copy the Page token, or use a system user. Otherwise it ends within hours. Lead forms need leads_retrieval, pages_manage_metadata, pages_show_list, pages_read_engagement, pages_manage_ads and ads_management. Messages also need pages_messaging.</p>
         <div className={s.block+' pt-2'}>
           <label className={s.check}>
             <input type="checkbox" name="conversions" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/>
@@ -107,6 +108,7 @@ export function MetaControls({wid,status,callback,storage,webhook,delivery,appId
         {!dedicated && <Link href={'/w/'+wid+'/settings/integrations?setup=meta#meta'} className="inline-flex items-center gap-1 underline underline-offset-4">Meta app settings<ArrowUpRight size={15} aria-hidden/></Link>}
       </div>
       <p>Connect each Facebook Page with its linked Instagram account. In Meta, subscribe to leadgen, messages, feed or comments for the channels you need. Capture starts off.</p>
+      <p>Switch the Meta app to Live and get leads_retrieval approved. Until then Meta sends only test leads, not those of real customers.</p>
       <div className={s.endpoint+' mt-3 border bg-muted p-2'}>
         <div className="min-w-0 flex-1 basis-56">
           <small className="block">Webhook callback URL</small>

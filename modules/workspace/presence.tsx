@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CircleDot, Clock, Handshake } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,7 @@ import styles from './presence.module.css'
 
 type Database = NonNullable<Awaited<ReturnType<typeof browserDatabase>>>
 type Now = NonNullable<ApplicationDatabase['public']['Functions']['presence_beat']['Returns']>
-type Choice = 'busy' | 'meeting' | null
+type Choice = 'busy' | 'meeting' | 'offline' | null
 
 const words = { active:'Online', away:'Away', busy:'Busy', meeting:'In a meeting', offline:'Offline' }
 const minute = 60_000
@@ -94,23 +94,25 @@ export function PresenceDot({ member }: { member:string }) {
 }
 
 const choices = [
-  { value:'automatic', label:'Automatic', icon:CircleDot },
-  { value:'busy', label:'Busy for 1 hour', icon:Clock },
-  { value:'meeting', label:'In a meeting for 1 hour', icon:Handshake },
+  { value:'online', status:'active', label:'Online', about:'Away by itself after 5 quiet minutes' },
+  { value:'busy', status:'busy', label:'Busy' },
+  { value:'meeting', status:'meeting', label:'In a meeting for 1 hour' },
+  { value:'offline', status:'offline', label:'Offline', about:'Nobody sees that you are here' },
 ] as const
 
-/** The own status in the account menu. */
+/** The own status, chosen in the account menu. */
 export function PresenceChoice() {
   const known = usePresence()
   const [pending,start] = useTransition()
   if (!known?.now.mine) return null
   const {chosen,until} = known.now.mine
-  return <><DropdownMenuRadioGroup aria-label="Your status" value={chosen ?? 'automatic'} disabled={pending} onValueChange={value=>start(async()=>{
-    if (!await known.choose(value==='busy' || value==='meeting' ? value : null)) toast.error('Your status was not saved. Try again.')
+  return <><DropdownMenuRadioGroup aria-label="Your status" value={chosen ?? 'online'} disabled={pending} onValueChange={value=>start(async()=>{
+    if (!await known.choose(value==='online' ? null : value)) toast.error('Your status was not saved. Try again.')
   })}>
     <div className="menu-caption">Your status: {words[known.now.people[known.viewer] ?? 'offline']}{chosen && until ? ' until '+portalWallTime(until).time : ''}</div>
-    {choices.map(({value,label,icon:Icon})=><DropdownMenuRadioItem className="menu-item" key={value} value={value} closeOnClick={false}>
-      <Icon size={16} aria-hidden="true"/><span className="menu-item-label">{label}</span>
+    {choices.map(({value,status,label,...more})=><DropdownMenuRadioItem className="menu-item" key={value} value={value} closeOnClick={false}>
+      <span className={styles.choice} data-status={status}><span className={styles.dot} aria-hidden="true"/></span>
+      <span className="menu-item-label">{label}{'about' in more && <small className={styles.about}>{more.about}</small>}</span>
       <DropdownMenuRadioItemIndicator><Check size={15} className="menu-selected" aria-hidden="true"/></DropdownMenuRadioItemIndicator>
     </DropdownMenuRadioItem>)}
   </DropdownMenuRadioGroup><DropdownMenuSeparator className="menu-divider"/></>
@@ -130,8 +132,8 @@ export function PresenceNote({ workspace }: { workspace:string }) {
   const read = useSyncExternalStore(subscribe,()=>{ try { return localStorage.getItem(key)!==null } catch { return false } },()=>true)
   if (!known?.now.mine || read || closed) return null
   return <aside className={styles.note} aria-label="About presence">
-    <p><strong>This workspace shows who is online.</strong> Colleagues see your status. Owners, admins and your managers also see since when you
-      are online. Nothing about earlier days is kept. Change your status in the account menu.</p>
+    <p><strong>Colleagues see whether you are online.</strong> Owners, admins and your managers also see since when. Nothing about earlier days
+      is kept. Choose your status in the account menu. With Offline nobody sees that you are here.</p>
     <Button type="button" variant="outline" onClick={()=>{
       setClosed(true)
       try { localStorage.setItem(key,'1') } catch { /* It comes back with the next page load. */ }

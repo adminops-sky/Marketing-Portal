@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { seal, unseal, verifyPage, sendConversion, subscribePage } from './meta-events.ts'
+import { seal, unseal, verifyPage, sendConversion, subscribePage, tokenProblem } from './meta-events.ts'
 import { otherAnswers } from './social-events.ts'
 
 test('Meta credentials are private, workspace, Page and purpose bound',()=>{
@@ -45,10 +45,34 @@ test('A saved Page is subscribed to forms, comments and messages with its own to
     assert.equal(JSON.parse(String(options?.body)).subscribed_fields,'leadgen,feed,messages')
     return Response.json({success:true})
   }
-  assert.equal(await subscribePage('123',token,accept,'app-secret'),true)
+  assert.equal(await subscribePage('123',token,accept,'app-secret'),'leadgen,feed,messages')
   assert.match(asked,/^POST https:\/\/graph\.facebook\.com\/v\d+\.0\/123\/subscribed_apps$/)
-  assert.equal(await subscribePage('123',token,async()=>new Response('{}',{status:403})),false)
-  assert.equal(await subscribePage('123',token,async()=>{throw Error('offline')}),false)
+  assert.equal(await subscribePage('123',token,async()=>new Response('{}',{status:403})),'')
+  assert.equal(await subscribePage('123',token,async()=>{throw Error('offline')}),'')
+  // Without the permission for messages Meta refuses everything, so the lead forms are asked for alone.
+  const leadsOnly:typeof fetch=async(_,options)=>JSON.parse(String(options?.body)).subscribed_fields==='leadgen' ? Response.json({success:true}) : new Response('{}',{status:403})
+  assert.equal(await subscribePage('123',token,leadsOnly),'leadgen')
+  // A Page for comments and messages only needs no right to read leads.
+  const noLeads:typeof fetch=async(_,options)=>JSON.parse(String(options?.body)).subscribed_fields.includes('leadgen') ? new Response('{}',{status:403}) : Response.json({success:true})
+  assert.equal(await subscribePage('123',token,noLeads,undefined,false),'feed,messages')
+})
+
+test('A Page token that ends or cannot read leads is refused with the reason',async()=>{
+  const app={appId:'55',secret:'app-secret'}
+  const debug=(data:object):typeof fetch=>async(url,options)=>{
+    assert.match(String(url),/\/debug_token\?input_token=page-token$/)
+    assert.equal(new Headers(options?.headers).get('authorization'),'Bearer 55|app-secret')
+    return Response.json({data})
+  }
+  const good={is_valid:true,expires_at:0,scopes:['leads_retrieval']}
+  assert.equal(await tokenProblem('page-token',app,true,debug(good)),null)
+  assert.match(await tokenProblem('page-token',app,true,debug({...good,expires_at:1798761600})) ?? '',/stops working on 2027-01-01/)
+  assert.match(await tokenProblem('page-token',app,true,debug({...good,is_valid:false})) ?? '',/no longer works/)
+  assert.match(await tokenProblem('page-token',app,true,debug({...good,scopes:[]})) ?? '',/leads_retrieval/)
+  assert.equal(await tokenProblem('page-token',app,false,debug({...good,scopes:[]})),null)
+  // Without an answer nothing is known, and the token is taken as it is.
+  assert.equal(await tokenProblem('page-token',{secret:'x'},true,async()=>assert.fail('asked without an app')),null)
+  assert.equal(await tokenProblem('page-token',app,true,async()=>{throw Error('offline')}),null)
 })
 
 test('The other answers of a form are kept as one note',()=>{

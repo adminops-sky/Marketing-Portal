@@ -24,6 +24,9 @@ export async function connectMetaPageToken(workspace: string, form: FormData) {
   const input = z.object({page_id:metaPageId,token:metaUserToken}).safeParse(Object.fromEntries(form))
   if (!admin) redirect(metaPortfolioPath(workspace,'page-token-setup'))
   if (!input.success) redirect(metaPortfolioPath(workspace,'page-token-format'))
+  // A Page token takes the place of a Facebook sign-in, and Instagram and the ad accounts need that one.
+  const signedIn = (await ctx.db.rpc('social_meta_status',{wid:workspace})).data?.[0]
+  if (signedIn && !(signedIn.expires_at && Date.parse(signedIn.expires_at)<=Date.now())) redirect(metaPortfolioPath(workspace,'page-token-signed-in'))
   await reserveMetaOAuth(ctx)
 
   let page
@@ -119,7 +122,7 @@ export async function chooseCompanyAccount(workspace:string,form:FormData) {
   }
   const saved=await admin.rpc('social_connect',{...args,network,revision_id:revision,
     external_key:selected,label:label??'',page_token:token})
-  if (!saved.data) redirect(metaPortfolioPath(workspace,'mapping-failed'))
+  if (!saved.data) redirect(metaPortfolioPath(workspace,saved.error?.code==='42501' ? 'mapping-taken' : 'mapping-failed'))
   redirect(metaPortfolioPath(workspace,'mapped')+'&account='+saved.data)
 }
 

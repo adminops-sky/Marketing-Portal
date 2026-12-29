@@ -19,7 +19,8 @@ export function tiktokLoginUrl(config: Config,state:string) {
 }
 
 export class TikTokFailure extends Error {
-  readonly reason: 'access'|'expired'|'rate'|'unavailable'
+  /** `issuer`: TikTok does not accept the client key or secret of the portal. */
+  readonly reason: 'access'|'expired'|'rate'|'unavailable'|'issuer'
   constructor(reason:TikTokFailure['reason']) {
     super('TikTok request failed')
     this.reason = reason
@@ -75,9 +76,10 @@ async function call(path:string,init:RequestInit,request:Requester) {
     const error = tiktokError.safeParse(data).data?.error
     const code = typeof error==='string' ? error : error?.code
     if (code==='rate_limit_exceeded') throw new TikTokFailure('rate')
+    if (code==='invalid_client' || code==='unauthorized_client') throw new TikTokFailure('issuer')
     if (code==='access_token_invalid' && !path.startsWith('oauth/')) throw new TikTokFailure('expired')
     if ([401,403].includes(response.status) ||
-        ['invalid_grant','scope_not_authorized','scope_permission_missed','invalid_client','unauthorized_client'].includes(code??''))
+        ['invalid_grant','scope_not_authorized','scope_permission_missed'].includes(code??''))
       throw new TikTokFailure('access')
     if (!response.ok || !data || typeof data!=='object' || (code && code!=='ok')) throw new TikTokFailure('unavailable')
     return data
@@ -148,7 +150,7 @@ export async function tiktokReport(credential:Pick<Credential,'scope'|'access_to
     cursor=page.data.cursor
   }
   const posts = Array.from(collected.values(),row=>({
-    id:row.id,title:row.title?.slice(0,180)||'TikTok video',published:new Date(row.create_time*1000).toISOString(),
+    id:row.id,title:row.title?.slice(0,180).toWellFormed()||'TikTok video',published:new Date(row.create_time*1000).toISOString(),
     likes:row.like_count??null,comments:row.comment_count??null,shares:row.share_count??null,views:row.view_count??null,
   }))
   return {metrics,posts,partial:partial || posts.some(post=>Object.values(post).includes(null))}

@@ -28,8 +28,9 @@ async function resolve(accounts:string[],provider:string,key:string,forms:Set<st
     if (key && binding.channel===provider) binding.token=key
     if (forms.has(binding.account) && ['fb_form','ig_form'].includes(binding.channel)) {
       const row=data.find(r=>r.provider==='page' && r.account===binding.account && r.wid===binding.wid)
-      if (!row?.page) throw Error('Missing Page credentials')
-      binding.token=unseal(row.wid,row.account,'page',row.page)
+      // Without its token the lead still arrives, and says that the token is missing.
+      try {if (row?.page) binding.token=unseal(row.wid,row.account,'page',row.page)}
+      catch {console.error('A stored Page token could not be read. Check CRM_META_CREDENTIAL_KEY.')}
     }
   }
   return merged

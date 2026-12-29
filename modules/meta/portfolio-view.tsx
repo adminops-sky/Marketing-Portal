@@ -38,6 +38,10 @@ const notices: Record<string, string> = {
   'client-gone': 'That client or account is no longer available. Choose again.',
   'client-denied': 'You can no longer change these accounts. Ask a workspace administrator to check your access.',
   'client-failed': 'Could not save the client. Reload the page and try again.',
+  'app-secret': 'The app ID or secret is not accepted. A Super Admin must correct it in Integrations.',
+  'provider-rate': 'Meta is limiting requests. Try again in a few minutes.',
+  'mapping-taken': 'This account may already be connected in another workspace. Disconnect it there first.',
+  'page-token-signed-in': 'This workspace is signed in with Facebook. Choose the Page under View Meta accounts instead of entering a token.',
   'mapping-failed': 'Could not connect that account. Verify ownership and authorize again.',
   'change-failed': 'Could not change this account. Check permissions and retry after the current refresh or cooldown.',
   'tiktok-setup': 'TikTok Login Kit requires server configuration and an approved HTTPS callback.',
@@ -244,7 +248,7 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
                 : <Empty title="No snapshots yet">The first successful refresh starts your follower history.</Empty>}
           </section>
           <section className="panel" aria-labelledby="portfolio-comments">
-            <header className="panel-header"><div><h2 id="portfolio-comments">Recent comments</h2><p>Direct comments on your latest Facebook and Instagram posts.</p></div>
+            <header className="panel-header"><div><h2 id="portfolio-comments">Recent comments</h2><p>Direct comments on your latest Facebook posts.</p></div>
               <MessageSquare size={18} aria-hidden="true"/></header>
             {comments.length ? <ul className="divide-y divide-border">
               {comments.map(comment => {
@@ -297,7 +301,7 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
             <form action={disconnectPortfolio.bind(null, wid)}>
               <p>Remove all Meta connections and their company snapshots from this workspace.</p>
               <ConfirmAction label="Disconnect all Meta accounts"
-                description="Remove every Meta connection and its saved company snapshots from this workspace?"/>
+                description="Remove every Meta connection and its saved company snapshots from this workspace? New leads from these Pages will no longer belong to a client."/>
             </form>
           </details>
         </div>}

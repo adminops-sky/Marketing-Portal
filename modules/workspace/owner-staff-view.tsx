@@ -104,7 +104,7 @@ export async function OwnerStaffDetails({ ctx, member, returnQuery }: { ctx:Cont
     <section className="panel">
       <header className="panel-header"><div><h2>Personal details</h2><p>Shown across this workspace.</p></div></header>
       <form action={saveOwnerStaffDetails.bind(null,wid,member,returnQuery)} className="form-grid">
-        <Field label="Display name"><Input name="name" defaultValue={person.display_name || person.email || 'Workspace member'} required maxLength={80}/></Field>
+        <Field label="Display name"><Input name="name" defaultValue={person.display_name ?? ''} required maxLength={80}/></Field>
         <Field label="Job title"><Input name="title" defaultValue={stats?.job_title ?? person.job_title} maxLength={100}/></Field>
         <AssigneePicker label="Reports to" name="supervisor" options={candidates} defaultValue={stats?.reports_to ?? ''}
           emptyLabel="No manager" placeholder="Search by name, role or department" triggerLabel="Show supervisor options"

@@ -66,6 +66,12 @@
 .disclosure:dir(rtl) summary::after { rotate:-45deg; }
 .disclosure[open] summary::after { transform:rotate(180deg); }
 .disclosure[open] summary,.disclosure summary:hover { color:var(--primary); }
+/* A saved key is one line: that it is there, and the way to replace it. */
+.disclosure.savedKey { border:1px solid var(--line); }
+.disclosure.savedKey summary { flex-wrap:wrap; gap:.25rem .75rem; padding:.375rem .75rem; border:0; }
+.disclosure.savedKey summary::after { margin-inline-start:0; }
+.disclosure.savedKey summary > :last-child { margin-inline-start:auto; font-size:.8125rem; }
+.disclosure.savedKey form { padding:.75rem; border-block-start:1px solid var(--line); }
 .disclosure :not(p) > code { display:block; margin-block:.5rem; overflow-wrap:anywhere; user-select:all; }
 .disclosure form { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; padding: .75rem 0 1rem; }
 .disclosure form > label { flex: 1 1 13rem; }

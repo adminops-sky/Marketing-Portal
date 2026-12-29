@@ -138,4 +138,69 @@ do $$ begin
   if public.redeem_workspace_invite(current_setting('portal_lifecycle.invite')) is distinct from '83000000-0000-4000-8000-000000000001'::uuid
     then raise exception 'Verified user could not join after setting a password'; end if;
 end $$;
+reset role;
+
+-- The invited name becomes the name of the account. A name somebody chose stays.
+do $$ begin
+  if (select raw_user_meta_data->>'display_name' from auth.users where id='81000000-0000-4000-8000-000000000005') is distinct from 'New hire'
+    then raise exception 'The account did not take the name of the invitation'; end if;
+end $$;
+insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values
+ ('81000000-0000-4000-8000-000000000007','named@fixture.test',now(),'{"display_name":"My own name"}'),
+ ('81000000-0000-4000-8000-000000000008','waiting@fixture.test',now(),null),
+ ('81000000-0000-4000-8000-000000000009','left@fixture.test',now(),null);
+-- What accepting does at its end: the invitation is used.
+create function pg_temp.accepts(person text,name text) returns void language sql as $$
+  insert into private.workspace_invites(digest,workspace_id,email,member_role,invited_by,expires_at,display_name)
+    values(sha256(convert_to(person||name,'UTF8')),'83000000-0000-4000-8000-000000000001',person,'member','81000000-0000-4000-8000-000000000001',now()+interval '1 day',name);
+  update private.workspace_invites set consumed_at=now() where digest=sha256(convert_to(person||name,'UTF8'));
+$$;
+select pg_temp.accepts('named@fixture.test','Name of the invitation');
+insert into public.workspace_members(workspace_id,user_id,role) values('83000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000007','member');
+update private.account_approvals set approved_at=now() where user_id in ('81000000-0000-4000-8000-000000000007','81000000-0000-4000-8000-000000000009');
+-- This person created a task, and owned an organization whose only workspace is gone.
+insert into public.projects(id,workspace_id,name) values('84000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000001','Project');
+insert into public.tasks(id,workspace_id,project_id,title,created_by)
+  values('85000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000001','84000000-0000-4000-8000-000000000001','Old task','81000000-0000-4000-8000-000000000009');
+insert into public.organizations(id,name) values('82000000-0000-4000-8000-000000000009','Gone');
+insert into public.organization_members(organization_id,user_id,role) values('82000000-0000-4000-8000-000000000009','81000000-0000-4000-8000-000000000009','owner');
+do $$ begin
+  if (select raw_user_meta_data->>'display_name' from auth.users where id='81000000-0000-4000-8000-000000000007') is distinct from 'My own name'
+    then raise exception 'A chosen name was replaced'; end if;
+end $$;
+-- An email address is no name, whether a form filled it in or it is on the account already.
+insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values
+ ('81000000-0000-4000-8000-000000000010','sara@fixture.test',now(),null),
+ ('81000000-0000-4000-8000-000000000011','omar@fixture.test',now(),'{"display_name":"omar@fixture.test"}'),
+ ('81000000-0000-4000-8000-000000000012','hana@fixture.test',now(),'{"display_name":"hana"}');
+select pg_temp.accepts('sara@fixture.test','sara@fixture.test'),pg_temp.accepts('omar@fixture.test','Omar Adel'),pg_temp.accepts('hana@fixture.test','Hana Samy');
+do $$ begin
+  if (select raw_user_meta_data->>'display_name' from auth.users where id='81000000-0000-4000-8000-000000000010') is not null
+    or (select raw_user_meta_data->>'display_name' from auth.users where id='81000000-0000-4000-8000-000000000011')<>'Omar Adel'
+    or (select raw_user_meta_data->>'display_name' from auth.users where id='81000000-0000-4000-8000-000000000012')<>'Hana Samy' then raise exception 'An email address is a name'; end if;
+end $$;
+
+-- Only a Super Admin deletes an account without a workspace, and never one that is in use or waits for approval.
+set local role authenticated;
+create function pg_temp.refused(person text,email text) returns boolean language plpgsql as $$
+begin
+  perform public.delete_platform_user(null,('81000000-0000-4000-8000-00000000000'||person)::uuid,email);
+  return false;
+exception when insufficient_privilege or check_violation then return true; end $$;
+do $$ begin
+  perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000004',true);
+  if not pg_temp.refused('9','left@fixture.test') then raise exception 'A team lead deleted an account'; end if;
+  perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
+  if not pg_temp.refused('7','named@fixture.test') then raise exception 'An account with a workspace was deleted from this list'; end if;
+  if not pg_temp.refused('8','waiting@fixture.test') then raise exception 'An account that waits for approval was deleted from this list'; end if;
+  if not pg_temp.refused('9','other@fixture.test') then raise exception 'The email address was not checked'; end if;
+  if not exists(select 1 from public.platform_recoverable_accounts() where email='left@fixture.test') then raise exception 'The account is not in the list'; end if;
+  perform public.delete_platform_user(null,'81000000-0000-4000-8000-000000000009','left@fixture.test');
+  if exists(select 1 from public.platform_recoverable_accounts() where email='left@fixture.test') then raise exception 'The account was not deleted'; end if;
+end $$;
+reset role;
+do $$ begin
+  if (select created_by from public.tasks where id='85000000-0000-4000-8000-000000000001') is not null
+    or not exists(select 1 from private.management_task_history where task_id='85000000-0000-4000-8000-000000000001' and creator is null) then raise exception 'The task or its history went with the account'; end if;
+end $$;
 rollback;

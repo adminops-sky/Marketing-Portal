@@ -1,7 +1,7 @@
 import { socialApps } from '@/modules/meta/app-config'
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { exchangeMetaCode } from '@/modules/meta/graph'
+import { exchangeMetaCode, MetaGraphError } from '@/modules/meta/graph'
 import { metaCallbackPath, metaPortfolioPath, openMetaState } from '@/modules/meta/oauth'
 import { metaDatabase, renewCompanyAccounts } from '@/modules/meta/server'
 import { sourceAdmins } from '@/modules/workspace/contracts'
@@ -47,7 +47,8 @@ export async function GET(request: NextRequest) {
     })
     if (!error) await renewCompanyAccounts(admin,config,state.workspace,ctx.user).catch(()=>console.warn('Meta accounts kept their earlier token'))
     return response(error ? 'failed' : 'connected')
-  } catch {
-    return response('failed')
+  } catch (error) {
+    const reason = error instanceof MetaGraphError ? error.reason : null
+    return response(reason==='issuer' ? 'app-secret' : reason==='rate' ? 'provider-rate' : 'failed')
   }
 }

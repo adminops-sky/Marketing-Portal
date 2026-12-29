@@ -32,7 +32,7 @@ export function WhatsAppControls({wid,data}:{wid:string;data:WhatsAppData}) {
         <h2>Approved business numbers</h2>
         <Link className="underline" href={'/w/'+wid+'/crm/social#whatsapp'}>Manage WhatsApp numbers</Link>
         {data.numbers.length ? <>
-          <p>Confirm each event with a test contact before enabling automatic tracking. Agents can log missing events manually.</p>
+          <p>Confirm each event with a test contact before enabling automatic tracking. Meta normally does not report messages typed in the WhatsApp Business app, so agents log those by hand.</p>
           {data.numbers.map(n=><fieldset key={n.id}>
             <legend>{n.label || 'Phone number ID'} · {n.id}</legend>
             <small>{data.health?.[n.id] ?

@@ -35,13 +35,13 @@ If Facebook still blocks the request, compare just the numeric `client_id` and d
 ## 4. Authorize and select assets
 
 1. Use a workspace owner or administrator with Full Company Portfolio access. Sign in to Facebook with a person who manages the Page. For Instagram, link the professional account to that Page. During app development use an eligible app role or test account.
-2. Select **Connect with Facebook** or **Reconnect with Facebook**. Complete the flow in the same browser within ten minutes. Grant access to the intended Pages. Review app access and any required approvals before onboarding other users.
+2. Select **Connect with Facebook** or **Reconnect with Facebook**. Complete the flow in the same browser within ten minutes. Grant access to the intended Pages. Review app access and any required approvals before onboarding other users. Meta switches an app to **Live** only with a privacy policy, terms, data deletion instructions, an icon, a category and a contact address under **App settings → Basic**. Use pages of the company website, because the portal has none and blocks crawlers. Recent comments need the Page token connection. An account connected here shows figures and posts.
 3. The portal requests `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `read_insights`, `instagram_basic`, `instagram_manage_insights` and `instagram_manage_comments`. **Include business Pages** adds `business_management`. **Authorize ad accounts** adds `ads_read`.
 4. In **Company Portfolio → View Meta accounts**, choose **Connect Page** and **Connect Instagram** for the matching identities. Choose ad accounts separately if needed. Saving app credentials alone does not select or sync assets.
 
 ## 5. Verify actual data
 
-1. Configure `META_SNAPSHOT_CRON_SECRET` with at least 32 random characters on the server and trusted scheduler. Schedule authenticated `POST /api/internal/meta/snapshots` requests every five minutes with the secret as a bearer token. Keep the secret out of URLs and browser code.
+1. Configure `META_SNAPSHOT_CRON_SECRET` with at least 32 random characters on the server and trusted scheduler. Schedule authenticated `POST /api/internal/meta/snapshots` requests every five minutes with the secret as a bearer token. The database can make this call by itself: see section 4.3 of [the deployment checklist](../deployment.md). Keep the secret out of URLs and browser code.
 2. Choose **Refresh** on the mapped account. Wait for **Last sync** to advance. A queued request alone is insufficient evidence.
 3. Compare account IDs, dates and values with Meta Insights. The worker requests up to 90 days of Facebook views and 30 days of Instagram reach. Coverage depends on provider access. Missing days stay empty. Repeat after the cooldown and check for duplicate dates. See [sync and backfill details](social-setup.md#verify-and-interpret).
 

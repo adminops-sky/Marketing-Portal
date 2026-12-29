@@ -7,7 +7,7 @@ import { requireWorkspace } from '@/modules/workspace/session'
 import { crmMetaApp } from './meta-app'
 import { mergeChannels, verifier } from './channel-accounts'
 import { connections } from './social-connections'
-import { configured, seal, inspectMeta, subscribePage } from './meta-events'
+import { configured, seal, inspectMeta, subscribePage, tokenProblem } from './meta-events'
 
 const id=/^[1-9][0-9]{0,29}$/
 const token=/^[!-~]{20,4096}$/
@@ -32,7 +32,7 @@ export async function updateMetaPage(wid:string,form:FormData) {
     return 'This Page has changed. Refresh and use the existing Page to edit settings.'
   const remove=value('operation')==='remove'
   const cmd:Record<string,unknown>={kind:remove?'remove':'save',account,revision}
-  let pageToken:string|undefined
+  let events=''
   try {
     if (!remove) {
       if (!configured()) return 'Configure CRM_META_CREDENTIAL_KEY on the server before saving.'
@@ -60,20 +60,26 @@ export async function updateMetaPage(wid:string,form:FormData) {
       const page=value('page')
       if (!current || page || (instagram && current.instagram!==instagram)) {
         if (!token.test(page)) return 'Enter a fresh Page access token to verify this connection.'
-        const info=await inspectMeta(account,page,'page',instagram,fetch,(await crmMetaApp()).secret)
+        const app=await crmMetaApp()
+        const info=await inspectMeta(account,page,'page',instagram,fetch,app.secret)
+        const leads=!!(forms.length||igForms.length)
+        const problem=await tokenProblem(page,app,leads)
+        if (problem) return problem
         if (!info) return 'Check the Page ID, linked Instagram account and Page access token.'
+        // A Page that Facebook sends nothing for would look connected and stay silent.
+        events=await subscribePage(account,page,fetch,app.secret,leads)
+        if (!events) return 'Not saved, because Facebook will not send the events of this Page. Create the token with pages_manage_metadata, '+(leads ? 'leads_retrieval, ' : 'pages_messaging, ')+'pages_show_list and pages_read_engagement, then try again.'
         cmd.label=info.label
         cmd.page=seal(wid,account,'page',page)
-        pageToken=page
       }
     }
     const result=await worker.rpc('crm_meta_manage',{wid,actor:user,cmd})
     if (result.error || !result.data) return 'Could not save. Check Page ownership and refresh before retrying.'
     revalidatePath('/w/'+wid+'/crm/social')
     revalidatePath('/w/'+wid+'/crm/whatsapp')
-    if (pageToken && !await subscribePage(account,pageToken,fetch,(await crmMetaApp()).secret))
-      return 'Page saved, but Facebook will not send its events yet. Create the token with pages_manage_metadata, leads_retrieval and pages_messaging, then save it again.'
-    return null
+    if (!events || events.includes('messages')) return null
+    const sent=[events.includes('leadgen') && 'lead forms',events.includes('feed') && 'comments'].filter(Boolean).join(' and ')
+    return 'Page saved. Facebook sends its '+sent+'. For messages'+(events.includes('feed') ? '' : ' and comments')+', save it again with a token that also has pages_messaging.'
   } catch {return 'Could not confirm the Page settings. Check the server configuration and try again.'}
 }
 

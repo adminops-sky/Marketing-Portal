@@ -1817,10 +1817,12 @@ CREATE OR REPLACE FUNCTION private.choose_presence(wid uuid, choice text)
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
+declare at timestamptz:=clock_timestamp();
 begin
   if private.oauth_client() is not null or not private.current_account_is_approved() then raise insufficient_privilege; end if;
-  update private.presence set chosen=choice,chosen_until=case when choice is not null then statement_timestamp()+interval '1 hour' end
-    where workspace_id=wid and user_id=(select auth.uid());
+  update private.presence p set chosen=choice,chosen_until=case when choice='meeting' then at+interval '1 hour' end,
+    online_at=case when p.chosen='offline' or p.seen_at<at-interval '150 seconds' then at else p.online_at end,seen_at=at,active_at=at
+    where p.workspace_id=wid and p.user_id=(select auth.uid());
   if not found then raise insufficient_privilege; end if;
   return private.workspace_presence(wid);
 end $function$
@@ -3462,7 +3464,8 @@ begin
       end if;
     else
       result:=private.crm_ingest_row(e.workspace_id,src,e.account,false,item||jsonb_build_object(
-      'ref',e.ref,'platform',src,'submission',e.ref))->>'status';
+      'ref',e.ref,'platform',src,'submission',e.ref)
+        ||case when actor is not null and nullif(trim(item->>'phone'),'') is null then '{"phone":"","checkPhone":true}'::jsonb else '{}' end)->>'status';
     end if;
   exception when check_violation or data_exception then
     failure:='Check the supplied details and contact number'; result:='failed';
@@ -7011,7 +7014,7 @@ begin
   elsif op='review' then
     return jsonb_build_object('events',coalesce((select jsonb_agg(to_jsonb(r)) from (
       select id,channel,account,private.hide_input(input) input,reason,arrived from private.crm_submissions where workspace_id=wid
-        and state in ('review','failed') order by arrived limit 100) r),'[]'::jsonb));
+        and state in ('review','failed') order by channel in ('fb_comment','ig_comment','messenger','ig_dm'),arrived limit 100) r),'[]'::jsonb));
   elsif op='configure' then
     insert into private.crm_channels(workspace_id,channel,account,mode,changed_by)
       values(wid,cmd->>'channel',trim(cmd->>'account'),cmd->>'mode',auth.uid())
@@ -7047,22 +7050,31 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(wid::text,42));
   perform pg_advisory_xact_lock_shared(hashtextextended(wid::text,310));
   select * into c from private.crm_channels where workspace_id=wid and channel=kind and account=acct;
-  if not found or c.mode='off' then return '{"status":"off"}'; end if;
+  -- Nobody has said yet whether this form is for Facebook or Instagram, so either of the two that is on keeps the lead.
+  if payload ? 'unlisted' and coalesce(c.mode,'off')='off' and kind in ('fb_form','ig_form') then
+    select * into c from private.crm_channels where workspace_id=wid and channel in ('fb_form','ig_form') and account=acct and mode<>'off' order by channel limit 1;
+    if found then kind:=c.channel; end if;
+  end if;
+  if c.mode is null or c.mode='off' then return '{"status":"off"}'; end if;
   select * into e from private.crm_submissions where workspace_id=wid and channel=kind and account=acct and ref=ref_arg;
-  if found and (e.state<>'failed' or payload ? 'fetchFailed') then return '{"status":"duplicate"}'; end if;
+  if found and e.state='failed' and e.input ? 'fetchFailed' and payload ? 'fetchFailed' then
+    update private.crm_submissions set input=input||jsonb_build_object('fetchFailed',payload->'fetchFailed') where id=e.id;
+  end if;
+  if e.id is not null and (e.state<>'failed' or payload ? 'fetchFailed') then return '{"status":"duplicate"}'; end if;
   select jsonb_object_agg(key,value) into item from jsonb_each(payload) where key in
     ('name','phone','interest','campaign','ref','ad','form','received','sender','excerpt','optOut','landingPage','fetchFailed','note');
   if kind='ctwa' and nullif(item->>'ad','') is null then raise check_violation; end if;
   insert into private.crm_submissions(workspace_id,channel,account,ref,input,state,reason)
     values(wid,kind,acct,ref_arg,item,case when item ? 'fetchFailed' then 'failed' else 'review' end,
       case when item ? 'fetchFailed' then 'Could not retrieve form details'
+        when payload ? 'unlisted' then 'This form is not on the list in Social sources'
         when c.mode='review' then 'Review before capture' else 'Contact details needed' end)
     on conflict(workspace_id,channel,account,ref) do update set input=excluded.input,state=excluded.state,reason=excluded.reason
     returning * into e;
   result:=e.state;
   if result<>'failed' then
     update private.crm_channels set last_receipt=clock_timestamp() where workspace_id=wid and channel=kind and account=acct;
-    if c.mode='auto' and ((nullif(trim(item->>'name'),'') is not null and nullif(trim(item->>'phone'),'') is not null)
+    if c.mode='auto' and not payload ? 'unlisted' and ((nullif(trim(item->>'name'),'') is not null and nullif(trim(item->>'phone'),'') is not null)
       or (kind in ('ig_comment','fb_comment','ig_dm','messenger') and nullif(item->>'sender','') is not null)) then
       result:=private.crm_capture_submission(e,item,null);
     end if;
@@ -7828,7 +7840,9 @@ begin
   perform private.platform_user_scope(wid,true);
   select * into account from auth.users u where u.id=member for update;
   if not found then raise insufficient_privilege; end if;
-  if (wid is null and not exists(select 1 from private.platform_administrators a where a.user_id=member))
+  if (wid is null and not exists(select 1 from private.platform_administrators a where a.user_id=member)
+      -- new: without a workspace and approved is enough
+      and (exists(select 1 from public.workspace_members m where m.user_id=member) or not private.account_is_approved(member)))
     or (wid is not null and not exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=member))
     then raise insufficient_privilege; end if;
   for member_workspace in select m.workspace_id from public.workspace_members m where m.user_id=member order by m.workspace_id loop
@@ -10010,6 +10024,19 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.name_invited_account()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  update auth.users u set raw_user_meta_data=coalesce(u.raw_user_meta_data,'{}'::jsonb)||jsonb_build_object('display_name',btrim(new.display_name))
+    where lower(u.email)=lower(new.email) and lower(coalesce(btrim(u.raw_user_meta_data->>'display_name'),'')) in ('',lower(u.email),lower(split_part(u.email,'@',1)));
+  return null;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION private.next_daily_collection(local_time time without time zone, after_time timestamp with time zone)
  RETURNS timestamp with time zone
  LANGUAGE sql
@@ -10311,6 +10338,7 @@ AS $function$
           and other.role='owner' and other.user_id<>member and private.account_is_approved(other.user_id)))
     and not exists(select 1 from public.organization_members m
       where m.user_id=member and m.role='owner'
+        and exists(select 1 from public.workspaces w where w.organization_id=m.organization_id)
         and not exists(select 1 from public.organization_members other
           where other.organization_id=m.organization_id and other.role='owner'
             and other.user_id<>member and private.account_is_approved(other.user_id))
@@ -11094,22 +11122,13 @@ begin
   -- A Super Admin who only visits the workspace is not a member and leaves no trace here.
   insert into private.presence as p(workspace_id,user_id,online_at,seen_at,active_at)
     select wid,m.user_id,at,at,at-idle*interval '1 second' from public.workspace_members m
-    where m.workspace_id=wid and m.user_id=(select auth.uid()) and private.presence_is_on(wid)
+    where m.workspace_id=wid and m.user_id=(select auth.uid())
   on conflict(workspace_id,user_id) do update set
     online_at=case when p.seen_at<at-interval '150 seconds' then at else p.online_at end,
-    seen_at=greatest(p.seen_at,at),active_at=greatest(p.active_at,excluded.active_at);
+    seen_at=greatest(p.seen_at,at),active_at=greatest(p.active_at,excluded.active_at)
+    where p.chosen is distinct from 'offline';
   return private.workspace_presence(wid);
 end $function$
-;
-
-CREATE OR REPLACE FUNCTION private.presence_is_on(wid uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select exists(select 1 from private.presence_workspaces p where p.workspace_id=wid)
-$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.preview_portal_notification_topic(wid uuid, selected_mappings text[])
@@ -11167,7 +11186,7 @@ CREATE OR REPLACE FUNCTION private.prune_presence()
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  delete from private.presence where seen_at<statement_timestamp()-interval '1 day'
+  delete from private.presence where seen_at<statement_timestamp()-interval '1 day' and (chosen is null or chosen='meeting')
 $function$
 ;
 
@@ -13081,20 +13100,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION private.set_workspace_presence(wid uuid, turned_on boolean)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-begin
-  if private.workspace_role(wid) is distinct from 'owner' or private.oauth_client() is not null
-    or not private.current_account_is_approved() then raise insufficient_privilege; end if;
-  if turned_on then insert into private.presence_workspaces(workspace_id) values(wid) on conflict do nothing;
-  else delete from private.presence_workspaces where workspace_id=wid; end if;
-end $function$
-;
-
 CREATE OR REPLACE FUNCTION private.shared_time_authors(wid uuid)
  RETURNS SETOF uuid
  LANGUAGE sql
@@ -14494,27 +14499,32 @@ AS $function$
     select distinct (t.appointment->>'organizer')::uuid as id from private.crm_tasks t
     where t.workspace_id=wid and t.kind='meeting' and t.state='scheduled' and t.ends>statement_timestamp()
       and t.due<=statement_timestamp() and t.due>statement_timestamp()-interval '1 day'
+  ), kept as (
+    select p.user_id,p.online_at,p.active_at,p.chosen_until,p.seen_at>=statement_timestamp()-interval '150 seconds' as open,
+      case when p.chosen_until is null or p.chosen_until>statement_timestamp() then p.chosen end as choice
+    from private.presence p where p.workspace_id=wid
   ), people as (
-    select m.user_id as id,p.online_at,coalesce(p.seen_at>=statement_timestamp()-interval '150 seconds',false) as open,
-      case when c.id is not null or (p.chosen='meeting' and p.chosen_until>statement_timestamp()) then 'meeting'
-        when p.seen_at is null or p.seen_at<statement_timestamp()-interval '150 seconds' then null
-        when p.chosen='busy' and p.chosen_until>statement_timestamp() then 'busy'
+    select m.user_id as id,p.online_at,p.open,
+      case when p.choice='offline' then null
+        when c.id is not null or p.choice='meeting' then 'meeting'
+        when p.open is not true then null
+        when p.choice='busy' then 'busy'
         when p.active_at<statement_timestamp()-interval '5 minutes' then 'away'
         else 'active' end as status
     from public.workspace_members m
-    left join private.presence p on p.workspace_id=wid and p.user_id=m.user_id
+    left join kept p on p.user_id=m.user_id
     left join meeting c on c.id=m.user_id
     where m.workspace_id=wid
   )
   select jsonb_build_object(
     'people',(select coalesce(jsonb_object_agg(id,status),'{}') from people where status is not null),
-    'since',(select coalesce(jsonb_object_agg(p.id,p.online_at),'{}') from people p cross join me where p.open and (
+    'since',(select coalesce(jsonb_object_agg(p.id,p.online_at),'{}') from people p cross join me where p.open and p.status is not null and (
       p.id=me.id or me.platform or me.role in ('owner','admin')
       or (me.role in ('md','head','manager','lead') and p.id in (select r.id from private.reporting_descendants(wid,me.id) r)))),
-    'mine',(select jsonb_build_object('chosen',case when p.chosen_until>statement_timestamp() then p.chosen end,'until',p.chosen_until)
-      from private.presence p join me on me.id=p.user_id where p.workspace_id=wid)
+    'mine',(select jsonb_build_object('chosen',p.choice,'until',case when p.choice is not null then p.chosen_until end)
+      from kept p join me on me.id=p.user_id)
   )
-  where private.presence_is_on(wid) and private.workspace_role(wid) is not null
+  where private.workspace_role(wid) is not null
     and private.oauth_client() is null and private.current_account_is_approved()
 $function$
 ;
@@ -15108,7 +15118,7 @@ CREATE OR REPLACE FUNCTION public.claim_crm_form_retries()
  SET search_path TO ''
 AS $function$
   update private.crm_submissions s set decided_at=now() from (
-    select f.id from private.crm_submissions f where f.state='failed' and f.input ? 'fetchFailed' and f.arrived>now()-interval '3 days'
+    select f.id from private.crm_submissions f where f.state='failed' and f.input ? 'fetchFailed' and f.arrived>now()-interval '90 days'
       and coalesce(f.decided_at,f.arrived)+greatest(interval '5 minutes',f.decided_at-f.arrived)<=now()
     order by f.arrived limit 5 for update skip locked) due
   where s.id=due.id returning s.workspace_id,s.channel,s.account,s.input
@@ -15927,11 +15937,11 @@ begin
     if not private.crm_meta_manage(wid,actor,cmd) then raise sqlstate 'P0002'; end if;
     if op='save' then
       update private.crm_meta_pages set instagram=ig,ig_forms=ig_ids,label=cmd->>'label' where workspace_id=wid and account=acct;
+      update private.crm_submissions set decided_at=null where workspace_id=wid and account=acct and state='failed' and input ? 'fetchFailed';
     end if;
     update private.crm_channels set mode='off',changed_by=actor,changed_at=now() where workspace_id=wid and (
       (account=acct and channel in ('messenger','fb_comment','ig_form','fb_form') and (op='remove' or old_page.account is null))
-      or (account=acct and channel='ig_form' and (ig_ids<>old_page.ig_forms or ig is distinct from old_page.instagram))
-      or (account=acct and channel='fb_form' and allowed<>old_page.forms)
+      or (account=acct and channel='ig_form' and ig is distinct from old_page.instagram)
       or (channel in ('ig_dm','ig_comment') and account in (old_page.instagram,ig) and (op='remove' or ig is distinct from old_page.instagram)));
     return true;
   end if;
@@ -15951,7 +15961,7 @@ begin
       where crm_channel_accounts.workspace_id=wid and crm_channel_accounts.revision=old_link.revision;
     if not found then return false;end if;
   end if;
-  if op='remove' or old_link.account is null or old_link.forms<>allowed then
+  if op='remove' or old_link.account is null then
     update private.crm_channels set mode='off',changed_by=actor,changed_at=now()
       where workspace_id=wid and account=acct and channel=target;
     if network='whatsapp' then
@@ -16772,9 +16782,11 @@ begin
   if not found then return false; end if;
   if not private.social_operator(saved.workspace_id,saved.sponsor) then outcome:='access'; end if;
   if outcome in ('current','partial') then
-    insert into private.social_snapshots(account_id,day,observed_at,metrics,content)
+    insert into private.social_snapshots as kept(account_id,day,observed_at,metrics,content)
       values (account,(captured at time zone 'Africa/Cairo')::date,captured,counts,posts)
-      on conflict(account_id,day) do update set observed_at=excluded.observed_at,metrics=excluded.metrics,content=excluded.content;
+      on conflict(account_id,day) do update set observed_at=excluded.observed_at,
+        metrics=case when outcome='partial' then kept.metrics||jsonb_strip_nulls(excluded.metrics) else excluded.metrics end,
+        content=case when outcome='partial' and excluded.content='[]' then kept.content else excluded.content end;
     update private.social_accounts a set status=outcome,claim=null,due_at=captured+interval '12 hours',
       last_success_at=captured,failures=0,capabilities=array(select jsonb_object_keys(jsonb_strip_nulls(counts)) order by 1)
       where a.id=account;
@@ -18024,7 +18036,7 @@ AS $function$
   select p.workspace_id from public.meta_portfolios p
   join private.workspace_meta_credentials c on c.workspace_id=p.workspace_id
   where p.origin='graph' and c.page_secret_id is not null
-    and (p.last_attempt is null or p.last_attempt<now()-interval '5 minutes')
+    and (p.last_attempt is null or p.last_attempt<now()-case when p.status='access' then interval '12 hours' else interval '5 minutes' end)
     and not exists(select 1 from public.meta_daily_metrics m where m.workspace_id=p.workspace_id
       and m.page_id=p.page_id and m.origin=p.origin and m.day=(now() at time zone 'Africa/Cairo')::date
       and m.instagram_id is not distinct from p.instagram_id)
@@ -18343,7 +18355,7 @@ AS $function$
     'demo',public.my_demo_workspace() is not distinct from wid,
     'can_delete',public.can_delete_workspace(wid),
     'can_create',public.can_administer_accounts() is true,
-    'presence',private.presence_is_on(wid)
+    'presence',true
   ) from public.workspaces w where w.id=wid and (select auth.uid()) is not null
 $function$
 ;
@@ -19943,13 +19955,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.set_workspace_presence(wid uuid, turned_on boolean)
- RETURNS void
- LANGUAGE sql
- SET search_path TO ''
-AS $function$ select private.set_workspace_presence(wid,turned_on) $function$
-;
-
 CREATE OR REPLACE FUNCTION public.signal_ai_provider(wid uuid)
  RETURNS text
  LANGUAGE sql
@@ -20010,7 +20015,7 @@ begin
     if external_key !~ '^[0-9]{1,32}$' or (network='facebook' and coalesce(length(page_token),0)<8)
       then raise check_violation; end if;
     select jsonb_build_object('access_token',case when network='facebook' then page_token else v.decrypted_secret end,
-      'expires_at',c.user_token_expires_at) into grant_data
+      'expires_at',case when network<>'facebook' then c.user_token_expires_at end) into grant_data
     from private.workspace_meta_credentials c join vault.decrypted_secrets v on v.id=c.user_secret_id
     where c.workspace_id=wid and c.revision=revision_id and not c.page_only
       and (c.user_token_expires_at is null or c.user_token_expires_at>now());

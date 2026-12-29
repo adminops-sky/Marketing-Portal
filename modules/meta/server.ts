@@ -55,18 +55,26 @@ export async function refreshMetaPortfolio(db: NonNullable<ReturnType<typeof met
 // Accounts keep the token they were connected with, so a new Meta login has to reach each of them.
 export async function renewCompanyAccounts(db:Worker, config:MetaConfig, workspace:string, user:string) {
   const args={wid:workspace,actor_id:user}
-  const [accounts,authorization]=await Promise.all([db.rpc('social_meta_accounts',args),db.rpc('get_meta_graph_token',args)])
-  const login=authorization.data?.[0]
-  if (!login || !accounts.data?.length) return
-  const [pages,ads]=await Promise.all([listManagedPages(config,login.user_token),
-    accounts.data.some(a=>a.provider==='meta_ads') ? listMetaAccounts(config,login.user_token).then(result=>result.ads.rows) : []])
-  await Promise.all(accounts.data.map(({provider,external_id})=>{
+  const [accounts,authorization,portfolio]=await Promise.all([db.rpc('social_meta_accounts',args),db.rpc('get_meta_graph_token',args),
+    db.from('meta_portfolios').select('page_id').eq('workspace_id',workspace).eq('origin','graph').maybeSingle()])
+  const login=authorization.data?.[0], followed=portfolio.data?.page_id, mapped=accounts.data ?? []
+  if (!login || !(mapped.length || followed)) return
+  // The login replaced the token of the Page whose followers and comments are kept. It gets its new one, or it says that it needs a person.
+  const lost=()=>db.from('meta_portfolios').update({status:'access'}).eq('workspace_id',workspace)
+  const [pages,ads]=await Promise.all([listManagedPages(config,login.user_token).catch(async error=>{ if (followed) await lost(); throw error }),
+    mapped.some(a=>a.provider==='meta_ads') ? listMetaAccounts(config,login.user_token).then(result=>result.ads.rows) : []])
+  const own=followed && pages.find(page=>page.id===followed)
+  await Promise.all([
+    own ? db.rpc('select_meta_page',{...args,authorization_revision:login.revision,selected_id:own.id,selected_name:own.name,selected_token:own.token,
+      selected_ig_id:own.instagram?.id ?? null,selected_ig_name:own.instagram?.username ?? null})
+      .then(result=>result.error && lost()) : followed && lost(),
+    ...mapped.map(({provider,external_id})=>{
     const page=pages.find(p=>(provider==='instagram'?p.instagram?.id:p.id)===external_id)
     const ad=provider==='meta_ads' && ads.find(a=>a.id===external_id)
     const label=provider==='meta_ads' ? ad && (ad.name||'Ad account '+ad.id) : provider==='instagram' ? page?.instagram?.username||page?.name : page?.name
     return label && db.rpc('social_connect',{...args,network:provider,revision_id:login.revision,external_key:external_id,label,
       page_token:provider==='facebook' ? page?.token ?? null : null})
-  }))
+  })])
 }
 
 type Worker = NonNullable<ReturnType<typeof metaDatabase>>
@@ -95,12 +103,18 @@ async function runSocialJob(db:Worker,job:SocialClaim,apps:Awaited<ReturnType<ty
     }
   } catch (error) {
     const reason=error instanceof MetaGraphError || error instanceof TikTokFailure ? error.reason : 'unavailable'
+    // A wrong secret of the portal says nothing about the account, so the account is tried again.
     await db.rpc('finish_social_job',{...args,counts:{},posts:[],
-      outcome:reason==='rate'||reason==='unavailable'?reason:'access'})
+      outcome:reason==='rate' ? reason : reason==='unavailable'||reason==='issuer' ? 'unavailable' : 'access'})
     return false
   }
   const saved=await db.rpc('finish_social_job',{...args,counts:result.metrics,posts:result.posts,
     outcome:result.partial?'partial':'current'})
+  if (saved.error) {
+    console.error('A social snapshot was not saved',{provider,code:saved.error.code})
+    // Without an end the account would stay on "Refresh in progress".
+    await db.rpc('finish_social_job',{...args,counts:{},posts:[],outcome:'unavailable'})
+  }
   return saved.data===true
 }
 

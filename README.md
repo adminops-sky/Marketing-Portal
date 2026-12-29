@@ -38,7 +38,7 @@ Super Admins, Admins, and Managing Directors can create workspaces, including a 
 
 ## Access, files and agents
 
-The workspace creator is the owner. Owners and admins open **Staff management** to send email invitations, track acceptance and update eligible roles and departments. Only owners can grant ownership. Staff accept the invitation with the matching verified Supabase email.
+The workspace creator is the owner. Owners and admins open **Staff management** to send email invitations, track acceptance and update eligible roles and departments. Only owners can grant ownership. Staff accept the invitation with the matching verified Supabase email. The full name of the invitation becomes the display name of a new account. Under **Platform → Super Admins**, a Super Admin can reinvite or permanently delete accounts that are in no workspace.
 
 Sign in at `/login` or create an account at `/register`. A workspace owner can open the workspace switcher, choose **Delete workspace**, and type its exact name to confirm permanent deletion.
 
@@ -46,7 +46,7 @@ In **Staff management**, owners can add and rename departments, edit job titles,
 
 Open **More actions → Permissions** on a staff row to follow the workspace role, allow a section, or block it for that member. Workspace owners can choose **View**, **Editor**, or **Full access** for each section. Available actions still depend on role and record ownership. Owners’ own access is protected.
 
-**Presence** shows who is online, away, busy, in a meeting or offline in the portal right now. It is off until a workspace owner turns it on under **Staff management**. Everyone in the workspace sees the status. Owners and admins also see since when somebody is online, and managers and team leads see it for their own reports. Only the latest visit is stored, for at most a day, and turning presence off deletes it.
+**Presence** shows who is online, away, busy, in a meeting or offline in the portal right now. Everyone chooses their own status in the account menu: Online, Busy, In a meeting for one hour, or Offline. Online turns into Away after five minutes without input. Everyone in the workspace sees the status. Owners and admins also see since when somebody is online, and managers and team leads see it for their own reports. Only the latest visit is stored, for at most a day. Whoever chooses Offline is offline for everyone, also for owners, and no time is recorded until they change it.
 
 **User logs** records sign-ins, account changes, staff changes, and workspace activity. Events age out after 30 days. On hosted Supabase, the retention migration schedules the cleanup with pg_cron.
 

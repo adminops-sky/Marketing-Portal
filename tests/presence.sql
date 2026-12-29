@@ -1,4 +1,4 @@
--- Presence: the status now, for people of the same workspace, and only where the Owner turned it on.
+-- Presence: the status now, for people of the same workspace, and everyone chooses their own.
 begin;
 insert into auth.users(id,email,email_confirmed_at)
 select ('e5000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'presence-'||n||'@fixture.test',now() from generate_series(1,9) n;
@@ -29,6 +29,10 @@ create function pg_temp.wait(seconds integer) returns void language sql security
   update private.presence set online_at=online_at-seconds*interval '1 second',seen_at=seen_at-seconds*interval '1 second',
     active_at=active_at-seconds*interval '1 second',chosen_until=chosen_until-seconds*interval '1 second'
 $$;
+create function pg_temp.prune() returns void language sql security definer as $$ select private.prune_presence() $$;
+create function pg_temp.last_seen(n integer) returns timestamptz language sql security definer as $$
+  select seen_at from private.presence where workspace_id='e7000000-0000-4000-8000-000000000001' and user_id::text='e5000000-0000-4000-8000-'||lpad(n::text,12,'0')
+$$;
 create function pg_temp.held(wid uuid) returns bigint language sql security definer as $$ select count(*) from private.presence where workspace_id=wid $$;
 create function pg_temp.refused(command text) returns boolean language plpgsql as $$
 begin execute command; return false; exception when insufficient_privilege or check_violation then return true; end $$;
@@ -36,18 +40,11 @@ begin execute command; return false; exception when insufficient_privilege or ch
 set local role authenticated;
 do $$
 declare
-  one uuid:='e7000000-0000-4000-8000-000000000001'; two uuid:='e7000000-0000-4000-8000-000000000002'; seen jsonb; since text;
+  one uuid:='e7000000-0000-4000-8000-000000000001'; two uuid:='e7000000-0000-4000-8000-000000000002'; seen jsonb; since text; who integer;
 begin
-  -- Off at first: nothing is recorded, and only the Owner can change that.
+  -- There from the start, without a switch.
   perform pg_temp.act(5);
-  if public.presence_beat(one,0) is not null or pg_temp.held(one)<>0 then raise exception 'Something was recorded while presence is off'; end if;
-  if (public.portal_shell_context(one)->>'presence')::boolean then raise exception 'The menu says presence is on'; end if;
-  for n in 2..8 loop
-    perform pg_temp.act(n);
-    if not pg_temp.refused(format('select public.set_workspace_presence(%L,true)',one)) then raise exception 'Person % turned presence on',n; end if;
-  end loop;
-  perform pg_temp.act(1); perform public.set_workspace_presence(one,true); perform public.set_workspace_presence(one,true);
-  if not (public.portal_shell_context(one)->>'presence')::boolean then raise exception 'The menu does not know that presence is on'; end if;
+  if not (public.portal_shell_context(one)->>'presence')::boolean then raise exception 'The menu does not show the status'; end if;
 
   -- Everyone sees the status, and nobody shows up in another workspace.
   perform pg_temp.act(5); seen:=public.presence_beat(one,0);
@@ -57,7 +54,7 @@ begin
   if seen#>>array['people',pg_temp.id(5)]<>'active' then raise exception 'A viewer does not see the status: %',seen; end if;
   perform pg_temp.act(8);
   if public.presence_beat(one,0) is not null or pg_temp.held(one)<>2 then raise exception 'A stranger read or changed presence'; end if;
-  perform public.set_workspace_presence(two,true); seen:=public.presence_beat(two,0);
+  seen:=public.presence_beat(two,0);
   if seen->'people' ? pg_temp.id(5) then raise exception 'Somebody is online in a workspace that is not open: %',seen; end if;
 
   -- Since when: yourself, your reports as a manager or team lead, everyone for Owner, Admin and Super Admin.
@@ -87,17 +84,42 @@ begin
   perform pg_temp.act(5); seen:=public.presence_beat(one,0);
   if (seen#>>array['since',pg_temp.id(5)])::timestamptz<clock_timestamp()-interval '1 minute' then raise exception 'The hour of sleep was counted: %',seen; end if;
 
-  -- Busy ends by itself and does not hide that somebody is offline. A chosen meeting does.
+  -- Busy stays until it is changed and does not hide that somebody closed the portal. A chosen meeting does, for an hour.
   seen:=public.choose_presence(one,'busy');
   if seen#>>array['people',pg_temp.id(5)]<>'busy' or seen#>>'{mine,chosen}'<>'busy' then raise exception 'Busy was not kept: %',seen; end if;
   perform pg_temp.wait(200); perform pg_temp.act(1);
   if public.presence_beat(one,0)->'people' ? pg_temp.id(5) then raise exception 'Busy hides Offline'; end if;
   perform pg_temp.act(5); perform pg_temp.wait(3600); seen:=public.presence_beat(one,0);
-  if seen#>>array['people',pg_temp.id(5)]<>'active' or seen#>>'{mine,chosen}' is not null then raise exception 'Busy did not end after an hour: %',seen; end if;
+  if seen#>>array['people',pg_temp.id(5)]<>'busy' or seen#>>'{mine,chosen}'<>'busy' or seen#>>'{mine,until}' is not null then raise exception 'Busy did not stay: %',seen; end if;
   perform public.choose_presence(one,'meeting'); perform pg_temp.wait(200); perform pg_temp.act(1); seen:=public.presence_beat(one,0);
   if seen#>>array['people',pg_temp.id(5)]<>'meeting' or seen->'since' ? pg_temp.id(5) then raise exception 'A chosen meeting is wrong: %',seen; end if;
   perform pg_temp.act(5); perform public.presence_beat(one,0); seen:=public.choose_presence(one,null);
-  if seen#>>array['people',pg_temp.id(5)]<>'active' then raise exception 'Automatic did not come back: %',seen; end if;
+  if seen#>>array['people',pg_temp.id(5)]<>'active' then raise exception 'Online did not come back: %',seen; end if;
+  perform public.choose_presence(one,'meeting'); perform pg_temp.wait(3700); seen:=public.presence_beat(one,0);
+  if seen#>>array['people',pg_temp.id(5)]<>'active' or seen#>>'{mine,chosen}' is not null then raise exception 'A chosen meeting did not end after an hour: %',seen; end if;
+
+  -- Offline by choice: offline for the Owner and a Super Admin too, with the portal open, and no time is recorded.
+  seen:=public.choose_presence(one,'offline');
+  if seen->'people' ? pg_temp.id(5) or seen->'since' ? pg_temp.id(5) or seen#>>'{mine,chosen}'<>'offline' then raise exception 'Offline was not kept: %',seen; end if;
+  perform pg_temp.wait(60); seen:=public.presence_beat(one,0);
+  if seen->'people' ? pg_temp.id(5) or pg_temp.last_seen(5)>clock_timestamp()-interval '59 seconds' then raise exception 'Something was recorded while somebody is offline: %',seen; end if;
+  foreach who in array array[1,9] loop
+    perform pg_temp.act(who); seen:=public.presence_beat(one,0);
+    if seen->'people' ? pg_temp.id(5) or seen->'since' ? pg_temp.id(5) then raise exception 'Person % sees who chose Offline: %',who,seen; end if;
+  end loop;
+  -- Two days later it is still so, and Busy of a colleague too. Choosing Online is a new visit that starts now.
+  perform pg_temp.act(4); perform public.choose_presence(one,'busy');
+  perform pg_temp.act(5); perform pg_temp.wait(172800); perform pg_temp.prune(); seen:=public.presence_beat(one,0);
+  if seen->'people' ? pg_temp.id(5) or seen#>>'{mine,chosen}'<>'offline' then raise exception 'Offline ended by itself: %',seen; end if;
+  seen:=public.choose_presence(one,null);
+  if seen#>>array['people',pg_temp.id(5)]<>'active' or (seen#>>array['since',pg_temp.id(5)])::timestamptz<clock_timestamp()-interval '1 minute'
+    then raise exception 'Coming back online is wrong: %',seen; end if;
+  perform pg_temp.act(4); seen:=public.presence_beat(one,0);
+  if seen#>>array['people',pg_temp.id(4)]<>'busy' then raise exception 'Busy ended by itself: %',seen; end if;
+  perform public.choose_presence(one,null);
+  -- The deleted rows of the others come back with their next beat.
+  for n in 1..7 loop perform pg_temp.act(n); perform public.presence_beat(one,0); end loop;
+  perform pg_temp.act(5);
 
   -- Wrong input, a connected app and a person without a row are refused.
   if not pg_temp.refused(format('select public.choose_presence(%L,''asleep'')',one)) or not pg_temp.refused(format('select public.presence_beat(%L,-1)',one))
@@ -128,16 +150,18 @@ begin
   -- A running task timer says nothing about presence.
   if exists(select 1 from pg_trigger t join pg_proc p on p.oid=t.tgfoid where p.prosrc like '%private.presence%')
     then raise exception 'Something else changes presence'; end if;
-  -- Old rows go within a day, a removed member at once, and turning it off deletes everything.
+  -- A meeting in the calendar does not show somebody who chose Offline.
+  perform pg_temp.act(6); perform public.presence_beat(one,0); seen:=public.choose_presence(one,'offline');
+  if seen->'people' ? pg_temp.id(6) then raise exception 'A meeting shows somebody who chose Offline: %',seen; end if;
+  perform public.choose_presence(one,null); perform pg_temp.act(1);
+  -- Old rows go within a day, and a removed member at once.
   perform pg_temp.wait(90000); perform public.presence_beat(one,0); perform private.prune_presence();
   if pg_temp.held(one)<>1 then raise exception 'Rows of yesterday are still there'; end if;
   perform pg_temp.act(5); perform public.presence_beat(one,0);
   delete from public.workspace_members where workspace_id=one and user_id=pg_temp.id(5)::uuid;
   if pg_temp.held(one)<>1 then raise exception 'A removed member still has a row'; end if;
-  perform pg_temp.act(1); perform public.set_workspace_presence(one,false);
-  if pg_temp.held(one)<>0 or public.presence_beat(one,0) is not null then raise exception 'Turning presence off did not delete the rows'; end if;
   if has_function_privilege('anon','public.presence_beat(uuid,integer)','execute') or has_function_privilege('anon','public.choose_presence(uuid,text)','execute')
-    or has_function_privilege('anon','public.set_workspace_presence(uuid,boolean)','execute') or has_function_privilege('authenticated','private.workspace_presence(uuid)','execute')
+    or to_regprocedure('public.set_workspace_presence(uuid,boolean)') is not null or has_function_privilege('authenticated','private.workspace_presence(uuid)','execute')
     or has_table_privilege('authenticated','private.presence','select') then raise exception 'Presence is open to somebody it should not be'; end if;
 end $$;
 rollback;

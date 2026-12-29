@@ -27,7 +27,8 @@ export const demoId = (kind,company,n=0) => {
 export const demoWorkspace = demoId('ws',1)
 const demoPort = port+1000
 const demoEmail = /@portal\.example\.test$/
-export const demoPerson = (n,company=1) => 'team'+company+'.'+n+'@portal.example.test'
+/** Person `n` of a demo company, or 'platform' for the Super Admin. */
+export const demoPerson = (n,company=1) => (n==='platform' ? n : 'team'+company+'.'+n)+'@portal.example.test'
 async function ask(path,body,token,at=port) {
   const response=await fetch('http://127.0.0.1:'+at+path,{method:body ? 'POST' : 'GET',body:body && JSON.stringify(body),
     headers:{'content-type':'application/json',apikey:'local-publishable-key',...(token && {authorization:'Bearer '+token})}}), text=await response.text()
@@ -55,8 +56,8 @@ export async function demoPage(t,n,{company=1,width=1440}={}) {
   await page.getByLabel('Email').fill(demoPerson(n,company))
   await page.getByLabel('Password',{exact:true}).fill(password)
   await page.getByRole('button',{name:'Sign in',exact:true}).click()
-  // Person 8 works in two companies and starts in the other one.
-  await page.waitForURL(/\/w\//)
+  // Person 8 works in two companies and starts in the other one. The Super Admin starts on the platform page.
+  await page.waitForURL(n==='platform' ? /\/platform/ : /\/w\//)
   return page
 }
 /** Nothing on the page is wider than the screen. */
@@ -111,7 +112,6 @@ let assignedGroups={}
 const adminDuties=new Map()
 const hiddenLogs=new Set()
 const approvedEntries = new Set()
-const presenceOn = new Set()
 const analyticsCalls=[]
 let analyticsFault
 let brokenRead
@@ -464,14 +464,10 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (name==='portal_shell_context' && ['owner','admin'].includes(actor)) {
       const {wid}=await readBody(request)
       return json(response,{workspaces:[{id:wid,name:'Search fixture workspace'}],custom_role:null,
-        demo:wid===largeWorkspace,can_create:true,can_delete:actor==='owner' || wid===groupWorkspace || wid===largeWorkspace,presence:presenceOn.has(wid)})
+        demo:wid===largeWorkspace,can_create:true,can_delete:actor==='owner' || wid===groupWorkspace || wid===largeWorkspace,presence:true})
     }
-    if (name==='set_workspace_presence' && actor==='owner') {
-      const {wid,turned_on}=await readBody(request)
-      if (turned_on) presenceOn.add(wid)
-      else presenceOn.delete(wid)
-      return json(response,null)
-    }
+    // Nobody is online here. The presence test answers for itself, and the demo companies ask the database.
+    if (name==='presence_beat') return json(response,null)
     if (name==='can_delete_workspace') return json(response,actor==='admin' && (await readBody(request)).wid===groupWorkspace)
     if (name==='delete_workspace' && platform) {
       const {wid,confirmation}=await readBody(request)

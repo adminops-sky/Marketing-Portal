@@ -17,7 +17,7 @@ select seeded_at is null as first_run from demo.manifest \gset
 create function demo.ident(kind text,w int,n int default 0) returns uuid language sql immutable as $$
  select overlay(overlay(md5('mp-local-v1/'||kind||'/'||w||'/'||n) placing '4' from 13) placing '8' from 17)::uuid
 $$;
-create table demo.people(w int,n int, user_id uuid primary key references auth.users, role_name text,unique(w,n));
+create table demo.people(w int,n int, user_id uuid primary key references auth.users on delete cascade, role_name text,unique(w,n));
 create table demo.project_clients(project_id uuid primary key references public.projects,client_id uuid not null references public.time_accounts);
 create table demo.reviews(id uuid primary key,workspace_id uuid references public.workspaces, campaign_id uuid references public.campaigns,
   approved_by uuid references auth.users, approved_seconds bigint,approved_at timestamptz);

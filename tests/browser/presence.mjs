@@ -13,7 +13,7 @@ const staff = '/w/'+groupWorkspace+'/settings/team'
 const headers = {'access-control-allow-origin':origin.origin,'access-control-allow-headers':'*','access-control-allow-methods':'POST'}
 const since = '2026-12-28T07:10:00Z'
 const answer = (status,chosen=null)=>({people:status ? {[ownerId]:status} : {},since:status ? {[ownerId]:since} : {},
-  mine:{chosen,until:chosen ? '2026-12-28T13:20:00Z' : null}})
+  mine:{chosen,until:chosen==='meeting' ? '2026-12-28T13:20:00Z' : null}})
 
 /** The page of the Owner, with this test in the place of the database for the two questions of presence. */
 async function owner(t) {
@@ -23,7 +23,7 @@ async function owner(t) {
   await page.routeWebSocket('**/realtime/v1/websocket*',()=>{})
   page.setDefaultTimeout(8000)
   const beats = [], choices = [], problems = []
-  const state = {beat:()=>({json:answer('active')}),choose:choice=>({json:answer(choice ?? 'active',choice)})}
+  const state = {beat:()=>({json:answer('active')}),choose:choice=>({json:answer(choice==='offline' ? null : choice ?? 'active',choice)})}
   page.on('pageerror',error=>problems.push(error.message))
   for (const [name,asked] of [['presence_beat',beats],['choose_presence',choices]]) await page.route('**/rest/v1/rpc/'+name,async route=>{
     if (route.request().method()==='OPTIONS') return route.fulfill({status:204,headers})
@@ -40,27 +40,15 @@ async function owner(t) {
   await page.getByRole('button',{name:'Sign in',exact:true}).click()
   await page.waitForURL(url=>url.pathname!=='/login')
   await page.goto(staff)
-  const flip = async(from,to)=>{
-    await page.getByRole('button',{name:'Presence: '+from}).click()
-    await page.getByRole('dialog',{name:'Presence'}).getByRole('button',{name:'Turn presence '+to}).click()
-    await page.getByText('Presence is '+to+'.').waitFor()
-    await page.keyboard.press('Escape')
-    await page.getByRole('button',{name:'Presence: '+to}).waitFor()
-  }
   const count = async wanted=>{
     for (let turn=0;turn<100 && beats.length<wanted;turn++) await new Promise(done=>setTimeout(done,20))
     assert.equal(beats.length,wanted)
   }
-  return {page,beats,choices,problems,state,flip,count,status:page.locator('#staff-members').getByText(/online\s*since 09:10/i)}
+  return {page,beats,choices,problems,state,count,status:page.locator('#staff-members').getByText(/online\s*since 09:10/i)}
 }
 
-test('the owner turns presence on, everyone reads the note once, and a status can be chosen',async t=>{
-  const {page,beats,choices,problems,state,flip,status} = await owner(t)
-  await page.getByRole('button',{name:'Presence: off'}).waitFor()
-  await page.clock.fastForward(120_000)
-  assert.equal(beats.length,0)
-  assert.equal(await page.getByText('Offline').count(),0)
-  await flip('off','on')
+test('the status is there without a switch, everyone reads the note once, and chooses their own',async t=>{
+  const {page,choices,problems,state,status} = await owner(t)
   await status.waitFor()
   assert.match(await page.locator('#staff-members [data-status]').innerText(),/^Online/)
 
@@ -73,32 +61,28 @@ test('the owner turns presence on, everyone reads the note once, and a status ca
 
   const menu = page.getByRole('group',{name:'Your status'})
   await page.getByRole('button',{name:/Account menu/}).click()
-  await menu.getByRole('menuitemradio',{name:'Busy for 1 hour'}).click()
-  await menu.getByText('Your status: Busy until 15:20').waitFor()
+  await menu.getByRole('menuitemradio',{name:'In a meeting for 1 hour'}).click()
+  await menu.getByText('Your status: In a meeting until 15:20').waitFor()
+  await menu.getByRole('menuitemradio',{name:/^Offline/}).click()
+  await menu.getByText('Your status: Offline',{exact:true}).waitFor()
+  assert.equal(await page.locator('#staff-members [data-status="offline"]').first().innerText(),'Offline')
+  await menu.getByRole('menuitemradio',{name:'Busy'}).click()
+  await menu.getByText('Your status: Busy',{exact:true}).waitFor()
   await page.locator('#staff-members [data-status="busy"]').waitFor()
   // A choice that was not saved does not look saved.
   state.choose = ()=>({status:403,json:{code:'42501',message:'permission denied'}})
   await menu.getByRole('menuitemradio',{name:'In a meeting for 1 hour'}).click()
   await page.getByText('Your status was not saved. Try again.').waitFor()
-  assert.equal(await menu.getByRole('menuitemradio',{name:'Busy for 1 hour'}).getAttribute('aria-checked'),'true')
+  assert.equal(await menu.getByRole('menuitemradio',{name:'Busy'}).getAttribute('aria-checked'),'true')
   state.choose = ()=>({json:answer('active')})
-  await menu.getByRole('menuitemradio',{name:'Automatic'}).click()
+  await menu.getByRole('menuitemradio',{name:/^Online/}).click()
   await menu.getByText('Your status: Online').waitFor()
-  assert.deepEqual(choices.map(({choice})=>choice),['busy','meeting',null])
-  await page.keyboard.press('Escape')
-
-  await flip('on','off')
-  await status.waitFor({state:'detached'})
-  const sent = beats.length
-  await page.clock.fastForward(180_000)
-  await page.waitForTimeout(200)
-  assert.equal(beats.length,sent)
+  assert.deepEqual(choices.map(({choice})=>choice),['meeting','offline','busy','meeting',null])
   assert.deepEqual(problems,[])
 })
 
 test('a beat goes out once a minute, survives sleep and a lost network, and a late answer never wins',async t=>{
-  const {page,beats,problems,state,flip,count,status} = await owner(t)
-  await flip('off','on')
+  const {page,beats,problems,state,count,status} = await owner(t)
   await status.waitFor()
   await count(1)
   // Seconds without input, never a time of this computer.
@@ -138,13 +122,10 @@ test('a beat goes out once a minute, survives sleep and a lost network, and a la
   await page.clock.fastForward(60_000)
   await count(10)
   await page.getByRole('button',{name:/Account menu/}).click()
-  await page.getByRole('menuitemradio',{name:'Busy for 1 hour'}).click()
-  await page.getByText('Your status: Busy until 15:20').waitFor()
+  await page.getByRole('menuitemradio',{name:'Busy'}).click()
+  await page.getByText('Your status: Busy',{exact:true}).waitFor()
   release()
   await page.waitForTimeout(300)
-  assert.equal(await page.getByText('Your status: Busy until 15:20').count(),1)
-  await page.keyboard.press('Escape')
-  // The files after this one expect a workspace without presence.
-  await flip('on','off')
+  assert.equal(await page.getByText('Your status: Busy',{exact:true}).count(),1)
   assert.deepEqual(problems,[])
 })

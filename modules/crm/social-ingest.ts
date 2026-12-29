@@ -2,7 +2,7 @@ import 'server-only'
 import { serviceDatabase } from '@/lib/supabase'
 import { crmMetaApp } from './meta-app'
 import { retryConnections } from './meta-connections'
-import { fetchForm, type Delivery } from './social-events'
+import { fetchForm, formListed, type Delivery } from './social-events'
 
 export async function receive({binding,payload}:Delivery,appSecret?:string) {
   const db=serviceDatabase()
@@ -15,7 +15,8 @@ export async function receive({binding,payload}:Delivery,appSecret?:string) {
   }
   const form=channel==='fb_form'||channel==='ig_form'
   const item=form ? await fetchForm({binding,payload},appSecret || (await crmMetaApp()).secret) : payload
-  const {data,error}=await db.rpc('crm_social_receive',{wid,kind:channel,acct:account,payload:item})
+  // The database keeps a lead from a form that is not on the list for review, also when the source creates leads by itself.
+  const {data,error}=await db.rpc('crm_social_receive',{wid,kind:channel,acct:account,payload:item.form && !formListed(binding,item.form) ? {...item,unlisted:'true'} : item})
   if (error||!data) throw Error('Intake unavailable')
   return data.status
 }
@@ -28,7 +29,7 @@ export async function retryLeadForms(db:NonNullable<ReturnType<typeof serviceDat
     const payload={...input}
     delete payload.fetchFailed
     const binding=(await retryConnections(account)).find(b=>b.wid===wid && b.channel===channel && b.account===account)
-    return binding?.forms?.includes(payload.form) ? receive({binding,payload}) : 'off'
+    return binding?.forms?.length ? receive({binding,payload}) : 'off'
   }))
   return results.filter(r=>r.status==='fulfilled' && ['inserted','updated','disputed','review'].includes(r.value)).length
 }

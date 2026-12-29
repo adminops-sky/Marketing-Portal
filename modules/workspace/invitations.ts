@@ -12,5 +12,7 @@ export async function redeemInvite(form: FormData) {
   if (error?.code==='PT422') redirect(staffInvitationPath+'?password=1&invite='+code)
   if (error?.code==='PT403') redirect(authPagePath('/pending-approval',{invite:code,authorizationId:undefined}))
   if (error || typeof data!=='string') redirect(invitePath('/join',code,'invalid'))
+  // The sign-in was issued before the invitation gave the account its name.
+  await db.auth.refreshSession()
   redirect('/w/'+data)
 }

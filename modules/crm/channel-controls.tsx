@@ -54,7 +54,7 @@ function ChannelEditor({wid,status,origin,provider,current,onSaved}:Props & {
         {!phone && <div>
           <strong>Webhook URL</strong>
           <code className="block select-all text-xs">{origin}/api/crm/social/{provider}</code>
-          <p>{provider==='google'?'Use this URL and the same key in your Google Ads lead form. Google sends the key as google_key.':
+          <p>{provider==='google'?'Use this URL and the same key in your Google Ads lead form. Save the form in Google first, then enter its ID here. Google’s test shows nothing in the portal.':
             'Use a trusted forwarder. Send a Bearer token and JSON containing advertiser_id, form_id, lead_id, name and phone.'}</p>
         </div>}
         <div className={s.grid}>
@@ -70,7 +70,7 @@ function ChannelEditor({wid,status,origin,provider,current,onSaved}:Props & {
             placeholder={current?'Leave blank to keep current settings':phone?'System user token':'Unique random key, at least 20 characters'}/>
         </label>
         <p>{phone?'Use the ID from WhatsApp Manager, not the phone number. We verify the number with Meta and discard the token. The Page association applies only in this CRM.':
-          'Only a fingerprint of the key is stored. Changing forms resets capture to Off.'}</p>
+          'Only a fingerprint of the key is stored. A lead from a form that is not listed waits in Needs review.'}</p>
         {error && <p role="alert">{error}</p>}
         {removing && <p>Disconnect this account and stop capture? Existing leads and pending inquiries stay available.</p>}
         <div className={s.row}>
@@ -98,7 +98,7 @@ export function ChannelControls(props:Props) {
       <h2>WhatsApp Business</h2>
       <Link href={'/w/'+props.wid+'/crm/whatsapp'} className="underline underline-offset-4">Tracking settings</Link>
     </div>
-    <p>Connect each number once. Subscribe to WhatsApp messages using the Meta callback above. Agents keep chatting in WhatsApp.</p>
+    <p>Connect each number once. Subscribe to WhatsApp messages using the Meta callback above, and subscribe the Meta app to the WhatsApp Business account (POST /account ID/subscribed_apps). Agents keep chatting in WhatsApp.</p>
     <div className={s.group}>{editors('whatsapp')}</div>
     <h2>Ad webhooks</h2>
     <div className={s.group}>{editors('google')}{editors('tiktok')}</div>

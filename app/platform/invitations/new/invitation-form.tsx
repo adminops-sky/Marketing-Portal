@@ -13,6 +13,8 @@ import { AssigneePicker, type AssigneeOption } from '@/modules/workspace/assigne
 import { roleHasNoDepartment } from '@/modules/workspace/contracts'
 import { GroupChoices } from '@/modules/workspace/permission-group-controls'
 import { inviteFromPlatform } from '@/modules/workspace/staff-actions'
+import { FormSection } from '../../form-section'
+import styles from '../../platform.module.css'
 
 export type WorkspaceInvitationChoices = {
   roles: {value:string;label:string}[]
@@ -89,9 +91,8 @@ function WorkspacePicker({workspaces,selected,hasMore,initialQuery,disabled,choo
   },[after,key,remote,term])
 
   return <>
-    <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2">
-      <Field label="Find a workspace"><Input type="search" value={query} maxLength={100} disabled={disabled}
-        onChange={event=>{setQuery(event.target.value);setCursors([])}}/></Field>
+      {(hasMore || workspaces.length>8 || !!query) && <Field label="Find a workspace"><Input type="search" value={query} maxLength={100} disabled={disabled}
+        onChange={event=>{setQuery(event.target.value);setCursors([])}}/></Field>}
       <FormSelect label="Workspace" required value={selected?.id??''} disabled={disabled||loading||!rows.length}
         options={[{value:'',label:'Choose a workspace',disabled:true},...visible.map(row=>({value:row.id,label:row.name}))]}
         onValueChange={value=>{
@@ -101,11 +102,10 @@ function WorkspacePicker({workspaces,selected,hasMore,initialQuery,disabled,choo
           setCursors([])
           choose(match)
         }}/>
-    </div>
-    {loading ? <p role="status">Searching workspaces…</p> : page?.failed ?
-      <div role="alert">Workspace search failed. <Button type="button" variant="outline" onClick={()=>setRetry(retry+1)}>Retry</Button></div> :
-      !rows.length && <p role="status">No matching workspaces</p>}
-    {(after || next) && <nav className="flex flex-wrap gap-2" aria-label="Invitation workspace pages">
+    {loading ? <p className={styles.wide} role="status">Searching workspaces…</p> : page?.failed ?
+      <div className={styles.wide} role="alert">Workspace search failed. <Button type="button" variant="outline" onClick={()=>setRetry(retry+1)}>Retry</Button></div> :
+      !rows.length && <p className={styles.wide} role="status">No matching workspaces</p>}
+    {(after || next) && <nav className={styles.wide+' flex flex-wrap gap-2'} aria-label="Invitation workspace pages">
       {after && <Button type="button" variant="outline" disabled={disabled||loading} onClick={()=>setCursors(cursors.slice(0,-1))}>Previous workspaces</Button>}
       {next && <Button type="button" variant="outline" disabled={disabled||loading} onClick={()=>setCursors([...cursors,rows[rows.length-1].id])}>Next workspaces</Button>}
     </nav>}
@@ -133,36 +133,44 @@ export function WorkspaceInvitationForm({workspaces,selected,query,hasMore,choic
   },null)
   const currentResult=!navigating && result?.workspace===workspace && result.email===email ? result.state : null
 
-  return <div className="grid gap-4 p-4">
-    <WorkspacePicker workspaces={workspaces} selected={active} hasMore={hasMore} initialQuery={query} disabled={saving||navigating}
-      choose={item=>startNavigation(()=>{
-        select(item)
-        router.replace('/platform/invitations/new?'+new URLSearchParams({workspace:item.id}),{scroll:false})
-      })}/>
-    {!navigating && choicesError && <p role="alert" className="notice warning">{choicesError}</p>}
+  return <>
+    <FormSection title="Workspace" about="Where this person will work.">
+      <WorkspacePicker workspaces={workspaces} selected={active} hasMore={hasMore} initialQuery={query} disabled={saving||navigating}
+        choose={item=>startNavigation(()=>{
+          select(item)
+          router.replace('/platform/invitations/new?'+new URLSearchParams({workspace:item.id}),{scroll:false})
+        })}/>
+      {!navigating && choicesError && <p role="alert" className={styles.wide+' notice warning'}>{choicesError}</p>}
+    </FormSection>
     <form action={submit}>
-      <fieldset className="grid min-w-0 gap-3" disabled={saving}>
+      <fieldset className="min-w-0" disabled={saving}>
         <input type="hidden" name="workspace" value={workspace}/>
+        <FormSection title="Person" about="The full name becomes their display name.">
         <Field label="Full name"><Input name="name" autoComplete="name" required maxLength={80}
           value={name} onChange={event=>setName(event.target.value)}/></Field>
         <Field label="Sign-in email"><Input name="email" autoComplete="email" type="email" required maxLength={254}
           value={email} onChange={event=>setEmail(event.target.value)}/></Field>
         <Field label="Job title"><Input name="title" autoComplete="organization-title" maxLength={100}
           value={title} onChange={event=>setTitle(event.target.value)}/></Field>
+        </FormSection>
+        {(navigating || choices) && <FormSection title="Access" about="What they may open, and who they report to.">
         {navigating ? <p className="text-sm text-muted-foreground" role="status">Loading roles and reporting options…</p> :
           choices && <AssignmentFields key={workspace} choices={choices}/>}
+        </FormSection>}
+        <FormSection title="Invitation" about="How they get their setup link.">
         <FormSelect label="Delivery" name="delivery" value={delivery} onValueChange={setDelivery} options={[
           {value:'email',label:'Send setup email'},
           {value:'code',label:'Copy a private setup link'},
         ]}/>
-        {currentResult?.error && <p className="notice warning" role="alert">{currentResult.error}</p>}
-        {currentResult?.queued && <p className="notice success" role="status">Invitation saved. Setup email queued.</p>}
-        {currentResult?.sent && <p className="notice success" role="status">Email accepted for delivery to <bdi>{currentResult.sent}</bdi>.</p>}
+        {currentResult?.error && <p className={styles.wide+' notice warning'} role="alert">{currentResult.error}</p>}
+        {currentResult?.queued && <p className={styles.wide+' notice success'} role="status">Invitation saved. Setup email queued.</p>}
+        {currentResult?.sent && <p className={styles.wide+' notice success'} role="status">Email accepted for delivery to <bdi>{currentResult.sent}</bdi>.</p>}
         {currentResult?.link && <InvitationLink link={currentResult.link} code={currentResult.code} hours={currentResult.code ? 48 : 1}/>}
-        <Button className="justify-self-start" type="submit" disabled={navigating||!choices||saving}>{saving?'Creating invitation…':'Create invitation'}</Button>
+        </FormSection>
+        <div className={styles.formFooter}><Button size="lg" type="submit" disabled={navigating||!choices||saving}>{saving?'Creating invitation…':'Create invitation'}</Button></div>
       </fieldset>
     </form>
-  </div>
+  </>
 }
 
 async function submitInvitation(form:FormData) {

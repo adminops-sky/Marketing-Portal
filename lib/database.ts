@@ -122,8 +122,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         workspaces:{id:string;name:string}[]; custom_role:string|null; demo:boolean; can_create:boolean; can_delete?:boolean; presence?:boolean
       }|null }
       presence_beat: { Args:{wid:string;idle:number}; Returns:PresenceNow|null }
-      choose_presence: { Args:{wid:string;choice:'busy'|'meeting'|null}; Returns:PresenceNow|null }
-      set_workspace_presence: { Args:{wid:string;turned_on:boolean}; Returns:undefined }
+      choose_presence: { Args:{wid:string;choice:'busy'|'meeting'|'offline'|null}; Returns:PresenceNow|null }
       portal_workspace_context: { Args:{wid:string}; Returns:{
         workspace:{id:string;name:string}; platform:boolean; display_name:string|null
         membership:{role:string;department_code:string|null}|null

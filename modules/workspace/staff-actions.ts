@@ -21,7 +21,8 @@ import { invitationDeliveryResult, inviteCreationError, staffInvitationLink } fr
 const department = z.preprocess(value => value || null, z.string().regex(/^[A-Z][A-Z0-9]{1,7}$/).nullable())
 const inviteInput = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
-  name: z.string().trim().min(1).max(80).default(''),
+  // It becomes the display name of the account.
+  name: z.string().trim().min(1).max(80),
   title: z.string().trim().max(100).default(''),
   delivery:z.enum(['code','email']).default('email'),
   requested_role: z.union([z.enum(workspaceRoles).exclude(['owner']),z.literal('super_admin')]),

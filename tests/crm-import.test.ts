@@ -19,6 +19,9 @@ test('CRM CSV handles BOM, multilingual quoted values, embedded newlines and own
   assert.deepEqual(result,[{ref:'001',name:'Ali, علي',phone:'01023456789',owner:'eligible',stage:'new',
     note:'First\n"Second"',fields:{b:0,t:false,c:['A','B']}}])
   assert.throws(()=>mapRows(table,{...columns,Owner:'name'},{},fields),/only once/)
+  // The lead file of Meta marks its numbers, and the same lead may have arrived already.
+  assert.deepEqual(mapRows({headers:['id','phone_number'],rows:[['l:123','p:+201000000000'],['long: 5','01023456789']]} as typeof table,{id:'ref',phone_number:'phone'},{},[]),
+    [{ref:'123',phone:'+201000000000'},{ref:'long: 5',phone:'01023456789'}])
   assert.equal(matchColumns(['Phone'],fields,{Phone:'field:removed'}).Phone,'')
   assert.equal(matchColumns(['Phone'],fields,{Phone:''}).Phone,'')
 })

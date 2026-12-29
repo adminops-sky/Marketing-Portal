@@ -97,19 +97,19 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
         <Button type="button" variant="outline" className="justify-self-start" onClick={startAnotherInvite}>Invite another person</Button>
       </div> :
       <form action={action} className="form-grid">
-        <FormSelect name="delivery" label="Delivery" defaultValue="email" options={[
-          {value:'email',label:'Email code and setup link · 1 hour'},
-          {value:'code',label:'Copy a private setup link'},
-        ]}/>
         <Field label="Full name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={80} autoComplete="name"/></Field>
         <Field label="Email"><Input name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email"/></Field>
-        <div className="col-span-full"><Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field></div>
+        <Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field>
         <StaffAccessFields role={role} roles={choices} department={department} departments={departments}
           changeRole={setRole} changeDepartment={setDepartment}/>
         <div className="col-span-full"><AssigneePicker key={role+department} label="Reports to" name="supervisor" options={eligibleManagers}
           emptyLabel="No manager" placeholder="Search managers" triggerLabel="Show reporting managers"/></div>
         {role!=='super_admin' && (groupNotice ? <div className="col-span-full">{groupNotice}</div>
           : <GroupChoices groups={groups.filter(group=>!group.archived)}/>)}
+        <div className="col-span-full"><FormSelect name="delivery" label="Delivery" defaultValue="email" options={[
+            {value:'email',label:'Email code and setup link · 1 hour'},
+            {value:'code',label:'Copy a private setup link'},
+          ]}/></div>
         {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
         {state.link && <InvitationLink link={state.link} code={state.code} hours={state.code ? 48 : 1}/>}
         <div className="form-actions"><Submit>Create invitation</Submit></div>

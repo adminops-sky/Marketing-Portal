@@ -33,10 +33,13 @@ export function collectorStanding(saved:boolean,daily:number):Standing {
 const lost:Record<string,string>={access:'Reconnect and grant access',confirm:'Confirm profile'}
 
 /** `rows` are the company accounts of one network, null when they did not load. `page` is the older saved Facebook Page. */
-export function socialStanding(rows:readonly {status:string}[]|null,page?:string):Standing {
+export function socialStanding(rows:readonly {status:string;last_success_at?:string|null}[]|null,page?:string,now=Date.now()):Standing {
   if (!rows) return {tone:'off',label:'Unavailable'}
   const problem=rows.map(row=>lost[row.status]).find(Boolean) ?? (page==='access' ? 'Reconnect Page' : undefined)
   if (problem) return {tone:'need',label:problem}
+  // Figures come twice a day. When they stop, the scheduled job, the app secret or the provider needs a look.
+  if (rows.some(({status,last_success_at:last})=>status!=='paused' && last && now-Date.parse(last)>36*3600000)) return {tone:'need',label:'No new figures for over a day'}
+  if (rows.some(({status,last_success_at:last})=>status==='ready' && last===null)) return {tone:'wait',label:'Waiting for the first figures'}
   if (rows.length) return {tone:'ok',label:rows.length+(rows.length===1 ? ' account' : ' accounts')}
   return page==='unknown' ? {tone:'off',label:'Unavailable'} : page ? {tone:'ok',label:page} : {tone:'off',label:'Not connected'}
 }

@@ -299,6 +299,7 @@ There are **two separate Meta integrations** in Marketing Portal:
 2. **CRM Social Capture, WhatsApp & Conversions API** (`/api/crm/social/meta` & `/api/internal/delivery`): Receives Lead Ads, Messenger, Instagram DMs/Comments, Click-to-WhatsApp referrals, WhatsApp activity webhooks, and sends Conversions API milestones.
 
 ### 6.1 Prerequisites for CRM Meta & WhatsApp
+- Switch the Meta app to **Live** and get the permissions approved in App Review. In Development mode Meta sends only test events, not the leads and messages of real customers, and the Lead Ads Testing Tool does not work.
 - Public HTTPS `APP_URL` (Meta cannot reach `http://localhost:3000` for webhooks).
 - `SUPABASE_SERVICE_ROLE_KEY` and `CRM_META_CREDENTIAL_KEY` (32-byte standard base64) set on Vercel.
 - A Meta App configured either via:
@@ -323,8 +324,8 @@ There are **two separate Meta integrations** in Marketing Portal:
 
 ### 6.3 Connect & Test Facebook Page, Instagram & Conversions API
 1. In **CRM → Channels → Social sources → Connect a Facebook Page**:
-   - Enter **Facebook Page ID** (numeric) and **Page access token** (with `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement`, `pages_messaging` / `instagram_basic` / `instagram_manage_comments` as needed).
-   - Saving the token also subscribes the Page to this app, which needs `pages_manage_metadata`. **Pages connected before the December 2026 release must be saved once more**, otherwise Meta may not send their leads and messages.
+   - Enter **Facebook Page ID** (numeric) and a **Page access token** without an end date. Extend the User token first in the [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/) and use the extended token in Explorer. Otherwise the Page token from the next step ends within hours. A system user token in Meta Business settings works too. Lead forms need `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads` and `ads_management`. Messages also need `pages_messaging`, and Instagram `instagram_basic`, `instagram_manage_comments` and `instagram_manage_messages`.
+   - Saving the token also subscribes the Page to this app, which needs `pages_manage_metadata`. When only messages are refused, the lead forms still work and the portal says so. **Pages connected before the December 2026 release must be saved once more**, otherwise Meta may not send their leads and messages.
    - Add **Facebook lead form IDs** and optionally **Instagram professional account ID** + **Instagram lead form IDs** (do not put the same form ID on both Facebook and Instagram).
    - Optionally check **Send conversion events to Meta**, enter the **Dataset ID** and **Conversions API token** from Meta Events Manager.
    - Click **Verify and connect** (calls Meta Graph API `/me` to verify Page ID & linked IG account, then encrypts tokens with `CRM_META_CREDENTIAL_KEY`).
@@ -332,7 +333,9 @@ There are **two separate Meta integrations** in Marketing Portal:
 3. **Test Lead Ads safely:**
    - Use Meta's **Lead Ads Testing Tool** for that Page & Form to send a test lead.
    - Verify the webhook returns `200 {"accepted":true}` and the submission appears in **CRM → Lead intake → Needs review**.
-   - If `fetchFailed` appears, confirm the Page token has `leads_retrieval` and `CRM_META_APP_SECRET` / `META_APP_SECRET` matches the token's issuing app (`appsecret_proof`), then click **Retry form**.
+   - If `fetchFailed` appears, confirm the Page token has `leads_retrieval` and `CRM_META_APP_SECRET` / `META_APP_SECRET` matches the token's issuing app (`appsecret_proof`), then click **Retry form**. Also check **Leads Access** in Meta Business settings. The portal asks again by itself for 90 days, and at once after the Page is saved with a new token.
+   - Send one test lead from a form in each language you use. Meta names the fields in the language of the form, and the portal reads the form to find the name and phone.
+   - A lead from a form that is not on the list waits in Needs review.
    - Accept the lead and confirm duplicate detection / routing / SLA timers behave as expected before switching to **Create automatically**.
 4. **Test Conversions API:**
    - Keep `CRM_META_CONVERSIONS_ENABLED=false` during capture testing; queued jobs stay eligible for 7 days.
@@ -343,6 +346,7 @@ There are **two separate Meta integrations** in Marketing Portal:
    - Enter the **Phone number ID** from WhatsApp Manager (not the phone number itself) and a **WhatsApp System User access token**.
    - Optionally link an already-connected Facebook Page.
    - Click **Verify number** (the server calls Graph API `/<phone_number_id>?fields=id,display_phone_number`, saves the verified ID & label, and discards the token).
+   - Subscribe the Meta app to the WhatsApp Business account once: `POST /<WhatsApp Business account ID>/subscribed_apps` with the same token. `GET` on the same address must list the app. Without this Meta sends no events, although the number is verified.
 2. **Understand WhatsApp tracking modes** (**CRM → Channels → WhatsApp tracking**):
    - **One-click manual logging (`manual`)**: Clicking **Open WhatsApp** opens `https://wa.me/<phone>`; the agent manually logs the outcome afterward.
    - **Require notes and next step (`required`)**: Same handoff, enforces notes/next action when logging.

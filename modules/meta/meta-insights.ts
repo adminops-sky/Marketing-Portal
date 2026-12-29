@@ -22,20 +22,24 @@ const post = z.object({
   reactions:summary,comments:summary,shares:z.object({count:numeric}).nullish(),
   like_count:numeric,comments_count:numeric,insights:insights.nullish(),
 })
+const actions = z.array(z.object({action_type:z.string().max(100),value:numeric})).nullish()
 const paid = z.object({
   campaign_name:z.string().optional(),ad_id:z.string().optional(),ad_name:z.string().optional(),
   account_currency:z.string().regex(/^[A-Z]{3}$/).optional(),date_start:z.iso.date(),date_stop:z.iso.date(),
   spend:numeric,impressions:numeric,clicks:numeric,ctr:numeric,cpc:numeric,cpm:numeric,
-  conversions:z.array(z.object({action_type:z.string().max(100),value:numeric})).nullish(),
+  conversions:actions,actions,
 })
 const edge = z.object({data:z.array(z.unknown()),paging:z.object({
   next:z.string().optional(),cursors:z.object({after:z.string().max(2048).optional()}).optional(),
 }).optional()})
-const paidFields = 'account_currency,date_start,date_stop,spend,impressions,clicks,ctr,cpc,cpm,conversions'
+const paidFields = 'account_currency,date_start,date_stop,spend,impressions,clicks,ctr,cpc,cpm,conversions,actions'
 function adMetrics(row:z.infer<typeof paid>) {
+  // Meta counts the leads of lead ads under actions, not under conversions.
+  const leads=row.actions?.filter(action=>action.action_type==='lead') ?? []
+  const counted=[...leads,...(row.conversions ?? []).filter(action=>!leads.length || action.action_type!=='lead')]
   return {currency:row.account_currency??null,start:row.date_start,end:row.date_stop,
     spend:row.spend??null,impressions:row.impressions??null,clicks:row.clicks??null,ctr:row.ctr??null,
-    cpc:row.cpc??null,cpm:row.cpm??null,conversions:row.conversions?.slice(0,20).map(c=>({type:c.action_type,count:c.value??null}))??null}
+    cpc:row.cpc??null,cpm:row.cpm??null,conversions:row.conversions || leads.length ? counted.slice(0,20).map(c=>({type:c.action_type,count:c.value??null})) : null}
 }
 
 export async function readOwnedMeta(config:MetaConfig,provider:Exclude<Provider,'tiktok'>,id:string,
@@ -72,13 +76,13 @@ export async function readOwnedMeta(config:MetaConfig,provider:Exclude<Provider,
     const totals=await get(path,{...args,level:'account',limit:'1'},z.object({data:z.array(paid)}))
     const row=totals.data[0]
     if (!row) return {metrics:{},posts,partial:true}
-    const detail=await pages(path,{...args,fields:paidFields+',campaign_name,ad_name,ad_id',level:'ad'}).catch(unavailable)
+    const detail=await pages(path,{...args,fields:paidFields+',campaign_name,ad_name,ad_id',level:'ad',sort:'["clicks_descending"]'}).catch(unavailable)
     for (const item of detail??[]) {
       const ad=paid.safeParse(item).data
       if (!ad?.ad_id) { partial=true; continue }
       if (seenIds.has(ad.ad_id)) continue
       seenIds.add(ad.ad_id)
-      posts.push({...adMetrics(ad),id:ad.ad_id,title:[ad.campaign_name,ad.ad_name].filter(Boolean).join(' / ').slice(0,240)||'Ad'})
+      posts.push({...adMetrics(ad),id:ad.ad_id,title:[ad.campaign_name,ad.ad_name].filter(Boolean).join(' / ').slice(0,240).toWellFormed()||'Ad'})
     }
     return {metrics:adMetrics(row),posts,partial:partial || row.spend==null || row.impressions==null || row.clicks==null}
   }
@@ -153,7 +157,7 @@ export async function readOwnedMeta(config:MetaConfig,provider:Exclude<Provider,
     if (seenIds.has(row.id)) continue
     seenIds.add(row.id)
     const metric=(name:string)=>row.insights?.data.find(value=>value.name===name)?.values?.[0]?.value??null
-    posts.push({id:row.id,title:(row.caption||row.message||row.media_product_type||'Facebook post').slice(0,180),
+    posts.push({id:row.id,title:(row.caption||row.message||row.media_product_type||'Facebook post').slice(0,180).toWellFormed(),
       published:new Date(timestamp).toISOString(),likes:(ig?row.like_count:row.reactions?.summary.total_count)??null,
       comments:(ig?row.comments_count:row.comments?.summary.total_count)??null,
       shares:ig?metric('shares'):row.shares?.count??null,views:metric('views'),saves:metric('saved')})

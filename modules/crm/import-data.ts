@@ -120,7 +120,8 @@ export function mapRows(table:Table, mapping:Mapping, overrides:Mapping, custom:
       else if (key==='optOut') row[key] = booleanCell(value)
       else if (key==='recordType') row[key] = value.toLowerCase()
       else if (Object.hasOwn(overrides,key+':'+value)) row[key] = overrides[key+':'+value]
-      else row[key] = value
+      // Meta writes l: and p: before the numbers in its own lead file.
+      else row[key] = key==='ref' ? value.replace(/^l:(?=\d)/,'') : key==='phone' ? value.replace(/^p:(?=\+?\d)/,'') : value
     })
     if (Object.keys(fields).length) row.fields = fields
     return row

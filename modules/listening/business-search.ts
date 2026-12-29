@@ -35,7 +35,7 @@ function readAd(raw: unknown): Business[] {
   const name = line(ad.page_name) || line(shown.page_name), kinds = list(shown.page_categories).map(line)
   if (!/^[0-9]{5,32}$/.test(page) || !name || shown.page_is_deleted === true || kinds.some(kind=>persons.has(kind.toLowerCase()))) return []
   const start = count(ad.start_date)
-  return [{ page, name:name.slice(0,150), kind:kinds.find(Boolean) ?? '', likes:count(shown.page_like_count), ads:1,
+  return [{ page, name:name.slice(0,150).toWellFormed(), kind:kinds.find(Boolean) ?? '', likes:count(shown.page_like_count), ads:1,
     since:start && start < 1e11 ? new Date(start*1000).toISOString() : null, text:firstWords(shown) }]
 }
 

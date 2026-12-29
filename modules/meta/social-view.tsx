@@ -78,7 +78,8 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
   const measured=metricKeys[provider].filter(key=>trendFor(key).some(point=>point.value!==null))
   const missing=metricKeys[provider].filter(key=>!measured.includes(key))
   const series=measured.map(key=>({
-    label:paid?'Rolling 30-day '+labels[key]:labels[key],
+    // Meta reports these for one day. Without the word they look like the total of the chosen period.
+    label:paid ? 'Rolling 30-day '+labels[key] : provider!=='tiktok' && !['followers','posts'].includes(key) ? 'One-day '+labels[key] : labels[key],
     value:display(numberAt(current?.metrics,key)),
     note:compared(open.report,key),
     points:trendFor(key).map((point,i)=>({...point,before:previousFor(key)[i].value})),
@@ -143,7 +144,7 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
           <details className={styles.disconnect}><summary>Disconnect</summary>
             <p>Remove this account and its snapshots?</p>
             <ConfirmAction name="command" value="disconnect" label="Confirm disconnect"
-              description={<>Disconnect <bdi>{selected.display_name}</bdi> and remove its saved analytics from this workspace?</>}/>
+              description={<>Disconnect <bdi>{selected.display_name}</bdi> and remove its saved analytics from this workspace?{['facebook','instagram'].includes(provider) && ' New leads from it will no longer belong to its client.'}</>}/>
           </details>
         </form>}
       </header>

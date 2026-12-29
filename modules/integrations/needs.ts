@@ -38,6 +38,7 @@ export const integrationNeeds=cache(async (ctx:Context):Promise<{needs:{href:str
     })),
     [{setup:'meta'},'Facebook',socialStanding(accountsOf('facebook'),page?.data?.origin==='graph' ? page.data.status : undefined)],
     [{setup:'meta'},'Instagram',socialStanding(accountsOf('instagram'))],
+    [{setup:'meta'},'Meta ads',socialStanding(accountsOf('meta_ads'))],
     [{setup:'tiktok'},'TikTok',socialStanding(accountsOf('tiktok'))],
     [{setup:'ai'},'AI setup',aiStanding({active:keys.error ? null : ai.data,keys:saved,collecting:saved.has('creatorcrawl') || saved.has('scrapecreators')})],
   ]
