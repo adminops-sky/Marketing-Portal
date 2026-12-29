@@ -51,6 +51,18 @@ function stageCounts({path,listing,config}:StageProps) {
   return {filter,pipelines,stages,total,href}
 }
 
+/** All leads in one bar. The names, numbers and links are the phases of the Leads page. */
+export function PhaseSplit(props:StageProps) {
+  const {total,href}=stageCounts(props)
+  const shown=phaseIds.filter(id=>total(id)>0)
+  return <>
+    <div className={s.phaseBar} aria-hidden>{shown.map(id=><span key={id} style={{flexGrow:total(id),'--stage':phaseColors[id]} as React.CSSProperties}/>)}</div>
+    <nav className={s.phases} data-legend aria-label="Phases">{shown.map(id=>
+      <PendingLink key={id} prefetch={false} href={href('phase:'+id)} style={{'--stage':phaseColors[id]} as React.CSSProperties}>
+        <span>{phases[id]}</span><strong>{count.format(total(id))}</strong><small>{Math.round(total(id)/total()*100)}%</small></PendingLink>)}</nav>
+  </>
+}
+
 export function PhaseTabs(props:StageProps) {
   const {filter,stages,total,href}=stageCounts(props)
   const phase=stages.find(stage=>stage.id===filter.stage)?.phase ?? phaseIds.find(id=>'phase:'+id===filter.stage)

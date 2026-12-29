@@ -2,6 +2,10 @@
 .steps li { display:grid; grid-template-columns:5.5rem minmax(0,1fr) auto; align-items:center; gap:.2rem .9rem; font-size:.84rem; }
 .steps strong { font-size:1.1rem; font-weight:600; font-variant-numeric:tabular-nums; text-align:end; min-width:3ch; }
 .steps small { grid-column:2/-1; color:var(--muted-text); }
+.bars { display:grid; align-content:space-evenly; gap:.75rem; padding:1rem; border-block-start:1px solid var(--line); font-size:.84rem; }
+.bars li { display:grid; grid-template-columns:minmax(6rem,9.5rem) minmax(0,1fr) auto; align-items:center; gap:.2rem .9rem; overflow-wrap:anywhere; }
+.bars strong { min-width:3ch; text-align:end; font-weight:600; font-variant-numeric:tabular-nums; }
+.bars small { grid-column:2/-1; color:var(--muted-text); }
 .bar { height:.7rem; background:var(--canvas); }
 .bar > span { display:block; height:100%; min-width:2px; background:var(--primary); }
 .bar[data-ended] > span { background:var(--muted-text); }

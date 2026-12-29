@@ -297,6 +297,10 @@ test('Task analytics filters tracked time in equivalent units and resets without
     await page.goto(new URL('/w/'+workspace+'?range-task-analytics=last7',origin).href)
     const analytics=page.locator('[data-dashboard-section="task-analytics"]')
     const table=analytics.getByRole('table',{name:'Current task assignments'})
+    // The counts are there at once. The list and its filters open on request, and keep the dates.
+    await analytics.getByRole('button',{name:/^Status Open/}).waitFor()
+    assert.equal(await table.count(),0)
+    await analytics.getByRole('link',{name:'Show the list'}).click()
     await table.getByText('1 h 30 m',{exact:true}).waitFor()
     await analytics.getByRole('combobox',{name:'Duration',exact:true}).click()
     await page.getByRole('option',{name:'At least',exact:true}).click()

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Empty } from '@/components/fields'
 import { useTransition } from 'react'
 import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -102,10 +103,8 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
           : {label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,wid,false),
             confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}]}/></>}>
       {data.rows.map(row=><RecoveryRow key={row.id} {...{wid,row}}/>)}
-      {!data.rows.length && <div className={s.empty}>
-        <h2>{term?'No matching leads':deleted?'No deleted leads':'No leads yet'}</h2>
-        <p>{term?contacts && shortNumber(term) || 'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</p>
-      </div>}
+      {!data.rows.length && <Empty title={term?'No matching leads':deleted?'No deleted leads':'No leads yet'}>
+        {term?contacts && shortNumber(term) || 'Try a different search.':deleted?'Deleted inquiries will appear here for recovery.':'New inquiries will appear here.'}</Empty>}
     </ListRows></TablePanel>
   </section></BulkRows>
 }

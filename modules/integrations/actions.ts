@@ -44,7 +44,7 @@ export async function credentialAction(workspace: string, form: FormData) {
   const provider = z.enum(credentialProviders).safeParse(form.get('provider'))
   if (!provider.success) redirect(target+'?notice=invalid')
   const classifier = provider.data !== 'scrapecreators' && provider.data !== 'creatorcrawl'
-  const finish = (notice:string) => redirect(target+(classifier ? '?classificationNotice='+notice+'#classification' : '?notice='+notice))
+  const finish = (notice:string) => redirect(target+(classifier ? '?classificationNotice='+notice+'#classification' : '?setup='+provider.data+'&notice='+notice))
   const removal = form.get('operation') === 'remove'
   if (removal && form.get('confirm') !== 'yes') finish('invalid')
   const result = removal
@@ -76,12 +76,12 @@ export async function credentialAction(workspace: string, form: FormData) {
 
 export async function revokeConnector(workspace: string, form: FormData) {
   const { db } = await requireWorkspaceFeature(workspace,'integrations','full')
-  const target = workspaceViewPath(workspace,'integrations')
+  const target = workspaceViewPath(workspace,'integrations')+'?setup=mcp'
   const grant = z.object({client_identifier:z.string().max(220),resource:z.string().max(300)}).safeParse(Object.fromEntries(form))
-  if (!grant.success) redirect(target+'?notice=invalid')
+  if (!grant.success) redirect(target+'&notice=invalid')
   const {error} = await db.rpc('revoke_agent_workspace',{wid:workspace,...grant.data})
-  if (error) redirect(target+'?notice=server')
-  redirect(target+'?notice=saved')
+  if (error) redirect(target+'&notice=server')
+  redirect(target+'&notice=saved')
 }
 
 export async function setConnectorManagement(workspace: string, form: FormData) {
@@ -89,30 +89,31 @@ export async function setConnectorManagement(workspace: string, form: FormData) 
   const grant = z.object({
     client_identifier:z.string().min(1).max(220), resource:z.string().min(1).max(300), mode:z.enum(['read','manage']),
   }).safeParse(Object.fromEntries(form))
-  if (!grant.success) redirect(target+'?notice=invalid#mcp')
+  if (!grant.success) redirect(target+'?setup=mcp&notice=invalid#mcp')
   const {client_identifier,resource,mode}=grant.data
   const {error} = await db.rpc('set_agent_workspace_management',{
     wid:workspace,client_identifier,resource,enabled:mode==='manage',
   })
   const notice = error ? ({'42501':'permission',P0002:'connectorExpired',PGRST202:'migration'} as Record<string,string>)[error.code] ?? 'server'
     : mode==='manage' ? 'connectorManagementEnabled' : 'connectorManagementDisabled'
-  redirect(target+'?notice='+notice+'#mcp')
+  redirect(target+'?setup=mcp&notice='+notice+'#mcp')
 }
 
 export async function updateCreditLimit(wid: string, form: FormData) {
   const { db, target } = await integrationAdmin(wid)
+  const back = target+'?setup='+(credentialProviders.find(name=>name===form.get('provider')) ?? 'credits')+'&notice='
   const rawQuota = z.string().regex(/^\d{1,10}$/).transform(Number).pipe(z.int().min(0).max(2147483647))
   const input = z.discriminatedUnion('period',[
     z.object({ period:z.literal('daily'), provider:z.enum(['scrapecreators','creatorcrawl']), quota:rawQuota.pipe(z.number().max(20)) }),
     z.object({ period:z.literal('monthly'), account:z.union([z.literal(''),z.uuid()]), quota:rawQuota }),
   ]).safeParse(Object.fromEntries(form))
-  if (!input.success) redirect(target+'?notice=invalid')
+  if (!input.success) redirect(back+'invalid')
   const budget = await db.rpc('take_workspace_budget',{wid,operation_name:'mutation'})
-  if (budget.error || !budget.data) redirect(target+'?notice='+(budget.error ? 'server' : 'rate'))
+  if (budget.error || !budget.data) redirect(back+(budget.error ? 'server' : 'rate'))
   const { error } = input.data.period==='daily'
     ? await db.rpc('set_collection_credit_limit',{wid,provider_name:input.data.provider,credits:input.data.quota})
     : await db.rpc('set_collection_monthly_quota',{wid,aid:input.data.account || null,quota:input.data.quota})
-  if (error) redirect(target+'?notice='+(error.code==='PT429' ? 'rate' : 'server'))
+  if (error) redirect(back+(error.code==='PT429' ? 'rate' : 'server'))
   revalidatePath('/w/'+wid,'layout')
-  redirect(target+'?notice=saved')
+  redirect(back+'saved')
 }

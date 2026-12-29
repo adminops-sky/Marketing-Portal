@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import styles from './operations.module.css'
 
 export function DetailSheet({ title, description, label, children, primary = false, accessibleLabel, triggerVariant, triggerSize = 'lg',
-  open, defaultOpen, onOpenChange }: {
+  open, defaultOpen, onOpenChange, typed }: {
   title: string
   description: string
   label: ReactNode
@@ -16,8 +16,10 @@ export function DetailSheet({ title, description, label, children, primary = fal
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open:boolean) => void
+  /** It holds something a person types, so a click beside it does not close it. */
+  typed?: boolean
 }) {
-  return <Sheet open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+  return <Sheet open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} disablePointerDismissal={typed}>
     <SheetTrigger render={<Button type="button" variant={primary?'default':triggerVariant??'outline'} size={triggerSize} aria-label={accessibleLabel}
       title={triggerSize==='icon' ? title : undefined}/>}>
       {label}

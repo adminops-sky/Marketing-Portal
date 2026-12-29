@@ -8,44 +8,29 @@
 .settings > header { border-block-end:1px solid var(--line); }
 .workspaceSetting,.settingsClient {
   display:flex; justify-content:space-between; align-items:flex-end; gap:1rem;
-  flex-wrap:wrap; padding:1rem; border-block-end:1px solid var(--line);
+  flex-wrap:wrap; padding:1rem;
 }
-.workspaceSetting p,.settingsSource small,.mappingForm small,.settingNotice,.warning,.statusDetail,.detailNotice,.trendUnit,.emptyTrend {
+.workspaceSetting p,.mappingForm small,.settingNotice,.warning,.statusDetail,.detailNotice,.trendUnit,.emptyTrend {
   color:var(--muted-text); font-size:.8125rem;
 }
 .workspaceSetting p { margin-block-start:.25rem; }
-.setup { padding:1rem; display:grid; gap:.75rem; border-block-end:1px solid var(--line); background:var(--canvas); }
-.setup h3 { font-size:.875rem; font-weight:600; }
-.setup :is(p,dl) { font-size:.8125rem; color:var(--muted-text); }
-.setup p { margin-block-start:.25rem; }
-.setup dl { display:grid; gap:.5rem; margin:0; }
+.setup { display:grid; gap:.75rem; }
+.setup dl { display:grid; gap:.5rem; margin:0; font-size:.8125rem; color:var(--muted-text); }
 .setup dl > div { display:grid; grid-template-columns:minmax(0,10rem) minmax(0,1fr); gap:.375rem .75rem; }
 .setup dt { color:var(--text); }
 .setup dd { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .5rem; margin:0; }
 .setup code { overflow-wrap:anywhere; background:var(--tint); color:var(--text); padding:.125rem .25rem; }
-.settingsClient { justify-content:flex-start; gap:.75rem; }
+.settingsClient { justify-content:flex-start; gap:.75rem; padding:0 0 1rem; border-block-end:1px solid var(--line); }
 .settingsClient > :global(.field) { flex:1 1 12rem; max-inline-size:17rem; }
 .mappingForm textarea {
   min-inline-size:0; inline-size:100%; padding:.5rem; border:1px solid var(--line);
   background-color:var(--surface); color:var(--text);
 }
-.settingsSource + .settingsSource { border-block-start:1px solid var(--line); }
-.settingsSource > summary {
-  list-style:none; cursor:pointer; display:grid; grid-template-columns:minmax(0,1fr) auto auto;
-  align-items:center; gap:.625rem; padding:.875rem 1rem;
-}
-.settingsSource > summary::-webkit-details-marker { display:none; }
-.settingsSource > summary:hover,.settingsSource[open] > summary { background:var(--canvas); }
-.settingsSource > summary:focus-visible { outline-offset:-3px; }
-.settingsSource > summary > svg { color:var(--muted-text); }
-.settingsSource[open] > summary > svg { transform:rotate(180deg); }
-.settingsSource summary small,.mappingFields small { display:block; overflow-wrap:anywhere; }
-.sourceSettingsBody { display:grid; gap:.875rem; padding:.875rem 1rem 1rem; border-block-start:1px solid var(--line); }
+.sourceSettingsBody { display:grid; gap:1rem; padding-block-start:1rem; }
 .mappingStatus { justify-content:space-between; font-size:.8125rem; color:var(--muted-text); }
 .mappingStatus form { display:flex; flex-wrap:wrap; gap:.5rem; }
-.mappingForm { display:grid; gap:1rem; padding:1rem; background:var(--canvas); border:1px solid var(--line); }
+.mappingForm { display:grid; gap:1rem; padding-block-start:1rem; border-block-start:1px solid var(--line); }
 .mappingFields { display:grid; gap:.75rem; }
-.mappingFields[data-manager] { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .mappingSchedule { display:grid; grid-template-columns:repeat(2,minmax(0,13rem)); gap:.75rem; margin:0; padding:.5rem 0 0; border:0; min-inline-size:0; }
 .mappingSchedule legend { font-size:.8125rem; font-weight:600; }
 .mappingForm small { display:block; margin-block-start:.25rem; overflow-wrap:anywhere; }
@@ -54,6 +39,7 @@
 .disconnect summary { cursor:pointer; }
 .disconnect p { margin-block:.25rem; font-size:.8125rem; color:var(--muted-text); }
 .settingNotice { padding:.75rem 1rem; }
+[role=dialog] .settingNotice { padding:0 0 1rem; }
 .warning { color:color-mix(in oklab,var(--destructive) 70%,var(--text)); }
 .filters { min-inline-size:0; container-type:inline-size; }
 .sourceTabs { gap:0 .25rem; padding:.125rem .75rem .125rem; border-block-end:1px solid var(--line); flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-inline:contain; }
@@ -163,7 +149,7 @@
   .trendHeader .sectionSelect { flex:1 1 8rem; max-inline-size:12rem; }
 }
 @media (max-width:42rem) {
-  .mappingFields[data-manager],.setup dl > div { grid-template-columns:minmax(0,1fr); }
+  .setup dl > div { grid-template-columns:minmax(0,1fr); }
   .sourceTabs a,.dateTrigger,.reportFilters button,.settingsClient button { min-block-size:2.75rem; }
 }
 @media (max-width:33rem) {

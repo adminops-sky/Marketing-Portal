@@ -6,7 +6,7 @@ Keep each mapping in the company’s workspace. A workspace owner or administrat
 
 For Facebook’s **URL blocked** error, follow the [Meta login and redirect guide](meta-integration.md).
 
-A Super Admin with full Integrations and Brand Portfolio access can open **Integrations → Social accounts**. Expand **Meta API credentials** for the Meta app ID and secret. Expand **TikTok API credentials** for the TikTok client key and secret. Register the displayed callback on the provider's app. Use the authorized HTTPS origin for TikTok. Confirm that the change applies to all workspaces before saving. Existing complete environment pairs take precedence and appear as server-managed.
+A Super Admin with full Integrations and Brand Portfolio access can open **Integrations → Social accounts**. Select **Set up** beside Facebook and expand **Meta API credentials** for the Meta app ID and secret. Select **Set up** beside TikTok and expand **TikTok API credentials** for the TikTok client key and secret. Register the displayed callback on the provider's app. Use the authorized HTTPS origin for TikTok. Confirm that the change applies to all workspaces before saving. Existing complete environment pairs take precedence and appear as server-managed.
 
 The app credentials go to Supabase Vault through a server action. Replacing a secret requires the current revision. Changing a stored app identifier while it has grants is blocked. Saving an app does not authorize an account. Workspace owners and admins with the appropriate permissions still choose the company assets. Never paste app secrets into support messages, screenshots or source control.
 

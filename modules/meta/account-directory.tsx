@@ -48,9 +48,11 @@ export function MetaAccountDirectory({wid,directory}:{wid:string;directory:Direc
       </div>
       {pages.rows.map(page=><div key={page.id} className={styles.accountActions}>
         <p><bdi>{page.name}</bdi> · {page.id}</p>
-        {page.selectable ? <Choose wid={wid} id={page.id} provider="facebook" label="Page"/> : <p>Page token unavailable</p>}
-        {page.instagram && page.selectable && <Choose wid={wid} id={page.instagram.id} provider="instagram"
-          label={'Instagram '+(page.instagram.username?'@'+page.instagram.username:page.instagram.id)}/>}
+        {page.selectable ? <div className={styles.accountChoices}>
+          <Choose wid={wid} id={page.id} provider="facebook" label="Page"/>
+          {page.instagram && <Choose wid={wid} id={page.instagram.id} provider="instagram"
+            label={'Instagram '+(page.instagram.username?'@'+page.instagram.username:page.instagram.id)}/>}
+        </div> : <p>Page token unavailable</p>}
       </div>)}
       {pageNote && <p className={styles.accountMessage} role="status">{pageNote}</p>}
       {grants?.instagram === false && <p className={styles.accountMessage}>Grant Instagram access when reconnecting to view linked profiles and their counts.</p>}

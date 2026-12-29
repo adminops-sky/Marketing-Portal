@@ -1,14 +1,15 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Download, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FixedTable } from '@/components/data-table'
+import { Empty } from '@/components/fields'
 import { FormSelect } from '@/components/ui/filter-select'
+import { BreakdownChart, ReportTrend } from './charts'
 import { saved, useActionError } from './feedback'
 import { describeRange, filterQuery, periods, type Filter } from './filters'
 import { breakdowns, downloadCsv, reportCsv, workCells, workHeaders, type ReportData } from './report-data'
@@ -18,8 +19,6 @@ import { TargetList, type TargetData } from './targets'
 import r from './report.module.css'
 import s from './sales.module.css'
 
-const ReportTrend=dynamic(()=>import('./report-charts').then(m=>m.ReportTrend))
-const BreakdownChart=dynamic(()=>import('./report-charts').then(m=>m.BreakdownChart))
 const number=new Intl.NumberFormat('en-GB')
 
 export function ReportView({data,targets,filter,lists,path,download}:{
@@ -104,7 +103,7 @@ export function ReportView({data,targets,filter,lists,path,download}:{
           {workCells(row).map((cell,i)=><td key={workHeaders[i]}>{workHeaders[i]==='Late follow-ups' && row.id && row.overdue && lists.leads
             ? <Link prefetch={false} className={r.count} href={lists.root+'/crm/today'+filterQuery({view:'late',owner:row.id,team:filter.team,source:filter.source,pipeline:filter.pipeline})}>{cell}</Link>
             : typeof cell==='number' ? number.format(cell) : cell}</td>)}</tr>)}</tbody>
-      </FixedTable> : <p className="border-t p-4 text-sm text-muted-foreground">No work for these filters.</p>}
+      </FixedTable> : <div className="border-t"><Empty title="No work for these filters"/></div>}
     </section>
     <div className={s.split}>
       <ResultsTable data={data}/>

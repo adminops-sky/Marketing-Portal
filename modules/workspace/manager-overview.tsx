@@ -1,7 +1,8 @@
 import { FixedTable } from '@/components/data-table'
+import { Empty } from '@/components/fields'
 import { LoadFailure } from '@/components/load-failure'
+import { buttonVariants } from '@/components/ui/button'
 import { CardFooter } from '@/components/ui/card'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Progress } from '@/components/ui/progress'
 import Link from 'next/link'
 import { cache } from 'react'
@@ -11,10 +12,12 @@ import { signalSentimentLabel } from '@/modules/listening/signal-sentiment'
 import { ArrowUpRight, AudioLines, BriefcaseBusiness, ClipboardList, FolderKanban, Users } from 'lucide-react'
 import { formatPortalDate, formatPortalTime } from '@/lib/portal-time'
 import { commandCenterAnalytics, type CommandCenterAnalytics } from './command-center-data'
+import { clientChoices } from './client-data'
 import { chartPeriodParams, type PeriodQuery } from './command-center-period'
 import { dashboardQuery, dashboardSections, sectionParam, type DashboardPeriod, type DashboardSection } from './dashboard-range'
 import { CommandCenterCharts, MemberProgressChart } from './charts'
 import type { Role } from './contracts'
+import { projectNames } from './data'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { TeamPerformance } from './team-performance'
 import { PersonPhotos } from './person'
@@ -44,6 +47,10 @@ function Finished({name,finished,assigned}:{name:string;finished:number;assigned
   return <>{finished} / {assigned}{assigned>0 && <Progress className={styles.completion} max={assigned} value={finished} aria-label={name+' finished tasks'}/>}</>
 }
 
+function Name({href,children}:{href:string|false;children:string}) {
+  return href ? <Link prefetch={false} href={href}><bdi>{children}</bdi></Link> : <bdi>{children}</bdi>
+}
+
 export async function ManagerSection({ctx,section,period,query,pending}:{
   ctx:Context;section:DashboardSection;period:DashboardPeriod;query:PeriodQuery;
   pending?:ReturnType<typeof commandCenterAnalytics>
@@ -69,7 +76,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     href:workspaceViewPath(wid,'tasks')+'?'+new URLSearchParams({person:member.id}),
   })) : []
   if (taskFilters) return <TaskAnalytics members={chartMembers} assignments={assignments} filters={taskFilters}
-    showTime={hasTime} today={period.today}/>
+    showTime={hasTime} today={period.today} tasksHref={workspaceViewPath(wid,'tasks')}/>
   switch (section) {
     case 'team-totals': {
       const showTeam=tasks || ctx.features.includes('team') || ctx.features.includes('staff')
@@ -89,7 +96,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
       </div>
     case 'listening-analytics':
       return listening ? <ListeningAnalytics listening={listening} period={period} href={workspaceViewPath(wid,'listening')}
-        sentiments={listening.breakdown.length ? ctx.db.rpc('signal_sentiment_catalog',{wid}).then(result=>result.data) : null}/> : <Empty><EmptyHeader><EmptyTitle>No listening analytics are visible</EmptyTitle></EmptyHeader></Empty>
+        sentiments={listening.breakdown.length ? ctx.db.rpc('signal_sentiment_catalog',{wid}).then(result=>result.data) : null}/> : <Empty title="No listening analytics are visible"/>
     case 'team-performance':
       return <PersonPhotos photos={workspaceAvatarPhotos(ctx,members.map(member=>member.id))}><TeamPerformance members={members.map(member=>({
         id:member.id,name:member.name,department:member.department,jobTitle:member.jobTitle,
@@ -102,16 +109,21 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
             ? String(query[sectionParam('team-performance')]) : 'default',
           assignee:member.id,status:'all'})+'#task-analytics',
       }))} showTime={hasTime} showTasks={Boolean(tasks)} period={period.label} hoursHref={workspaceViewPath(wid,'time')+'?hoursPeriod=week#working-hours'}/></PersonPhotos>
-    case 'client-accounts':
+    case 'client-accounts': {
+      // Someone can see the work of a client whose page they may not open. That name stays plain text.
+      const open=new Set((accounts?.length ? await clientChoices(ctx) : []).map(client=>client.id))
       return <section id="client-accounts">
         {accounts?.length ? <FixedTable label="Clients"><thead><tr><th>Client</th><th>Assignees</th>{tasks && <th>Finished / assigned</th>}{hasTime && <th>Hours</th>}</tr></thead>
-          <tbody>{accounts.map(account=><tr key={account.id}><th scope="row">{account.name}<small className="block font-normal">Created {formatPortalDate(account.created_at)}</small></th><td>{account.people}</td>{tasks && <td><Finished {...account}/></td>}{hasTime && <td>{hours(account.seconds)}</td>}</tr>)}</tbody>
-        </FixedTable> : <Empty><EmptyHeader><EmptyTitle>No clients are assigned</EmptyTitle></EmptyHeader></Empty>}</section>
-    case 'assigned-projects':
+          <tbody>{accounts.map(account=><tr key={account.id}><th scope="row"><Name href={open.has(account.id) && workspaceViewPath(wid,'accounts')+'?account='+account.id}>{account.name}</Name><small className="block font-normal">Created {formatPortalDate(account.created_at)}</small></th><td>{account.people}</td>{tasks && <td><Finished {...account}/></td>}{hasTime && <td>{hours(account.seconds)}</td>}</tr>)}</tbody>
+        </FixedTable> : <Empty title="No clients are assigned" action={<Link className={buttonVariants({variant:'outline',size:'lg'})} prefetch={false} href={workspaceViewPath(wid,'accounts')}>Open Clients</Link>}/>}</section>
+    }
+    case 'assigned-projects': {
+      const open=await projectNames(ctx,projects?.map(project=>project.id) ?? [])
       return <section id="assigned-projects">
         {projects?.length ? <FixedTable label="Assigned projects"><thead><tr><th>Project</th>{tasks && <th>Finished / assigned</th>}</tr></thead>
-          <tbody>{projects.map(project=><tr key={project.id}><th scope="row">{project.name}<small className="block font-normal">Created {formatPortalDate(project.created_at)}</small></th>{tasks && <td><Finished {...project}/></td>}</tr>)}</tbody>
-        </FixedTable> : <Empty><EmptyHeader><EmptyTitle>No projects have team assignments</EmptyTitle></EmptyHeader></Empty>}</section>
+          <tbody>{projects.map(project=><tr key={project.id}><th scope="row"><Name href={open.has(project.id) && workspaceViewPath(wid,'projects')+'?project='+project.id}>{project.name}</Name><small className="block font-normal">Created {formatPortalDate(project.created_at)}</small></th>{tasks && <td><Finished {...project}/></td>}</tr>)}</tbody>
+        </FixedTable> : <Empty title="No projects have team assignments" action={<Link className={buttonVariants({variant:'outline',size:'lg'})} prefetch={false} href={workspaceViewPath(wid,'projects')}>Open Projects</Link>}/>}</section>
+    }
     default: return null
   }
 }

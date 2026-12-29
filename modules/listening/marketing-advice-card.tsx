@@ -20,7 +20,7 @@ export function MarketingAdviceCard({workspace,canManageProvider}:{workspace:str
     </header>
     <div aria-live="polite" aria-busy={pending}>
       {result && 'error' in result && <p className="px-4 pb-4 text-sm" role="status">{result.error}{' '}
-        {result.setup && canManageProvider && <Link className="quiet-link" href={workspaceViewPath(workspace,'integrations')+'#classification'}>Set up AI</Link>}
+        {result.setup && canManageProvider && <Link className="quiet-link" href={workspaceViewPath(workspace,'integrations')+'?setup=ai#classification'}>Set up AI</Link>}
       </p>}
       {result && 'suggestions' in result && <>
         <p className="px-4 pt-3 text-xs text-muted-foreground">Drafted with {result.providerName}</p>

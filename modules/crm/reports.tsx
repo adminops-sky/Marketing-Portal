@@ -13,7 +13,7 @@ import { TargetProgress } from './targets'
 import r from './report.module.css'
 import s from './sales.module.css'
 
-async function readReport(wid:string,filter:Filter,download=false) {
+export async function readReport(wid:string,filter:Filter,download=false) {
   const {db}=await requireWorkspace(wid)
   // "all" has no dates to send. Undefined filters are left out of the request.
   return db.rpc('crm_report',{wid,filter:{...filter,period:filter.period==='all' ? undefined : filter.period},download})
@@ -55,7 +55,7 @@ export async function MonthTotals({wid,viewer}:{wid:string;viewer:Viewer}) {
   </section>
 }
 
-/** Beside the leads of Today, for someone who answers for revenue. */
+/** In the drawer of Today, for someone who answers for revenue. */
 export async function MonthPanels({wid,viewer}:{wid:string;viewer:Viewer}) {
   const {data,error}=await readReport(wid,month)
   if (error || !data) return <LoadFailure what="This month" from="CRM today" error={error}/>
@@ -69,9 +69,9 @@ export async function FailedSources({wid}:{wid:string}) {
   const {data,error}=await db.rpc('crm_social',{wid,cmd:{kind:'data'}})
   if (error) return <LoadFailure what="Social sources" from="CRM today" error={error}/>
   const failed=data?.channels?.filter(channel=>channel.failure) ?? []
-  return failed.length>0 && <section className="panel" role="alert">
-    <header className="panel-header"><div><h2>Sources with a problem</h2><p>Some forms from here did not become leads.</p></div>
-      <Link className="quiet-link text-sm" href={'/w/'+wid+'/crm/needs-review?by=forms'}>Review and retry</Link></header>
-    <ul className={r.reasons}>{failed.map(({channel,account,label,failure})=><li key={channel+account}><span>{sources[channel]}{label && <>, <bdi>{label}</bdi></>}</span><bdi>{failure}</bdi></li>)}</ul>
-  </section>
+  return failed.length>0 && <div role="alert" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <strong className="font-semibold">Sources with a problem</strong><span>Some forms from here did not become leads.</span>
+    <ul className="contents">{failed.map(({channel,account,label,failure})=><li key={channel+account}>{sources[channel]}{label && <>, <bdi>{label}</bdi></>}: <bdi>{failure}</bdi></li>)}</ul>
+    <Link className="underline underline-offset-4" href={'/w/'+wid+'/crm/needs-review?by=forms'}>Review and retry</Link>
+  </div>
 }

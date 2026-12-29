@@ -107,7 +107,7 @@ function OverviewHeading({ctx,sections,dates,attention,management=false}:{
       {dates.shown && <PageDates selection={dates.selection} period={dates.period} limit={dates.limit}/>}
       <SectionLinks sections={sections}/>
       {sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations') && ctx.features.includes('portfolio') &&
-        <Link href={workspaceViewPath(ctx.workspace.id,'integrations')+'#meta'} className={buttonVariants({variant:'ghost',size:'lg'})+' '+styles.wide}><Plug aria-hidden="true"/>Meta API</Link>}
+        <Link href={workspaceViewPath(ctx.workspace.id,'integrations')+'?setup=meta#meta'} className={buttonVariants({variant:'ghost',size:'lg'})+' '+styles.wide}><Plug aria-hidden="true"/>Meta API</Link>}
       {ctx.features.includes('tasks') && (ctx.features.includes('projects') || ctx.features.includes('accounts')) && ctx.sectionLevels.tasks!=='view' && management &&
         <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'?create=1#new-task'} className={buttonVariants({size:'lg'})}><Plus aria-hidden="true"/>New task</Link>}
     </div>

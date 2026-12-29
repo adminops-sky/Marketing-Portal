@@ -261,7 +261,7 @@
 .platforms, .socialBar, .accountIdentity, .sync {
   display:flex; flex-wrap:wrap; align-items:center; gap:.375rem .75rem;
 }
-.platforms { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:1px; background:var(--border); border-block-end:1px solid var(--border); }
+.platforms { display:grid; align-items:stretch; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:1px; background:var(--border); border-block-end:1px solid var(--border); }
 .platforms a {
   position:relative; display:grid; align-content:start; gap:.25rem; min-inline-size:0; padding:.875rem 1rem; background:var(--card);
 }
@@ -329,5 +329,6 @@
 
 .trend dl { max-block-size:15rem; overflow-y:auto; }
 .trend dl > div { border-block-start:1px solid var(--border); padding-block:.25rem; }
-.accountActions button { white-space: normal; height: auto; overflow-wrap: anywhere; }
+.accountActions button { white-space: normal; height: auto; min-height: var(--control-height); overflow-wrap: anywhere; }
+.accountChoices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-inline-start: auto; }
 .accountActions form { min-width: 0; }

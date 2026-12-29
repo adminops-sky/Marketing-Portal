@@ -103,7 +103,7 @@ export function MetaControls({wid,status,callback,storage,webhook,delivery,appId
     <div>
       <div className={s.row+' mb-2'}>
         <strong>{dedicated?'Dedicated CRM app':appId?'Meta app '+appId:'Meta app required'}</strong>
-        {!dedicated && <Link href={'/w/'+wid+'/settings/integrations#meta'} className="inline-flex items-center gap-1 underline underline-offset-4">Meta app settings<ArrowUpRight size={15} aria-hidden/></Link>}
+        {!dedicated && <Link href={'/w/'+wid+'/settings/integrations?setup=meta#meta'} className="inline-flex items-center gap-1 underline underline-offset-4">Meta app settings<ArrowUpRight size={15} aria-hidden/></Link>}
       </div>
       <p>Connect each Facebook Page with its linked Instagram account. In Meta, subscribe to leadgen, messages, feed or comments for the channels you need. Capture starts off.</p>
       <div className={s.endpoint+' mt-3 border bg-muted p-2'}>

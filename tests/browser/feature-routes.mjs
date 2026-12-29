@@ -664,27 +664,48 @@ test('Integration settings separate demos from usable connections and show missi
   assert.equal(await social.getByRole('link',{name:'Connect TikTok'}).count(),0)
   assert.equal(await social.getByText(/Company [0-9]|Connected/).count(),0)
   assert.equal(await social.getByText('Not connected',{exact:true}).count(),3)
+  // Services nobody set up are a choice, so nothing is counted on the page or in the menu.
+  await page.getByText('Nothing needs your input',{exact:true}).waitFor()
+  assert.equal(await page.locator('.nav-count').count(),0)
   for (const width of [320,768,1440]) {
     await page.setViewportSize({width,height:800})
     assert.ok(await social.evaluate(el=>el.scrollWidth<=el.clientWidth))
     if (output) await social.screenshot({path:resolve(output,'social-settings-'+width+'.png')})
   }
-  for (const [name,key,secret,network] of [['Meta','Meta app ID','Meta app secret','meta'],['TikTok','TikTok client key','TikTok client secret','tiktok']]) {
-    await social.getByText(name+' API credentials',{exact:true}).click()
-    await social.getByLabel(key,{exact:true}).fill(network==='meta'?'123456':'fixture-key')
-    const input=social.getByLabel(secret,{exact:true})
+  const drawer=page.getByRole('dialog')
+  for (const [name,key,secret,network,row] of [['Meta','Meta app ID','Meta app secret','meta','Facebook and Instagram'],['TikTok','TikTok client key','TikTok client secret','tiktok','TikTok']]) {
+    await social.getByRole('button',{name:'Set up '+row,exact:true}).click()
+    await drawer.getByRole('heading',{name:row,exact:true}).waitFor()
+    await drawer.getByText(name+' API credentials',{exact:true}).click()
+    await drawer.getByLabel(key,{exact:true}).fill(network==='meta'?'123456':'fixture-key')
+    // A click beside the drawer must not lose what was typed.
+    await page.mouse.click(5,400)
+    assert.equal(await drawer.getByLabel(key,{exact:true}).inputValue(),network==='meta'?'123456':'fixture-key')
+    const input=drawer.getByLabel(secret,{exact:true})
     assert.equal(await input.getAttribute('type'),'password')
     await input.fill('fixture-only-secret')
-    await social.getByRole('checkbox',{name:'Set '+name+' app credentials for all workspaces'}).check()
-    await social.getByRole('button',{name:'Save '+name+' credentials'}).click()
+    await drawer.getByRole('checkbox',{name:'Set '+name+' app credentials for all workspaces'}).check()
+    await drawer.getByRole('button',{name:'Save '+name+' credentials'}).click()
     await page.waitForURL(url=>url.searchParams.get('social')===network)
-    await social.getByRole('status').filter({hasText:name+' app credentials saved'}).waitFor()
+    await drawer.getByRole('status').filter({hasText:name+' app credentials saved'}).waitFor()
     await page.reload()
-    await social.getByRole('checkbox',{name:'Replace '+name+' app credentials for all workspaces',includeHidden:true}).waitFor({state:'attached'})
+    await drawer.getByRole('checkbox',{name:'Replace '+name+' app credentials for all workspaces',includeHidden:true}).waitFor({state:'attached'})
     assert.ok(!page.url().includes('fixture-only-secret'))
     assert.ok(!(await page.content()).includes('fixture-only-secret'))
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({state:'hidden'})
+    assert.equal(new URL(page.url()).search,'','a closed drawer leaves nothing in the address')
   }
-  await social.getByRole('link',{name:'Connect with Facebook'}).waitFor()
+  // The same link opens the drawer again after it was closed, without the old answer.
+  for (let round=0;round<2;round++) {
+    await social.getByRole('link',{name:'Set up Instagram'}).click()
+    await drawer.getByRole('link',{name:'Connect with Facebook'}).waitFor()
+    assert.equal(await drawer.getByText('app credentials saved').count(),0)
+    if (!round) {
+      await page.keyboard.press('Escape')
+      await drawer.waitFor({state:'hidden'})
+    }
+  }
   const login=await page.request.get('/api/auth/meta/login?workspace='+largeWorkspace,{maxRedirects:0})
   assert.equal(login.status(),307)
   const target=new URL(login.headers().location)
@@ -693,12 +714,14 @@ test('Integration settings separate demos from usable connections and show missi
   assert.equal(target.searchParams.has('client_secret'),false)
   const redirect='http://localhost:3000/api/auth/meta/callback'
   assert.equal(target.searchParams.get('redirect_uri'),redirect)
-  assert.ok(await social.getByText(redirect,{exact:true}).isVisible())
-  assert.equal(await social.getByRole('link',{name:'Meta app 123456'}).getAttribute('href'),'https://developers.facebook.com/apps/123456/')
+  assert.ok(await drawer.getByText(redirect,{exact:true}).isVisible())
+  assert.equal(await drawer.getByRole('link',{name:'Meta app 123456'}).getAttribute('href'),'https://developers.facebook.com/apps/123456/')
   const callback='/api/auth/meta/callback?error=access_denied&state='+target.searchParams.get('state')
   const denied=await page.request.get(callback,{maxRedirects:0})
   assert.equal(new URL(denied.headers().location).searchParams.get('meta'),'cancelled')
   assert.equal((await page.request.get(callback,{maxRedirects:0})).status(),400)
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({state:'hidden'})
   await social.getByRole('link',{name:'Open Company Portfolio'}).click()
   await page.waitForURL('/w/'+largeWorkspace+'/portfolio')
 })
@@ -983,37 +1006,25 @@ for (const [account, title] of [['member', 'Today'], ['manager', 'Today'], ['ana
       await link.click()
     }
     await page.getByRole('heading', { name: title, exact: true, level: 1 }).waitFor()
-    if (!['member', 'manager'].includes(account)) {
-      assert.equal(await page.getByText('Ahmed Mostafa').count(), 0)
-      return
-    }
+    if (!['member', 'manager'].includes(account)) return
     if (output) await mkdir(output, { recursive: true })
-    await page.getByText('View sample worklist').click()
-    const agent = account === 'member'
+    await page.getByText('No leads yet',{exact:true}).waitFor()
+    const drawer = page.getByRole('button',{name: account === 'member' ? 'Targets and tasks' : 'Team and targets'})
+    const panel = page.getByRole('dialog')
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme })
       for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 })
         await page.evaluate(() => document.fonts.ready)
         if (output) await page.screenshot({path:resolve(output, 'crm-'+account+'-'+colorScheme+'-'+width+'.png'), animations:'disabled'})
+        await drawer.press('Enter')
+        await panel.waitFor()
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
-        const filter = page.getByRole('group',{name:'Filter work'}).getByRole('button',{name: agent ? /New leads/ : /Approvals/})
-        await filter.click()
-        const row = page.getByRole('button',{name: agent ? /منى خالد/ : /Transfer request/})
-        await row.focus()
-        await page.keyboard.press('Enter')
-        const detail = page.getByRole('dialog')
-        await detail.waitFor()
-        assert.match(await detail.innerText(), agent ? /preferred area/ : /3 pm callback/)
         await page.keyboard.press('Escape')
-        await detail.waitFor({state:'hidden'})
-        assert.equal(await filter.getAttribute('aria-pressed'),'true')
-        assert.equal(await row.evaluate(node => node === document.activeElement),true)
-        await page.getByRole('button',{name:/^All 4/}).click()
+        await panel.waitFor({state:'hidden'})
+        assert.equal(await drawer.evaluate(node => node === document.activeElement),true)
       }
     }
-    await page.getByRole('button',{name:'Hide sample data'}).click()
-    await page.getByText(/No live data connected/).waitFor()
     await page.goto('/w/'+largeWorkspace+'/crm')
     await page.getByRole('heading', {name:'Page unavailable'}).waitFor()
   })
@@ -1026,7 +1037,6 @@ test('CRM workspace lookup failure leaves the portal usable and hides the previe
   await page.getByText('CRM access could not be loaded').waitFor()
   await page.getByText(/missing an update this page needs.*Error code PGRST205/).waitFor()
   await page.getByRole('button',{name:'Try again'}).waitFor()
-  assert.equal(await page.getByText('Ahmed Mostafa').count(), 0)
   await page.goto(base + '/operations/projects')
   await page.getByText('Launch project', { exact: true }).waitFor()
 })
@@ -1474,7 +1484,7 @@ test('CRM workspace sidebar pages open directly with the active link and correct
   await nav.getByText('CRM',{exact:true}).waitFor()
   await nav.getByText('CRM settings',{exact:true}).waitFor()
   const links=await nav.locator('a[href*="/crm/"]').evaluateAll(nodes=>nodes.map(a=>[a.href,a.getAttribute('aria-label')]))
-  assert.equal(links.length,26)
+  assert.equal(links.length,27)
   for (const [url,name] of links) {
     await admin.goto(url)
     await admin.getByRole('heading',{name,exact:true,level:1}).waitFor()
@@ -2394,6 +2404,23 @@ test('CRM Today, targets and the report open the lists behind their numbers',asy
     await page.getByRole('navigation',{name:'Priorities'}).getByRole('link',{name,current:'true'}).waitFor()
     assert.equal(await page.getByRole('region',{name:'Leads',exact:true}).getByRole('article').count(),count,name)
   }
+  await page.goto(crm+'today')
+  await page.getByRole('button',{name:/^Team and targets/}).click()
+  const person=panel.getByRole('region',{name:'By person'}).getByRole('link').first()
+  const [waits,list]=[Number(await person.innerText()),await person.getAttribute('href')]
+  await person.click()
+  await panel.waitFor({state:'hidden'})
+  await page.waitForURL(url=>url.pathname+url.search===list)
+  assert.equal(await page.getByRole('region',{name:'Leads',exact:true}).getByRole('article').count(),waits)
+
+  await page.goto(crm+'overview')
+  const phases=page.getByRole('navigation',{name:'Phases'}).getByRole('link')
+  await phases.first().waitFor()
+  const split=await phases.evaluateAll(links=>links.map(link=>({count:Number(link.querySelector('strong').innerText),href:link.getAttribute('href')})))
+  await page.getByRole('heading',{name:'All leads now, '+split.reduce((sum,{count})=>sum+count,0),exact:true}).waitFor()
+  await page.goto(split[0].href+'&size=100')
+  await page.getByRole('article').first().waitFor()
+  assert.equal(await page.getByRole('region',{name:'Leads',exact:true}).getByRole('article').count(),split[0].count)
 
   await page.goto(crm+'reports?period=all')
   const step=page.getByRole('listitem').filter({hasText:'New'}).filter({has:page.getByRole('link')}).first().getByRole('link')
@@ -2422,7 +2449,7 @@ test('CRM Today, targets and the report open the lists behind their numbers',asy
   await page.getByText('Workflow published.').waitFor()
 
   await page.setViewportSize({width:390,height:844})
-  for (const slug of ['today','calendar?as=meetings','targets?period=week','reports']) {
+  for (const slug of ['today','overview','calendar?as=meetings','targets?period=week','reports']) {
     await page.goto(crm+slug)
     await page.getByRole('heading',{level:1}).waitFor()
     await page.evaluate(()=>document.fonts.ready)

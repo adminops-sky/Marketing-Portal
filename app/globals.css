@@ -205,15 +205,11 @@ h2 { font-size:1rem; font-weight:600; }
   padding:.5rem .75rem; border-inline-start:3px solid var(--destructive); background:color-mix(in oklab,var(--destructive) 7%,var(--surface));
   color:color-mix(in oklab,var(--destructive) 80%,var(--text)); font-size:.8125rem; font-weight:500; line-height:1.45; overflow-wrap:anywhere;
 }
-.empty { padding:1.35rem 1.15rem; }
-.empty p { color:var(--muted-text); margin-top:.35rem; font-size:.83rem; }
 .create-panel + *, .notice + .create-panel { margin-top:.9rem; }
 /* Open sections share one rhythm: a line under the heading, 1rem around the contents and 1rem between fields. */
 .create-panel summary { display:flex; align-items:center; gap:.5rem; min-block-size:3rem; padding:.75rem 1rem; color:var(--text); font-weight:680; }
 .create-panel[open] > summary { border-block-end:1px solid var(--line); }
 .create-panel > summary ~ p { padding-block-start:.875rem; }
-.create-panel > .form-empty { margin-block-start:1rem; }
-.create-panel > .empty { padding-inline:1rem; }
 .create-panel > .form-grid { gap:1rem; padding:1rem; }
 .create-panel summary svg { color:var(--primary); }
 .create-panel summary:hover, .record-details summary:hover { color:var(--primary); }
@@ -223,7 +219,6 @@ h2 { font-size:1rem; font-weight:600; }
 .field { display:grid; gap:.37rem; color:var(--text); font-size:.79rem; font-weight:600; min-width:0; }
 .field input,.field textarea { font-weight:450; }
 .inline-field { display:flex; align-items:center; min-height:2.7rem; gap:.55rem; }
-.form-empty { margin:0 1rem 1rem; color:var(--muted-text); }
 .table-panel { overflow:auto; }
 table { width:100%; text-align:start; border-collapse:collapse; font-size:.83rem; }
 thead th { background:var(--canvas); color:var(--muted-text); font-size:.75rem; font-weight:660; }
@@ -495,6 +490,9 @@ td { color:var(--muted-text); }
 .workspace-nav-toggle { position:relative; }
 .workspace-nav-toggle[aria-expanded=true] { font-weight:600; scroll-margin-block-end:3rem; }
 .workspace-nav-chevron { margin-inline-start:auto; color:var(--muted-text); }
+.nav-count { flex:none; min-inline-size:1.25rem; margin-inline-start:auto; padding-inline:.25rem; border:1px solid var(--warning); color:var(--warning); font-size:.75rem; font-weight:600; line-height:1.125rem; text-align:center; font-variant-numeric:tabular-nums; }
+.nav-count + .workspace-nav-chevron { margin-inline-start:0; }
+.workspace-rail-button .nav-count { position:absolute; inset-block-start:0; inset-inline-end:0; background:var(--sidebar); }
 .workspace-nav-toggle[aria-expanded=true] .workspace-nav-chevron { transform:rotate(90deg); }
 .workspace-nav-children[hidden] { display:none; }
 .workspace-nav-children {
@@ -622,17 +620,14 @@ td { color:var(--muted-text); }
 .loading-block { padding:1rem; display:grid; gap:.8rem; }
 @media (prefers-reduced-motion:reduce) { .tab-skeleton [data-slot=skeleton] { animation:none; } }
 @media(max-width:640px) { .team-filters { grid-template-columns:minmax(0,1fr); } }
-.integration-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.85rem; }
-.integration-card h2 { display:flex; gap:.4rem; align-items:center; }
-.integration-remove { margin:0 1rem 1rem; }
+.integration-remove { margin-block-end:1rem; }
 .integration-remove summary { font-size:.79rem; color:var(--destructive); }
 .integration-remove form { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1rem; padding-block-start:.875rem; }
-.connector-grants { list-style:none; padding:0 1.05rem .75rem; }
+.connector-grants { list-style:none; padding:0; }
 .connector-grants li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.75rem 1rem; border-top:1px solid var(--line); padding:.75rem 0; }
 .connector-grants small { display:block; overflow-wrap:anywhere; }
 .exception-card>svg { color:var(--primary); display:block; margin-bottom:.7rem; }
 .exception-actions { display:flex; gap:.55rem; flex-wrap:wrap; }
-@media(max-width:640px) { .integration-grid { grid-template-columns:minmax(0,1fr); } }
 
 .portal-shell[data-slot=sidebar-wrapper] { height:100dvh; min-height:0; overflow:hidden; }
 .shell-main { min-height:0; }

@@ -9,14 +9,14 @@ const layouts: Record<Exclude<WorkspaceView, CrmPage>, Shape[]> = {
   signals:['filters','table'], sources:['filters','table'], competitors:['filters','table'],
   watch:['table'], reports:['cards'], googleReports:['filters','summary','table'], operations:['cards'], projects:['table'], tasks:['filters','table'],
   campaigns:['filters','table'], time:['form','summary','table'], accounts:['filters','table'], assets:['table'],
-  integrations:['cards','form'], team:['filters','table'], staff:['filters','table'], departments:['table'], roles:['table'], profile:['form','form'],
+  integrations:['table','table'], team:['filters','table'], staff:['filters','table'], departments:['table'], roles:['table'], profile:['form','form'],
 }
 
 export function WorkspaceSkeleton({ view, role }: { view: WorkspaceView; role: Role }) {
   const name = workspaceViewName(view,role)
   return <div className="tab-skeleton" role="status" aria-label={'Loading '+name} aria-busy="true">
     <p className="loading-title" aria-hidden="true">{name}</p>
-    {layouts[isCrmPage(view) ? 'crm' : view].map((shape,index)=>{
+    {layouts[view==='crmOverview' ? 'overview' : isCrmPage(view) ? 'crm' : view].map((shape,index)=>{
       if (shape==='summary' || shape==='cards') return <div key={index} aria-hidden="true" className={shape==='summary'?'metrics':'card-grid'}>
         {Array.from({length:shape==='summary'?4:3},(_,i)=><Skeleton key={i} className={shape==='summary'?'h-24':'h-36'}/>)}
       </div>

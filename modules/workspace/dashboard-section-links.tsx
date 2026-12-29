@@ -1,5 +1,6 @@
 'use client'
 
+import { useScrollMenu } from '@/hooks/use-scroll-menu'
 import { groupBy } from '@/lib/group-by'
 import { useEffect, useRef } from 'react'
 import { ChevronDown } from 'lucide-react'
@@ -34,10 +35,11 @@ function revealSection(section:HTMLElement) {
 export function SectionLinks({sections}:{sections:DashboardSection[]}) {
   const target=useRef<HTMLElement|null>(null)
   const stopAlignment=useRef<(()=>void)|undefined>(undefined)
+  const {open,setOpen,popup,scrolled}=useScrollMenu()
   useEffect(()=>()=>stopAlignment.current?.(),[])
   if (sections.length<2) return null
   return <nav aria-label="Jump to dashboard section">
-    <DropdownMenu modal={false} onOpenChange={open=>{if (open) target.current=null}}
+    <DropdownMenu modal={false} open={open} onOpenChange={next=>{ if (next) target.current=null;setOpen(next) }}
       onOpenChangeComplete={open=>{
         if (!open && target.current?.isConnected) {
           stopAlignment.current?.()
@@ -47,7 +49,7 @@ export function SectionLinks({sections}:{sections:DashboardSection[]}) {
       <DropdownMenuTrigger className={buttonVariants({variant:'outline',size:'lg'})}>
         Sections <ChevronDown aria-hidden="true"/>
       </DropdownMenuTrigger>
-      <DropdownMenuContent finalFocus={()=>!target.current} align="start" className={styles.sectionMenu}>
+      <DropdownMenuContent ref={popup} finalFocus={()=>!target.current && !scrolled.current} align="start" className={styles.sectionMenu}>
         {[...groupBy(sections,section=>dashboardGroups[section])].map(([title,items])=>
           <DropdownMenuGroup key={title}>
             <DropdownMenuLabel className="menu-caption">{title}</DropdownMenuLabel>

@@ -107,7 +107,7 @@ export function ConfirmAction({label,title=label,description,accessibleLabel,dis
   }
   return <AlertDialog.Root open={open} onOpenChange={setOpen}>
     {!onConfirm && <button ref={submitter} type="submit" hidden disabled={!open || blocked} name={name} value={value}/>}
-    <AlertDialog.Trigger render={<Button type="button" size={size} variant={variant} disabled={blocked}
+    <AlertDialog.Trigger render={<Button type="button" size={size} variant={variant} disabled={blocked} data-pending={pending || undefined}
       aria-label={accessibleLabel} style={variant==='destructive'?removalText:undefined}/>}>
       {label}
     </AlertDialog.Trigger>

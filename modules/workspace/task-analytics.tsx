@@ -45,7 +45,9 @@ export function analyticsFilters(query:PeriodQuery) {
   const timeQuery = durationQueryParams(query)
   const table = tableState('',query,{prefix:'task',hash:'#task-analytics',sorts:['title','status','due','seconds'],sort:'due',
     filters:{taskSearch:search,assignee:person??'',...(query.duration==='any' ? {} : timeQuery)},keep:{status:stage}})
-  return {person,stage,search,timeQuery,bounds:durationBounds(query),table}
+  // The counts are always there. The list opens for anyone who asks for it, or for one status, person or title.
+  const listed = ['status','assignee','taskSearch','taskPage','taskSize','taskSort',...Object.keys(timeQuery)].some(name=>query[name]!==undefined)
+  return {person,stage,search,timeQuery,bounds:durationBounds(query),table,listed}
 }
 
 export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWorkspace>>,filters:ReturnType<typeof analyticsFilters>,period:ReturnType<typeof chartPeriod>) {
@@ -64,8 +66,8 @@ export async function currentAssignments(ctx:Awaited<ReturnType<typeof requireWo
 }
 
 type Assignment = AnalyticsTaskPage['rows'][number]
-const assignmentColumns = (people:Map<string,AnalyticsMember>,showTime:boolean,today:string):Column<Assignment>[] => [
-  {label:'Task',sort:'title',className:styles.taskTitle,cell:row=><><bdi>{row.title}</bdi><small>Created {formatPortalDate(row.created_at)}</small></>},
+const assignmentColumns = (people:Map<string,AnalyticsMember>,showTime:boolean,today:string,tasksHref:string):Column<Assignment>[] => [
+  {label:'Task',sort:'title',className:styles.taskTitle,cell:row=><><Link prefetch={false} href={tasksHref+'?task='+row.id}><bdi>{row.title}</bdi></Link><small>Created {formatPortalDate(row.created_at)}</small></>},
   {label:'Status',sort:'status',cell:row=><div className={styles.stage}>
     <TaskStatus status={row.status} variant="label"/>
     <small>{workflow[row.status]} of 4 stages</small>
@@ -82,9 +84,9 @@ const assignmentColumns = (people:Map<string,AnalyticsMember>,showTime:boolean,t
   ...(showTime ? [{label:'Tracked time',sort:'seconds',cell:(row:Assignment)=><LoggedTime seconds={row.seconds} unit="auto"/>}] : []),
 ]
 
-export async function TaskAnalytics({members, assignments, filters, showTime, today}:{
+export async function TaskAnalytics({members, assignments, filters, showTime, today, tasksHref}:{
   members:AnalyticsMember[]; assignments:ReturnType<typeof currentAssignments> | null; filters:ReturnType<typeof analyticsFilters>
-  showTime:boolean; today:string
+  showTime:boolean; today:string; tasksHref:string
 }) {
   const people = new Map(members.map(member=>[member.id,member]))
   const {person,stage} = filters
@@ -95,7 +97,7 @@ export async function TaskAnalytics({members, assignments, filters, showTime, to
   const counts = assignmentCounts(result?.statuses ?? {})
   const statusHref = (status:string)=>'?'+new URLSearchParams({...table.params,status})+'#task-analytics'
   return <TablePanel id="task-analytics" label="Task assignments">
-    <header className={styles.analyticsHeader}>
+    {filters.listed && <header className={styles.analyticsHeader}>
       <DashboardFilterForm className={styles.assignmentFilter}>
         {Object.entries(table.kept).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}
         <Field label="Task title"><Input key={filters.search} type="search" name="taskSearch" defaultValue={filters.search}
@@ -111,20 +113,22 @@ export async function TaskAnalytics({members, assignments, filters, showTime, to
           {table.clear && <DashboardLink href={table.clear} scroll={false} className={buttonVariants({variant:'ghost',size:'lg'})}>Clear filters</DashboardLink>}
         </div>
       </DashboardFilterForm>
-    </header>
-    {result && <>
+    </header>}
+    {result && <div className={styles.taskCounts}>
       <TaskDistribution totals={counts}/>
       <div className={styles.statusMenu}>
         <CountMenu label="Status" value={stage} linkComponent={DashboardLink} groups={[
           {choices:[{id:'open',label:'Open',count:counts.open,href:statusHref('open')},{id:'all',label:'All',count:counts.all,href:statusHref('all')}]},
           {label:'By status',choices:stages.map(id=>({id,label:<TaskStatus status={id} variant="label"/>,count:result.statuses[id] ?? 0,href:statusHref(id)}))},
         ]}/>
+        <DashboardLink className={buttonVariants({variant:'outline',size:'lg'})} scroll={false} prefetch={false} aria-expanded={filters.listed}
+          href={filters.listed ? '?#task-analytics' : statusHref(stage)}>{filters.listed ? 'Hide the list' : 'Show the list'}</DashboardLink>
       </div>
-    </>}
-    <DataTable label="Current task assignments" table={table} columns={assignmentColumns(people,showTime,today)} linkComponent={DashboardLink}
+    </div>}
+    {(filters.listed || !result) && <DataTable label="Current task assignments" table={table} columns={assignmentColumns(people,showTime,today,tasksHref)} linkComponent={DashboardLink}
       rows={result?.rows ?? []} total={result?.total}
       failure={loaded?.invalid ? <p role="alert">Enter valid tracked-time bounds in whole seconds.</p>
         : !result && <LoadFailure what="Task assignments" from="Task analytics" error={loaded?.error}/>}
-      empty={<Empty title="No matching assignments">Try another status, assignee or title.</Empty>}/>
+      empty={<Empty title="No matching assignments">Try another status, assignee or title.</Empty>}/>}
   </TablePanel>
 }

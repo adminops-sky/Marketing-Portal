@@ -4,7 +4,7 @@
 
 ## 1. Identify the app and portal
 
-1. Sign in to the portal as a Super Admin. Open the target workspace and go to **Integrations → Social accounts → Facebook Login redirect URI**. If the running version predates this panel, expand **Meta API credentials** and check the configured app ID with the server administrator.
+1. Sign in to the portal as a Super Admin. Open the target workspace and go to **Integrations → Social accounts → Facebook → Set up → Facebook Login redirect URI**. If the running version predates this panel, expand **Meta API credentials** and check the configured app ID with the server administrator.
 2. Sign in to [Meta for Developers](https://developers.facebook.com/) and open **My Apps** or use the portal’s **Meta app** link. A signed-out app link may show “Page Not Found”. Select the same numeric app ID. You need permission to edit that app. Development and production may use separate apps.
 3. Copy the complete address for the environment where you started. Register each address only in the app that uses it.
 
@@ -29,7 +29,7 @@ If Facebook still blocks the request, compare just the numeric `client_id` and d
 
 1. Set `APP_URL` on the server to the appropriate origin above. Use the same hostname to open the portal. The portal builds the callback from that origin and uses it again for the code exchange.
 2. Configure the project’s `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and server-only `SUPABASE_SERVICE_ROLE_KEY`. Keep the service key private.
-3. Use one credential source. A complete server pair of `META_APP_ID` and `META_APP_SECRET` takes precedence. Otherwise a Super Admin can enter the pair in **Integrations → Social accounts → Meta API credentials**, confirm the installation-wide change and save. Use the secret for the same app. Avoid changing an existing app ID to solve a redirect error.
+3. Use one credential source. A complete server pair of `META_APP_ID` and `META_APP_SECRET` takes precedence. Otherwise a Super Admin can enter the pair in **Integrations → Social accounts → Facebook → Set up → Meta API credentials**, confirm the installation-wide change and save. Use the secret for the same app. Avoid changing an existing app ID to solve a redirect error.
 4. Leave `META_GRAPH_VERSION` empty for the portal default of `v26.0` or use the version approved for the app. Restart the local server if you changed its environment. Editing only Meta’s allowlist requires no portal build.
 
 ## 4. Authorize and select assets

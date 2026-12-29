@@ -122,6 +122,10 @@ _Avoid_: Overdue task
 The page a person starts with. It shows what waits for them or their team. A role that sees no leads gets the totals of this month.
 _Avoid_: Team Today, home, dashboard
 
+**Sales overview**:
+Every lead a manager may see, as it stands now and without dates: by phase, person and source, with what waits.
+_Avoid_: CRM dashboard, Report
+
 **Report**:
 The one overview of a period for everything a role may see: leads, speed, work, deals, campaigns and targets.
 _Avoid_: Sales reports, dashboard

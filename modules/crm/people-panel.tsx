@@ -6,7 +6,7 @@ import s from './sales.module.css'
 
 const columns=[['contact','Without contact'],['late','Late'],['high','High risk']] as const
 
-/** What waits for each person. The numbers come from the same leads as the list beside it. */
+/** What waits for each person. The numbers come from the same leads as the list of Today. */
 export function PeoplePanel({people,names,href}:{people:NonNullable<Desk['listing']['people']>;names:Map<string,string>;href:(view:View,owner:string)=>string}) {
   return <section className="panel" aria-label="By person">
     <header className="panel-header"><div><h2>By person</h2><p>Who needs help first. Open a number to see the leads.</p></div></header>

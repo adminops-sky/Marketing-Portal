@@ -17,7 +17,7 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
 export function personalSections(ctx:Context):DashboardSection[] {
   const tasks=ctx.features.includes('tasks')
-  const sections:DashboardSection[]=tasks ? ['task-review','personal-totals','work-queue'] : ['personal-totals']
+  const sections:DashboardSection[]=tasks ? ['work-queue','task-review','personal-totals'] : ['personal-totals']
   if (ctx.listening) {
     if (tasks) sections.push('listening-activity')
     else sections.unshift('listening-activity')

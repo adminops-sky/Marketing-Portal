@@ -5,28 +5,30 @@ import { AssignSheet, LeadBulkBar } from './lead-bulk'
 import { DetailsMenu, LeadRow, useLeadDetails, type LeadLink } from './lead-rows'
 import { RecoveryLink, RecoveryRow, recoveryPick, restoreAction, type DeletedLead } from './recycle'
 import { saved } from './feedback'
-import { CrmSummary } from './disclosure'
 import { useOptimistic, useState, useTransition, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Plus } from 'lucide-react'
+import { Plus, Users } from 'lucide-react'
 import { BulkBar, BulkPickAll, BulkRows } from '@/components/bulk-actions'
 import { ListRows, TablePanel } from '@/components/data-table'
+import { Empty } from '@/components/fields'
 import { Pagination } from '@/components/pagination'
 import type { TableState } from '@/lib/table-state'
 import { FilterBar } from './filter-bar'
-import { display, filterQuery, shortNumber, sortLabels, type Filter, type FilterKey, type View } from './filters'
+import { display, filterQuery, shortNumber, sortLabels, viewLabels, type Filter, type FilterKey, type View } from './filters'
 import { PhaseTabs, ViewTiles } from './lead-views'
 import { DealsList } from './deals'
 import { dealToWin } from './deal-stages'
 import type { DealForm } from './record-deals'
 import { CustomersList } from './customers'
+import { pace } from './target-pace'
 import { TargetProgress, type TargetData } from './targets'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FormSelect } from '@/components/ui/filter-select'
+import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { RecordSheet } from '@/modules/workspace/record-sheet'
 import { downloadCsv, leadCsv } from './report-data'
 import { exportInquiries } from './actions'
@@ -38,7 +40,6 @@ import { deadlines, displayTime, editable, leadChanged, missingByStage, movable,
 import { PageHeading } from '@/components/page-heading'
 import { canRecycle, crmViews, type SalesPage } from './pages'
 import type { Viewer } from './roles'
-import { Worklist } from './worklist'
 import s from './sales.module.css'
 
 // The list loads without the record. Opening a lead asks for the record's code and data at the same time.
@@ -49,8 +50,10 @@ const NewLead=dynamic(()=>import('./new-lead').then(m=>m.NewLead))
 type Props = {
   routing?:import('./routing-types').RoutingData; storage:boolean; wid:string; user:string; page:Exclude<SalesPage,'crmReports'>; viewer:Viewer; desk:Desk; now:number; targets?:TargetData
   detail?:Lead|null
-  /** Beside the list of Today: the person's own tasks, and this month for a role that sees reports. */
+  /** In the drawer of Today: clients, the person's own tasks, and this month for a role that sees reports. */
   aside?:ReactNode
+  /** What needs someone now stays on the page of Today, above the list. */
+  alerts?:ReactNode
   /** The address names a lead that was moved, deleted or is out of this person's reach. */
   gone?:boolean
   /** The leads page with the filter "Deleted": these rows take the place of the leads. */
@@ -59,10 +62,6 @@ type Props = {
 
 // These pages draw leads as rows of a list. The others have a table, a board or a month.
 const rowsOf:readonly SalesPage[]=['crmToday','crmLeads']
-
-function Split({on,children}:{on:boolean;children:ReactNode}) {
-  return on ? <div className={s.today}>{children}</div> : children
-}
 
 /** What is known from the list, until the whole record arrives. */
 function OpeningLead({lead}:{lead?:Lead}) {
@@ -78,12 +77,12 @@ function DeletedLeads({wid,deleted,filter,listing,path}:{wid:string;deleted:Dele
     foot={<><Pagination label="Lead pages" page={listing.page+1} total={listing.total} size={listing.size}
       href={n=>path+filterQuery(filter,n-1)} sizeHref={n=>path+filterQuery({...filter,size:String(n)})}/><BulkBar actions={[restoreAction(wid)]}/></>}>
     {deleted.map(row=><RecoveryRow key={row.id} {...{wid,row}}/>)}
-    {!deleted.length && <div className={s.empty}><h2>{Object.keys(filter).some(key=>key!=='state' && !display.includes(key as FilterKey)) ? 'No matching deleted leads' : 'No deleted leads'}</h2>
-      <p>{shortNumber(filter.q) || 'Deleted leads appear here, and you can restore them with their history.'}</p></div>}
+    {!deleted.length && <Empty title={Object.keys(filter).some(key=>key!=='state' && !display.includes(key as FilterKey)) ? 'No matching deleted leads' : 'No deleted leads'}>
+      {shortNumber(filter.q) || 'Deleted leads appear here, and you can restore them with their history.'}</Empty>}
   </ListRows></TablePanel>
 }
 
-export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,targets,deleted,aside,gone}:Props) {
+export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,targets,deleted,aside,alerts:warnings,gone}:Props) {
   const router=useRouter()
   const {label,description,path:route}=crmViews[page]
   const path='/w/'+wid+'/'+route
@@ -115,6 +114,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
     else go()
   }
   const [creating,setCreating]=useState(false)
+  const [figures,setFigures]=useState(false)
   const details=useLeadDetails()
   const [assigning,setAssigning]=useState<Lead>()
   function pick(lead:Lead,stage:string) {
@@ -185,13 +185,29 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
   </Button>
   const status=<div className={s.status} role="status">{reloading ? 'Loading the latest version…' : pending ? 'Saving…' : notice}
     {notice===leadChanged && !pending && <Button variant="outline" onClick={()=>reload(()=>{ setNotice('');router.refresh() })}>Load the latest version</Button>}</div>
+  const adds=can('create') && can('contacts')
+  const behind=targets?.rows.filter(row=>(team || row.mine) && pace(row).status==='Behind pace').length ?? 0
+  const drawer=team ? 'Team and targets' : 'Targets and tasks'
+  // A view that is empty is finished work, not a failed search.
+  const onlyView=isToday && filter.view && !listing.total && Object.keys(filter).every(key=>['view','team','owner'].includes(key) || display.includes(key as FilterKey))
   return <>
-    <PageHeading title={label} description={description} action={can('create') && can('contacts') &&
-      <Button onClick={()=>{setNotice('');setCreating(true)}}><Plus/>New lead</Button>}/>
+    <PageHeading title={label} description={description} action={(isToday || adds) && <div className="flex flex-wrap gap-2">
+      {isToday && <DetailSheet title={drawer} description={team ? 'Who needs help first, and how far the targets are.' : 'How far your targets are, and what is next.'}
+        open={figures} onOpenChange={setFigures} label={<><Users aria-hidden/>{drawer}{behind>0 && <span className={s.behind}>{behind} behind pace</span>}</>}>
+        {/* A number or a name opens its list, so the drawer makes room for it. */}
+        <div className={s.figures} onClick={event=>{ if ((event.target as Element).closest('a')) setFigures(false) }}>
+          {listing.people && <PeoplePanel people={listing.people} names={names} href={(view,owner)=>path+filterQuery({team:filter.team,view,owner})}/>}
+          {targets && <TargetProgress wid={wid} data={targets} team={team}/>}
+          {aside}
+          <p className="hidden text-muted-foreground only:block">Targets, clients and tasks appear here once there are some.</p>
+        </div>
+      </DetailSheet>}
+      {adds && <Button size="lg" onClick={()=>{setNotice('');setCreating(true)}}><Plus/>New lead</Button>}
+    </div>}/>
     <BulkRows noun="lead" rows={deleted ? deleted.map(recoveryPick) : rowsOf.includes(page) && !board ? bulk.rows : []}><section className={s.desk}>
       {!creating && !shown && status}
       {gone && !shown && <p role="alert" className="action-error">This lead was moved or deleted, or you can no longer open it. The list shows the leads you can open now.</p>}
-      {isToday && (reviews.length>0 || alerts.length>0) && <aside className="panel flex flex-wrap items-center gap-3 p-3 text-sm">
+      {isToday && <aside className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm empty:hidden">
         {reviews.length>0 && <Link className="font-semibold underline underline-offset-4" href={needsReview+filterQuery({by:'assignments',team:filter.team})}>
           Needs review ({reviews.length})</Link>}
         {reviews.length>0 && <small>Oldest request · {Math.max(0,Math.floor((now-Date.parse(reviews[0].created))/60000))} min waiting</small>}
@@ -200,6 +216,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
           <button key={a.lead} className="underline underline-offset-4" onClick={()=>open(a.lead)}>
             Assigned · {desk.leads.find(l=>l.id===a.lead)?.interest ?? time(a.at)}
           </button>)}
+        {warnings}
       </aside>}
       <FilterBar {...{wid,page,path,desk}} contacts={can('contacts')} history={can('history')} wide={team}
         recycle={canRecycle(viewer)} board={board} views={isToday || (page==='crmLeads' && !board && !deleted) ? views : undefined}>
@@ -222,7 +239,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
         board ? <PipelineBoard key={pipeline.id} {...{rows,listing,pipeline,user,names,pick,open,link,now,zone}}
           permissions={viewer.permissions} leadsPath={path}/> :
         deleted ? <DeletedLeads {...{wid,deleted,filter,listing,path}}/> :
-      <Split on={isToday}><TablePanel fill label="Lead list">
+      <TablePanel fill label="Lead list">
         {/* A new page starts at its first lead. */}
         <ListRows key={filterQuery(filter,listing.page)} label="Leads" page={listing.page+1} size={listing.size} head={<>
           <BulkPickAll/>
@@ -246,17 +263,10 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
               can={{edit,contact,whatsapp:contact && lead.owner_id===user && can('whatsapp'),move:!lead.legacy && movable(lead,user,viewer.permissions)}}
               remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(lead) : undefined}/>
           })}
-        {!rows.length && <div className={s.empty}><h2>{filtered ? 'No matching records' : 'No leads yet'}</h2>
-          <p>{viewer.scope!=='assigned' && shortNumber(filter.q) ? shortNumber(filter.q) : filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</p></div>}
-        </ListRows></TablePanel>
-      {isToday && <div className={'portal-scroll '+s.side} role="region" aria-label="Targets, people, clients and tasks" tabIndex={0}>
-        {listing.people && <PeoplePanel people={listing.people} names={names} href={(view,owner)=>path+filterQuery({team:filter.team,view,owner})}/>}
-        {targets && <TargetProgress wid={wid} data={targets} team={team}/>}
-        {aside}
-      </div>}
-      </Split>}
-      {isToday && !filtered && !listing.views.all && !viewer.administrator && viewer.builtin && <details>
-        <CrmSummary>View sample worklist</CrmSummary><Worklist team={team}/></details>}
+        {!rows.length && <Empty title={onlyView ? 'Nothing in '+viewLabels[filter.view as View] : filtered ? 'No matching records' : 'No leads yet'}
+          action={filtered && <Link className={buttonVariants({variant:'outline',size:'lg'})} prefetch={false} scroll={false} href={path}>Show all leads</Link>}>
+          {viewer.scope!=='assigned' && shortNumber(filter.q) ? shortNumber(filter.q) : onlyView ? 'No lead waits here now.' : filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</Empty>}
+        </ListRows></TablePanel>}
       <RecordSheet open={creating || (!!shown && shown!==closed)} busy={pending} status={status} close={()=>{ if (creating) { setNotice('');setCreating(false) } else close() }}>
         {creating ? <NewLead key="new" configured={routing?.configured} {...{desk,user,viewer,save}} from={detail} done={id=>{setCreating(false);go(id)}}/> :
           shown && shown!==detail?.id ? <OpeningLead lead={byId.get(shown)}/> :

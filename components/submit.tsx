@@ -8,5 +8,5 @@ export function Submit({ children, secondary = false, disabled, name, value, for
 }) {
   const { pending } = useFormStatus()
   return <Button type="submit" size="lg" variant={secondary?'outline':'default'}
-    disabled={pending || disabled} name={name} value={value} formNoValidate={formNoValidate}>{pending ? 'Working…' : children}</Button>
+    data-pending={pending || undefined} disabled={pending || disabled} name={name} value={value} formNoValidate={formNoValidate}>{pending ? 'Working…' : children}</Button>
 }

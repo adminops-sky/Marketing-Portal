@@ -48,7 +48,7 @@ export function DateMenu({label,selection,period,limit,follows,pending,onChange}
   return <>
     <DropdownMenu onOpenChange={open=>{if (open) toFields.current=false}}>
       <DropdownMenuTrigger ref={trigger} aria-label={follows ? label : label+': '+name+(name===period.label ? '' : ', '+period.label)}
-        className={buttonVariants({variant:'outline',size:'lg'})+' '+styles.dateMenu}>
+        className={buttonVariants({variant:follows ? 'ghost' : 'outline',size:'lg'})+' '+styles.dateMenu}>
         <CalendarDays aria-hidden="true"/>{follows ? 'Dates' : <>{name}<ChevronDown aria-hidden="true"/></>}<PendingLine pending={pending}/>
       </DropdownMenuTrigger>
       <DropdownMenuContent finalFocus={()=>(toFields.current && fields.current?.querySelector('input')) || true}>

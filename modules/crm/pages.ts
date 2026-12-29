@@ -4,6 +4,7 @@ export const crmViews = {
   crmAssistant: { path:'crm/assistant', label:'AI assistant', description:'Review suggestions and supporting records before taking action.' },
   crmAiSettings: { path:'crm/ai-settings', label:'AI settings', description:'Choose which tools, data and spending limits apply to this workspace.' },
   crmToday: { path: 'crm/today', label: 'Today', description: 'Call the late ones first, then the new leads that wait.' },
+  crmOverview: { path: 'crm/overview', label: 'Sales overview', description: 'Every lead as it stands now, by phase, person and source.' },
   crmLeads: { path: 'crm/leads', label: 'Leads', description: 'Find accessible inquiries and update their progress.' },
   crmCustomers: { path: 'crm/customers', label: 'Customers', description: 'Review customer history and open previous inquiries.' },
   crmDeals: { path: 'crm/deals', label: 'Deals', description: 'Every deal with its stage, amount and expected close. A lead can have several.' },
@@ -30,12 +31,12 @@ export const crmViews = {
 } as const
 
 export type CrmPage = keyof typeof crmViews
-export const crmSalesPages = ['crmToday','crmLeads','crmCustomers','crmDeals','crmCalendar','crmTargets','crmReports','crmAssistant'] as const
+export const crmSalesPages = ['crmToday','crmOverview','crmLeads','crmCustomers','crmDeals','crmCalendar','crmTargets','crmReports','crmAssistant'] as const
 export const crmIntakePages = ['crmNeedsReview','crmImports','crmBatches'] as const
 export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp'] as const
 export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
 export const crmSettingsPages = ['crmTeams','crmAccess','crmRoles','crmHistory'] as const
-export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'|'crmTargets'>
+export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'|'crmTargets'|'crmOverview'>
 
 export function isCrmPage(view: string): view is CrmPage {
   return Object.hasOwn(crmViews, view)
@@ -52,6 +53,8 @@ export function pagesFor(viewer: Viewer | null): CrmPage[] {
     switch (page) {
       // A role without leads reads the same pages as totals.
       case 'crmToday': case 'crmTargets': return viewer.scope !== 'none' || can('reports')
+      // Totals over other people's leads, for someone who may read the report about them.
+      case 'crmOverview': return ['team','workspace'].includes(viewer.scope) && can('reports')
       case 'crmDeals': return viewer.scope !== 'none' && (can('revenue') || can('edit'))
       case 'crmLeads': return viewer.scope!=='none' || !!viewer.recycle
       case 'crmCustomers': return viewer.scope !== 'none' && can('contacts')

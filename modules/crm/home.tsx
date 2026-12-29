@@ -17,7 +17,7 @@ import type { LoadError } from '@/lib/load-problem'
 import { serviceDatabase } from '@/lib/supabase'
 import { classificationProviderNames } from '@/modules/listening/work-classification'
 import { chartPeriod } from '@/modules/workspace/command-center-period'
-import { ClientAttention } from '@/modules/workspace/client-attention'
+import { ClientAlert, ClientAttention } from '@/modules/workspace/client-attention'
 import { clientChoices } from '@/modules/workspace/client-data'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
@@ -40,6 +40,7 @@ import { Targets } from './targets'
 import { Automation } from './automation'
 import { filterQuery, type Filter } from './filters'
 import { SalesDesk } from './sales-desk'
+import { SalesOverview } from './sales-overview'
 import { SocialPage } from './social-page'
 import { WhatsappSettings } from './whatsapp-settings'
 import { CrmSettings } from './settings'
@@ -75,6 +76,10 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (page==='crmReports' || page==='crmAutomation') {
     if (lead !== undefined) notFound()
     return <>{heading}{page==='crmReports' ? <SalesReports {...{wid,viewer,filter}}/> : <Automation wid={wid}/>}</>
+  }
+  if (page==='crmOverview') {
+    if (lead !== undefined) notFound()
+    return <>{heading}<SalesOverview ctx={ctx} viewer={viewer}/></>
   }
   if (page==='crmTargets') {
     if (lead !== undefined) notFound()
@@ -118,7 +123,7 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     if (page==='crmAiSettings') {
       const saved=await providerConfig(serviceDatabase(),wid)
       return <>{heading}<AiSettings key={wid} wid={wid} state={state} provider={saved ? classificationProviderNames[saved.provider] : undefined}
-        setup={sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations') && ctx.sectionLevels.integrations==='full' ? workspaceViewPath(wid,'integrations')+'#classification' : undefined}
+        setup={sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations') && ctx.sectionLevels.integrations==='full' ? workspaceViewPath(wid,'integrations')+'?setup=ai#classification' : undefined}
         canUse={viewer.permissions.includes('ai')}/></>
     }
     const [desk,linked]=state.policy.mode!=='off' && viewer.scope!=='none' && viewer.permissions.includes('contacts')
@@ -189,8 +194,11 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
     <LoadFailure key={what} what={what} from={'CRM '+page} error={result.error}/>)}
   <PersonPhotos photos={workspaceAvatarPhotos(ctx,[...desk.data.leads.map(item=>item.owner_id),...(desk.data.listing.people ?? []).map(item=>item.id)].filter(id=>typeof id==='string'))}>
   <SalesDesk routing={data} storage={!!cloudinaryConfig()} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
-    aside={today && <>
+    alerts={today && <>
       {viewer.administrator && <Suspense><FailedSources wid={wid}/></Suspense>}
+      {ctx.features.includes('accounts') && <Suspense><ClientAlert ctx={ctx}/></Suspense>}
+    </>}
+    aside={today && <>
       {attention}
       {ctx.features.includes('tasks') && <Suspense fallback={panel}><section className="panel @container"><PersonalSection ctx={ctx} section="work-queue" period={chartPeriod({})}/></section></Suspense>}
       {viewer.scope!=='assigned' && viewer.permissions.includes('reports') && viewer.permissions.includes('revenue') && <Suspense fallback={panel}><MonthPanels {...{wid,viewer}}/></Suspense>}

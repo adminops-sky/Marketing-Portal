@@ -100,7 +100,8 @@ export default async function Workspace({ params,searchParams }: {
     roles: <CustomRoles ctx={ctx} editing={query.role}/>,
   }
   return <>
-    <Notice code={typeof query.notice==='string'?query.notice:undefined}/>
+    {/* A drawer that is open shows its own answer. */}
+    <Notice code={typeof query.notice==='string' && !query.setup?query.notice:undefined}/>
     <Suspense key={view} fallback={<WorkspaceSkeleton view={view} role={ctx.role}/>}>{content[view]}</Suspense>
   </>
 }

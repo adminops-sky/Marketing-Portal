@@ -90,8 +90,13 @@ try {
       const settings=page.getByRole('region',{name:'Social accounts'})
       await settings.waitFor()
       assert.equal(await settings.getByText('Not connected',{exact:true}).count(),3)
-      assert.equal(await settings.getByText('Scheduled sync is off',{exact:true}).count(),account==='platform'?1:0)
-      assert.equal(await settings.getByText('TikTok API credentials',{exact:true}).count(),account==='platform'?1:0)
+      for (const [name,text] of [['meta','Scheduled sync is off'],['tiktok','TikTok API credentials']]) {
+        await page.goto(root+'/settings/integrations?setup='+name)
+        const drawer=page.getByRole('dialog')
+        await drawer.waitFor()
+        assert.equal(await drawer.getByText(text,{exact:true}).count(),account==='platform'?1:0)
+      }
+      await page.goto(root+'/settings/integrations')
       await checkPage(account+'-integrations')
     }
     assert.deepEqual(errors,[])
@@ -181,7 +186,7 @@ try {
       await page.screenshot({path:output+suffix.replaceAll('/','-')+'.png'})
       results.push(body)
     }
-    assert.doesNotMatch(results.join(' '),/Google settings could not load|Time permissions could not load/)
+    assert.doesNotMatch(results.join(' '),/Google settings could not be loaded|Time permissions could not load/)
     assert.match(results[0],/Google reports (enabled|disabled)/)
     assert.match(results[1],/Add manual entry/)
   }else if(mode==='dashboard'){
@@ -198,12 +203,12 @@ try {
       const ids=await slots.evaluateAll(nodes=>nodes.map(node=>node.dataset.dashboardSection))
       assert.equal(ids.length,new Set(ids).size)
       if(ids.includes('member-progress')) assert.equal(ids[0],'member-progress')
-      if(ids.includes('task-review')) assert.equal(ids[0],'task-review')
+      if(ids.includes('task-review')) assert.deepEqual(ids.slice(0,2),['work-queue','task-review'])
       if(ids.includes('assigned-projects') && ids.includes('client-accounts')) {
         assert.equal(ids.indexOf('assigned-projects'),ids.indexOf('client-accounts')+1)
       }
       assert.equal(await page.locator('details[data-dashboard-section]').count(),0)
-      assert.equal(await slots.locator(':scope > header:visible').count(),ids.length)
+      assert.equal(await slots.locator(':scope > [data-slot=card-header]:visible').count(),ids.length)
       if(position===2)adminSections=ids
       if(position===3)assert.deepEqual(ids,adminSections)
       if(position>7)assert.equal(ids.includes('team-performance'),false)

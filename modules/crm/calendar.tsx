@@ -7,17 +7,15 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Calendar as MonthGrid } from '@/components/ui/calendar'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Empty } from '@/components/fields'
 import { dayText, portalWallTime } from '@/lib/portal-time'
 import type { AgendaItem } from './agenda'
-import s from './sales.module.css'
 import c from './calendar.module.css'
 
 type Props = {items:AgendaItem[]; zone:string; open:(id:string,review?:string,tab?:string)=>void}
 
 function Agenda({items,zone,open,oneDay=false}:Props & {oneDay?:boolean}) {
-  if (!items.length) return <div className={s.empty}>
-    <h3>Nothing scheduled</h3><p>Schedule a meeting or follow-up from a lead record.</p>
-  </div>
+  if (!items.length) return <Empty title="Nothing scheduled">Schedule a meeting or follow-up from a lead record.</Empty>
   return items.map(({lead,task,at,label,late,review})=>
     <div key={task?.id ?? lead.id+label} className={c.row}>
       <button className={c.entry} onClick={()=>open(lead.id,review,task && 'Tasks')}>

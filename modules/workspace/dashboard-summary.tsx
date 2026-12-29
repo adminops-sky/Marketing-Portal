@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowUpRight, type LucideIcon } from 'lucide-react'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Empty } from '@/components/fields'
 import { daysLate, formatPortalDate } from '@/lib/portal-time'
 import type { TaskState } from './contracts'
 import { TaskStatus } from './task-status'
@@ -9,7 +9,7 @@ import styles from './command-center.module.css'
 type Metric = { title:string; value:number; note:string; icon:LucideIcon; href:string }
 
 export function DashboardTotals({metrics,label}:{metrics:Metric[];label:string}) {
-  if (!metrics.length) return <Empty><EmptyHeader><EmptyTitle>No totals are visible in this workspace</EmptyTitle></EmptyHeader></Empty>
+  if (!metrics.length) return <Empty title="No totals are visible in this workspace"/>
   return <section className={styles.totals} aria-label={label}>
     {metrics.map(({title,value,note,icon:Icon,href})=>{
       const content=<>
@@ -51,7 +51,7 @@ export function DueTasks({tasks,today,href,title,overdue}:{
   tasks:QueueTask[];overdue?:number;today:string;href:string;title:string
 }) {
   const all=<Link className={styles.textLink} prefetch={false} href={href}>View all tasks <ArrowUpRight size={16} aria-hidden="true"/></Link>
-  const list=!tasks.length ? <Empty><EmptyHeader><EmptyTitle>No open tasks</EmptyTitle></EmptyHeader></Empty> :
+  const list=!tasks.length ? <Empty title="No open tasks"/> :
       <ol>{tasks.map(task=>{
         const late=task.due && daysLate(task.due,today)
         return <li key={task.id}>

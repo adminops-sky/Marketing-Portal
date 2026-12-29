@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Empty } from '@/components/fields'
 import { CalendarClock, UserRound } from 'lucide-react'
 import { groupBy } from '@/lib/group-by'
 import { Board } from './board'
@@ -35,7 +36,7 @@ export function PipelineBoard({pipeline,rows,user,permissions,pick,open,link,nam
       <span role="status">{listing.total.toLocaleString('en-GB')} open {listing.total===1?'lead':'leads'}</span>
       <small>Qualification reviews first, then earliest deadline · {zone}</small>
     </div>
-    {!active.length ? <p className="panel p-4 text-sm">{filtered ? 'No open leads match these filters.' : 'No open leads in this pipeline.'}</p> :
+    {!active.length ? <div className="panel"><Empty title={filtered ? 'No open leads match these filters' : 'No open leads in this pipeline'}/></div> :
       <Board label="Pipeline stages" lanes={lanes} empty="No leads" drop={({lead},stage)=>{ if (canMove(lead)) pick(lead,stage) }}>{({lead,dueAt,label,incomplete})=>{
         const allowed=canMove(lead)
         const owner=lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) || 'Assigned' : 'Unassigned'

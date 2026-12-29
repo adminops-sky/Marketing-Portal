@@ -285,7 +285,7 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
             {hasUserToken && !showPages && !expired &&
               <Link prefetch={false} href={metaPortfolioPath(wid, 'pages') + '#meta-accounts'} className={buttonVariants({ variant:'outline', size:'lg', className:styles.action })}>View Meta accounts</Link>}
             {isAdmin && ctx.features.includes('integrations') && <Link className={connected ? styles.inlineLink : buttonVariants({variant:'outline',size:'lg'})}
-              href={workspaceViewPath(wid,'integrations')+'#meta'}>{connected?'Manage Meta connection':'Connect with Page token'}</Link>}
+              href={workspaceViewPath(wid,'integrations')+'?setup=meta#meta'}>{connected?'Manage Meta connection':'Connect with Page token'}</Link>}
             {isAdmin && portfolio?.origin==='graph' && ctx.features.includes('campaigns') && <Link className={styles.inlineLink}
               href={workspaceViewPath(wid,'campaigns')}>Import ad campaigns</Link>}
             {connect}

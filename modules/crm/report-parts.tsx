@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { FixedTable } from '@/components/data-table'
+import { Empty } from '@/components/fields'
 import { breakdowns, change, closingRate, money, reportLink, reportSteps, reportTable, share, workingTime, type ReportData } from './report-data'
 import type { Filter, FilterKey } from './filters'
 import s from './report.module.css'
@@ -14,6 +15,17 @@ export const listLink=(lists:Lists,filter:Filter):ListLink=>(page,extra,dated)=>
 
 export function Count({value,href}:{value:number;href?:string}) {
   return href && value ? <Link prefetch={false} className={s.count} href={href}>{number.format(value)}</Link> : number.format(value)
+}
+
+/** One measure, one bar for each row, and the exact number beside it. A full bar is `whole`, or else the longest row. */
+export function Bars({rows,whole,quiet}:{rows:{key:string;label:ReactNode;value:number;href?:string;note?:ReactNode}[];whole?:number;quiet?:boolean}) {
+  const full=whole || Math.max(1,...rows.map(row=>row.value))
+  return <ul className={s.bars}>{rows.map(({key,label,value,href,note})=><li key={key}>
+    <span>{label}</span>
+    <span className={s.bar} data-ended={quiet || undefined} aria-hidden><span style={{width:Math.min(100,value/full*100)+'%'}}/></span>
+    <strong><Count value={value} href={href}/></strong>
+    {note && <small>{note}</small>}
+  </li>)}</ul>
 }
 
 export function Compared({now,before}:{now:number;before?:number}) {
@@ -77,6 +89,6 @@ export function ResultsTable({data}:{data:ReportData}) {
       <thead><tr>{headers.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead>
       <tbody>{rows.map((row,i)=><tr key={i}>{row.map((value,j)=>j
         ? <td key={j}>{typeof value==='number' ? number.format(value) : value}</td> : <th key={j} scope="row"><bdi>{value}</bdi></th>)}</tr>)}</tbody>
-    </FixedTable> : <p className="border-t p-4 text-sm text-muted-foreground">No results for these filters.</p>}
+    </FixedTable> : <div className="border-t"><Empty title="No results for these filters"/></div>}
   </section>
 }

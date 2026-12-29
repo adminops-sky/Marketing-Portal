@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Person } from './person'
 import { DashboardLink } from './dashboard-navigation'
 import { Search } from 'lucide-react'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Empty } from '@/components/fields'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import type { CommandCenterAnalytics } from './command-center-data'
@@ -82,8 +82,6 @@ export function TeamPerformance({ members, showTasks, showTime, period, hoursHre
           <small className="block text-xs text-muted-foreground">{member.jobTitle || member.role}</small>
         </li>)}
       </ul>
-    </div>}</> : <Empty role="status"><EmptyHeader>
-      <EmptyTitle>{term ? 'No matching team members' : 'No team members are assigned'}</EmptyTitle>
-    </EmptyHeader></Empty>}
+    </div>}</> : <Empty role="status" title={term ? 'No matching team members' : 'No team members are assigned'}/>}
   </section>
 }

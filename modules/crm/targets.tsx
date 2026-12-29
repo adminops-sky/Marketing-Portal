@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { Empty } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
@@ -102,8 +103,8 @@ export function Targets({wid,data}:{wid:string;data:TargetData & {period:TargetP
               onClick={()=>send({kind:'delete',id:row.id},'Target deleted.')}><X aria-hidden/></Button>}
           </li>)}</ul>
         </section>)}
-        {!data.rows.length && <div className={s.list+' '+s.empty}><h2>No targets for this {period}</h2>
-          <p>{data.canManage ? 'Add a target for a person or a team to follow progress here.' : 'Your manager can set targets for you or your team.'}</p></div>}
+        {!data.rows.length && <div className="panel"><Empty title={'No targets for this '+period}>
+          {data.canManage ? 'Add a target for a person or a team to follow progress here.' : 'Your manager can set targets for you or your team.'}</Empty></div>}
       </div>
       {data.canManage && <form className={'panel p-4 '+s.form} onSubmit={event=>{
         event.preventDefault()

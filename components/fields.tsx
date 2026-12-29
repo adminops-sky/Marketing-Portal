@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Empty as EmptyState, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 
 export function Field({
   label,
@@ -15,18 +16,26 @@ export function Field({
   );
 }
 
+/** Nothing to show: what is missing, one sentence, and the next step when this person can take it. */
 export function Empty({
   title,
   children,
+  action,
+  ...props
 }: {
-  title: string;
-  children: ReactNode;
+  title: ReactNode;
+  children?: ReactNode;
+  action?: ReactNode;
+  role?: "status";
 }) {
   return (
-    <div className="empty">
-      <strong>{title}</strong>
-      <p>{children}</p>
-    </div>
+    <EmptyState {...props}>
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        {children && <EmptyDescription>{children}</EmptyDescription>}
+      </EmptyHeader>
+      {action && <EmptyContent>{action}</EmptyContent>}
+    </EmptyState>
   );
 }
 

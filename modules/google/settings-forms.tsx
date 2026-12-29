@@ -36,7 +36,7 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
   })
 
   return <form action={formAction} className={styles.mappingForm}>
-    <div className={styles.mappingFields} data-manager={source==='ads' || undefined}>
+    <div className={styles.mappingFields}>
       <div>
         <Field label={descriptor.label}>
           <Input name="resource" value={resource} onChange={event => setResource(event.target.value)}

@@ -56,6 +56,9 @@ test('CRM page access follows record scope and permissions even on direct links'
     assert.equal(canOpenWorkspaceView(view,'member',[],false,crm),false)
   assert.deepEqual(featureSearchResults('CRM roles',{workspace:'a',role:'member',features:[],googleReports:false,crm}),[])
   assert.equal(pagesFor({...agent,scope:'team'})[0],'crmToday')
+  // The Sales overview is about other people's leads: a team or the workspace, with the report.
+  assert.equal(pagesFor({...agent,scope:'team',permissions:['reports']})[1],'crmOverview')
+  assert.ok(![pagesFor({...agent,permissions:['reports']}),pagesFor({...agent,scope:'team'})].flat().includes('crmOverview'))
   // Marketing and Management read totals and targets, and no list of leads.
   assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['reports']}),['crmToday','crmTargets','crmReports'])
   assert.deepEqual(pagesFor({...agent,scope:'none',permissions:['fields_manage']}),['crmFields'])

@@ -26,6 +26,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar'
+import { useScrollMenu } from '@/hooks/use-scroll-menu'
 import { connectionLost } from '@/lib/connection-lost'
 import { roleLabels, type Role } from '@/modules/workspace/contracts'
 import { PresenceChoice, PresenceNote, PresenceProvider } from '@/modules/workspace/presence'
@@ -38,7 +39,7 @@ const icons: Record<Exclude<WorkspaceView, 'profile' | 'departments'>, LucideIco
   crmSocial: Share2, crmWhatsapp: MessagesSquare,
   crmNeedsReview: UserCheck, crmImports: FileUp, crmBatches: ListRestart,
   crmAssistant: Sparkles, crmAiSettings: SlidersHorizontal, crmAutomation: Workflow, crmRouting: GitBranch, crmSources: Webhook, crmMatching: ListFilterPlus,
-  crm: ContactRound, crmToday: Sun, crmLeads: ContactRound, crmCustomers: Users,
+  crm: ContactRound, crmToday: Sun, crmOverview: ChartNoAxesCombined, crmLeads: ContactRound, crmCustomers: Users,
   crmCalendar: CalendarDays, crmDeals: Handshake, crmTargets: Goal, crmReports: FileChartColumn,
   crmAccess: Shield, crmRoles: ShieldCheck, crmTeams: Network, crmHistory: History, crmFields: ListFilter,
   crmPipelines: SlidersHorizontal, crmCalls: PhoneCall, crmFeedback: ClipboardCheck,
@@ -57,21 +58,6 @@ const sectionIcons: Record<Section, LucideIcon> = {
 
 type Workspace = { id: string; name: string }
 
-function useSidebarMenu() {
-  const [open,setOpen] = useState(false)
-  const popup = useRef<HTMLDivElement>(null)
-  useEffect(()=>{
-    if (!open) return
-    function dismissOnScroll(event:Event) {
-      if (event.target instanceof Node && popup.current?.contains(event.target)) return
-      setOpen(false)
-    }
-    window.addEventListener('scroll',dismissOnScroll,{capture:true,passive:true})
-    return ()=>window.removeEventListener('scroll',dismissOnScroll,true)
-  },[open])
-  return {open,setOpen,popup}
-}
-
 function WorkspacePicker({ workspace, workspaces, canDelete, demo, canCreate }: { canCreate:boolean; workspace: Workspace; workspaces: Workspace[]; canDelete:boolean; demo: boolean }) {
   const { isMobile, state, setOpenMobile } = useSidebar()
   const compact = !isMobile && state === 'collapsed'
@@ -80,7 +66,7 @@ function WorkspacePicker({ workspace, workspaces, canDelete, demo, canCreate }: 
   const [loaded,setLoaded]=useState<{rows:Workspace[];number:number;more:boolean;initial:Workspace[]}>()
   const page=loaded?.initial===workspaces ? loaded : {rows:workspaces.slice(0,100),number:1,more:workspaces.length>100}
   const list=useRef<HTMLDivElement>(null)
-  const {open,setOpen,popup} = useSidebarMenu()
+  const {open,setOpen,popup} = useScrollMenu()
   function show(number:number) {
     start(async()=>{
       const result=await directoryOptions(workspace.id,'workspaces','',number).catch(()=>null)
@@ -135,12 +121,25 @@ function WorkspacePicker({ workspace, workspaces, canDelete, demo, canCreate }: 
   </DropdownMenu>
 }
 
-function Navigation({ workspace, active, role, features, googleReports, crm }: {
+/** The last known number. A new one comes with every refresh, and no page, save or menu waits for it. */
+function useSettled(count:Promise<number>|undefined) {
+  const [number,setNumber] = useState(0)
+  useEffect(()=>{
+    let live = true
+    count?.then(next=>{ if (live) setNumber(next) },()=>{})
+    return ()=>{ live = false }
+  },[count])
+  return number
+}
+
+function Navigation({ workspace, active, role, features, googleReports, crm, needs }: {
+  /** How many integrations wait for this administrator. */
+  needs:number
   workspace: string; active: WorkspaceView | undefined; role: Role; features: readonly WorkspaceFeature[]; googleReports: boolean; crm: readonly CrmPage[]
 }) {
   const { isMobile, state, setOpenMobile } = useSidebar()
   const compact = !isMobile && state === 'collapsed'
-  const {open:flyoutOpen, setOpen:setFlyoutOpen, popup} = useSidebarMenu()
+  const {open:flyoutOpen, setOpen:setFlyoutOpen, popup} = useScrollMenu()
   const [flyout, setFlyout] = useState<Section>()
   const [expanded, setExpanded] = useState<Section | undefined>(() =>
     workspaceSections.find(group => group.items.some(item => item === active))?.label)
@@ -166,11 +165,13 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
           const foldable = items.length > 1
           const open = !foldable || expanded === label
           const menuId = 'workspace-nav-' + items[0]
+          const waits = needs>0 && items.some(item => item === 'integrations')
+          const mark = (place:string) => <span className="nav-count" id={'needs-input-'+place}>{needs}<span className="sr-only"> {needs===1 ? 'integration needs' : 'integrations need'} your input</span></span>
           // The closed sidebar has no room for page names, so each section opens a labelled menu beside its icon.
           if (compact && foldable) return <DropdownMenu key={label} modal={false} open={flyoutOpen && flyout === label}
             onOpenChange={next => { setFlyout(label); setFlyoutOpen(next) }}>
-            <DropdownMenuTrigger openOnHover delay={80} aria-label={label} className="workspace-rail-button"
-              data-active={items.some(item => item === active) || undefined}><GroupIcon aria-hidden="true"/></DropdownMenuTrigger>
+            <DropdownMenuTrigger openOnHover delay={80} aria-label={label} aria-describedby={waits ? 'needs-input-rail' : undefined} className="workspace-rail-button"
+              data-active={items.some(item => item === active) || undefined}><GroupIcon aria-hidden="true"/>{waits && mark('rail')}</DropdownMenuTrigger>
             <DropdownMenuContent ref={popup} side="right" align="start" positionMethod="fixed" className="workspace-flyout">
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="menu-caption">{label}</DropdownMenuLabel>
@@ -185,7 +186,7 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
           </DropdownMenu>
           return <div key={label} className="workspace-nav-section">
             {foldable && <SidebarMenuButton type="button" className="workspace-nav-button workspace-nav-toggle"
-              aria-label={label} aria-expanded={open} aria-controls={menuId}
+              aria-label={label} aria-describedby={waits && !open ? 'needs-input-group' : undefined} aria-expanded={open} aria-controls={menuId}
               onClick={event => {
                 const trigger = event.currentTarget
                 setExpanded(open ? undefined : label)
@@ -194,6 +195,7 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
               }}>
               <GroupIcon aria-hidden="true"/>
               <span className="rail-label">{label}</span>
+              {waits && !open && mark('group')}
               <ChevronRight className="workspace-nav-chevron" aria-hidden="true"/>
             </SidebarMenuButton>}
             <SidebarMenu id={menuId} hidden={!open} className={foldable ? 'workspace-nav-children' : undefined}>
@@ -202,9 +204,9 @@ function Navigation({ workspace, active, role, features, googleReports, crm }: {
                 const name = workspaceViewName(id,role,features)
                 return <SidebarMenuItem key={id}>
                   <SidebarMenuButton isActive={id===active} className="workspace-nav-button" tooltip={compact ? name : undefined} render={
-                    <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-label={name}
+                    <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-label={name} aria-describedby={waits && id==='integrations' ? 'needs-input-page' : undefined}
                       aria-current={id===active?'page':undefined} onClick={()=>{ if (id===active) setOpenMobile(false) }}/>
-                  }><LinkPending/><Icon aria-hidden="true"/><span className="rail-label">{name}</span></SidebarMenuButton>
+                  }><LinkPending/><Icon aria-hidden="true"/><span className="rail-label">{name}</span>{waits && id==='integrations' && mark('page')}</SidebarMenuButton>
                 </SidebarMenuItem>
               })}
             </SidebarMenu>
@@ -220,7 +222,7 @@ function AccountMenu({ path, email, displayName, avatarRevision, roleName, canMa
   canManageStaff: boolean; platformAdmin: boolean
 }) {
   const { setOpenMobile } = useSidebar()
-  const {open,setOpen,popup} = useSidebarMenu()
+  const {open,setOpen,popup} = useScrollMenu()
   return <div className="account-menu">
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger className="account-trigger">
@@ -289,13 +291,15 @@ function WorkspaceHome({ path }: { path: string }) {
 }
 
 export function WorkspaceShell({ workspace, workspaces, role, features, email, displayName, avatarRevision, viewerId, initialOpen,
-  canDelete, canCreate = false, platformAdmin = false, workspaceRoleName, demo = false, googleReports = false, crm = [], canManageTopics = false, presence = false, children }: {
+  canDelete, canCreate = false, platformAdmin = false, workspaceRoleName, demo = false, googleReports = false, crm = [], canManageTopics = false, presence = false, needs, children }: {
+  needs?: Promise<number>
   workspace: Workspace; workspaces: Workspace[]; role: Role; features: readonly WorkspaceFeature[];
   email: string; displayName: string; avatarRevision: string | null; viewerId:string; initialOpen: boolean; children: React.ReactNode
   canDelete:boolean; canCreate?: boolean; platformAdmin?: boolean; workspaceRoleName?: string; demo?: boolean; googleReports?: boolean; crm?: readonly CrmPage[]; canManageTopics?: boolean; presence?: boolean
 }) {
   const path = '/w/'+workspace.id
   const topicSettingsPath = path+'/settings/notifications'
+  const waiting = useSettled(needs)
   const pathname = usePathname()
   const active = workspaceView(pathname.slice(path.length).split('/').filter(Boolean))
   const roleName = platformAdmin ? 'Super Admin' : workspaceRoleName ?? roleLabels[role]
@@ -317,7 +321,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
         <WorkspaceHome path={path}/>
         <WorkspacePicker canCreate={canCreate} workspace={workspace} workspaces={workspaces} canDelete={canDelete} demo={demo}/>
       </SidebarHeader>
-      <SidebarContent><Navigation key={active} workspace={workspace.id} active={active==='departments'?'staff':active} role={role} features={features} googleReports={googleReports} crm={crm}/></SidebarContent>
+      <SidebarContent><Navigation key={active} workspace={workspace.id} active={active==='departments'?'staff':active} role={role} features={features} googleReports={googleReports} crm={crm} needs={waiting}/></SidebarContent>
       <SidebarFooter className="workspace-sidebar-footer"><AccountMenu path={path} email={email} displayName={displayName}
           avatarRevision={avatarRevision} roleName={roleName} platformAdmin={platformAdmin}
           canManageStaff={canOpenWorkspaceView('staff',role,features)}/></SidebarFooter>

@@ -11,8 +11,9 @@ const number=new Intl.NumberFormat('en-GB')
 const compact=new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:1})
 const shown=8
 
-export function ReportTrend({data}:{data:ReportData}) {
-  return <div><DailyActivity daily={data.trend} series={reportSeries} unit={data.unit} totals={false} empty="No results in this period."/></div>
+export function ReportTrend({data,only}:{data:Pick<ReportData,'trend'|'unit'>;only?:Measure[]}) {
+  const series=only ? Object.fromEntries(only.map(key=>[key,reportSeries[key]])) : reportSeries
+  return <div><DailyActivity daily={data.trend} series={series} unit={data.unit} totals={false} empty="No results in this period."/></div>
 }
 
 export function BreakdownChart({data}:{data:ReportData}) {

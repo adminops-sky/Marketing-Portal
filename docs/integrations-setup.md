@@ -28,7 +28,7 @@ Manual collection runs from the web app. Automatic collection runs on the hosted
 
 For Facebook’s **URL blocked** error, follow the [Meta login and redirect guide](meta-integration.md).
 
-For Facebook Page metrics and comments, open **Integrations → Meta Graph API → Connect a company Page with an access token**.
+For Facebook Page metrics and comments, open **Integrations → Facebook → Set up → Connect a company Page with an access token**.
 
 1. Open Graph API Explorer and select a Meta app you can manage. Sign in as a person authorized for the Page. Generate a Facebook User token with `pages_show_list`, `pages_read_engagement`, and `pages_read_user_content`. Meta may require app review or Advanced Access for permissions used by people outside the app's development roles. [Get started with the Graph API](https://developers.facebook.com/docs/graph-api/get-started/) · [Page permissions](https://developers.facebook.com/docs/graph-api/reference/page/)
 2. Run `GET /me/accounts?fields=id,name,access_token,tasks` in Explorer. Find your Page and copy the `id` and `access_token` from the same row. Put the numeric ID in **Facebook Page ID** and the row's token in **Facebook Page access token**. These identify the managed Page. [Meta Page token workflow](https://developers.facebook.com/docs/insights/get-started) · [Managed accounts endpoint](https://developers.facebook.com/docs/graph-api/reference/user/accounts/)
@@ -44,7 +44,7 @@ Follow [owned account setup](social-setup.md) for TikTok, scheduler configuratio
 
 ## Google reports
 
-In the client’s workspace, an owner or admin with Full access to Integrations opens **Workspace settings → Integrations → Google reporting**. Choose the client under **Client for resource mappings** and select **Show client mappings**. Expand each source and save its resource independently.
+In the client’s workspace, an owner or admin with Full access to Integrations opens **Workspace settings → Integrations → Google reporting** and selects **Set up** beside a source. Choose the client under **Client for resource mappings**, select **Show client mappings** and save its resource. Repeat this for each source.
 
 | Source | Resource field |
 | --- | --- |

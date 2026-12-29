@@ -166,7 +166,7 @@ export async function saveSocialApp(wid:string,network:'meta'|'tiktok',form:Form
   const ctx=await requireWorkspaceFeature(wid,'integrations','full')
   if (!ctx.platformAdmin || !ctx.features.includes('portfolio') || ctx.sectionLevels.portfolio!=='full'
     || !['meta','tiktok'].includes(network)) notFound()
-  const finish=(state:string):never=>redirect(workspaceViewPath(wid,'integrations')+'?social='+state+'#meta')
+  const finish=(state:string):never=>redirect(workspaceViewPath(wid,'integrations')+'?setup='+network+'&social='+state+'#meta')
   const service=metaDatabase()
   if (!service || managedApp(network)) return finish('managed')
   const key=network==='meta'?/^\d{5,32}$/:/^[A-Za-z0-9_-]{4,128}$/

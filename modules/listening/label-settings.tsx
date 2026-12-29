@@ -34,7 +34,7 @@ async function LabelSettings({ctx,tab}:{ctx:Context;tab:string}) {
     <TabsContent value="topics"><section className={styles.rulesSection}>
       <p>English or Arabic phrases that give a new signal its topic.</p>
       {rules ? <KeywordSettings key={wid} workspace={wid} topics={signalTopics} rules={rules}/> : <p role="status">Keyword rules could not be loaded.</p>}
-      {ctx.features.includes('integrations') && <Link className="quiet-link" href={workspaceViewPath(wid,'integrations')+'#classification'}>AI settings <ArrowUpRight size={14} aria-hidden="true"/></Link>}
+      {ctx.features.includes('integrations') && <Link className="quiet-link" href={workspaceViewPath(wid,'integrations')+'?setup=ai#classification'}>AI settings <ArrowUpRight size={14} aria-hidden="true"/></Link>}
     </section></TabsContent>
     <TabsContent value="categories"><CategorySettings wid={wid} catalog={competitorClassificationCatalog.safeParse(catalog.data).data}/></TabsContent>
     <TabsContent value="sentiments"><SentimentSettings wid={wid} catalog={sentiments.data ?? undefined}/></TabsContent>

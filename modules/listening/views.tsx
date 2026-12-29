@@ -150,7 +150,7 @@ export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
               <form action={collect}><input type="hidden" name="source" value={item.id}/><Submit><Play aria-hidden="true"/>Collect now</Submit>
                 {item.continuation_available && <Submit secondary name="page" value="next">Collect next page <ArrowRight aria-hidden="true"/></Submit>}</form>
               : !active && <Button type="button" size="lg" disabled><Play aria-hidden="true"/>Collect now</Button>}
-            {!provider?.configured && <small>{managesProviders ? <>Save a {providerNames[item.provider]} API key in <Link className="quiet-link" href={integrationsPath+'#'+item.provider}>Integrations</Link>.</> : 'Ask a workspace administrator to save the provider key.'}</small>}
+            {!provider?.configured && <small>{managesProviders ? <>Save a {providerNames[item.provider]} API key in <Link className="quiet-link" href={integrationsPath+'?setup='+item.provider}>Integrations</Link>.</> : 'Ask a workspace administrator to save the provider key.'}</small>}
             {provider?.retry_at && <small>Retry after <time dateTime={provider.retry_at}>{formatPortalTime(provider.retry_at)}</time>.</small>}
             {provider?.configured && !provider.schedule_ready && !provider.retry_at &&
               <small>The hosted scheduler has not checked in recently. You can still collect now.</small>}
