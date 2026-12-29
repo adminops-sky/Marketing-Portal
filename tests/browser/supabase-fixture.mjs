@@ -416,6 +416,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (['workspace_departments','time_accounts','time_entries','campaigns','workspace_assets','signals',
       'meta_portfolios','google_report_mappings'].some(table=>route==='/rest/v1/'+table)) return pageRows(response,url,[])
 
+    // The tasks here have no person and no lead.
+    if (route==='/rest/v1/tasks' && ['assignee','lead_id'].some(filter=>url.searchParams.has(filter))) return pageRows(response,url,[])
     if (route==='/rest/v1/tasks' && large) return pageRows(response,url,Array.from({length:151},(_,i)=>({
       id:numbered('c7500000',i+1),title:'Timer task '+(i+1),project_id:project,projects:{name:'Launch project'},
     })))
@@ -432,7 +434,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       social_accounts:[],social_history:[],social_meta_status:[],
       my_account_approval:['pending','disabled'].includes(actor) ? actor : 'approved', is_platform_admin:platform, portal_entry_workspace:workspace, current_account_display_name:'Search fixture',
       workspace_builtin_roles:[], workspace_member_custom_roles:actor==='custom' ? [{name:'Project reviewer',member_id:authorized.user.id}] : [], my_demo_workspace:actor==='admin'?largeWorkspace:null, can_administer_accounts:actor==='admin',
-      workspace_people:[], workspace_member_profiles:[], member_profiles:[],
+      workspace_people:[{member_id:userId,email:platformEmail,member_role:'admin',department_code:null,display_name:'Search fixture',job_title:''}], workspace_member_profiles:[], member_profiles:[],
+      task_assignees:[userId], task_leads:{}, task_thread:{writes:true,manages:true,comments:[],files:[]},
       task_progress_details:[{assignee:null,active:1,in_review:0,finished:0,statuses:{todo:1},titles:{todo:['Fixture task']}}],
       client_list:{clients:[]},time_account_group_catalog:[{code:'ext',name:'External client'}],
       workspace_directory:[],workspace_team_directory:[],member_move_destinations:[],staff_roster:[],
@@ -719,7 +722,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (name==='tasks_with_logged_time') {
       const query=await readBody(request)
       const task={id:taskId,project_id:project,client_account_id:null,signal_id:null,title:'Fixture task',description:'',status:'todo',
-        priority:'normal',due_on:null,assignee:null,logged_seconds:5400,review_rating:null,review_note:null,reviewed_at:null}
+        priority:'normal',due_on:null,assignee:null,logged_seconds:5400,review_rating:null,review_note:null,reviewed_at:null,
+        campaign_id:null,lead_id:null,created_by:userId,due_time:null,risk:0}
       const items=(query.min_seconds ?? 0)<=5400 && (query.max_seconds ?? 5401)>=5400 ? [task] : []
       return response.writeHead(200,{'content-type':'application/json','content-range':items.length ? '0-0/1' : '*/0'}).end(JSON.stringify(items))
     }

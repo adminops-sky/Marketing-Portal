@@ -23,9 +23,11 @@ export function tableState(path:string,query:Record<string,unknown>,
 }
 export type TableState=ReturnType<typeof tableState>
 
-/** A heading goes up, down, then back to the usual order of the list. */
-export const nextSort=({sort,usual}:Pick<TableState,'sort'|'usual'>,column:string)=>
-  sort===column ? '-'+column : sort==='-'+column && sort!==usual ? usual : column
+/** A heading goes up, down, then back to the usual order of the list. One that is written with "-" starts with down. */
+export function nextSort({sort,usual}:Pick<TableState,'sort'|'usual'>,column:string) {
+  const turned=column.startsWith('-') ? column.slice(1) : '-'+column
+  return sort===column ? turned : sort===turned && sort!==usual ? usual : column
+}
 
 /** The same order for a list the server already holds in full. Empty values come last in both directions. */
 export function sortRows<Row>(rows:Row[],sort:string,value:(row:Row,key:string)=>string|number|null|undefined) {

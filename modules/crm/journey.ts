@@ -1,5 +1,6 @@
 import { dayText } from '../../lib/portal-time.ts'
 import type { ClientChoice } from '../workspace/client-data'
+import type { TaskState } from '../workspace/contracts'
 import type { Deal, DealRow, DealTotal } from './deal-stages'
 import type { Filter, View } from './filters'
 import type { Risk, RiskLimits } from './risk'
@@ -40,7 +41,11 @@ export type Reminder = {
 export type LeadFile = {id:string;name:string;bytes:number;at:string;by:string;mine:boolean|null}
 export type LeadOwner = {name:string;from:string;until:string|null;by:string|null;reason:string|null}
 export type LeadSource = {source:string;campaign:string|null;form:string|null;page:string|null;ad:string|null;ad_group:string|null;at:string;by:string|null}
+/** A task about the lead. Not one of `tasks`, which are its follow-ups and meetings. */
+export type LinkedTask = {id:string;title:string;status:TaskState;due_on:string|null;due_time:string|null;person:string}
 export type Lead = {
+  /** The tasks about this lead that this person may open, open ones first. Null when they did not load, and missing without the section Tasks. */
+  linked?:LinkedTask[]|null
   version?:number; files?:LeadFile[]; owners?:LeadOwner[]; sources?:LeadSource[]; client?:{id:string;name:string}|null
   id:string; number?:number; rating?:string|null; tags?:string[]; source:string; interest:string; legacy?:boolean; owner_id:string|null; team:string; pending:boolean; released:boolean
   pipeline:string; stage:string; person?:string; customerSince?:string; convertedBy?:string
@@ -74,6 +79,8 @@ export type Desk = {
   clients?:ClientChoice[]
   /** May create a client, also from a won deal. */
   addClient?:boolean
+  /** May add a task, at least for themselves. */
+  addTask?:boolean
 }
 // The database says this when someone saved the lead after this person opened it.
 export const leadChanged='This lead changed after you opened it, so nothing was saved. Load the latest version and save again. What you typed stays here.'

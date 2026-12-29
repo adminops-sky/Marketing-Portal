@@ -65,6 +65,8 @@ export function Deals({lead,desk,wid,save,edit,form,setForm}:{
             openStages.some(item=>item.id===stage) ? save({kind:'deal',id:lead.id,deal:deal.id,stage}) : setForm({id:deal.id,stage})}/>
             : <span className={s.stagePicker} data-static><bdi>{dealStage(deal.stage)?.name}</bdi></span>}
           <small>{deal.closed_at ? 'Closed '+displayTime(deal.closed_at,desk.zone) : deal.expected ? 'Expected '+dayText(deal.expected,'UTC') : isOpen(deal) ? 'No expected date' : ''}</small>
+          {desk.addTask && <RecordLink prefetch={false} className={buttonVariants({variant:'ghost'})} data-slot="button" aria-label={'Add task for '+deal.name}
+            href={'/w/'+wid+'/operations/tasks?create=1&lead='+lead.id+'&deal='+deal.id}><Plus aria-hidden/>Add task</RecordLink>}
           {idle && deal.stage!=='won' && <Button type="button" variant="ghost" aria-label={'Edit '+deal.name} onClick={()=>setForm({id:deal.id})}><Pencil aria-hidden/>Edit</Button>}
           {deal.stage==='won' && clientLink(deal)}
         </div>

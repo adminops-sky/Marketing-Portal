@@ -41,6 +41,8 @@
 .creationFields { display:contents; }
 .creationForm { gap:1rem; }
 .creationWide { grid-column:1/-1; min-inline-size:0; }
+/* The date and its time stay in one line where there are two columns. */
+.creationPair { display:grid; grid-column:1/-1; grid-template-columns:subgrid; gap:1rem; }
 .filtered { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-block:.75rem; font-size:.875rem; }
 .filtered > span:first-child { color:var(--muted-text); }
 .filtered > a { margin-inline-start:.5rem; }
@@ -81,9 +83,9 @@
 
 .listTask { inline-size:40%; }
 .listTaskMeta { display:flex; flex-wrap:wrap; align-items:center; gap:.125rem .75rem; margin-block-start:.25rem; color:var(--muted-text); font-size:.8125rem; font-weight:400; }
-.listTaskMeta :global(.task-source) { margin:0; color:var(--primary); }
+.listTaskMeta :global(.quiet-link) { margin:0; color:var(--primary); }
 .listPriority { display:inline-flex; align-items:center; gap:.375rem; white-space:nowrap; }
-.listStatus { display:grid; justify-items:start; gap:.25rem; }
+.listStatus { display:grid; justify-items:start; gap:.25rem; overflow-wrap:normal; }
 .listStatus :global(.badge) { white-space:normal; }
 /* The button has a padding of its own, so the cell gives up most of its. */
 td.listAssignee { min-inline-size:11rem; padding-inline:.25rem; }
@@ -93,6 +95,15 @@ td.listAssignee > .member { padding-inline-start:.5rem; }
 .due { display:inline-grid; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .due[data-late],.due[data-late] small { color:var(--warning); }
 .due small { margin:0; }
+.risk { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.25rem .5rem; color:var(--muted-text); font-size:.8125rem; }
+.risk small { margin:0!important; }
+@container (max-width:50rem) { td.listRisk:not(:has(.risk)) { display:none; } }
+/* The mark takes a column of its own. Before the buttons leave the view, the names get narrower and the buttons take two lines. */
+@container (min-width:50.01rem) and (max-width:62rem) {
+  tbody th.listTask.listTask { min-inline-size:9rem; }
+  td.listRisk.listRisk { min-inline-size:0; }
+  td.listActions.listActions > div { max-inline-size:5.25rem; }
+}
 th.listTime,td.listTime { min-inline-size:5rem; }
 @container (max-width:50rem) { .listTask { inline-size:auto; } }
 /* On a small screen the state of a task and its actions come before its text. */

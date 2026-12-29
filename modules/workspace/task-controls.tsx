@@ -5,9 +5,12 @@ import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { useId, useState, useTransition, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { Field } from '@/components/fields'
+import { DatePickerField } from '@/components/ui/date-picker'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DirectorySelect } from './directory-select'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import type { moveWorkspaceTask } from './actions'
 import { taskStates, type TaskState } from './contracts'
 import { TaskMutationForm } from './task-mutation-form'
@@ -28,20 +31,22 @@ const nextStep: Partial<Record<TaskState,TaskState>> = {
   backlog:'todo', todo:'doing', doing:'review', review:'approved', changes:'doing', approved:'done',
 }
 
-export function TaskCreationForm({ action, post, children }: {
+export function TaskCreationForm({ action, goTo, signal, children }: {
   action:(form:FormData)=>Promise<string>; children:ReactNode
-  /** The page of the post this task starts from, and the list to go to afterwards: a form that is filled in again would add the task twice. */
-  post?:{signal:string;list:string}
+  /** Where a task that starts from a post or a lead leads afterwards: a form that is filled in again would add it twice. */
+  goTo?:string
+  /** The page of the post, for when its status is still to be chosen. */
+  signal?:string
 }) {
   const [revision, setRevision] = useState(0)
   const [leaving, leave] = useTransition()
   const router = useRouter()
   async function save(form:FormData) {
     const result = await action(form), waits = result==='postWaits'
-    if (post && (waits || result==='saved')) {
+    if (goTo && (waits || result==='saved')) {
       if (waits) toast.warning('Task added, but the post is still marked as pending. Choose its status here.')
       else toast.success('Task added.')
-      leave(()=>router.replace(waits ? post.signal : post.list))
+      leave(()=>router.replace(waits && signal ? signal : goTo))
     }
     return waits ? 'saved' : result
   }
@@ -54,21 +59,47 @@ export function TaskCreationForm({ action, post, children }: {
   </TaskMutationForm>
 }
 
-type TaskDestinationOption = { id:string; name:string }
+export function TaskEditForm({task,action,children}:{task:object;action:(was:object,form:FormData)=>Promise<string>;children:ReactNode}) {
+  // What the form started with, and its fields as they were. Somebody else can change the task while it is open, and then old answers would look like changes.
+  const [was,setWas] = useState(task), [fields] = useState(children)
+  async function save(form:FormData) {
+    const result = await action(was,form)
+    if (result==='saved') setWas(Object.fromEntries(form))
+    return result
+  }
+  return <TaskMutationForm action={save} savedNotice="saved" successText="Task saved" className={'form-grid '+styles.creationForm}>
+    {pending => <>
+      <fieldset disabled={pending} className={styles.creationFields}>{fields}</fieldset>
+      <div className="form-actions"><Button type="submit" size="lg" disabled={pending}>{pending ? 'Saving task…' : 'Save task'}</Button></div>
+    </>}
+  </TaskMutationForm>
+}
 
-export function TaskDestination({ wid,projects, clients }: { wid:string; projects:TaskDestinationOption[]; clients:TaskDestinationOption[] }) {
-  const [destination, setDestination] = useState(projects.length ? 'project' : 'client')
-  const project = destination==='project'
+/** The database keeps a time only with a date. */
+export function TaskDue({date='',time}:{date?:string;time?:string}) {
+  const [day,setDay] = useState(date)
+  return <div className={styles.creationPair}>
+    <DatePickerField label="Due date" name="due_on" value={day} onValueChange={setDay}/>
+    <Field label="Due time (optional)"><Input type="time" name="due_time" defaultValue={time} disabled={!day}/></Field>
+  </div>
+}
+
+type Choices = { id:string; name:string }[]
+
+/** Offers only what this person has. A campaign brings its project along, so nobody chooses both. */
+export function TaskDestination({ wid, projects, campaigns, clients }: { wid:string; projects:Choices; campaigns:Choices; clients:Choices }) {
+  const [destination, setDestination] = useState('')
+  const kinds = [...(clients.length ? [{value:'client',label:'Client'}] : []), ...(projects.length ? [{value:'projects',label:'Project'}] : []),
+    ...(campaigns.length ? [{value:'campaigns',label:'Campaign'}] : [])]
+  if (!kinds.length) return null
+  const directory = (scope:'projects'|'campaigns', name:string, rows:Choices, placeholder:string) => <DirectorySelect wid={wid} scope={scope}
+    name={name} placeholder={placeholder} items={rows.slice(0,100)} more={rows.length>100}/>
   return <>
-    <FormSelect label="Link task to" value={destination} onValueChange={setDestination}
-      options={[
-        {value:'project',label:'Project',disabled:!projects.length},
-        {value:'client',label:'Client',disabled:!clients.length},
-      ]}/>
-    {project ? <DirectorySelect wid={wid} scope="projects" name="project_id" placeholder="Select a project"
-      items={projects.slice(0,100)} more={projects.length>100}/>
-      : <FormSelect label="Client" name="client_account_id" placeholder="Select a client" required
-        options={clients.map(option=>({value:option.id,label:option.name}))}/>}
+    <FormSelect label="Link task to" value={destination} onValueChange={setDestination} options={[{value:'',label:'Nothing'},...kinds]}/>
+    {destination==='client' && <FormSelect label="Client" name="client_account_id" placeholder="Select a client" required
+      options={clients.map(option=>({value:option.id,label:option.name}))}/>}
+    {destination==='projects' && directory('projects','project_id',projects,'Select a project')}
+    {destination==='campaigns' && directory('campaigns','campaign_id',campaigns,'Select a campaign')}
   </>
 }
 

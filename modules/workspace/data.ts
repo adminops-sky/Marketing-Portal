@@ -23,7 +23,10 @@ function read<T>(result: Result, operation: string): T {
 
 /** `brand` is the text from before clients. It only shows while the project has no client. */
 export type Project = {id: string; name: string; brand: string; description: string; client_id: string | null}
-export type Task = { id: string; project_id: string | null; client_account_id: string | null; signal_id: string | null; title: string; description: string; status: TaskState; priority: string; due_on: string | null; assignee: string | null; review_rating?: number | null; review_note?: string | null; reviewed_at?: string | null; logged_seconds?:number|null }
+/** `risk` is a number from the database, see `taskRisk`. `logged_seconds` is null without the section Time tracker. */
+export type Task = { id: string; project_id: string | null; client_account_id: string | null; campaign_id: string | null; signal_id: string | null; lead_id: string | null
+  title: string; description: string; status: TaskState; priority: string; due_on: string | null; due_time: string | null; risk: number; assignee: string | null; created_by: string | null
+  review_rating: number | null; review_note: string | null; reviewed_at: string | null; logged_seconds: number | null }
 export type Campaign = {id: string; project_id: string; name: string; objective: string; starts_on: string | null;
   ends_on: string | null; status: string; meta_campaign_id?: string | null; ai_category?:string|null; ai_category_provider?:ModelProvider|null}
 type Report = {id: string; title: string; created_at: string; period_start: string; period_end: string;
@@ -93,10 +96,11 @@ export async function projectById(ctx:Context,id:string) {
     .eq('workspace_id',ctx.workspace.id).eq('id',id),'project')
 }
 
-export async function projects(ctx:Context) {
-  return read<Pick<Project,'id'|'name'>[]>(await ctx.db.from('projects').select('id,name')
-    .eq('workspace_id',ctx.workspace.id).order('name').order('id').limit(101),'project choices')
-}
+type Named = Pick<Project,'id'|'name'>
+const choices = (scope:'projects'|'campaigns') => async (ctx:Context) =>
+  read<Named[]>(await ctx.db.from(scope).select('id,name').eq('workspace_id',ctx.workspace.id).order('name').order('id').limit(101),scope+' choices')
+export const projects = choices('projects')
+export const campaignChoices = choices('campaigns')
 
 /** Projects with their client, by name. */
 // shortcut: the first 1000 projects, load the projects of the chosen client when a workspace has more.
@@ -106,27 +110,32 @@ export async function clientProjects(ctx:Context) {
 }
 
 // A row may refer to a project beyond the current picker page.
-export async function projectNames(ctx:Context,ids:(string|null)[],loaded:Pick<Project,'id'|'name'>[]=[]) {
-  const names=new Map(loaded.map(project=>[project.id,project.name]))
+const namesOf = (scope:'projects'|'campaigns') => async (ctx:Context,ids:(string|null)[],loaded:Named[]=[]) => {
+  const names=new Map(loaded.map(row=>[row.id,row.name]))
   const missing=[...new Set(ids.filter((id):id is string=>!!id && !names.has(id)))]
-  if (ctx.features.includes('projects') && missing.length) {
-    const {data}=await ctx.db.from('projects').select('id,name').eq('workspace_id',ctx.workspace.id).in('id',missing)
+  if (ctx.features.includes(scope) && missing.length) {
+    const {data}=await ctx.db.from(scope).select('id,name').eq('workspace_id',ctx.workspace.id).in('id',missing)
     for (const row of data??[]) names.set(row.id,row.name)
   }
   return names
 }
+export const projectNames = namesOf('projects')
+export const campaignNames = namesOf('campaigns')
 
 export const missingColumn = (code?:string|null) => code==='42703' || code==='PGRST204'
 
 const closed='('+closedTasks+')'
-export const taskSorts=['title','status','due_on','logged_seconds']
+export const taskSorts=['title','status','due_on','risk','logged_seconds']
+/** The one way to read tasks. The row rule of the database decides which ones. */
 export async function tasks(ctx: Context, {page,size,sort}:Listing, {mine,department,person,client,open,selected,term,time}:{
   mine:boolean;department?:string;person?:string;client?:string;open?:boolean;selected?:string;term:string;time:TimeQuery
 }) {
   const wid = ctx.workspace.id
-  const bounds=durationBounds(selected ? {} : time)
+  // One task opens for everyone who may read it, whatever the list was filtered by: a new title no longer matches the old search. Without the section Time tracker nothing is logged, so its filters would hide every task.
+  const filters = selected || !ctx.features.includes('time') ? {} : time
+  const bounds=durationBounds(filters)
   const option=(value:unknown,choices:object)=>typeof value==='string' && Object.hasOwn(choices,value) ? value : 'all'
-  const none={rows:[] as Task[],total:0,reviewsReady:true,page:1,error:null}
+  const none={rows:[] as Task[],total:0,page:1,error:null}
   if (!bounds.valid) return {...none,durationError:'Enter valid duration bounds in whole seconds.'}
   // The same tasks that the client page counts: those of the client and those of its projects.
   // shortcut: the project ids go into the address, so a client with more than about 200 projects needs this filter in the database.
@@ -136,59 +145,27 @@ export async function tasks(ctx: Context, {page,size,sort}:Listing, {mine,depart
     if (error) return {...none,error,durationError:null}
     ofClient='client_account_id.eq.'+client+(data.length ? ',project_id.in.('+data.map(({id})=>id)+')' : '')
   }
-  if (ctx.features.includes('time')) {
-    const result=await directoryPage(page,size,(from,to)=>{
-      const query=ctx.db.rpc('tasks_with_logged_time',{wid,department:department ?? null,person:(mine ? ctx.user : person) ?? null,
-        task:selected ?? null,period_code:option(time.taskPeriod,periods),status_filter:option(time.taskReview,reviewStates),
-        min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive},{count:'exact'})
-      if (ofClient) query.or(ofClient)
-      if (open && !selected) query.not('status','in',closed)
-      if (term) query.ilike('title',namePattern(term))
-      return query.order(...ordering(sort)).order('id').range(from,to)
-    })
-    if (!result.error?.code || !['PGRST202','42883'].includes(result.error.code))
-      return {...result,rows:result.rows as Task[],reviewsReady:true,durationError:null}
-  }
-  if (!selected && time.duration!==undefined && time.duration!=='any')
-    return {...none,durationError:'Duration filtering is unavailable for this workspace.'}
-  const fields = 'id,project_id,signal_id,title,description,status,priority,due_on,assignee'
-  const load=(columns:string)=>directoryPage<unknown>(page,size,(from,to)=>{
-    const query = (department
-      ? ctx.db.rpc('department_tasks', { wid, department }, { count:'exact' }).select(columns)
-      : ctx.db.from('tasks').select(columns,{count:'exact'})).eq('workspace_id',wid)
-    const assignee = mine ? ctx.user : person
-    if (assignee) query.eq('assignee',assignee)
+  const result=await directoryPage(page,size,(from,to)=>{
+    const query=ctx.db.rpc('tasks_with_logged_time',{wid,department:selected ? null : department ?? null,person:selected ? null : (mine ? ctx.user : person) ?? null,
+      task:selected ?? null,period_code:option(filters.taskPeriod,periods),status_filter:option(filters.taskReview,reviewStates),
+      min_seconds:bounds.min,max_seconds:bounds.max,exclusive_max:bounds.exclusive},{count:'exact'})
     if (ofClient) query.or(ofClient)
     if (open && !selected) query.not('status','in',closed)
-    if (selected) query.eq('id',selected).neq('status','cancelled')
-    if (term) query.ilike('title',namePattern(term))
-    // Logged time comes with the time feature, so it cannot order this list.
-    return query.order(...ordering(sort.endsWith('logged_seconds') ? 'due_on' : sort)).order('id').range(from,to)
+    if (term && !selected) query.ilike('title',namePattern(term))
+    return query.order(...ordering(sort)).order('due_on',{nullsFirst:false}).order('due_time',{nullsFirst:false}).order('id').range(from,to)
   })
-  let result=await load(fields+',client_account_id,review_rating,review_note,reviewed_at')
-  const reviewsReady=!missingColumn(result.error?.code)
-  if (!reviewsReady) result=await load(fields+',client_account_id')
-  if (missingColumn(result.error?.code)) result=await load(fields)
-  return {...result,rows:(result.rows as Task[]).map(task=>({...task,client_account_id:task.client_account_id??null})),reviewsReady,durationError:null}
+  return {...result,rows:result.rows as Task[],durationError:null}
 }
 
 export const taskChoicePage=150
 export async function timeTaskChoices(ctx: Context, page:number) {
-  const fields = 'id,title,project_id,projects(name)'
-  function request<T extends string>(columns:T, from:number, to:number) {
-    return ctx.db.from('tasks').select(columns,{count:'exact'}).eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
-      .order('due_on',{nullsFirst:false}).order('id').range(from,to)
-  }
-  const result = await directoryPage(page,taskChoicePage,async (from,to)=>{
-    const current = await request(`${fields},time_accounts(name)`,from,to)
-    const legacy = current.error?.code==='PGRST200' || missingColumn(current.error?.code)
-    return legacy ? request(fields,from,to) : current
-  })
+  const result = await directoryPage(page,taskChoicePage,(from,to)=>ctx.db.from('tasks')
+    .select('id,title,project_id,client_account_id,projects(name),time_accounts(name)',{count:'exact'}).eq('workspace_id',ctx.workspace.id).neq('status','cancelled')
+    .order('due_on',{nullsFirst:false}).order('id').range(from,to))
   if (result.error) throw new Error('Task choices are unavailable.')
-  const rows: {id:string;title:string;project_id:string|null;projects?:{name:string}|null;time_accounts?:{name:string}|null}[] = result.rows
-  return {...result,rows:rows.map(row=>({id:row.id,title:row.title,
+  return {...result,rows:result.rows.map(row=>({id:row.id,title:row.title,
     destination:row.project_id ? (row.projects?.name ? 'Project · '+row.projects.name : 'Linked project')
-      : row.time_accounts?.name ? 'Client · '+row.time_accounts.name : 'Linked client'}))}
+      : row.client_account_id ? (row.time_accounts?.name ? 'Client · '+row.time_accounts.name : 'Linked client') : ''}))}
 }
 
 export const campaignSorts=['name','starts_on','status']

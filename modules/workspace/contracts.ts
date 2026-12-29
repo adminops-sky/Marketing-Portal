@@ -21,6 +21,8 @@ export const managers: Role[] = ['owner', 'admin', 'head', 'manager']
 export const campaignManagers: Role[] = ['owner','admin','manager']
 export const taskManagers: Role[] = [...managers, 'lead']
 export const taskOperators: Role[] = [...taskManagers, 'md']
+/** Everyone except Viewers adds tasks, at least for themselves. Whom they may give one to, the database says (`task_assignees`). */
+export const addsTasks = ({role,sectionLevels}:{role:Role;sectionLevels:{tasks:string}}) => sectionLevels.tasks!=='view' && role!=='viewer'
 const taskReports: Partial<Record<Role, Role[]>> = {
   owner: workspaceRoles.filter(role => role !== 'owner'),
   admin: ['head','manager','lead','member','analyst'],

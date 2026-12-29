@@ -37,6 +37,8 @@ test('a heading sorts up, down, then returns to the usual order',()=>{
     return seen.slice(1)
   }
   assert.deepEqual(clicks('-joined_at','name'),['name','-name','-joined_at','name'])
+  // A column that starts with the highest.
+  assert.deepEqual(clicks('due','-risk'),['-risk','risk','due','-risk'])
   // The usual order can be one of the columns. No click may leave the list as it was.
   assert.deepEqual(clicks('name','name'),['-name','name','-name','name'])
   assert.deepEqual(clicks('-starts_on','starts_on'),['starts_on','-starts_on','starts_on','-starts_on'])

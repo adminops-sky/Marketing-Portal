@@ -56,7 +56,7 @@ export default async function Workspace({ params,searchParams }: {
   const view = workspaceView(route.view)
   if (!view) notFound()
   // Moving between pages renders this page without the layout, so the reads also start here.
-  const crm = view === 'crm' || view === 'businesses' || isCrmPage(view)
+  const crm = view === 'crm' || view === 'businesses' || view === 'tasks' || isCrmPage(view)
   const db = crm || view === 'googleReports' ? await sessionDatabase() : null
   if (db) void (crm ? crmRead : googleStateRead)(db,route.workspace)
   const ctx = await requireWorkspace(route.workspace)

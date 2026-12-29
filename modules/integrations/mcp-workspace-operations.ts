@@ -83,8 +83,8 @@ export function registerWorkspaceOperations(server: McpServer, operate: Operate)
     delete_project:{title:'Delete empty project',summary:'Permanently delete a project that has no tasks, campaigns or sources. Re-read the project and confirm its exact name with the user.',destructive:true,args:{
       record_id:recordId,confirmation:name.describe('Exact current project name confirmed by the user'),
     }},
-    create_task:{title:'Create task',summary:'Create a task under a project. The assignee, linked campaign and linked signal must belong to that workspace and respect the task’s project.',args:{
-      project_id:z.uuid(),campaign_id:z.uuid().optional(),signal_id:z.uuid().optional(),...task,
+    create_task:{title:'Create task',summary:'Create a task, with or without a project. The assignee, linked campaign and linked signal must belong to that workspace and respect the task’s project.',args:{
+      project_id:z.uuid().optional().describe('Required with a campaign or a signal'),campaign_id:z.uuid().optional(),signal_id:z.uuid().optional(),...task,
     }},
     update_task:{title:'Edit or assign task',summary:'Edit task details or assign the task to workspace staff. Use null to unassign or clear a due date.',args:{
       record_id:recordId,...task,title:title.optional(),
@@ -96,7 +96,7 @@ export function registerWorkspaceOperations(server: McpServer, operate: Operate)
       record_id:recordId,assignee_id:z.uuid(),status:z.enum(['approved','changes']),
       rating:z.int().min(1).max(5).optional(),feedback:description.max(1000).optional(),
     }},
-    delete_task:{title:'Delete task',summary:'Permanently delete a task with no running or paused timer. Existing time logs are kept. Confirm the exact task title with the user before calling.',destructive:true,args:{
+    delete_task:{title:'Delete task',summary:'Permanently delete a task with no running or paused timer. Its comments and files are deleted too. Existing time logs are kept. Confirm the exact task title with the user before calling.',destructive:true,args:{
       record_id:recordId,confirmation:title.describe('Exact current task title confirmed by the user'),
     }},
     create_campaign:{title:'Create campaign',summary:'Create a planned campaign under a workspace project.',args:{project_id:z.uuid(),...campaign}},

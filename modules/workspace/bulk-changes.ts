@@ -2,8 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { notFound } from 'next/navigation'
+import { after } from 'next/server'
 import { z } from 'zod'
 import { eachRecord, type BulkResult, type BulkRow } from '@/lib/bulk'
+import { removeObsoleteObjects } from '@/modules/integrations/asset-files'
+import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import { signalSentiment } from '@/modules/listening/signal-sentiment'
 import { campaignManagers, readOnlyRoles, reviews, sourceAdmins, taskOperators, type Role } from './contracts'
 import { clientStatuses, type ClientStatus } from './clients'
@@ -36,7 +39,7 @@ const campaign=(operation:'start'|'stop'):Change=>({feature:'campaigns',level:'e
   why:{state:operation==='start' ? 'Only planned campaigns can start.' : 'Only planned and active campaigns can stop.'}})
 
 const changes={
-  assignTasks:{feature:'tasks',level:'editor',allowed:role=>taskOperators.includes(role),value:optionalId,
+  assignTasks:{feature:'tasks',level:'editor',value:optionalId,
     run:(db,wid,{id:tid},person)=>db.rpc('assign_workspace_task',{wid,tid,assignee_id:person || null}),
     why:{'23514':'This person cannot take this task.','23503':'This person is no longer in the workspace.'}},
   moveTasks:{feature:'tasks',level:'editor',value:taskStatusInput,
@@ -91,6 +94,7 @@ export async function changeRecords(wid:string,kind:keyof typeof changes,rows:Bu
   const choice=input ? input.parse(value) : ''
   const result=await eachRecord(rows,async row=>(await run(db,wid,row,choice)).error,why)
   if (kind==='removeStaff') revalidatePath('/platform/users')
+  if (kind==='deleteTasks' && cloudinaryConfig()) after(()=>removeObsoleteObjects(wid))
   revalidatePath('/w/'+wid,'layout')
   return result
 }

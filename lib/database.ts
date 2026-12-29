@@ -20,9 +20,16 @@ type PresenceNow = {
   mine:{chosen:'busy'|'meeting'|null;until:string|null}|null
 }
 
+/** What hangs on one task. */
+export type TaskThread = {
+  writes:boolean; manages:boolean
+  comments:{id:string;text:string;at:string;by:string;mine:boolean}[]
+  files:{id:string;name:string;bytes:number;at:string;by:string;mine:boolean}[]
+}
+
 export type ApplicationDatabase = Omit<Database, 'public'> & {
   public: Omit<Database['public'], 'Functions' | 'Tables'> & {
-    Tables: Omit<Database['public']['Tables'], 'campaigns' | 'projects' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
+    Tables: Omit<Database['public']['Tables'], 'campaigns' | 'projects' | 'signals' | 'sources' | 'sync_runs' | 'tasks' | 'workspace_members' | 'workspace_assets'> & {
       portal_notification_wakeups: { Row:{viewer:string;changed_at:string}; Insert:never; Update:never; Relationships:[] }
       crm_lead_records: { Row:{workspace_id:string;id:string;number:number;deleted_at:string|null}; Insert:never; Update:never; Relationships:[] }
       crm_leads: { Row:{workspace_id:string;id:string;source:string;interest:string|null;received_at:string;
@@ -47,6 +54,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       projects: Database['public']['Tables']['projects'] & {
         Row: Database['public']['Tables']['projects']['Row'] & { client_id: string | null }
         Insert: Database['public']['Tables']['projects']['Insert'] & { client_id?: string | null }
+      }
+      tasks: Database['public']['Tables']['tasks'] & {
+        Row: Database['public']['Tables']['tasks']['Row'] & { lead_id: string | null; deal_id: string | null; due_time: string | null }
+        Insert: Database['public']['Tables']['tasks']['Insert'] & { lead_id?: string | null; deal_id?: string | null; due_time?: string | null }
       }
       workspace_members: Database['public']['Tables']['workspace_members'] & {
         Row: Database['public']['Tables']['workspace_members']['Row'] & { access_level: 'view' | 'editor' | 'full' }
@@ -125,7 +136,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         page_number:number;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number;sort_by?:string}; Returns:Json }
       tasks_with_logged_time: { Args:{wid:string;department:string|null;person:string|null;task:string|null;period_code:string;
         status_filter:string;min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean};
-        Returns:(Database['public']['Tables']['tasks']['Row'] & {logged_seconds:number|null})[] }
+        /** `risk`: 4 late, 3 due today or tomorrow and not started, 2 due within three days and not started, 1 a full day, 0 none. */
+        Returns:(Database['public']['Tables']['tasks']['Row'] & {lead_id:string|null;due_time:string|null;review_rating:number|null;review_note:string|null;reviewed_at:string|null;logged_seconds:number|null;risk:number})[] }
       task_time_duration: { Args:{wid:string;period_code:string;scope_code:string;status_filter:string;page_number:number;
         min_seconds:number|null;max_seconds:number|null;exclusive_max:boolean;page_size?:number;sort_by?:string}; Returns:Json }
       enqueue_staff_invitation_delivery: { Args:{wid:string;invite_code:string;sealed:string}; Returns:boolean }
@@ -331,6 +343,16 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       add_found_business: { Args: { wid: string; page: string; business: string; word: string }; Returns: { already: boolean; lead: string | null } }
       /** The link of the post behind each task, only for its assignee and for who may read the post. */
       task_links: { Args: { wid: string; ids: string[] }; Returns: Record<string,string> }
+      /** The lead behind each task that has one, null for who may not open the lead. The name is the interest without the right to contact details. */
+      task_leads: { Args: { wid: string; ids: string[] }; Returns: Record<string,{lead:string;name:string|null;deal:string|null}|null> }
+      /** Only the answers that are sent change. */
+      change_task: { Args: { wid: string; task: string; change: Partial<{title:string;description:string;priority:string;due_on:string|null;due_time:string|null}> }; Returns: undefined }
+      /** Null for who may not open the task. `manages` may remove what others wrote. */
+      task_thread: { Args: { wid: string; task: string }; Returns: TaskThread|null }
+      task_comment: { Args: { wid: string; task: string; cmd: {text:string}|{remove:string} }; Returns: undefined }
+      /** The same steps as `crm_file`. */
+      task_file: { Args: { wid: string; cmd: {kind:'add';task:string;name:string;format:string;bytes:number}|{kind:'done'|'failed'|'open'|'remove';file:string} }
+        Returns: {file:string;format?:string} }
       save_signal_classifications: { Args: { wid: string; p_actor: string; model_provider: string; classifications: Json }; Returns: number }
       signal_keyword_rules: { Args: { wid: string }; Returns: import('./database.types').Json }
       save_signal_keyword_changes: { Args: { wid: string; expected_rules: Json; new_rules: Json }; Returns: undefined }

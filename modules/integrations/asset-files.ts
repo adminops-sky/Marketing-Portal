@@ -26,6 +26,8 @@ export async function removeObsoleteObjects(workspace: string, knownObject?: str
       return null
     }
   }))).filter(id => id !== null)
-  if (removed.length) await service?.rpc('workspace_asset_cleanup',{wid:workspace,completed:removed})
+  const next = removed.length ? await service?.rpc('workspace_asset_cleanup',{wid:workspace,completed:removed}) : null
+  // The queue gives 12 at a time, and one deleted task can leave more.
+  if (next?.data?.length && removed.length===ids.size) await removeObsoleteObjects(workspace)
   return !knownObject || removed.includes(knownObject)
 }

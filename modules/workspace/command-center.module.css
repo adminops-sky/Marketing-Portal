@@ -208,7 +208,7 @@
 .due time[data-late] { color:var(--warning); }
 .due time span { display:block; font-size:.75rem; }
 @container (width > 48rem) {
-  .due li a { grid-template-columns:minmax(0,2.2fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,.8fr) 6rem; padding-block:.625rem; }
+  .due li a { grid-template-columns:minmax(0,2.2fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,.8fr) 7.5rem; padding-block:.625rem; }
   .due li a > :is(time,small) { grid-column:5; grid-row:1; }
   .dueMeta { display:contents; }
   .dueMeta > :empty { display:block; }

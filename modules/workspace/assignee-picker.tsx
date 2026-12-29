@@ -20,6 +20,7 @@ export function AssigneePicker({
   triggerLabel = 'Show assignees',
   noResults = 'No matching teammates',
   description,
+  required = false,
 }: {
   label: string
   name: string
@@ -31,16 +32,18 @@ export function AssigneePicker({
   triggerLabel?: string
   noResults?: string
   description?: string
+  /** Somebody has to be chosen, so nobody is not offered. */
+  required?: boolean
 }) {
   const inputId = useId()
   const input = useRef<HTMLInputElement>(null)
   const touched = useContext(FormTouched)
   const { contains } = Combobox.useFilter()
   const unassigned: AssigneeOption = { id: '', name: emptyLabel }
-  const selected = options.find(option => option.id === defaultValue) ?? unassigned
+  const selected = options.find(option => option.id === defaultValue) ?? (required ? null : unassigned)
 
   return <div className={'field ' + styles.picker}>
-    <Combobox.Root<AssigneeOption> key={defaultValue} name={name} items={[unassigned, ...options]} defaultValue={selected} autoHighlight disabled={disabled}
+    <Combobox.Root<AssigneeOption> key={defaultValue} name={name} items={required ? options : [unassigned, ...options]} defaultValue={selected} autoHighlight disabled={disabled} required={required}
       isItemEqualToValue={(item, value) => item.id === value.id}
       itemToStringLabel={item => item.name} itemToStringValue={item => item.id}
       onValueChange={(item, event) => { if (item === null) event.cancel(); else touched(input.current?.form) }}

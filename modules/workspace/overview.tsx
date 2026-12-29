@@ -8,7 +8,7 @@ import { groupBy } from '@/lib/group-by'
 import { ClientAttention } from './client-attention'
 import { commandCenterAnalytics } from './command-center-data'
 import { chartPeriodParams, type PeriodQuery } from './command-center-period'
-import { sourceAdmins, taskOperators } from './contracts'
+import { addsTasks, sourceAdmins, taskOperators } from './contracts'
 import { currentSections, dashboardGroups, pagePeriod, sectionLimit, sectionParam, type DashboardPeriod, type DashboardSection } from './dashboard-range'
 import { AttentionLine } from './dashboard-summary'
 import { DashboardRangeRegion } from './dashboard-range-region'
@@ -108,7 +108,7 @@ function OverviewHeading({ctx,sections,dates,attention,management=false}:{
       <SectionLinks sections={sections}/>
       {sourceAdmins.includes(ctx.role) && ctx.features.includes('integrations') && ctx.features.includes('portfolio') &&
         <Link href={workspaceViewPath(ctx.workspace.id,'integrations')+'?setup=meta#meta'} className={buttonVariants({variant:'ghost',size:'lg'})+' '+styles.wide}><Plug aria-hidden="true"/>Meta API</Link>}
-      {ctx.features.includes('tasks') && (ctx.features.includes('projects') || ctx.features.includes('accounts')) && ctx.sectionLevels.tasks!=='view' && management &&
+      {addsTasks(ctx) &&
         <Link href={workspaceViewPath(ctx.workspace.id,'tasks')+'?create=1#new-task'} className={buttonVariants({size:'lg'})}><Plus aria-hidden="true"/>New task</Link>}
     </div>
   </header>

@@ -1,4 +1,4 @@
-import { sourceAdmins, taskManagers } from '@/modules/workspace/contracts'
+import { addsTasks, readOnlyRoles, sourceAdmins } from '@/modules/workspace/contracts'
 import type { collectionProviders, Signal } from '@/modules/workspace/data'
 import type { requireWorkspace } from '@/modules/workspace/session'
 
@@ -12,7 +12,7 @@ export const canSetLabels = (ctx:Context) =>
 /** What this person may do with one signal. The server checks it again on every change. */
 export function signalAbilities(ctx:Context, providers:Awaited<ReturnType<typeof collectionProviders>>|null) {
   const review = ctx.listeningWrite, remove = canRemoveSignals(ctx)
-  const task = taskManagers.includes(ctx.role) && ctx.features.includes('tasks')
+  const task = addsTasks(ctx) && !readOnlyRoles.includes(ctx.role)
   return (signal:Signal):SignalAbilities => {
     const {provider,eligibility,listening_purpose} = signal.sources, collector = providers?.get(provider)
     const approvedPost = ctx.listeningWrite && signal.evidence_kind==='post' && eligibility==='approved'

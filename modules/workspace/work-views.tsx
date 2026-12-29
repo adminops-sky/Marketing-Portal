@@ -3,7 +3,7 @@ import { BulkBar, type BulkAction } from '@/components/bulk-actions'
 import { bulkLoading, DataTable, FixedTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
 import { StarRating } from '@/components/star-rating'
-import { daysLate, formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
+import { clockText, daysLate, formatPortalDate, formatPortalTime, portalWallTime } from '@/lib/portal-time'
 import { tableState, type TableState } from '@/lib/table-state'
 import { LoggedTime } from './logged-time-value'
 import { LoggedTimeControl } from './logged-time-control'
@@ -19,12 +19,11 @@ import { PageHeading } from '@/components/page-heading'
 import { Empty, Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Pagination } from '@/components/pagination'
-import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { changeRecords } from './bulk-changes'
-import { canReviewTaskAssignee, closedTasks, managers, priorities, sourceAdmins, taskMoves, taskStates, type Role } from './contracts'
+import { closedTasks, isPersonalTaskRole, managers, priorities, sourceAdmins, taskStates } from './contracts'
 import { DirectorySelect } from './directory-select'
 import { clientChoices, type ClientChoice } from './client-data'
 import { askedClient, projectDirectory, projectById, projectSorts, type Project, type Task } from './data'
@@ -32,14 +31,16 @@ import { TaskBoard } from './task-board'
 import { TaskAssignee } from './task-assignee'
 import { AssigneePicker } from './assignee-picker'
 import { moveWorkspaceTask, workspaceAction } from './actions'
-import { assignTask, createTask, deleteTask, reviewTask } from './task-actions'
+import { assignTask, changeTask, createTask, deleteTask, reviewTask } from './task-actions'
 import { requireWorkspace } from './session'
 import { workspaceViewPath } from './navigation'
-import { TaskCreationForm, TaskDestination, TaskStatusControl } from './task-controls'
+import { TaskCreationForm, TaskDestination, TaskDue, TaskEditForm, TaskStatusControl } from './task-controls'
 import { TaskProgress } from './task-progress'
 import { loadTaskWorkspace, type TaskWorkspace } from './task-workspace'
-import { TaskReview } from './task-review'
+import { TaskReview, type ReviewedTask } from './task-review'
+import { taskRights, taskRisk } from './task-rules'
 import { TaskStatus } from './task-status'
+import { TaskThread, TaskThreadLoading } from './task-thread'
 import { ProfileAvatar } from './profile-avatar-image'
 import { DetailSheet } from './detail-sheet'
 import { postTask } from './post-task'
@@ -159,23 +160,24 @@ export async function Tasks({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
   const { mine, board, companyScope, personalOnly, person, canCreate, progressError, progressViewRows, sourceId, source, view, table } = work
   const hasTime = ctx.features.includes('time')
   const rows = <Suspense key={table.href({page:String(table.page)})} fallback={board ? <p className="p-4 text-sm" role="status">Loading tasks…</p>
-    : <DataTable<TaskRow> label="Task list" table={table} columns={taskColumns({work,hasTime,actions:canCreate})}
+    : <DataTable<TaskRow> label="Task list" table={table} columns={taskColumns({hasTime,actions:canCreate})}
       bulk={canCreate ? bulkLoading : undefined}/>}><TaskRows work={work} ctx={ctx} filtered={Boolean(person || table.clear)}/></Suspense>
   return <>
     <PageHeading title={mine?'My tasks':'Tasks'} description={mine ? 'See your assignments, progress and review feedback.' :
       ctx.role==='md' ? 'Track each department and review work assigned to department heads.' :
       companyScope ? 'Track assignments and progress across this workspace.' :
+      isPersonalTaskRole(ctx.role) ? 'Follow the work of your sales team, give tasks and review them.' :
       'Track your department’s work and review tasks assigned to your team.'}
       action={<div className={styles.actions}>
         <nav aria-label="Task layout" className="segmented task-layout">
           <Link href={view({layout:''})} aria-current={board?undefined:'page'}><List size={15} aria-hidden="true"/>List</Link>
           <Link href={view({layout:'board'})} aria-current={board?'page':undefined}><Columns3 size={15} aria-hidden="true"/>Board</Link>
         </nav>
-        {canCreate && <NewTask work={work} open={query.create==='1'}/>}
+        {canCreate && <NewTask work={work} me={ctx.user} open={query.create==='1'}/>}
       </div>}/>
     <div className="task-toolbar">
       {!personalOnly && <nav aria-label="Task assignment filter" className="segmented">
-        <Link href={view({mine:''})} aria-current={mine?undefined:'page'}>{companyScope ? 'Workspace tasks' : 'Department tasks'}</Link>
+        <Link href={view({mine:''})} aria-current={mine?undefined:'page'}>{companyScope ? 'Workspace tasks' : isPersonalTaskRole(ctx.role) ? 'Team tasks' : 'Department tasks'}</Link>
         <Link href={view({mine:'1',person:'',department:''})} aria-current={mine?'page':undefined}>My tasks</Link>
       </nav>}
       {progressError ? <p role="status">Task progress is temporarily unavailable.</p>
@@ -218,67 +220,97 @@ function displayPerson({memberLabel,photos}:Pick<TaskWorkspace,'memberLabel'|'ph
   </span>
 }
 
-function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
-  const {hasProjects,hasAccounts,source,sourceId,projectRows,clientOptions,wid,person,signalPath,assignmentOptions,manager,table} = work
-  if (!hasProjects && !hasAccounts && !source) return null
-  const {title,priority} = source ? postTask(source) : {title:undefined,priority:'normal'}
+const leadPath = (wid:string,lead:string) => workspaceViewPath(wid,'crmLeads')+'?lead='+lead
+
+function NewTask({work,me,open}: {work:TaskWorkspace; me:string; open:boolean}) {
+  const {source,sourceId,lead,askedLead,projectRows,campaignRows,clientOptions,wid,person,signalPath,assignmentOptions,operator,manager,table} = work
   const signal = signalPath+'?id='+sourceId
-  return <DetailSheet key={String(open)} defaultOpen={open} primary title="Add task" description="Say what has to be done, who does it and by when."
+  const onlyMe = !operator && assignmentOptions.length===1 && assignmentOptions[0].id===me
+  return <DetailSheet key={String(open)} defaultOpen={open} primary title="Add task" description={onlyMe ? 'Say what you have to do and by when.' : 'Say what has to be done, who does it and by when.'}
     label={<><Plus aria-hidden="true"/>Add task</>}>
-    {source || projectRows.length || clientOptions.length ? <TaskCreationForm action={createTask.bind(null,wid)} post={source ? {signal,list:table.href({})} : undefined}>
+    <TaskCreationForm action={createTask.bind(null,wid)} signal={source ? signal : undefined} goTo={source ? table.href({}) : lead && leadPath(wid,lead.id)}>
       {source && <div className="form-actions">
         <input type="hidden" name="signal_id" value={sourceId}/><input type="hidden" name="project_id" value={source.project_id}/>
         <Link className="quiet-link" href={signal}>Open in Signals</Link>
         {source.content && <p dir="auto">{source.content.slice(0,220)}</p>}
       </div>}
-      <div className={styles.creationWide}><Field label="Task title"><Input name="title" maxLength={160} required defaultValue={title}/></Field></div>
-      <div className={styles.creationWide}><Field label="Description"><Textarea name="description" maxLength={3000} rows={4}/></Field></div>
-      {!source && <TaskDestination wid={wid} projects={projectRows} clients={clientOptions}/>}
-      <FormSelect label="Priority" name="priority" defaultValue={priority}
-        options={priorities.map(value=>({value,label:priorityLabel(value)}))}/>
-      <DatePickerField label="Due date" name="due_on"/>
-      <div className={styles.creationWide}><AssigneePicker label="Assignee" name="assignee" options={assignmentOptions}
-        defaultValue={[manager,person].find(id=>assignmentOptions.some(option=>option.id===id))}/></div>
-    </TaskCreationForm> : <p>Add a project or an active client before creating a task.
-      {hasProjects && <> <Link className="quiet-link" href={workspaceViewPath(wid,'projects')}>Go to projects</Link></>}
-      {hasAccounts && <> <Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Go to clients</Link></>}
-    </p>}
+      {askedLead && !lead && <p className={'notice warning '+styles.creationWide} role="status">This lead was deleted, or you may not open it. The task will not be linked to it.</p>}
+      <TaskFields task={source ? postTask(source) : undefined}>{lead ? <div className={styles.creationWide+' '+styles.actions}>
+        <input type="hidden" name="lead_id" value={lead.id}/>{lead.deal && <input type="hidden" name="deal_id" value={lead.deal.id}/>}
+        <p>About the lead <bdi>{lead.name}</bdi>{lead.deal && <>, deal <bdi>{lead.deal.name}</bdi></>}</p>
+        <Link className="quiet-link" href={leadPath(wid,lead.id)}>Back to the lead</Link>
+      </div> : !source && <TaskDestination wid={wid} projects={projectRows} campaigns={campaignRows} clients={clientOptions}/>}</TaskFields>
+      {onlyMe ? <input type="hidden" name="assignee" value={me}/> : <div className={styles.creationWide}><AssigneePicker label="Assignee" name="assignee" options={assignmentOptions} required={!operator}
+        defaultValue={[manager,person,operator ? undefined : me].find(id=>assignmentOptions.some(option=>option.id===id))}/></div>}
+    </TaskCreationForm>
   </DetailSheet>
+}
+
+/** What a new task and a saved one ask. */
+function TaskFields({task,children}:{task?:Partial<Pick<Task,'title'|'description'|'priority'|'due_on'|'due_time'>>;children?:ReactNode}) {
+  return <>
+    <div className={styles.creationWide}><Field label="Task title"><Input name="title" maxLength={160} required defaultValue={task?.title} dir="auto"/></Field></div>
+    <div className={styles.creationWide}><Field label="Description"><Textarea name="description" maxLength={3000} rows={4} defaultValue={task?.description} dir="auto"/></Field></div>
+    {children}
+    <FormSelect label="Priority" name="priority" defaultValue={task?.priority ?? 'normal'}
+      options={priorities.map(value=>({value,label:priorityLabel(value)}))}/>
+    <TaskDue date={task?.due_on ?? undefined} time={task?.due_time?.slice(0,5)}/>
+  </>
 }
 
 const priorityLabel = (value:string) => value.charAt(0).toUpperCase()+value.slice(1)
 
 /** What this person may see and change on each task of a page. A row has room for icons only. */
-function taskRows(work:TaskWorkspace,ctx:Context,{rows,projectName,photos,links,reviewsReady}:Awaited<TaskWorkspace['listing']>,icon:boolean) {
-  const {wid} = work
-  return rows.map(task=>{
-    const canManage = canManageTask(work,task)
-    const own = task.assignee===ctx.user
-    const canMove = ctx.sectionLevels.tasks!=='view' && (canManage || (own && !['viewer','md'].includes(ctx.role)))
+function taskRows(work:TaskWorkspace,ctx:Context,{rows,projectName,campaignName,photos,links,leads}:Awaited<TaskWorkspace['listing']>,icon:boolean) {
+  const {wid,table,membersById} = work
+  const viewer = {user:ctx.user,role:ctx.role,department:ctx.department,level:ctx.sectionLevels.tasks,team:work.team}
+  const today = portalWallTime(new Date()).day, list = {...table.params,...(table.page>1 ? {page:String(table.page)} : {})}
+  // The id of the lead stays here: only who may open the lead gets its address.
+  return rows.map(({lead_id,...task})=>{
+    const {give,moves,review,sendBack,edit,remove} = taskRights(viewer,task,task.assignee ? membersById.get(task.assignee) : undefined)
+    const known = leads[task.id]
+    const linked = {
+      project:task.project_id && (projectName.get(task.project_id) ?? 'Linked project'),
+      client:task.client_account_id && (work.clientName.get(task.client_account_id) ?? 'Linked client'),
+      campaign:task.campaign_id && (campaignName.get(task.campaign_id) ?? 'Linked campaign'),
+      privateLead:!!lead_id && !known,
+      lead:known && {name:known.name || 'Lead',deal:known.deal,href:leadPath(wid,known.lead)},
+    }
+    const risk = taskRisk(task.risk,task.due_on,today)
     return {
-      ...task,canManage,
+      ...task,...linked,give,moves,edit,
+      href:table.path+'?'+new URLSearchParams({...list,task:task.id}),
+      links:Object.values(linked).some(Boolean) ? <TaskLinks {...linked}/> : null,
       loggedTime:ctx.features.includes('time') ? <LoggedTime seconds={task.logged_seconds} unit={work.display}/> : null,
-      destination:task.project_id ? projectName.get(task.project_id) ?? 'Project'
-        : work.clientName.get(task.client_account_id ?? '') ?? 'Client',
-      assignee:renderAssignment({...work,photos},task,canManage),
-      due:<DueDate due={task.due_on} status={task.status}/>,
+      assignee:renderAssignment({...work,photos},task,give),
+      due:<DueDate due={task.due_on} time={task.due_time} status={task.status} today={today}/>,
+      risk:risk && <span className={styles.risk}><span className="badge normal-case!">{risk.level} risk</span><small>{risk.reason}</small></span>,
       // The database gives the link only to the assignee and to people who may read the post.
-      source:links[task.id] ? <a className="quiet-link task-source" href={links[task.id]} rel="noreferrer" target="_blank">Open the post <ArrowUpRight size={14} aria-hidden="true"/></a> : null,
-      moves:canMove ? taskMoves[task.status].filter(next=>canManage ? next!=='approved' || !own : ['todo','doing','review'].includes(next)) : [],
-      review:reviewsReady ? renderTaskReview(work,ctx,task,icon) : null,
-      removal:ctx.sectionLevels.tasks==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size={icon ? 'icon' : 'default'}
-        description="Saved time entries are kept." action={deleteTask.bind(null,wid,task.id)}/> : null,
+      source:links[task.id] ? <a className="quiet-link" href={links[task.id]} rel="noreferrer" target="_blank">Open the post <ArrowUpRight size={14} aria-hidden="true"/></a> : null,
+      review:renderTaskReview(wid,task,{review,sendBack},icon),
+      removal:remove ? <DeleteRecordDialog kind="task" name={task.title} size={icon ? 'icon' : 'default'}
+        description={alsoDeleted} action={deleteTask.bind(null,wid,task.id,work.selected ? list : null)}/> : null,
     }
   })
 }
 type TaskRow = ReturnType<typeof taskRows>[number]
+const alsoDeleted = 'Comments and files are deleted too. Saved time entries are kept.'
 
-function DueDate({due,status}:{due:string|null;status:Task['status']}) {
+/** What a task is about, in one line. Nothing here is drawn for a task without a link. */
+function TaskLinks({project,client,campaign,privateLead,lead}:Pick<TaskRow,'project'|'client'|'campaign'|'privateLead'|'lead'>) {
+  return <>
+    {(project || client) && <bdi>{project || client}</bdi>}
+    {campaign && <span>Campaign: <bdi>{campaign}</bdi></span>}
+    {privateLead && <span>Private lead</span>}
+    {lead && <span>Lead: <Link className="quiet-link" prefetch={false} draggable={false} href={lead.href}><bdi>{lead.name}</bdi></Link>{lead.deal && <> · <bdi>{lead.deal}</bdi></>}</span>}
+  </>
+}
+
+function DueDate({due,time,status,today}:{due:string|null;time:string|null;status:Task['status'];today:string}) {
   if (!due) return <span className="text-muted-foreground">No due date</span>
-  const today = portalWallTime(new Date()).day
   const late = closedTasks.includes(status) ? '' : daysLate(due,today)
   return <span className={styles.due} data-late={!!late || undefined}>
-    <time dateTime={due}>{formatPortalDate(due,due.slice(0,4)===today.slice(0,4))}</time>
+    <time dateTime={time ? due+'T'+time.slice(0,5) : due}>{formatPortalDate(due,due.slice(0,4)===today.slice(0,4))}{time && ', '+clockText(time)}</time>
     {late ? <small>{late}</small> : due===today && <small>Today</small>}
   </span>
 }
@@ -287,44 +319,47 @@ async function TaskRows({work,ctx,filtered}: {work:TaskWorkspace; filtered:boole
   const listing = await work.listing
   const {total,page,durationError,error} = listing
   const {wid,mine,board} = work
+  // The list can answer with its first page when it became shorter.
   const table = {...work.table,page}
   const move = moveWorkspaceTask.bind(null,wid)
-  const rows = taskRows(work,ctx,listing,!board)
+  const rows = taskRows({...work,table},ctx,listing,!board)
   const failure = durationError ? <p className="notice warning" role="alert">{durationError}</p> : error && <LoadFailure what="Tasks" error={error} from="Tasks"/>
   const empty = <Empty title={filtered ? 'No matching tasks' : 'No tasks yet'}>{filtered ? 'Change or clear the filters.'
-    : mine ? 'New assignments will appear here.' : work.canCreate ? 'Use Add task to plan the first one.' : 'Tasks for this workspace will appear here.'}</Empty>
+    : mine ? work.canCreate ? 'New assignments appear here. Use Add task for your own work.' : 'New assignments will appear here.' : work.canCreate ? 'Use Add task to plan the first one.' : 'Tasks for this workspace will appear here.'}</Empty>
   if (board) return failure || (!rows.length ? <section className="panel">{empty}</section> : <>
-    <TaskBoard moveAction={move} tasks={rows}/>
+    <TaskBoard moveAction={move} tasks={rows.map(({id,title,status,href,links,assignee,review,removal,source,due,risk,loggedTime,priority,moves})=>
+      ({id,title,status,href,links,assignee,review,removal,source,due,risk,loggedTime,priority,moves}))}/>
     {total>table.size && <Pagination label="Task pages" page={page} size={table.size} total={total} href={next=>table.href({page:String(next)})+'#task-list'}/>}
   </>)
   const change=(kind:'assignTasks'|'moveTasks'|'deleteTasks')=>changeRecords.bind(null,wid,kind)
   const statuses=new Set(rows.flatMap(task=>task.moves))
   const actions:BulkAction[]=[
-    ...(rows.some(task=>task.canManage) ? [{label:'Assign to',done:'updated',run:change('assignTasks'),
-      options:[{value:'',label:'Unassigned'},...work.assignmentOptions.map(({id,name})=>({value:id,label:name}))]}] : []),
+    ...(rows.some(task=>task.give) ? [{label:'Assign to',done:'updated',run:change('assignTasks'),
+      options:[...(work.operator ? [{value:'',label:'Unassigned'}] : []),...work.assignmentOptions.map(({id,name})=>({value:id,label:name}))]}] : []),
     ...(statuses.size ? [{label:'Move to',done:'moved',run:change('moveTasks'),options:[...statuses].map(value=>({value,label:taskStates[value]}))}] : []),
-    ...(rows.some(task=>task.removal) ? [{label:'Delete',done:'deleted',run:change('deleteTasks'),confirm:'This is permanent. Saved time entries are kept.'}] : []),
+    ...(rows.some(task=>task.removal) ? [{label:'Delete',done:'deleted',run:change('deleteTasks'),confirm:'This is permanent. '+alsoDeleted}] : []),
   ]
   return <DataTable label="Task list" anchor="task" table={table} rows={rows} total={total} failure={failure} empty={empty}
     bulk={{noun:'task',bar:<BulkBar actions={actions}/>,
-      rows:rows.filter(task=>task.canManage || task.moves.length || task.removal).map(({id,title})=>({id,name:title}))}}
-    columns={taskColumns({work,page,move,hasTime:ctx.features.includes('time'),actions:rows.some(task=>task.moves.length || task.review || task.removal)})}/>
+      rows:rows.filter(task=>task.give || task.moves.length || task.removal).map(({id,title})=>({id,name:title}))}}
+    columns={taskColumns({move,hasTime:ctx.features.includes('time'),actions:rows.some(task=>task.moves.length || task.review || task.removal)})}/>
 }
 
-function taskColumns({work:{table},page=1,move,hasTime,actions}:{work:TaskWorkspace;page?:number;move?:ComponentProps<typeof TaskStatusControl>['action'];hasTime:boolean;actions:boolean}):Column<TaskRow>[] {
+function taskColumns({move,hasTime,actions}:{move?:ComponentProps<typeof TaskStatusControl>['action'];hasTime:boolean;actions:boolean}):Column<TaskRow>[] {
   return [
     {label:'Task',sort:'title',className:styles.listTask,cell:task=><>
-      <Link prefetch={false} href={table.path+'?'+new URLSearchParams({...table.params,...(page>1 ? {page:String(page)} : {}),task:task.id})}><bdi>{task.title}</bdi></Link>
+      <Link prefetch={false} href={task.href}><bdi>{task.title}</bdi></Link>
       <span className={styles.listTaskMeta}>
-        <Priority value={task.priority}/><bdi>{task.destination}</bdi>{task.source}
+        <Priority value={task.priority}/>{task.links}{task.source}
       </span>
     </>},
     {label:'Status',sort:'status',cell:task=><div className={styles.listStatus}><TaskStatus status={task.status}/>
       {!!task.review_rating && <StarRating rating={task.review_rating}/>}</div>},
     {label:'Assignee',className:styles.listAssignee,cell:task=>task.assignee},
     {label:'Due',sort:'due_on',cell:({due})=>due},
+    {label:'Risk',sort:'-risk',className:styles.listRisk,cell:({risk})=>risk},
     ...(hasTime ? [{label:'Logged time',sort:'logged_seconds',className:styles.listTime,cell:(task:TaskRow)=>task.loggedTime}] : []),
-    ...(actions ? [{label:'Actions',corner:true,cell:(task:TaskRow)=><div className={directoryStyles.actions}>
+    ...(actions ? [{label:'Actions',corner:true,className:styles.listActions,cell:(task:TaskRow)=><div className={directoryStyles.actions}>
       {move && <TaskStatusControl task={task.id} title={task.title} status={task.status} moves={task.moves} action={move} iconOnly/>}
       {task.review}
       {task.removal}
@@ -344,12 +379,16 @@ async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
   if (listing.error) return <><PageHeading title="Task" description="Task details" action={back}/>
     <section className="panel"><LoadFailure what="The task" error={listing.error} from="Task"/></section></>
   if (!task) notFound()
+  const {project,client,campaign,privateLead,lead} = task
   // A viewer reads no posts, and a post can be without a link of its own.
   const inSignals = ctx.listening && ctx.role!=='viewer'
-  const linked = task.project_id ? ctx.features.includes('projects') && workspaceViewPath(wid,'projects')+'?project='+task.project_id
-    : clients.some(({id})=>id===task.client_account_id) && workspaceViewPath(wid,'accounts')+'?account='+task.client_account_id
+  const facts = [
+    ['Project',project,ctx.features.includes('projects') && workspaceViewPath(wid,'projects')+'?project='+task.project_id],
+    ['Client',client,clients.some(({id})=>id===task.client_account_id) && workspaceViewPath(wid,'accounts')+'?account='+task.client_account_id],
+    ['Campaign',campaign],['Lead',privateLead ? 'Private lead' : lead?.name,lead?.href],['Deal',lead?.deal],
+  ] as const
   return <>
-    <PageHeading title={task.title} description={(task.project_id ? 'Project' : 'Client')+' · '+task.destination} action={back}/>
+    <PageHeading title={task.title} description={facts.flatMap(([kind,name])=>name ? [name==='Private lead' ? name : kind+' · '+name] : []).join(', ')} action={back}/>
     <div className={directoryStyles.record} id={'task-'+task.id}>
       <div className={directoryStyles.recordMain}>
         <section className="panel" aria-labelledby="task-description">
@@ -361,6 +400,7 @@ async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
             {task.reviewed_at && <small className="text-muted-foreground"><time dateTime={task.reviewed_at}>{formatPortalTime(task.reviewed_at)}</time></small>}</header>
           <p className={styles.recordText} dir="auto">{task.review_note}</p>
         </section>}
+        <Suspense fallback={<TaskThreadLoading/>}><TaskThread ctx={ctx} task={task.id} aboutLead={privateLead || !!lead}/></Suspense>
         {ctx.features.includes('time') && <Suspense fallback={<section className="panel"><p className={styles.recordText} role="status">Loading time entries…</p></section>}>
           <TaskTime work={work} ctx={ctx} task={task.id}/>
         </Suspense>}
@@ -368,15 +408,19 @@ async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
       <aside className={'panel '+directoryStyles.recordInfo+' '+styles.taskFacts} aria-label="Task details">
         <div className={styles.recordStatus}><TaskStatus status={task.status}/>
           {!!task.review_rating && !task.review && <StarRating rating={task.review_rating}/>}</div>
-        {(task.moves.length>0 || task.review) && <div className={styles.recordStatus}>
+        {(task.moves.length>0 || task.review || task.edit) && <div className={styles.recordStatus}>
           <TaskStatusControl task={task.id} title={task.title} status={task.status} moves={task.moves} action={moveWorkspaceTask.bind(null,wid)}/>
           {task.review}
+          {task.edit && <DetailSheet title="Edit task" description={task.title} triggerSize="default" label={<><Pencil aria-hidden="true"/>Edit task</>}>
+            <TaskEditForm action={changeTask.bind(null,wid,task.id)} task={{title:task.title,description:task.description,priority:task.priority,due_on:task.due_on,due_time:task.due_time?.slice(0,5)}}><TaskFields task={task}/></TaskEditForm>
+          </DetailSheet>}
         </div>}
         <dl className={directoryStyles.facts}>
           <div><dt>Assignee</dt><dd>{task.assignee}</dd></div>
           <div><dt>Due</dt><dd>{task.due}</dd></div>
+          {task.risk && <div><dt>Risk</dt><dd>{task.risk}</dd></div>}
           <div><dt>Priority</dt><dd><Priority value={task.priority}/></dd></div>
-          <div><dt>Linked to</dt><dd>{linked ? <Link className="quiet-link" href={linked}><bdi>{task.destination}</bdi></Link> : <bdi>{task.destination}</bdi>}</dd></div>
+          {facts.map(([kind,name,href])=>name && <div key={kind}><dt>{kind}</dt><dd>{href ? <Link className="quiet-link" href={href}><bdi>{name}</bdi></Link> : <bdi>{name}</bdi>}</dd></div>)}
           {task.loggedTime && <div><dt>Logged time</dt><dd>{task.loggedTime}</dd></div>}
           {task.signal_id && (task.source || inSignals) && <div><dt>Created from</dt><dd>{task.source}
             {inSignals && <Link className="quiet-link" href={work.signalPath+'?id='+task.signal_id}>Open in Signals</Link>}</dd></div>}
@@ -410,26 +454,17 @@ async function TaskTime({work,ctx,task}:{work:TaskWorkspace;ctx:Context;task:str
   </section>
 }
 
-function canManageTask({canCreate,membersById,canAssign}:TaskWorkspace, task:Task) {
-  if (!canCreate) return false
-  if (!task.assignee) return true
-  const assignee = membersById.get(task.assignee)
-  return Boolean(assignee && canAssign(assignee))
+function renderTaskReview(wid:string,{id,assignee,title,status,review_rating,review_note,reviewed_at}:ReviewedTask & Pick<Task,'id'|'assignee'>,
+  {review,sendBack}:{review:boolean;sendBack:boolean},icon:boolean) {
+  if (!review_note && !review && (icon || !review_rating)) return null
+  return <TaskReview task={{title,status,review_rating,review_note,reviewed_at}} icon={icon}
+    rate={review && assignee ? reviewTask.bind(null,wid,id,assignee,false) : undefined}
+    returnTask={sendBack && assignee ? reviewTask.bind(null,wid,id,assignee,true) : undefined}/>
 }
 
-function renderTaskReview({membersById,wid}:TaskWorkspace,ctx:Context,task:Task,icon:boolean) {
-  const member = task.assignee && membersById.get(task.assignee)
-  const allowed = ctx.sectionLevels.tasks!=='view' && member && task.assignee!==ctx.user && ['review','approved','done'].includes(task.status)
-    && canReviewTaskAssignee(ctx.role,ctx.department,member.member_role as Role,member.department_code)
-  if (!task.review_note && !allowed && (icon || !task.review_rating)) return null
-  return <TaskReview task={task} icon={icon}
-    rate={allowed && task.assignee ? reviewTask.bind(null,wid,task.id,task.assignee,false) : undefined}
-    returnTask={allowed && task.assignee && task.status!=='done' ? reviewTask.bind(null,wid,task.id,task.assignee,true) : undefined}/>
-}
-
-function renderAssignment(work:TaskWorkspace,task:Task,canManage:boolean) {
-  if (!canManage) return displayPerson(work,task.assignee)
+function renderAssignment(work:TaskWorkspace,task:Pick<Task,'id'|'title'|'assignee'>,give:boolean) {
+  if (!give) return displayPerson(work,task.assignee)
   return <TaskAssignee title={task.title} assignee={task.assignee} label={work.memberLabel(task.assignee)}
-    photoUrl={task.assignee ? work.photos.get(task.assignee) : undefined}
+    photoUrl={task.assignee ? work.photos.get(task.assignee) : undefined} required={!work.operator}
     options={work.assignmentOptions} action={assignTask.bind(null,work.wid,task.id)}/>
 }

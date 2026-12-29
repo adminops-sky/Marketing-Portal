@@ -18,7 +18,7 @@ import s from './data-table.module.css'
 export type Column<Row>={
   label:string
   cell:(row:Row)=>ReactNode
-  /** What the server sorts by. Without it the heading is plain text. */
+  /** What the server sorts by, with "-" when the first choice shows the highest first. Without it the heading is plain text. */
   sort?:string
   /** Takes a full line, without its label, when rows turn into cards. */
   wide?:boolean
@@ -46,10 +46,11 @@ export function TableSearch({label,placeholder,value}:{label:string;placeholder:
     <Input key={value} type="search" name="q" defaultValue={value} maxLength={100} aria-label={label} placeholder={placeholder}/></label>
 }
 
+const sortedBy=({sort}:TableState,column?:string)=>column && sort.replace(/^-/,'')===column.replace(/^-/,'') ? sort.startsWith('-') ? 'descending' : 'ascending' : undefined
+
 function Heading({label,sort,table,linkComponent:PageLink=PendingLink}:{label:string;sort?:string;table:TableState;linkComponent?:PageLink}) {
   if (!sort) return label
-  const active=table.sort.replace(/^-/,'')===sort
-  const Icon=!active ? ArrowUpDown : table.sort===sort ? ArrowUp : ArrowDown
+  const order=sortedBy(table,sort), Icon=!order ? ArrowUpDown : order==='ascending' ? ArrowUp : ArrowDown
   return <PageLink prefetch={false} className={s.sort} data-keep={'sort-'+sort} href={table.href({sort:nextSort(table,sort)})}>
     {label}<Icon size={13} aria-hidden="true"/></PageLink>
 }
@@ -91,7 +92,7 @@ export function DataTable<Row extends {id:string}>({label,columns,rows,total,tab
       container={{className:'portal-scroll '+s.scroll,role:'region','aria-label':label+' table',tabIndex:0,'aria-busy':!rows}}>
       <TableHeader role="rowgroup"><TableRow role="row">{pickable && <TableHead role="columnheader" data-pick><BulkPickAll/></TableHead>}{columns.map(({label,sort,corner,className})=>
         <TableHead key={label} role="columnheader" scope="col" data-corner={corner} className={className}
-          aria-sort={!sort || table.sort.replace(/^-/,'')!==sort ? undefined : table.sort===sort ? 'ascending' : 'descending'}>
+          aria-sort={sortedBy(table,sort)}>
           <Heading label={label} sort={sort} table={table} linkComponent={linkComponent}/></TableHead>)}</TableRow></TableHeader>
       <TableBody role="rowgroup">{rows ? rows.map(row=>
         <TableRow key={row.id} role="row" id={anchor && anchor+'-'+row.id}>{pickable && <TableCell role="cell" data-pick><BulkPick id={row.id}/></TableCell>}{columns.map(({label,cell,wide,corner,className},index)=>index

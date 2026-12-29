@@ -14,8 +14,13 @@ export function formatPortalTime(value: string | Date) {
   // Use Cairo wall-clock parts and the same punctuation during SSR and hydration.
   const { day, time } = portalWallTime(value)
   const [year, month, date] = day.split('-')
+  return `${months[Number(month) - 1]} ${Number(date)}, ${year}, ${clockText(time)}`
+}
+
+/** "2:30 PM", from "14:30" or "14:30:00". */
+export function clockText(time: string) {
   const hour = Number(time.slice(0, 2))
-  return `${months[Number(month) - 1]} ${Number(date)}, ${year}, ${hour % 12 || 12}:${time.slice(3)} ${hour < 12 ? 'AM' : 'PM'}`
+  return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}`
 }
 
 export function formatPortalDate(value: string, short = false) {

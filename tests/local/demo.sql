@@ -156,6 +156,31 @@ do $$ declare w uuid:=demo.ident('ws',1); begin
     where p.client_id=demo.ident('client',1,4) and t.status not in ('approved','done','cancelled') order by t.id limit 1);
 end $$;
 
+-- Tasks: about a lead, for someone who cannot open that lead, somebody's own, of a campaign, and a full day of one person. None has a client, so the numbers of the clients stay.
+do $$ declare w uuid:=demo.ident('ws',1); today date:=(now() at time zone 'Africa/Cairo')::date; deal private.crm_deals; place public.campaigns; item record; begin
+  select d.* into strict deal from private.crm_deals d join public.crm_lead_records l on l.workspace_id=w and l.id=d.lead_id
+    where d.workspace_id=w and d.stage not in ('won','lost') and l.closed is null and l.owner_id=demo.ident('person',1,8) order by l.number,d.created_at limit 1;
+  select * into strict place from public.campaigns where project_id=demo.ident('project',1,12) and status='active' order by name limit 1;
+  for item in select * from (values (1,7,8,'Send the price list before the visit','With and without a parking space.','todo','high',0,'16:00'::time),
+      (2,7,9,'Draw the floor plan for a new offer','The customer wants a bigger kitchen.','doing','normal',2,null),
+      (3,12,12,'Order new business cards','','todo','normal',1,'14:30'),(4,12,12,'Sort the photos of the last event','','doing','low',null,null),
+      (5,2,12,'Choose the photos for the campaign','Three for the page and one for the poster.','todo','normal',5,null),
+      (6,7,10,'Check the numbers of the month','','doing','normal',6,'10:00'),(7,7,10,'Prepare the sales meeting','','todo','high',6,'12:00'),(8,7,10,'Update the price list','','todo','normal',6,null),
+      (9,7,10,'Write answers to common questions','','todo','low',6,null),(10,10,10,'Plan the visits of next week','','doing','normal',6,null)) x(n,maker,person,title,body,status,priority,days,at) loop
+    -- The notice goes to the person of the task, but not for their own.
+    perform set_config('request.jwt.claim.sub',demo.ident('person',1,item.maker)::text,true);
+    insert into public.tasks(id,workspace_id,created_by,assignee,title,description,status,priority,due_on,due_time,lead_id,deal_id,project_id,campaign_id,created_at)
+      values(demo.ident('work',1,item.n),w,auth.uid(),demo.ident('person',1,item.person),item.title,item.body,item.status,item.priority,today+item.days,item.at,
+        case when item.n<3 then deal.lead_id end,case when item.n=1 then deal.id end,case when item.n=5 then place.project_id end,case when item.n=5 then place.id end,now()-interval '2 days');
+  end loop;
+  perform set_config('request.jwt.claim.sub',demo.ident('person',1,2)::text,true);
+  insert into private.task_comments(workspace_id,task_id,author_id,body,created_at)
+    select w,demo.ident('work',1,1),demo.ident('person',1,person),body,now()-ago from (values (7,'The customer asked for the price of the parking space too.',interval '5 hours'),
+      (8,'The list is ready. I send it after lunch.',interval '3 hours'),(6,'Please add the new payment plan.',interval '40 minutes')) x(person,body,ago);
+  insert into public.workspace_assets(workspace_id,task_id,created_by,object_name,file_format,byte_size,state,created_at)
+    values(w,demo.ident('work',1,1),demo.ident('person',1,7),'Price list.pdf','pdf',184320,'ready',now()-interval '4 hours');
+end $$;
+
 -- Market intelligence: what AI knows of two clients, a page of a second client, a search word, and complaints that nobody reviewed yet.
 do $$ declare w uuid:=demo.ident('ws',1); begin
   update public.time_accounts set market='Homes and offices on the North Coast for families and investors in Greater Cairo.' where id=demo.ident('client',1,1);

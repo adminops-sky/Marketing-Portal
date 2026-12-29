@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { CalendarDays, GripVertical } from 'lucide-react'
 import { Fragment, useId, useOptimistic, useRef, useState, useTransition, type DragEvent, type ReactNode } from 'react'
 import { FormSelect } from '@/components/ui/filter-select'
@@ -12,12 +13,14 @@ type BoardTask = {
   id: string
   title: string
   status: TaskState
-  destination: string
+  href: string
+  links: ReactNode
   assignee: ReactNode
   review: ReactNode
   removal: ReactNode
   source: ReactNode
   due: ReactNode
+  risk: ReactNode
   loggedTime?:ReactNode
   priority: string
   moves: TaskState[]
@@ -138,18 +141,20 @@ export function TaskBoard({ tasks, moveAction }: {
               draggable={task.moves.length > 0 && !moving} data-dragging={dragged?.id === task.id || undefined}
               onDragStart={event => startDrag(event, task)} onDragEnd={endDrag}>
               <div className={styles.title}>
-                <strong dir="auto">{task.title}</strong>
+                {/* A link would drag its address instead of the card. */}
+                <strong dir="auto"><Link prefetch={false} draggable={false} href={task.href}>{task.title}</Link></strong>
                 {task.moves.length > 0 && <div className={styles.cardActions}>
                   <GripVertical size={16} aria-hidden="true"/>
                   <TaskMoveMenu title={task.title} status={task.status} moves={task.moves} pending={moving}
                     onMove={next=>move(task,next)} iconOnly/>
                 </div>}
               </div>
-              <p dir="auto">{task.destination}</p>
+              {task.links && <div className={styles.cardLinks}><Fragment key={'links-'+task.id}>{task.links}</Fragment></div>}
               <div className={styles.cardMeta}>
                 {task.priority !== 'normal' && <span className={styles.priority} data-priority={task.priority}>{task.priority}</span>}
                 {task.loggedTime && <span>Logged time · <Fragment key={'time-'+task.id}>{task.loggedTime}</Fragment></span>}
                 <span><CalendarDays size={13} aria-hidden="true"/><Fragment key={'due-'+task.id}>{task.due}</Fragment></span>
+                <Fragment key={'risk-'+task.id}>{task.risk}</Fragment>
                 <Fragment key={'source-'+task.id}>{task.source}</Fragment>
               </div>
               <div className={styles.cardFooter}>{task.assignee}</div>

@@ -70,8 +70,8 @@ export const savedAnswers=({name,group,status,manager,contractStart,contractEnd,
   fee:fee ? {amount:String(fee.amount),currency:fee.currency} : null,
 })
 /** Only what differs, so a newer answer that someone else saved is never sent back. */
-export const onlyChanged=(answers:ClientChange,saved:ClientChange):ClientChange=>
-  Object.fromEntries(Object.entries(answers).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(saved[key as keyof ClientChange])))
+export const onlyChanged=<T extends object>(answers:Partial<T>,saved:Partial<T>)=>
+  Object.fromEntries(Object.entries(answers).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(saved[key as keyof T]))) as Partial<T>
 
 /** The lowest and highest number `save_client_limits` takes. */
 export const limitRange:Record<keyof ClientLimits,readonly [number,number]> = {

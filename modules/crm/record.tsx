@@ -5,7 +5,10 @@ import { ArrowRight, CalendarPlus, Phone, Plus, Tag } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { daysLate, dayText, portalWallTime } from '@/lib/portal-time'
+import { closedTasks } from '@/modules/workspace/contracts'
 import { RecordActions, RecordForm, RecordLink, useLeave } from '@/modules/workspace/record-sheet'
+import { TaskStatus } from '@/modules/workspace/task-status'
 import { deadlineLabels, nextAction } from './agenda'
 import { CrmSummary } from './disclosure'
 import { deadlines, displayTime, editable, movable, moveBlock, type Desk, type Lead, type Reminder, type Save } from './journey'
@@ -71,7 +74,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
   const next=nextAction(lead,lead.closed || lead.contact?.optOut ? {attempt:null,contact:null} : deadlines(lead,desk.config),now,stages.find(stage=>stage.id===lead.stage)?.name)
   const late=next.dueAt!=null && next.dueAt<now
   const tasks=lead.tasks ?? []
-  const open=tasks.filter(task=>task.state==='scheduled' || (task.kind==='meeting' && task.state==='held'))
+  const open=[...tasks.filter(task=>task.state==='scheduled' || (task.kind==='meeting' && task.state==='held')),...(lead.linked ?? []).filter(task=>!closedTasks.includes(task.status))]
   const owner=lead.owner_id===user ? 'You' : desk.staff.find(member=>member.id===lead.owner_id)?.name ?? (lead.owner_id ? 'Assigned' : 'Nobody yet')
   const tags=lead.tags ?? []
   const deals=sells(lead,desk.config)
@@ -134,7 +137,7 @@ export function RecordPanel({lead,desk,viewer,user,wid,routing,storage,start='',
         {!waiting && !lead.legacy && <Qualification {...{lead,desk,viewer,user,save,wid}}/>}
       </TabsContent>
       {deals && <TabsContent value="Deals" className={r.panel}><Deals {...{lead,desk,wid,save}} edit={edit} form={deal} setForm={setDeal}/></TabsContent>}
-      <TabsContent value="Tasks" className={r.panel}><Tasks {...{lead,desk,save,edit,now,zone}}/></TabsContent>
+      <TabsContent value="Tasks" className={r.panel}><Tasks {...{lead,desk,save,edit,now,zone}}/>{lead.linked!==undefined && <LinkedTasks {...{lead,desk,wid,now}}/>}</TabsContent>
       {lead.files && <TabsContent value="Files" className={r.panel}><LeadFiles {...{wid,lead,zone,edit,storage}} leads={can('edit_team')}/></TabsContent>}
       <TabsContent value="History" className={r.panel}><LeadHistory {...{lead,desk,wid}}/></TabsContent>
     </Tabs>
@@ -145,13 +148,33 @@ function Tasks({lead,desk,save,edit,now,zone}:{lead:Lead;desk:Desk;save:Save;edi
   const tasks=lead.tasks ?? []
   const over=tasks.filter(task=>task.kind==='followup' && task.state!=='scheduled')
   const current=tasks.filter(task=>task.kind==='meeting' || task.state==='scheduled')
-  return <>
+  return <section className={r.section}>
+    <h3>Follow-ups and meetings</h3>
     {!current.length && <p className={r.quietText}>No open follow-ups or meetings. {edit && !lead.closed ? 'Plan the next one with the form under Activity.' : ''}</p>}
     {current.map(task=>task.kind==='meeting' ? <Meeting key={task.id} task={task} desk={desk} lead={lead} save={save} canEdit={edit && !!lead.contact && !!lead.owner_id}/>
       : <FollowUp key={task.id} {...{task,lead,save,edit,now,zone}}/>)}
     {over.length>0 && <details className={r.section}><CrmSummary>Earlier follow-ups ({over.length})</CrmSummary>
       <ul className={r.rows}>{over.toReversed().map(task=><li key={task.id}><p>{displayTime(task.due,zone)}, {task.state==='done' ? 'completed' : 'cancelled'}</p>{task.note && <small dir="auto">{task.note}</small>}</li>)}</ul></details>}
-  </>
+  </section>
+}
+
+function LinkedTasks({lead,desk,wid,now}:{lead:Lead;desk:Desk;wid:string;now:number}) {
+  // A task is late from the next day in Cairo, whatever the time zone of the CRM.
+  const path='/w/'+wid+'/operations/tasks', today=portalWallTime(now).day
+  return <section className={r.section}>
+    <h3>Tasks</h3>
+    {!lead.linked ? <p role="alert">The tasks could not be loaded. Refresh the page to try again.</p>
+      : !lead.linked.length ? <p className={r.quietText}>There are no tasks here that you can open.</p>
+      : <ul className={r.rows}>{lead.linked.map(({id,title,status,due_on:due,due_time:time,person})=>{
+        const late=due && !closedTasks.includes(status) && daysLate(due,today)
+        return <li key={id} className="relative">
+          <RecordLink prefetch={false} className="name-link after:absolute after:inset-0" href={path+'?task='+id}><bdi>{title}</bdi></RecordLink>
+          <p><TaskStatus status={status} variant="label"/><bdi>{person}</bdi>
+            {due && <time dateTime={due} data-late={!!late || undefined}>Due {dayText(due+(time ? 'T'+time+'Z' : ''),'UTC',{year:false,time:!!time})}{late && ', '+late}</time>}</p>
+        </li>
+      })}</ul>}
+    {desk.addTask && <RecordLink prefetch={false} className={buttonVariants({variant:'outline'})} data-slot="button" href={path+'?create=1&lead='+lead.id}><Plus aria-hidden/>Add task</RecordLink>}
+  </section>
 }
 
 function FollowUp({task,lead,save,edit,now,zone}:{task:Reminder;lead:Lead;save:Save;edit:boolean;now:number;zone:string}) {

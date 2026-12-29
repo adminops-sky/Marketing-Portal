@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ArrowUpRight, type LucideIcon } from 'lucide-react'
 import { Empty } from '@/components/fields'
-import { daysLate, formatPortalDate } from '@/lib/portal-time'
+import { clockText, daysLate, formatPortalDate } from '@/lib/portal-time'
 import type { TaskState } from './contracts'
 import { TaskStatus } from './task-status'
 import styles from './command-center.module.css'
@@ -44,13 +44,14 @@ export async function AttentionLine({counts,period}:{counts:Promise<Attention|nu
 }
 
 type QueueTask = {
-  id:string; title:string; due:string|null; status:string; priority:string; project:string|null
+  id:string; title:string; due:string|null; time?:string|null; status:string; priority:string; project:string|null
 }
 
-export function DueTasks({tasks,today,href,title,overdue}:{
-  tasks:QueueTask[];overdue?:number;today:string;href:string;title:string
+export function DueTasks({tasks,today,href,mine,overdue}:{
+  tasks:QueueTask[];overdue?:number;today:string;href:string;mine?:boolean
 }) {
-  const all=<Link className={styles.textLink} prefetch={false} href={href}>View all tasks <ArrowUpRight size={16} aria-hidden="true"/></Link>
+  const title=mine ? 'My next tasks' : 'Due next'
+  const all=<Link className={styles.textLink} prefetch={false} href={href+(mine ? '?mine=1' : '')}>View all tasks <ArrowUpRight size={16} aria-hidden="true"/></Link>
   const list=!tasks.length ? <Empty title="No open tasks"/> :
       <ol>{tasks.map(task=>{
         const late=task.due && daysLate(task.due,today)
@@ -63,7 +64,7 @@ export function DueTasks({tasks,today,href,title,overdue}:{
               <span data-priority={task.priority}>{['urgent','high'].includes(task.priority) && (task.priority==='urgent' ? 'Urgent' : 'High priority')}</span>
             </span>
             {task.due ? <time dateTime={task.due} data-late={!!late || undefined}>
-              {task.due===today ? 'Today' : formatPortalDate(task.due,true)}
+              {task.due===today ? 'Today' : formatPortalDate(task.due,true)}{task.time && ', '+clockText(task.time).replace(' ','\u00a0')}
               {late && <span>{late}</span>}
             </time> : <small>No due date</small>}
           </Link>

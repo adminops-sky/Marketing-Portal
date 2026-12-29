@@ -1,7 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
+import { after } from 'next/server'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { supabaseConfig } from '@/lib/config'
 import type { ApplicationDatabase } from '@/lib/database'
+import { removeObsoleteObjects } from '@/modules/integrations/asset-files'
+import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import { authChallenge, authIssuer, connectorResource, matchesConnectorAudience } from '@/modules/integrations/urls'
 import { jupiterMcp } from '@/modules/integrations/mcp-tools'
 
@@ -86,6 +89,7 @@ export async function POST(request: Request) {
   },{
     async operate(wid,operation,payload) {
       const {data,error}=await db.rpc('agent_workspace_operation',{resource,wid,operation,payload})
+      if (operation==='delete_task' && !error && cloudinaryConfig()) after(()=>removeObsoleteObjects(wid))
       return {data,code:error?.code}
     },
     async classifications(wid) {

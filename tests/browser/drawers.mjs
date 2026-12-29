@@ -82,7 +82,6 @@ test('a drawer asks before it closes over something typed, and only then',async 
 
   // A task that was not saved keeps its text and still asks. A saved one asks nothing.
   await field.fill(title)
-  await pick(page,'Project')
   await offline(page,true)
   await drawer(page).getByRole('button',{name:'Add task',exact:true}).click()
   await drawer(page).getByText(/^We couldn’t confirm that your change was saved/).waitFor()

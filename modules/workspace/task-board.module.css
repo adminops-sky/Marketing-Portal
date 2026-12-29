@@ -84,9 +84,10 @@
 .card + .card { margin-block-start: .45rem; }
 .card[draggable=true] .title { cursor: grab; }
 .card[data-dragging] { opacity: .48; }
-.card p { margin-block: .25rem .45rem; color: var(--muted-text); font-size: .76rem; }
+.cardLinks { display: flex; flex-wrap: wrap; gap: .125rem .6rem; margin-block: .25rem .45rem; color: var(--muted-text); font-size: .76rem; }
 .title { display: flex; align-items: flex-start; justify-content: space-between; gap: .4rem; font-size: .86rem; }
 .title svg { flex: none; color: var(--muted-text); }
+.title a:hover { text-decoration: underline; text-underline-offset: .2em; }
 .cardActions { display:flex; align-items:center; flex:none; gap:.125rem; }
 .cardMeta { display: flex; flex-wrap: wrap; gap: .25rem .6rem; color: var(--muted-text); font-size: .75rem; }
 .cardMeta span { display: inline-flex; gap: .25rem; align-items: center; }

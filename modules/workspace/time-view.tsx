@@ -21,7 +21,7 @@ import { DatePickerField } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { taskOperators } from "./contracts";
+import { addsTasks } from "./contracts";
 import { clientChoices } from "./client-data";
 import { taskChoicePage, timeTaskChoices } from "./data";
 import { requireWorkspace } from "./session";
@@ -470,7 +470,7 @@ export async function TimeTracker({
         : !eligible ? <p className="text-sm text-muted-foreground">{!ctx.membershipRole ? 'Personal logging requires a workspace membership.' : 'Your access allows viewing time, without personal logging.'}</p>
         : !access.start ? <p role="status">Creating entries is restricted for your account.</p>
         : !parsedAccounts ? <p role="status" className="notice warning">Time destinations could not load. Refresh to try again.</p>
-        : !canStart ? <p role="status">Ask a manager to assign you a client or a task before logging time.</p> : null}
+        : !canStart ? <p role="status">{addsTasks(ctx) ? 'Ask a manager to assign you a client, or add a task, before logging time.' : 'Ask a manager to assign you a client or a task before logging time.'}</p> : null}
       {message && (
         <div
           className={
@@ -498,7 +498,7 @@ export async function TimeTracker({
       ) : canLog && access?.start ? (
         <section className="panel">
           <Empty title="A task is required to start the timer">
-            {taskOperators.includes(ctx.role) && ctx.features.includes("tasks") && (ctx.features.includes("projects") || ctx.features.includes("accounts"))
+            {addsTasks(ctx)
               ? <Link href={workspaceViewPath(wid,"tasks")+"?create=1#new-task"} className="quiet-link">Add a task</Link>
               : "Choose a task once it is available to you."}
           </Empty>

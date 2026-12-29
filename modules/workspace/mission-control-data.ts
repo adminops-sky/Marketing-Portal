@@ -8,7 +8,8 @@ import type { requireWorkspace } from './session'
 
 const count = z.number().int().nonnegative()
 const schema = z.object({
-  queue:z.array(z.object({id:z.uuid(),title:z.string(),project_id:z.uuid().nullable(),due_on:z.iso.date().nullable(),
+  queue:z.array(z.object({id:z.uuid(),title:z.string(),project_id:z.uuid().nullable(),client_account_id:z.uuid().nullable(),
+    due_on:z.iso.date().nullable(),due_time:z.string().nullable(),
     priority:z.string(),status:taskStatusInput})).max(5),
   review:z.object({active:count,in_review:count,finished:count,
     // Every open task, whatever the dates. The other counts are the tasks created in them.
@@ -20,8 +21,7 @@ const schema = z.object({
 })
 export type MissionControlData = z.infer<typeof schema>
 
-export async function loadMissionControl(ctx:Awaited<ReturnType<typeof requireWorkspace>>,showTasks:boolean,showTime:boolean,period:ReturnType<typeof chartPeriod>) {
-  const mine = isPersonalTaskRole(ctx.role)
+export async function loadMissionControl(ctx:Awaited<ReturnType<typeof requireWorkspace>>,showTasks:boolean,showTime:boolean,period:ReturnType<typeof chartPeriod>,mine=isPersonalTaskRole(ctx.role)) {
   const {data,error} = await ctx.db.rpc('mission_control_period',{
     ...reportingDays(period),
     wid:ctx.workspace.id,only_mine:mine,show_tasks:showTasks,show_time:showTime,

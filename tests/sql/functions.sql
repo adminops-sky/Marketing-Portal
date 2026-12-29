@@ -15,6 +15,7 @@ AS $function$
     or exists (select 1 from public.sources s where s.scheduled_by=member and s.workspace_id<>wid)
     or exists (select 1 from public.reports r where r.created_by=member and r.workspace_id<>wid)
     or exists (select 1 from public.workspace_assets a where a.created_by=member and a.workspace_id<>wid)
+    or exists (select 1 from private.task_comments c where c.author_id=member and c.workspace_id<>wid)
     or exists (
       select 1 from public.report_drafts d join public.reports r on r.id=d.report_id
       where (d.requested_by=member or d.reviewed_by=member) and r.workspace_id<>wid
@@ -328,8 +329,8 @@ begin
     assignee_id:=case when payload ? 'assignee_id' then (payload->>'assignee_id')::uuid else item.assignee end;
     update public.tasks t set title=coalesce(btrim(payload->>'title'),t.title),
       description=coalesce(btrim(payload->>'description'),t.description),priority=coalesce(payload->>'priority',t.priority),
-      due_on=case when payload ? 'due_on' then (payload->>'due_on')::date else t.due_on end,
-      assignee=assignee_id,review_rating=case when t.assignee is not distinct from assignee_id then t.review_rating end,
+      due_on=case when payload ? 'due_on' then (payload->>'due_on')::date else t.due_on end,due_time=case when payload->'due_on'='null' then null else t.due_time end,
+      assignee=assignee_id,status=case when t.status='approved' and assignee_id=actor and t.assignee is distinct from actor then 'review' else t.status end,review_rating=case when t.assignee is not distinct from assignee_id then t.review_rating end,
       review_note=case when t.assignee is not distinct from assignee_id then t.review_note end,
       reviewed_at=case when t.assignee is not distinct from assignee_id then t.reviewed_at end
     where t.workspace_id=wid and t.id=rid;
@@ -748,7 +749,7 @@ AS $function$
         (private.lower_task_role(actor.role,candidate.role) and
           (actor.role='md' or (actor.department_code is not null and actor.department_code=candidate.department_code)))
       )))
-  ))
+  ) or exists(select from private.crm_team_people(wid) c where c.user_id=assignee_id))
 $function$
 ;
 
@@ -1167,6 +1168,10 @@ begin
       select new.id,p from private.complaint_people(new.workspace_id,new.resource_id) p on conflict do nothing;
     return null;
   end if;
+  if new.area='task' and new.detail_code='late' then
+    insert into private.portal_notification_recipients(event_id,user_id) select new.id,p from private.late_task_people(new.workspace_id,new.subject_id) p on conflict do nothing;
+    return null;
+  end if;
   if new.area='crm' or new.detail_code='summary' then
     if new.subject_id is not null and new.subject_id is distinct from new.actor_id then
       insert into private.portal_notification_recipients values(new.id,new.subject_id);
@@ -1189,6 +1194,8 @@ begin
     select t.created_by from public.tasks t
     where new.area='task' and new.action not in ('assigned','created','removed')
       and t.workspace_id=new.workspace_id and t.id=new.resource_id
+    union
+    select c.author_id from private.task_comments c where new.area='task' and new.detail_code='comment' and c.workspace_id=new.workspace_id and c.task_id=new.resource_id
     union
     select m.user_id from public.workspace_members m
     where m.workspace_id=new.workspace_id and m.joined_at<=new.happened_at
@@ -1219,7 +1226,7 @@ begin
         when new.area='time' then new.action='submitted' and coalesce(new.detail_code,'') not in ('target','shortfall')
         when new.area='task' or (new.area='report' and new.action='assigned') then false
         else new.workspace_id is not null end
-  ) eligible where eligible.id is distinct from new.actor_id
+  ) eligible where eligible.id is not null and eligible.id is distinct from new.actor_id
   on conflict do nothing;
   return null;
 end $function$
@@ -1491,7 +1498,7 @@ begin
     if not private.can_use_workspace_feature(wid,'tasks') then raise insufficient_privilege; end if;
     if tid is null then raise sqlstate 'PT422' using message='Select a task before starting the timer'; end if;
     if kind is null or kind not in ('task','meeting') then raise check_violation; end if;
-    select t.title,t.client_account_id into task_title,task_account
+    select t.title,coalesce(t.client_account_id,private.project_client(wid,t.project_id)) into task_title,task_account
     from public.tasks t where t.workspace_id=wid and t.id=tid and t.status<>'cancelled'
       and (private.is_platform_admin() or private.can_see_task(wid,t.assignee,t.created_by)
         or private.can_read_report_assignment(wid,t.assignee)) for share;
@@ -1640,6 +1647,25 @@ begin
       where s.workspace_id=wid and s.code=sentiment_code and s.name=expected_name and s.archived_at is null;
     if not found then raise sqlstate 'PT409'; end if;
   end if;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.change_task(wid uuid, task uuid, change jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare item public.tasks; actor uuid:=auth.uid();
+begin
+  select * into item from private.open_tasks(wid,array[task]);
+  if not found or not (private.leads_person(wid,item.assignee) or coalesce(item.assignee=actor and item.created_by=actor and private.can_receive_task(wid,actor),false)) then raise insufficient_privilege; end if;
+  if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
+  -- Asked again here: somebody can approve the task or give it away in the same moment.
+  update public.tasks t set (title,description,priority,due_on,due_time)=(select btrim(n.title),btrim(n.description),n.priority,n.due_on,n.due_time
+      from jsonb_to_record(to_jsonb(t)||change) n(title text,description text,priority text,due_on date,due_time time))
+    where t.workspace_id=wid and t.id=task and t.status not in ('approved','done','cancelled') and t.assignee is not distinct from item.assignee;
+  if not found then raise sqlstate 'PT409'; end if;
 end $function$
 ;
 
@@ -2191,8 +2217,8 @@ begin
       where a.workspace_id=wid and a.archived_at is null and a.account_group<>'int'
         and (actor_role in ('owner','admin','md') or s.account_id is not null) group by a.id,a.name
     ), client_tasks as (
-      select client_account_id,count(*) as assigned,count(*) filter(where status in ('approved','done')) as finished
-      from assigned where has_tasks and has_accounts and client_account_id is not null group by client_account_id
+      select coalesce(t.client_account_id,p.client_id) client_account_id,count(*) as assigned,count(*) filter(where t.status in ('approved','done')) as finished
+      from assigned t left join public.projects p on p.workspace_id=wid and p.id=t.project_id where has_tasks and has_accounts group by 1
     ), project_scope as (
       select distinct t.project_id from visible t
     ), tracked as materialized (
@@ -7289,6 +7315,27 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.crm_team_people(only_workspace uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(workspace_id uuid, user_id uuid)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select distinct g.workspace_id,p.user_id from public.crm_workspace_access g
+  join public.workspace_members a on a.workspace_id=g.workspace_id and a.user_id=g.user_id and a.role<>'viewer'
+  cross join lateral (select private.crm_context(g.workspace_id) v offset 0) c
+  join private.team_members x on x.workspace_id=g.workspace_id
+  join private.teams t on t.workspace_id=x.workspace_id and t.id=x.team_id and v->'teams' ? t.name
+  join public.workspace_members p on p.workspace_id=x.workspace_id and p.user_id=x.user_id
+  left join public.crm_workspace_access h on h.workspace_id=p.workspace_id and h.user_id=p.user_id
+  left join lateral private.crm_catalog(g.workspace_id) r on r.code=coalesce(h.custom_role_id::text,h.role_code)
+  where g.user_id=(select auth.uid()) and (only_workspace is null or g.workspace_id=only_workspace)
+    and g.role_code in ('sales_manager','team_leader','custom') and v->>'scope'='team' and v->'permissions' ? 'assign'
+    and (p.user_id=g.user_id or ((p.role in ('member','analyst','viewer') or private.lower_task_role(a.role,p.role))
+      and ((r.scope in ('team','workspace') and 'assign'=any(r.permissions)) is not true or (g.role_code='sales_manager' and h.role_code='team_leader'))))
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.crm_update(wid uuid, expected uuid, change jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -9030,8 +9077,8 @@ declare today date:=(statement_timestamp() at time zone 'Africa/Cairo')::date;
   last_week date:=today-extract(dow from today)::int-7;
 begin
   insert into private.portal_notification_events(workspace_id,area,action,subject_id,resource_id,detail_code,event_day)
-    select t.workspace_id,'task','status',t.assignee,t.id,case when t.due_on=today then 'due' else 'overdue' end,t.due_on
-    from public.tasks t where t.assignee is not null and t.due_on between today-1 and today
+    select t.workspace_id,'task','status',t.assignee,t.id,case when t.due_on=today then 'due' when t.due_on=today-1 then 'overdue' else 'late' end,t.due_on
+    from public.tasks t where t.assignee is not null and t.due_on between today-3 and today
       and t.status not in ('cancelled','approved','done')
     on conflict do nothing;
 
@@ -9242,6 +9289,32 @@ begin
   return (select coalesce(jsonb_object_agg(r.ref,private.found_lead(wid,r.lead_id)),'{}') from private.crm_receipts r
     where r.workspace_id=wid and r.source='ad library' and r.account='facebook' and r.record_type='lead' and r.ref=any(pages[1:200]));
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.late_task_people(wid uuid, person uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with late as (select a.role,a.department_code,s.reports_to from public.workspace_members a left join private.workspace_staff_settings s on s.workspace_id=wid and s.user_id=person where a.workspace_id=wid and a.user_id=person),
+  boss as materialized (
+    select m.user_id from late a join public.workspace_members m on m.workspace_id=wid and m.user_id=a.reports_to
+    where private.account_is_approved(m.user_id) and private.workspace_feature_for(wid,m.user_id,'tasks') and (m.role in ('owner','admin','md') or private.is_platform_admin_actor(m.user_id)
+      or (m.role in ('head','manager','lead') and private.lower_task_role(m.role,a.role) and m.department_code is not distinct from a.department_code)))
+  select user_id from boss union select m.user_id from late a join public.workspace_members m on m.workspace_id=wid and m.role in ('owner','admin') and m.user_id<>person
+    where a.role<>'owner' and private.account_is_approved(m.user_id) and not exists(select from boss)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.leads_person(wid uuid, person uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select private.can_assign_team_member(wid,person) and (person is distinct from auth.uid() or coalesce(private.workspace_role(wid) in ('owner','admin'),false))
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.limit_enqueue()
@@ -10009,7 +10082,9 @@ begin
   if event.area='task' then
     return (event.action='removed' and event.subject_id=actor) is true or exists(
       select from public.tasks t where t.workspace_id=event.workspace_id and t.id=event.resource_id
-        and (actor in (t.assignee,t.created_by) or platform or (role_name in ('owner','admin','md') and exists(
+        and (actor in (t.assignee,t.created_by) or platform
+          or (event.detail_code in ('review','late') and exists(select from private.workspace_staff_settings s where s.workspace_id=t.workspace_id and s.user_id=t.assignee and s.reports_to=actor))
+          or (event.detail_code='comment' and exists(select from private.task_comments c where c.workspace_id=t.workspace_id and c.task_id=t.id and c.author_id=actor)) or (role_name in ('owner','admin','md') and exists(
           select from public.workspace_members m where m.workspace_id=t.workspace_id and m.user_id=t.assignee
             and private.account_is_approved(m.user_id)))));
   end if;
@@ -10122,6 +10197,17 @@ CREATE OR REPLACE FUNCTION private.oauth_client()
  SET search_path TO ''
 AS $function$
   select nullif((select auth.jwt())->>'client_id','')
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.open_tasks(wid uuid, ids uuid[])
+ RETURNS SETOF tasks
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select t.* from public.tasks t where t.workspace_id=wid and t.id=any(ids[1:200]) and private.can_use_workspace_feature(wid,'tasks')
+    and (private.can_see_task(wid,t.assignee,t.created_by) or t.assignee in (select r.user_id from private.report_assignees(wid) r))
 $function$
 ;
 
@@ -10950,7 +11036,7 @@ begin
   if event.area='task' then
     return exists(
       select 1 from public.tasks t where t.workspace_id=event.workspace_id and t.id=event.resource_id
-        and (t.assignee=viewer or t.created_by=viewer
+        and (t.assignee=viewer or t.created_by=viewer or event.detail_code='comment'
           or platform or (role_name in ('owner','admin','md','head','manager','lead')
             and t.assignee in (select private.workspace_reporting_members(event.workspace_id))))
         and (private.can_see_task(event.workspace_id,t.assignee,t.created_by)
@@ -11052,6 +11138,17 @@ begin
       order by candidate.id desc limit 8
     ) e);
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.project_client(wid uuid, project uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select a.id from public.projects p join public.time_accounts a on a.workspace_id=wid and a.id=p.client_id and a.archived_at is null
+  where p.workspace_id=wid and p.id=project and a.id in (select c.client_id from private.client_people(wid,auth.uid()) c)
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.prune_portal_notifications()
@@ -11541,7 +11638,7 @@ begin
     or coalesce(private.workspace_role(wid),'viewer') not in ('owner','admin','manager','lead')
     then raise insufficient_privilege; end if;
   select coalesce(a.object_revision,a.id) into current_revision
-    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and (a.client_id is null or private.opens_client(wid,a.client_id)) and a.lead_id is null for update;
+    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and (a.client_id is null or private.opens_client(wid,a.client_id)) and a.lead_id is null and a.task_id is null for update;
   if not found then raise no_data_found; end if;
   if current_revision is distinct from expected_revision then raise serialization_failure; end if;
   if not private.consume_budget((select auth.uid()),wid,'mutation') then raise sqlstate 'PT429'; end if;
@@ -11656,6 +11753,7 @@ AS $function$
   cross join lateral private.workspace_profile_members(m.workspace_id,null) a
   where m.user_id=(select auth.uid()) and m.role in ('head','manager','lead')
     and (only_workspace is null or m.workspace_id=only_workspace) and private.can_use_workspace_feature(m.workspace_id,'tasks')
+  union select c.workspace_id,c.user_id from private.crm_team_people(only_workspace) c
 $function$
 ;
 
@@ -11882,7 +11980,7 @@ begin
     or coalesce(private.workspace_role(wid),'viewer') not in ('owner','admin','manager','lead')
     then raise insufficient_privilege; end if;
   select coalesce(a.object_revision,a.id) into current_revision
-    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and (a.client_id is null or private.opens_client(wid,a.client_id)) and a.lead_id is null;
+    from public.workspace_assets a where a.workspace_id=wid and a.id=asset and a.state='ready' and (a.client_id is null or private.opens_client(wid,a.client_id)) and a.lead_id is null and a.task_id is null;
   if not found then raise no_data_found; end if;
   if current_revision is distinct from expected_revision then raise serialization_failure; end if;
   if not private.consume_budget((select auth.uid()),wid,'upload') then raise sqlstate 'PT429'; end if;
@@ -13441,7 +13539,69 @@ CREATE OR REPLACE FUNCTION private.task_assignees(wid uuid)
  SET search_path TO ''
 AS $function$
   select m.user_id from public.workspace_members m where m.workspace_id=wid
-    and private.can_assign_team_member(wid,m.user_id) and private.can_receive_task(wid,m.user_id)
+    and (m.user_id=(select auth.uid()) or private.can_assign_team_member(wid,m.user_id)) and private.can_receive_task(wid,m.user_id)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.task_comment(wid uuid, task uuid, cmd jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare item public.tasks; actor uuid:=auth.uid();
+begin
+  select * into item from private.open_tasks(wid,array[task]);
+  if not found or not private.writes_on_tasks(wid) then raise insufficient_privilege; end if;
+  if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
+  if cmd ? 'remove' then
+    delete from private.task_comments c where c.workspace_id=wid and c.task_id=task and c.id=(cmd->>'remove')::uuid and (c.author_id=actor or private.leads_person(wid,item.assignee));
+    if not found then raise insufficient_privilege; end if;
+    return;
+  end if;
+  insert into private.task_comments(workspace_id,task_id,author_id,body) values(wid,task,actor,btrim(cmd->>'text'));
+  insert into private.portal_notification_events(workspace_id,area,action,actor_id,subject_id,resource_id,detail_code) values(wid,'task','updated',actor,item.assignee,task,'comment');
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.task_file(wid uuid, cmd jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare op text:=cmd->>'kind'; actor uuid:=auth.uid(); f public.workspace_assets; item public.tasks;
+begin
+  if op is null or op not in ('add','done','failed','open','remove') then raise check_violation; end if;
+  if op<>'add' then
+    select * into f from public.workspace_assets where workspace_id=wid and id=(cmd->>'file')::uuid and task_id is not null and state=case when op in ('done','failed') then 'pending' else 'ready' end for update;
+    if not found or (op in ('done','failed') and f.created_by is distinct from actor) then raise insufficient_privilege; end if;
+  end if;
+  select * into item from private.open_tasks(wid,array[case when op='add' then (cmd->>'task')::uuid else f.task_id end]);
+  if not found or (op<>'open' and not private.writes_on_tasks(wid)) or (op='remove' and f.created_by is distinct from actor and not private.leads_person(wid,item.assignee))
+    then raise insufficient_privilege; end if;
+  if op in ('add','open','remove') and not private.consume_budget(actor,wid,case op when 'add' then 'upload' when 'open' then 'download' else 'mutation' end) then raise sqlstate 'PT429'; end if;
+  if op='open' then return jsonb_build_object('file',coalesce(f.object_revision,f.id),'format',f.file_format); end if;
+  if op='add' then insert into public.workspace_assets(workspace_id,task_id,created_by,object_name,file_format,byte_size)
+      values(wid,item.id,actor,cmd->>'name',cmd->>'format',(cmd->>'bytes')::int) returning * into f;
+  elsif op='remove' then delete from public.workspace_assets where id=f.id;
+  else update public.workspace_assets set state=case op when 'done' then 'ready' else 'failed' end where id=f.id;
+  end if;
+  return jsonb_build_object('file',f.id);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.task_leads(wid uuid, ids uuid[])
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select coalesce(jsonb_object_agg(t.id,case when l.deleted_at is null and private.crm_visible(v,auth.uid(),l.owner_id,private.team_name(wid,l.team_id)) then
+      jsonb_build_object('lead',l.id,'name',coalesce(case when v->'permissions' ? 'contacts' then p.name end,l.interest),'deal',case when v->'permissions' ? 'revenue' or (v->'permissions' ? 'edit' and (l.owner_id=auth.uid() or v->'permissions' ? 'edit_team')) then d.name end) end),'{}')
+  from private.open_tasks(wid,ids) t join public.crm_lead_records l on l.workspace_id=wid and l.id=t.lead_id
+  left join private.crm_people p on p.workspace_id=wid and p.id=l.person_id left join private.crm_deals d on d.workspace_id=wid and d.id=t.deal_id
+  cross join (select private.crm_context(wid) v offset 0) viewer
 $function$
 ;
 
@@ -13478,7 +13638,7 @@ AS $function$
       and (department is null or t.assignee in (select private.department_task_assignees(wid,department)))
       and (case when c.role in ('owner','admin','md','head','manager','lead') or c.platform
         then t.assignee in (select member from roster)
-        else private.can_see_task(wid,t.assignee,t.created_by) end)
+        else private.can_see_task(wid,t.assignee,t.created_by) end or t.assignee in (select x.user_id from private.crm_team_people(wid) x))
   ), counts as (
     select assignee,status,count(*) as total,count(review_rating) as ratings,coalesce(sum(review_rating),0) as points,
       jsonb_agg(title order by preview_rank) filter(where preview_rank<=4) as previews
@@ -13513,7 +13673,7 @@ AS $function$
       and (department is null or t.assignee in (select private.department_task_assignees(wid,department)))
       and (case when c.role in ('owner','admin','md','head','manager','lead') or c.platform
         then t.assignee in (select member from roster)
-        else private.can_see_task(wid,t.assignee,t.created_by) end)
+        else private.can_see_task(wid,t.assignee,t.created_by) end or t.assignee in (select x.user_id from private.crm_team_people(wid) x))
     group by t.assignee,t.status
   )
   select assignee,coalesce(sum(total) filter(where status in ('backlog','todo','doing','changes')),0)::bigint,
@@ -13522,6 +13682,34 @@ AS $function$
     coalesce(sum(ratings) filter(where status<>'cancelled'),0)::bigint,
     coalesce(sum(points) filter(where status<>'cancelled'),0)::bigint,jsonb_object_agg(status,total)
   from counts group by assignee
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.task_risks(wid uuid)
+ RETURNS TABLE(id uuid, risk integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select t.id,r.risk from (select o.id,o.due_on-(statement_timestamp() at time zone 'Africa/Cairo')::date days,o.status in ('backlog','todo') waits,o.assignee is not null and count(*) over(partition by o.assignee,o.due_on)>=5 busy
+      from public.tasks o where o.workspace_id=wid and o.due_on is not null and o.status not in ('approved','done','cancelled')) t
+    cross join lateral (select case when t.days<0 then 4 when t.waits and t.days<=1 then 3 when t.waits and t.days<=3 then 2 when t.busy then 1 end risk) r
+  where r.risk is not null and private.can_use_workspace_feature(wid,'tasks')
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.task_thread(wid uuid, task uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select jsonb_build_object('writes',private.writes_on_tasks(wid),'manages',private.leads_person(wid,t.assignee),
+    'comments',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'text',c.body,'at',c.created_at,'by',private.writer_name(wid,c.author_id),'mine',c.author_id is not distinct from auth.uid()) order by c.created_at,c.id)
+      from private.task_comments c where c.workspace_id=wid and c.task_id=t.id),'[]'),
+    'files',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'name',f.object_name,'bytes',f.byte_size,'at',f.created_at,'by',private.writer_name(wid,f.created_by),'mine',f.created_by is not distinct from auth.uid()) order by f.created_at desc,f.id)
+      from public.workspace_assets f where f.workspace_id=wid and f.task_id=t.id and f.state='ready'),'[]'))
+  from private.open_tasks(wid,array[task]) t
 $function$
 ;
 
@@ -14461,6 +14649,27 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.writer_name(wid uuid, person uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select coalesce((select coalesce(nullif(m.display_name,''),nullif(left(u.raw_user_meta_data->>'display_name',80),''),'Workspace member') from public.workspace_members m join auth.users u on u.id=m.user_id
+    where m.workspace_id=wid and m.user_id=person),case when private.is_platform_admin_actor(person) then 'Super Admin' else 'Former member' end)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.writes_on_tasks(wid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select private.is_platform_admin() or private.can_receive_task(wid,auth.uid())
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.add_found_business(wid uuid, page text, business text, word text)
  RETURNS jsonb
  LANGUAGE sql
@@ -14600,7 +14809,7 @@ CREATE OR REPLACE FUNCTION public.assign_workspace_task(wid uuid, tid uuid, assi
 AS $function$
 declare item public.tasks;
 begin
-  if not private.can_assign_team_member(wid,null) then raise insufficient_privilege; end if;
+  if not private.can_use_workspace_feature(wid,'tasks') then raise insufficient_privilege; end if;
   if assignee_id is not null and not exists(
     select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=assignee_id
   ) then raise foreign_key_violation; end if;
@@ -14612,7 +14821,7 @@ begin
     then raise insufficient_privilege; end if;
   if item.assignee is not distinct from assignee_id then return; end if;
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
-  update public.tasks set assignee=assignee_id,review_rating=null,review_note=null,reviewed_at=null
+  update public.tasks set assignee=assignee_id,status=case when status='approved' and assignee_id=auth.uid() then 'review' else status end,review_rating=null,review_note=null,reviewed_at=null
     where workspace_id=wid and id=tid;
 end $function$
 ;
@@ -14800,6 +15009,13 @@ CREATE OR REPLACE FUNCTION public.change_signal_sentiment(wid uuid, operation te
 AS $function$
   select private.change_signal_sentiment(wid,operation,sentiment_code,expected_name,sentiment_name)
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.change_task(wid uuid, task uuid, change jsonb)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.change_task(wid,task,change) $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.check_account_approval_request()
@@ -16591,7 +16807,7 @@ begin
   if not (private.can_use_workspace_feature(wid,'assets')) then raise insufficient_privilege; end if;
   if coalesce(private.workspace_role(wid),'viewer') not in ('owner','admin','manager','lead') then raise insufficient_privilege; end if;
   update public.workspace_assets set state=case when uploaded then 'ready' else 'failed' end
-    where workspace_id=wid and id=asset and lead_id is null and state='pending' and created_by=auth.uid();
+    where workspace_id=wid and id=asset and lead_id is null and task_id is null and state='pending' and created_by=auth.uid();
   if not found then raise no_data_found; end if;
 end $function$
 ;
@@ -17347,7 +17563,7 @@ begin
 
   if tid is not null then
     if private.can_use_workspace_feature(wid,'tasks') is not true then raise insufficient_privilege; end if;
-    select t.client_account_id into task_account from public.tasks t
+    select coalesce(t.client_account_id,private.project_client(wid,t.project_id)) into task_account from public.tasks t
     where t.id=tid and t.workspace_id=wid
       and (previous.task_id=t.id or (t.status<>'cancelled' and (
         private.is_platform_admin() or private.can_see_task(wid,t.assignee,t.created_by)
@@ -17476,7 +17692,7 @@ begin
   perform private.check_dashboard_days(from_day,to_day);
   return (
   with open_tasks as materialized (
-    select t.status,t.created_at,t.id,t.title,t.project_id,t.due_on,t.priority
+    select t.status,t.created_at,t.id,t.title,t.project_id,t.client_account_id,t.due_on,t.due_time,t.priority
     from public.tasks t
     where show_tasks and t.workspace_id=wid and t.status not in ('approved','done','cancelled')
       and (not only_mine or t.assignee=(select auth.uid()))
@@ -17518,9 +17734,9 @@ begin
   )
   select jsonb_build_object(
     'review',case when show_tasks then (select to_jsonb(r) from review r) end,
-    'queue',coalesce((select jsonb_agg(to_jsonb(q)-'created_at' order by due_on nulls last,created_at desc,id)
-      from (select id,title,project_id,due_on,priority,status,created_at from open_tasks
-        order by due_on nulls last,created_at desc,id limit 5) q),'[]'),
+    'queue',coalesce((select jsonb_agg(to_jsonb(q)-'created_at' order by due_on nulls last,due_time nulls last,created_at desc,id)
+      from (select id,title,project_id,client_account_id,due_on,due_time,priority,status,created_at from open_tasks
+        order by due_on nulls last,due_time nulls last,created_at desc,id limit 5) q),'[]'),
     'trend',case when show_tasks then (
       select jsonb_agg(jsonb_build_object('day',d.day::date,'active',coalesce(a.active,0),
         'review',coalesce(a.review,0),'finished',coalesce(a.finished,0)) order by d.day)
@@ -17608,7 +17824,7 @@ begin
     order by user_id for share;
   select role into actor_role from public.workspace_members where workspace_id=wid and user_id=actor;
   if not private.can_assign_team_member(wid,item.assignee) and
-    not coalesce(actor_role not in ('viewer','md') and item.assignee=actor and new_status in ('todo','doing','review'),false)
+    not coalesce(actor_role not in ('viewer','md') and item.assignee=actor and (new_status in ('todo','doing','review') or (item.created_by=actor and item.reviewed_at is null and item.status<>'approved' and new_status in ('backlog','changes','done','cancelled'))),false)
     then raise insufficient_privilege; end if;
   if item.assignee=actor and new_status='approved' then raise insufficient_privilege; end if;
   if item.status=new_status then return; end if;
@@ -17623,7 +17839,7 @@ begin
   update public.tasks set status=new_status,
     review_rating=case when new_status='changes' then null else review_rating end,
     review_note=case when new_status='changes' then null else review_note end,
-    reviewed_at=case when new_status='changes' then null else reviewed_at end
+    reviewed_at=case when new_status='changes' then case when item.assignee is distinct from actor then now() end else reviewed_at end
     where id=tid and workspace_id=wid;
 end $function$
 ;
@@ -18088,7 +18304,7 @@ begin
     with matches(kind,id,label) as (
       select 'task'::text,t.id,t.title from public.tasks t
       where search_kind in ('all','task') and t.workspace_id=wid and t.status<>'cancelled'
-        and ((select private.workspace_role(wid)) not in ('member','analyst') or t.assignee=(select auth.uid()))
+        and ((select private.workspace_role(wid)) not in ('member','analyst') or t.assignee=(select auth.uid()) or t.assignee in (select c.user_id from private.report_assignees(wid) c))
         and (t.id=identifier or lower(t.title) like ('%'||literal_pattern||'%'))
       union all
       select 'client',a.id,a.name from public.time_accounts a
@@ -18893,7 +19109,7 @@ begin
       select 1 from public.workspace_members caller join public.workspace_members target on target.workspace_id=caller.workspace_id
       where caller.workspace_id=wid and caller.user_id=actor and target.user_id=item.assignee
         and private.lower_task_role(caller.role,target.role)
-    )) then raise insufficient_privilege; end if;
+    ) and not exists(select from private.crm_team_people(wid) c where c.user_id=item.assignee)) then raise insufficient_privilege; end if;
   if request_changes is null or length(note)>1000
     or (request_changes and note='')
     or (not request_changes and (stars is null or stars not between 1 and 5))
@@ -20140,6 +20356,28 @@ CREATE OR REPLACE FUNCTION public.task_assignees(wid uuid)
 AS $function$ select private.task_assignees(wid) $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.task_comment(wid uuid, task uuid, cmd jsonb)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.task_comment(wid,task,cmd) $function$
+;
+
+CREATE OR REPLACE FUNCTION public.task_file(wid uuid, cmd jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.task_file(wid,cmd) $function$
+;
+
+CREATE OR REPLACE FUNCTION public.task_leads(wid uuid, ids uuid[])
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$ select private.task_leads(wid,ids) $function$
+;
+
 CREATE OR REPLACE FUNCTION public.task_links(wid uuid, ids uuid[])
  RETURNS jsonb
  LANGUAGE sql
@@ -20202,6 +20440,14 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.task_thread(wid uuid, task uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$ select private.task_thread(wid,task) $function$
+;
+
 CREATE OR REPLACE FUNCTION public.task_time_duration(wid uuid, period_code text, scope_code text, status_filter text, page_number integer, min_seconds bigint, max_seconds bigint, exclusive_max boolean, page_size integer DEFAULT 25, sort_by text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE sql
@@ -20244,7 +20490,7 @@ $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.tasks_with_logged_time(wid uuid, department text, person uuid, task uuid, period_code text, status_filter text, min_seconds bigint, max_seconds bigint, exclusive_max boolean)
- RETURNS TABLE(id uuid, project_id uuid, client_account_id uuid, signal_id uuid, title text, description text, status text, priority text, due_on date, assignee uuid, review_rating integer, review_note text, reviewed_at timestamp with time zone, logged_seconds bigint)
+ RETURNS TABLE(id uuid, project_id uuid, client_account_id uuid, signal_id uuid, title text, description text, status text, priority text, due_on date, assignee uuid, review_rating integer, review_note text, reviewed_at timestamp with time zone, logged_seconds bigint, campaign_id uuid, lead_id uuid, created_by uuid, due_time time without time zone, risk integer)
  LANGUAGE sql
  STABLE
  SET search_path TO ''
@@ -20257,7 +20503,7 @@ AS $function$
     select user_id from private.time_report_members(wid,'visible')
   )
   select t.id,t.project_id,t.client_account_id,t.signal_id,t.title,t.description,t.status,t.priority,t.due_on,t.assignee,
-    t.review_rating,t.review_note,t.reviewed_at,duration.seconds
+    t.review_rating,t.review_note,t.reviewed_at,duration.seconds,t.campaign_id,t.lead_id,t.created_by,t.due_time,coalesce(risky.risk,0)
   from public.tasks t cross join bounds b
   left join lateral (
     select coalesce(sum(e.elapsed_seconds),case when exists(select 1 from allowed a where a.user_id=t.assignee) then 0 end) as seconds
@@ -20266,11 +20512,11 @@ AS $function$
       and (b.first_day is null or e.started_at>=b.first_day::timestamp at time zone 'Africa/Cairo')
       and e.started_at<(b.last_day+1)::timestamp at time zone 'Africa/Cairo'
       and (status_filter='all' or e.review_status=status_filter)
-  ) duration on true
+  ) duration on true left join private.task_risks(wid) risky on risky.id=t.id
   where t.workspace_id=wid
     and (department is null or t.assignee in (select private.department_task_assignees(wid,department)))
     and (person is null or t.assignee=person)
-    and (task is null or (t.id=task and t.status<>'cancelled'))
+    and (task is null or t.id=task)
     and (min_seconds is null or duration.seconds>=min_seconds)
     and (max_seconds is null or case when exclusive_max then duration.seconds<max_seconds else duration.seconds<=max_seconds end)
 $function$
@@ -20949,7 +21195,7 @@ AS $function$
       private.can_use_workspace_feature(wid,'tasks') as tasks
   ), scoped(id) as (
     select * from private.team_roster_members(wid)
-    union select (select auth.uid())
+    union select (select auth.uid()) union select c.user_id from private.crm_team_people(wid) c
   )
   select m.user_id,case when f.team or m.user_id=(select auth.uid()) then u.email::text end,m.role,m.department_code,
     coalesce(nullif(m.display_name,''),left(u.raw_user_meta_data->>'display_name',80),''),

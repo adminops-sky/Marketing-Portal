@@ -13,10 +13,12 @@ import { DetailSheet } from './detail-sheet'
 import type { Task } from './data'
 import styles from './task-review.module.css'
 
+/** Only these go to the browser. A whole task would carry the id of a private lead. */
+export type ReviewedTask = Pick<Task,'title'|'status'|'review_rating'|'review_note'|'reviewed_at'>
 
 /** `icon` is for a table row, where the rating has a place of its own. */
 export function TaskReview({ task, rate, returnTask, icon }: {
-  task:Task
+  task:ReviewedTask
   icon?:boolean
   rate?: (form:FormData)=>Promise<string>
   returnTask?: (form:FormData)=>Promise<string>
@@ -43,7 +45,7 @@ export function TaskReview({ task, rate, returnTask, icon }: {
 }
 
 function ReviewDecision({task,rate,returnTask}: {
-  task:Task; rate:(form:FormData)=>Promise<string>; returnTask?: (form:FormData)=>Promise<string>
+  task:ReviewedTask; rate:(form:FormData)=>Promise<string>; returnTask?: (form:FormData)=>Promise<string>
 }) {
   const [requestingChanges,setRequestingChanges] = useState(false)
   const formId = useId()

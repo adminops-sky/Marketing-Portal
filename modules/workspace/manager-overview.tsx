@@ -92,7 +92,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     case 'member-progress':
       return <div className={styles.activity}>
         <MemberProgressChart key={periodParams.toString()} period={period.unit} members={chartMembers}/>
-        {tasks && <DueTasks title="Due next" tasks={tasks.queue} today={period.today} href={workspaceViewPath(wid,'tasks')}/>}
+        {tasks && <DueTasks tasks={tasks.queue} today={period.today} href={workspaceViewPath(wid,'tasks')}/>}
       </div>
     case 'listening-analytics':
       return listening ? <ListeningAnalytics listening={listening} period={period} href={workspaceViewPath(wid,'listening')}

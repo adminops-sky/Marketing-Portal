@@ -89,6 +89,8 @@ export function notificationMessage(event:NotificationEvent) {
     if (event.taskId && href) href += '?task='+event.taskId+'#task-'+event.taskId
     if (action==='due') heading = 'Task due on '+event.eventDay
     else if (action==='overdue') heading = 'Task overdue'
+    else if (action==='late') heading = 'Task still open two days after its due date'
+    else if (action==='comment') heading = 'New comment on a task'
     else if (action==='review') heading = 'Task ready for review'
     else if (action==='changes') heading = 'Task changes requested'
     else if (action==='approved') heading = 'Task approved'

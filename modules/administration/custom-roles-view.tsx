@@ -9,7 +9,7 @@ import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { buttonVariants } from '@/components/ui/button'
 import { FixedTable } from '@/components/data-table'
-import { canAssignTaskTo, canSupervise, roleLabels, taskOperators, workspaceRoles, type BuiltinRoleOption, type Role } from '@/modules/workspace/contracts'
+import { addsTasks, canAssignTaskTo, canSupervise, roleLabels, workspaceRoles, type BuiltinRoleOption, type Role } from '@/modules/workspace/contracts'
 import { workspaceFeatures, isWorkspaceFeature } from '@/modules/workspace/features'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
@@ -43,7 +43,8 @@ function RoleHierarchy({roles}:{roles:BuiltinRoleOption[]}) {
   const list=(codes:Role[])=>codes.length ? codes.map(name).join(', ') : '—'
   return <section className="panel" aria-labelledby="role-hierarchy">
     <header className="panel-header"><div><h2 id="role-hierarchy">Role hierarchy</h2>
-      <p>Highest role first. Heads, managers and leads assign work inside their own department.</p></div></header>
+      <p>Highest role first. Heads, managers and leads assign work inside their own department.
+        CRM Managers, CRM Team Leaders, and your own CRM roles that see only the leads of their teams and may assign leads, also give tasks to the people below them in their CRM teams.</p></div></header>
     <FixedTable label="Role hierarchy">
       <thead><tr><th scope="col">Role</th><th scope="col">Assigns tasks to</th>
         <th scope="col">Manages access for</th><th scope="col">Reports to</th></tr></thead>
@@ -51,7 +52,7 @@ function RoleHierarchy({roles}:{roles:BuiltinRoleOption[]}) {
         const reports=workspaceRoles.filter(target=>target!==role && canAssignTaskTo(role,'x',target,'x',false) && target!=='viewer')
         return <tr key={role}>
           <th scope="row"><bdi>{name(role)}</bdi></th>
-          <td>{reports.length>4 ? 'Themself and everyone below' : taskOperators.includes(role) ? 'Themself, '+list(reports) : '—'}</td>
+          <td>{addsTasks({role,sectionLevels:{tasks:'full'}}) ? 'Themselves'+(reports.length>4 ? ' and everyone below' : reports.map(target=>', '+name(target)).join('')) : '—'}</td>
           <td>{manages[role] ?? '—'}</td>
           <td>{list(workspaceRoles.filter(boss=>boss!==role && canSupervise(boss,role)).slice(-2))}</td>
         </tr>

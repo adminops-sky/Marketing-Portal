@@ -7,8 +7,9 @@ Every workspace page and action verifies the Supabase session and current worksp
 | Home | Create organization + first workspace | Signed-in user. Inserts owning memberships in the same transaction. |
 | Team and join | Issue and redeem one-time codes | Owner/admin can issue codes. Verified matching email, fresh issuer role and current expiration are required on redemption. |
 | Projects | Create project | Owner, admin or manager. |
-| Tasks | Create task, optional signal evidence and assignment | Owner, admin, manager or lead. Same-workspace and same-project relationships enforced in SQL. |
-| Tasks | Move to a permitted status | Managers/leads or assignee members for eligible transitions. Locks the task while checking current state. |
+| Tasks | Create a task, with an optional assignment, client, project, campaign, signal, lead or deal | Everyone except viewers, for themselves. Team leads and above also for people in their scope, and a CRM Manager or Team Leader for people below them in their CRM teams. Same-workspace and same-project relationships enforced in SQL. The creator must be able to open the lead. |
+| Tasks | Move to a permitted status, or change title, text, priority, due date and time | Whoever leads the assignee, or the assignee for eligible transitions. People also change and finish a task they made for themselves. Locks the task while checking current state. |
+| Tasks | Comments and files through `task_thread`, `task_comment` and `task_file` | Whoever can open the task reads them. Everyone who can be given a task writes. People remove their own, and whoever leads the assignee removes any. Closed to MCP clients. |
 | Campaigns | Create, edit, start, or stop a campaign | Owner, admin or manager. Meta campaign imports require an owner or admin and use ad-account read access. |
 | Sources | Register, approve, collect now, or schedule | Analysts, managers and department heads can register, for a project whose client they can open. Owners and admins approve sources and control collection. People see the sources of their clients. Manual collection requires a saved key and available budget, and a client that is not paused or ended. Supabase handles scheduled collection. Continuations use a private cursor. |
 | Find businesses | Search the ad library and add a business as a lead | Needs edit access to Market Intelligence and the right to add leads. Each search counts one credit before the provider is called. Results are not stored. |
@@ -23,6 +24,7 @@ Every workspace page and action verifies the Supabase session and current worksp
 | Time | Start, pause, resume, stop and record a completed window | Own time only. The live timer requires a task. One active entry per user, workspace and task. Timers on different tasks can run concurrently. Manual overlap checks hold the same user lock. |
 | Reports | Generate a fixed snapshot | Analyst or manager. New reports use local calendar days and freeze their exact observation window and source set. |
 | GET `/w/{workspace}/reports/{report}/export` | Download CSV | Owner, Admin, Head, Manager, Analyst or MD with Reports access. Scope checked again at download. |
+| GET `/w/{workspace}/tasks/files/{file}` | Open a file of a task | Whoever can open the task. Scope and the download budget are checked each time, before a signed redirect. |
 | Collector | Claim and finish an operation | Portal server and Supabase Edge Function with service-role access. Validates rights and writes idempotently. |
 
 Current pages use framework Server Actions. The future versioned REST surface in the audit remains a design reference.

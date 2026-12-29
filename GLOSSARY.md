@@ -100,6 +100,22 @@ _Avoid_: Prospect, suggestion
 A piece of internal work for one person, with a status and an optional due date. It can name a client, project, campaign, lead or deal.
 _Avoid_: Follow-up, to-do
 
+**Private lead**:
+The lead of a task, for a reader who may not open that lead. They read these two words and nothing else about it.
+_Avoid_: Hidden lead, unknown lead
+
+**Task comment**:
+A short text that somebody wrote on a task. Everyone who can open the task reads it. It can be removed but not changed.
+_Avoid_: Note, reply, message
+
+**Task file**:
+A photo or PDF kept with one task. Whoever can open the task may open the file. It never appears on the Files page.
+_Avoid_: Attachment, asset
+
+**Task risk**:
+How likely it is that an open task gets late, or that it is late already: High or Medium. Fixed rules decide it, the task shows the reason, and everyone sees the same one.
+_Avoid_: Risk alone (that is about a lead), priority
+
 **Outcome**:
 The recorded result of one call or WhatsApp attempt. An outcome such as "No answer" usually moves the lead to the stage of the same name, but the attempt and the stage are separate facts.
 _Avoid_: Stage, status

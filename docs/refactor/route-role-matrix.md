@@ -23,7 +23,7 @@ The symbols below describe intersections. A visible page never grants a mutation
 | Head | Assigned department and reporting scope. Manager, lead, analyst and member task review subject to relationship. Can request team time review. |
 | Manager | Departmental lead, analyst and member task scope. Team time visibility differs from time review. |
 | Lead | Departmental member or analyst assignment and review. Team time visibility differs from time review. |
-| Analyst, member | Personal task view and own time. Analyst can have additional listening rights. |
+| Analyst, member | Personal task view, tasks for themselves and own time. A CRM Manager or Team Leader with this role also assigns and reviews for people below them in their CRM teams. Analyst can have additional listening rights. |
 | Viewer | Read-only within allowed sections and row scope. No task or timer edits. |
 | Custom or renamed role | Apply effective built-in role, feature grants, section levels and operation overrides. Preserve custom label. Re-evaluate after role assignment, archive or revocation. |
 | View, editor, full | View is the minimum to open an enabled section. Editor includes full for minimum-level checks. Full has additional configuration or destructive rights only where the action and SQL allow them. |
@@ -80,7 +80,7 @@ The remaining page file is `app/w/[workspace]/(portal)/[[...view]]/page.tsx`. Al
 | F10 | `/operations` | Any of Tasks, Time, Accounts, Projects, Campaigns | Task chart and timer visibility checked separately. Range change for mission review requires Tasks. |
 | F10 | `/operations/projects`, `/projects` | Projects | Owner, admin, head or manager editor creates. Owner or admin editor updates, full deletes only eligible records. |
 | F10 | `/operations/campaigns`, `/campaigns` | Campaigns | Owner, admin or manager editor creates and changes. Meta import requires owner or admin editor plus Portfolio and Projects. |
-| F11 | `/operations/tasks`, `/tasks` | Tasks and assignment scope | Operator editor creates and assigns. Editor for authorized transition or reviewer. Full operator and confirmation for deletion. Protect project, signal, account and assignee scope. |
+| F11 | `/operations/tasks`, `/tasks` | Tasks and assignment scope | Editor except viewer creates for themselves. Operator editor assigns, and a CRM Manager or Team Leader within their CRM teams. Editor for authorized transition or reviewer. Whoever opens the task reads its comments and files. Full operator and confirmation for deletion. Protect project, campaign, signal, account, lead, deal and assignee scope. |
 | F12 | `/operations/time`, `/time` | Time | Personal rows for member, analyst and viewer. Operators may request visible, owner, MD and head may request review. Task report requires Tasks. See timer rules below. |
 | F13 | `/operations/accounts`, `/accounts` | Accounts | Owner, admin or MD editor saves and assigns accounts. Full to delete. Full owner for groups. Others receive allowed options only. |
 | F14 | `/team` | Team | Scope directory by reporting group. MD full Team can administer eligible reports. Owner or admin staff actions still require Staff. |
@@ -95,7 +95,7 @@ Time edits use Time editor access and current SQL scope. The UI excludes MD and 
 
 ## HTTP contracts
 
-The 18 handlers below map to `app/**/route.ts`. Test malformed input, absent configuration, current and stale authority, hidden foreign records and upstream failures separately.
+The handlers below map to `app/**/route.ts`. Test malformed input, absent configuration, current and stale authority, hidden foreign records and upstream failures separately.
 
 | Feature | Method and path | Boundary and expected result |
 |---|---|---|
@@ -105,6 +105,7 @@ The 18 handlers below map to `app/**/route.ts`. Test malformed input, absent con
 | F08 | GET W`/reports/[report]/export` | Reports plus owner, admin, head, manager, analyst or MD. Budget, readable snapshot and approved narrative only. |
 | F09 | GET `/api/auth/google/start` | Full Integrations owner or admin, enabled workspace, configured origin and budget. |
 | F09 | GET `/api/auth/google/callback` | Signed state, user and session match, current manager permission and bounded code. |
+| F11 | GET W`/tasks/files/[file]` | Whoever can open the task. Ready file, budget and valid format before signed redirect. Not found for everyone else. |
 | F12 | GET W`/operations/time/export` | Time plus Tasks for task report. Same scopes, duration filters and export budget. Reject over 5,000 matches. |
 | F15 | GET `/api/me/avatar` | Live approved user and own revision. |
 | F15 | GET `/api/workspace-avatar` | Claims and scoped roster RPC with matching workspace, member and revision. |

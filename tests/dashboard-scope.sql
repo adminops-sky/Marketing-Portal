@@ -145,7 +145,7 @@ begin
     perform public.management_advisor_settings(wid,'','','unsupported');
     raise exception 'Invalid priority accepted';
   exception when check_violation then null; end;
-  if period#>>'{accounts,0,assigned}' is distinct from '0' or period#>>'{accounts,0,created_at}' is null
+  if period#>>'{accounts,0,assigned}' is distinct from '2' or period#>>'{accounts,0,created_at}' is null
     then raise exception 'Client totals missing'; end if;
   if jsonb_array_length(public.mission_control_period(wid,false,true,false,today,today)->'queue')<>1
     or public.command_center_period_tasks(wid,null,'all',1,today,today)->>'total' is distinct from '2'

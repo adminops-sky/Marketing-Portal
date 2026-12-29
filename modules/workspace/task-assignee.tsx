@@ -9,9 +9,9 @@ import { ProfileAvatar } from './profile-avatar-image'
 import { TaskMutationForm } from './task-mutation-form'
 import styles from './task-review.module.css'
 
-export function TaskAssignee({ title, assignee, label, photoUrl, options, action }: {
+export function TaskAssignee({ title, assignee, label, photoUrl, options, required, action }: {
   title:string; assignee:string|null; label:string; photoUrl?:string;
-  options:AssigneeOption[]; action:(form:FormData)=>Promise<string>
+  options:AssigneeOption[]; required:boolean; action:(form:FormData)=>Promise<string>
 }) {
   const popover = useRef<Popover.Root.Actions>(null)
   const [saved,setSaved] = useState(false)
@@ -42,7 +42,7 @@ export function TaskAssignee({ title, assignee, label, photoUrl, options, action
             </div>
             <TaskMutationForm action={action} savedNotice="assigned" onSaved={finishAssignment} className={styles.assignmentForm}>
               {pending => <>
-                <AssigneePicker name="assignee_id" label="Assignee" defaultValue={assignee ?? ''} options={options} disabled={pending}/>
+                <AssigneePicker name="assignee_id" label="Assignee" defaultValue={assignee ?? ''} options={options} required={required} disabled={pending}/>
                 <div className={styles.popupActions}>
                   <Popover.Close render={<Button type="button" variant="ghost" disabled={pending}/>}>Cancel</Popover.Close>
                   <Button type="submit" disabled={pending}>{pending ? 'Saving assignment…' : 'Save assignment'}</Button>

@@ -36,6 +36,12 @@ test('the daily summary shows three clients and counts the rest', () => {
   assert.deepEqual(say({area:'signal',action:'summary',eventDay:'2026-12-27',summary:null}).lines, [])
 })
 
+test('a late task and a new comment name the task and open it', () => {
+  for (const [action,heading] of [['late','Task still open two days after its due date'],['comment','New comment on a task']])
+    assert.deepEqual(say({area:'task',action,taskId:client,task:'Call the printer',eventDay:'2026-12-26'}),
+      {heading,href:'/w/'+wid+'/operations/tasks?task='+client+'#task-'+client,lines:[],detail:'Call the printer'})
+})
+
 test('the new names of the topics do not change the words about one record', () => {
   assert.equal(say({action:'created',record:'Acme'}).heading, 'New client')
   assert.equal(say({action:'updated',record:'Acme'}).heading, 'Client updated')

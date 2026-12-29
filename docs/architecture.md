@@ -21,12 +21,12 @@ erDiagram
   SOURCES ||--o{ SIGNALS : yields
   SOURCES ||--o{ SYNC_RUNS : tracks
   SIGNALS o|--o{ TASKS : supports
-  PROJECTS ||--o{ TASKS : contains
+  PROJECTS o|--o{ TASKS : contains
   TASKS o|--o{ TIME_ENTRIES : tracks
   WORKSPACES ||--o{ REPORTS : freezes
 ```
 
-Each business object has a workspace key. Composite references enforce project/source/task pairing. Publication time and observation time are distinct. The live timer requires a task. A user can run timers on different tasks, with one active timer per workspace and task. Manual entries have a separate validation path. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
+Each business object has a workspace key. Composite references enforce project/source/task pairing. A task stands alone or names one project or client, and it can name a lead or deal. Publication time and observation time are distinct. The live timer requires a task. A user can run timers on different tasks, with one active timer per workspace and task. Manual entries have a separate validation path. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
 
 ## Permission matrix
 
@@ -35,15 +35,15 @@ Each business object has a workspace key. Composite references enforce project/s
 | Owner, admin | Read | Yes | Yes | Yes | Own entries |
 | Manager | Read | Yes | Yes | By admin | Own entries |
 | Lead | Read | Manage work | Review only | By admin | Own entries |
-| Member | Read | Move own assigned tasks | Posts of their clients, with the section | By admin | Own entries |
-| Analyst | Read | Read | Review and define sources | By admin | Own entries |
+| Member | Read | Add and finish own tasks, move assigned tasks | Posts of their clients, with the section | By admin | Own entries |
+| Analyst | Read | Add and finish own tasks, move assigned tasks | Review and define sources | By admin | Own entries |
 | Viewer | Read | Read | No | By admin | Read own entries |
 
 Sources, posts, runs and saved reports follow the client. People see them when they have Market Intelligence and can open the client. An account manager has the section without a setting. Owners, admins and the managing director see all of them, and the managing director changes none.
 
-Task views use workspace roles and department membership. Owners and admins can manage assignments across the workspace. The managing director can track all departments and assign and review department heads. Heads manage their department's managers, leads, analysts and members. Managers can manage leads, analysts and members in their department. Leads can manage analysts and members in their department. Members and analysts open their own assigned work. Viewers have read access to tasks.
+Task views use workspace roles and department membership. Owners and admins can manage assignments across the workspace. The managing director can track all departments and assign and review department heads. Heads manage their department's managers, leads, analysts and members. Managers can manage leads, analysts and members in their department. Leads can manage analysts and members in their department. A CRM Manager or Team Leader leads the people below them in their CRM teams in the same way, except for deleting tasks. Everyone except viewers adds tasks for themselves. Members and analysts open the tasks they have or made. Viewers have read access to tasks.
 
-Reviewers can approve a task with a star rating or send it back with feedback. Ratings and progress are tied to assigned work. Fortnight review covers time entries from the start of the previous Cairo workweek through today, with a shortcut back to the regular time log. Exports and background workers check current entitlement.
+Reviewers can approve a task with a star rating or send it back with feedback. Ratings and progress are tied to assigned work. Whoever can open a task reads its comments and files. Its lead is “Private lead” for readers who may not open that lead. Fortnight review covers time entries from the start of the previous Cairo workweek through today, with a shortcut back to the regular time log. Exports and background workers check current entitlement.
 
 ## Dashboard reads
 

@@ -32,13 +32,15 @@ function firstTime(day: string, min?: string) {
 type Limits = { min?: string; max?: string }
 
 /** With `time`, values are YYYY-MM-DDTHH:MM and the calendar stays open so the time can be set too. */
-export function DatePicker({ id, trigger, value = '', readValue, today, min, max, time, field, onSelect }: Limits & {
+export function DatePicker({ id, trigger, value = '', readValue, today, min, max, time, clear, field, onSelect }: Limits & {
   id?: string
   trigger: ReactElement
   value?: string
   readValue?: () => string
   today?: string
   time?: boolean
+  /** Offers to take the date away. A phone has no other way, because a tap in the field opens this calendar. */
+  clear?: boolean
   /** The field this calendar belongs to. Typing in it goes on while the calendar is open. */
   field?: RefObject<HTMLElement | null>
   onSelect: (date: string) => void
@@ -82,9 +84,10 @@ export function DatePicker({ id, trigger, value = '', readValue, today, min, max
         disabled={[...(from ? [{ before: from }] : []), ...(to ? [{ after: to }] : [])]}
         className="[--cell-size:--spacing(9)] pointer-coarse:[--cell-size:min(--spacing(11),calc((100vw-2.5rem)/7))]"
         onSelect={date => { if (date) choose(keyOf(date)) }}/>
-      {(canPickToday || time) && <div className="flex items-center justify-end gap-1 border-t p-1">
+      {(canPickToday || time || (clear && day)) && <div className="flex items-center justify-end gap-1 border-t p-1">
         {time && <label className={styles.time}>Time
           <input key={clock ? 'set' : 'empty'} type="time" defaultValue={clock} disabled={!day} onChange={event => { if (event.target.value) choose(day, event.target.value) }}/></label>}
+        {clear && day && <Button type="button" size="sm" variant="ghost" className="me-auto" onClick={() => { onSelect('');setOpen(false) }}>Clear</Button>}
         {canPickToday && <Button type="button" size="sm" variant="ghost" onClick={() => choose(current.today)}>Today</Button>}
         {time && <Button type="button" size="sm" onClick={() => setOpen(false)}>Done</Button>}
       </div>}
@@ -93,7 +96,7 @@ export function DatePicker({ id, trigger, value = '', readValue, today, min, max
 }
 
 /** A date input, with the portal's calendar in place of the browser's. */
-export function DateControl({ label, disabled, children, onSelect, ...picker }: Limits & { label: string; disabled?: boolean; time?: boolean; readValue: () => string; onSelect: (date: string) => void; children: ReactNode }) {
+export function DateControl({ label, disabled, children, onSelect, ...picker }: Limits & { label: string; disabled?: boolean; time?: boolean; clear?: boolean; readValue: () => string; onSelect: (date: string) => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   function mark() {
     const input = box.current?.querySelector('input')
@@ -132,7 +135,7 @@ export function DatePickerField({ label, name, value, onValueChange, ...input }:
   const touched = useContext(FormTouched)
   return <div className="field">
     <label htmlFor={id}>{label}</label>
-    <DateControl label={label} min={input.min} max={input.max} disabled={input.disabled} readValue={() => field.current?.value ?? ''}
+    <DateControl label={label} min={input.min} max={input.max} disabled={input.disabled} clear={!input.required} readValue={() => field.current?.value ?? ''}
       onSelect={date => {
         touched(field.current?.form)
         if (onValueChange) onValueChange(date)

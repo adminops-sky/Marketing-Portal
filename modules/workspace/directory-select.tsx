@@ -9,9 +9,9 @@ import { directoryOptions } from './directory-actions'
 type Option = {id:string;name:string}
 
 export function DirectorySelect({wid,scope,items,name,placeholder,selected,more}:{
-  wid:string;scope:'projects'|'sources';items:Option[];name:string;placeholder?:string;selected?:string;more:boolean
+  wid:string;scope:'projects'|'campaigns'|'sources';items:Option[];name:string;placeholder?:string;selected?:string;more:boolean
 }) {
-  const label=scope==='projects'?'Project':'Source'
+  const label={projects:'Project',campaigns:'Campaign',sources:'Source'}[scope]
   const [term,setTerm]=useState('')
   const [pending,start]=useTransition()
   const [failed,setFailed]=useState(false)

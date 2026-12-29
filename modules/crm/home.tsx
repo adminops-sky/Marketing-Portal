@@ -1,7 +1,7 @@
 import { LeadRecovery } from './recycle'
 import { Assistant, AiSettings } from './assistant-view'
 import { providerConfig } from './assistant-provider'
-import { editable } from './journey'
+import { editable, type LinkedTask } from './journey'
 import { canonicalAppOrigin } from '@/lib/config'
 import { Suspense } from 'react'
 import Link from 'next/link'
@@ -19,11 +19,11 @@ import { classificationProviderNames } from '@/modules/listening/work-classifica
 import { chartPeriod } from '@/modules/workspace/command-center-period'
 import { ClientAlert, ClientAttention } from '@/modules/workspace/client-attention'
 import { clientChoices } from '@/modules/workspace/client-data'
-import { sourceAdmins } from '@/modules/workspace/contracts'
+import { addsTasks, closedTasks, sourceAdmins, type TaskState } from '@/modules/workspace/contracts'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { PersonPhotos } from '@/modules/workspace/person'
 import { workspaceAvatarPhotos } from '@/modules/workspace/workspace-avatar-photos'
-import { PersonalSection } from '@/modules/workspace/personal-section'
+import { OwnTasksDue, PersonalSection } from '@/modules/workspace/personal-section'
 import { canManageAccounts } from '@/modules/workspace/time-management'
 import type { WorkspaceSession } from './access'
 import { canRecycle, crmViews, type CrmPage } from './pages'
@@ -47,6 +47,18 @@ import { CrmSettings } from './settings'
 
 const panel = <Skeleton className="h-48 w-full" aria-hidden/>
 type Props = { page: CrmPage; viewer: Viewer; ctx: WorkspaceSession; filter?:Filter; index?:number; lead?: string | string[] }
+
+/** Row security answers only with the tasks this person may open. */
+async function linkedTasks({db,user,workspace}:WorkspaceSession,lead:string):Promise<LinkedTask[]|null> {
+  const wid=workspace.id
+  const {data,error}=await db.from('tasks').select('id,title,status,due_on,due_time,assignee').eq('workspace_id',wid).eq('lead_id',lead)
+    .order('due_on').order('due_time').order('created_at')
+  if (error) { console.warn('Tasks of a lead unavailable',{code:error.code});return null }
+  const {data:people}=data.some(task=>task.assignee && task.assignee!==user) ? await db.rpc('workspace_people',{wid}) : {data:null}
+  return data.map(({assignee,status,...task})=>({...task,status:status as TaskState,
+    person:!assignee ? 'Nobody yet' : assignee===user ? 'You' : people?.find(person=>person.member_id===assignee)?.display_name || 'Workspace member'}))
+    .sort((a,b)=>Number(closedTasks.includes(a.status))-Number(closedTasks.includes(b.status)))
+}
 
 export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: Props) {
   const { q:term='', team } = filter
@@ -90,7 +102,8 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (page==='crmToday' && viewer.scope==='none') {
     if (lead !== undefined) notFound()
-    return <><PageHeading title={label} description="This month so far, next to the same number of days before it."/>{attention}<MonthTotals {...{wid,viewer}}/></>
+    return <><PageHeading title={label} description="This month so far, next to the same number of days before it."/>
+      <aside className="mb-4 text-sm empty:hidden"><Suspense><OwnTasksDue ctx={ctx}/></Suspense></aside>{attention}<MonthTotals {...{wid,viewer}}/></>
   }
   if (page==='crmSocial' || page==='crmWhatsapp') {
     if (lead !== undefined) notFound()
@@ -147,10 +160,11 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   if (lead && !reviewing && (capture || routing || imports)) notFound()
   const intakePage = capture || routing || imports
   const optionsOnly=workflow || imports || routing
-  const [desk, detail, intake, options, targets, social, clients] = await Promise.all([
+  const [desk, detail, linked, intake, options, targets, social, clients] = await Promise.all([
     // The board is the open leads of one pipeline. The database still knows it by its old name.
     capture || optionsOnly ? null : db.rpc('crm_find',{wid,section:page==='crmLeads' && filter.as==='board' && !deleted ? 'crmPipeline' : page,filter:{...filter,size:String(size)},page_index:index}),
     lead && !reviewing ? db.rpc('crm_record', {wid,lead,purpose:'read'}) : null,
+    lead && !reviewing && ctx.features.includes('tasks') ? linkedTasks(ctx,lead) : undefined,
     intakePage || today || (!workflow && viewer.permissions.includes('assign'))
       ? db.rpc('crm_intake',{wid,cmd:{kind:'data',page:intakePage?page:'summary',...(page==='crmBatches' && {index,size})}}) : null,
     optionsOnly ? db.rpc('crm_workflow_options',{wid}) : null,
@@ -198,13 +212,14 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   <SalesDesk routing={data} storage={!!cloudinaryConfig()} wid={wid} page={page} user={user} viewer={viewer} targets={targets?.data ?? undefined}
     alerts={today && <>
       {viewer.administrator && <Suspense><FailedSources wid={wid}/></Suspense>}
+      <Suspense><OwnTasksDue ctx={ctx}/></Suspense>
       {ctx.features.includes('accounts') && <Suspense><ClientAlert ctx={ctx}/></Suspense>}
     </>}
     aside={today && <>
       {attention}
-      {ctx.features.includes('tasks') && <Suspense fallback={panel}><section className="panel @container"><PersonalSection ctx={ctx} section="work-queue" period={chartPeriod({})}/></section></Suspense>}
+      {ctx.features.includes('tasks') && <Suspense fallback={panel}><section className="panel @container"><PersonalSection ctx={ctx} section="work-queue" period={chartPeriod({})} mine/></section></Suspense>}
       {viewer.scope!=='assigned' && viewer.permissions.includes('reports') && viewer.permissions.includes('revenue') && <Suspense fallback={panel}><MonthPanels {...{wid,viewer}}/></Suspense>}
     </>}
     deleted={deleted ? order.flatMap(id=>entries.find(row=>row.id===id) ?? []) : undefined}
-    desk={{...desk.data,clients,addClient:canManageAccounts(ctx.role) && ctx.features.includes('accounts') && ctx.sectionLevels.accounts!=='view'}} detail={detail?.data} gone={!!lead && !detail?.data} now={new Date().getTime()} /></PersonPhotos></>
+    desk={{...desk.data,clients,addClient:canManageAccounts(ctx.role) && ctx.features.includes('accounts') && ctx.sectionLevels.accounts!=='view',addTask:addsTasks(ctx)}} detail={detail?.data && {...detail.data,linked}} gone={!!lead && !detail?.data} now={new Date().getTime()} /></PersonPhotos></>
 }

@@ -83,10 +83,8 @@ begin
       values (wid,'40000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','Two destinations',auth.uid());
     raise exception 'Task with two destinations was accepted';
   exception when check_violation then null; end;
-  begin
-    insert into public.tasks(workspace_id,title,created_by) values (wid,'No destination',auth.uid());
-    raise exception 'Task without a destination was accepted';
-  exception when check_violation then null; end;
+  -- Since phase 12 a task needs neither.
+  insert into public.tasks(workspace_id,title,created_by) values (wid,'No destination',auth.uid());
   for candidate in select id from (values
     ('60000000-0000-4000-8000-000000000002'::uuid),
     ('60000000-0000-4000-8000-000000000003'::uuid)
