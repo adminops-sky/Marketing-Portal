@@ -10,7 +10,7 @@ import { sourceAdmins } from '@/modules/workspace/contracts'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { searchBusinesses, searchCountries, type SearchCountry } from './business-search'
-import { marketWord, suggestWords } from './market-words'
+import { businessesText, marketWord, suggestWords } from './market-words'
 
 const searchInput = z.object({
   word:marketWord,
@@ -38,8 +38,8 @@ function notSent(code: string | undefined) {
 /** Market words for the businesses a person looks for, from the AI provider of the workspace. Nothing is stored, and no search credit is used. */
 export async function suggestMarketWords(wid: string, input: { about: string; country: SearchCountry }) {
   const ctx = await requireWorkspaceFeature(wid,'listening','editor')
-  const ask = z.object({ about:z.string().trim().min(10).max(500), country:searchInput.shape.country }).safeParse(input).data
-  if (!ask) return { error:'Describe the businesses in 10 to 500 letters.' }
+  const ask = z.object({ about:businessesText, country:searchInput.shape.country }).safeParse(input).data
+  if (!ask) return { error:'Describe the businesses in 10 to 500 letters, without contact details.' }
   if (!(await crmAccess(ctx)).pages.includes('businesses')) return { error:notSent('42501') }
   const provider = await providerConfig(serviceDatabase(),wid)
   if (!provider) return sourceAdmins.includes(ctx.role) && ctx.sectionLevels.integrations === 'full'

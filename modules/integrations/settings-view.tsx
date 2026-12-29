@@ -501,8 +501,8 @@ async function IntegrationDetails({
                 <h2 id="integration-ai">AI setup</h2>
                 <p>
                   One provider for the whole workspace. It classifies new
-                  signals, posts and campaigns, drafts marketing advice and
-                  helps the CRM assistant.
+                  signals, posts and campaigns, drafts marketing advice,
+                  suggests market words and helps the CRM assistant.
                 </p>
               </div>
             </header>

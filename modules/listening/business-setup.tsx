@@ -6,6 +6,7 @@ import { Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { connectionLost } from '@/lib/connection-lost'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { joinWords, searchCountries, wordLimit, type SearchCountry } from './business-search'
@@ -64,17 +65,18 @@ export function BusinessSetup({ wid, setup, change }: { wid: string; setup: Setu
     })
     setSaid(more ? more+(more === 1 ? ' word added.' : ' words added.')+' Remove the ones you do not want.' : 'Your list already has these words.')
   })
-  return <DetailSheet title="Set up Find businesses" description="Your own words and description. They stay in this browser and save by themselves." label={<><SlidersHorizontal aria-hidden="true"/>Set up</>}>
+  return <DetailSheet title="Set up Find businesses" description="Your own words and description. They save by themselves, only in this browser." label={<><SlidersHorizontal aria-hidden="true"/>Set up</>}>
     <div className="grid gap-6">
       <section className="grid gap-3">
         <Field label="Businesses you look for">
-          <textarea dir="auto" rows={4} maxLength={500} value={about} aria-describedby="setup-about" onChange={event => change({ about:event.target.value })}/>
+          <Textarea dir="auto" rows={4} maxLength={500} value={about} aria-describedby="setup-about" onChange={event => change({ about:event.target.value })}/>
         </Field>
         <p id="setup-about" className="text-xs text-muted-foreground">What they sell, to whom, and how large they are. For example: family restaurants that deliver in New Cairo.</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button type="button" size="lg" disabled={pending || full || about.trim().length < 10} onClick={suggest}><Sparkles aria-hidden="true"/>{pending ? 'Asking' : 'Suggest words with AI'}</Button>
+          <Button type="button" size="lg" aria-describedby="setup-ai" disabled={pending || full || about.trim().length < 10} onClick={suggest}><Sparkles aria-hidden="true"/>{pending ? 'Asking' : 'Suggest words with AI'}</Button>
           <span className="text-xs text-muted-foreground">For {searchCountries[country]}. Uses no search credit.</span>
         </div>
+        <p id="setup-ai" className="text-xs text-muted-foreground">The button sends the description to your AI provider. What looks like a phone number or an email address is taken out first. Leave out names of people.</p>
         {problem && <p role="alert" className="action-error">{problem.error} {problem.link && <Link className="quiet-link" href={problem.link}>Open Integrations</Link>}</p>}
         <p role="status" className="text-xs text-muted-foreground empty:hidden">{said}</p>
       </section>
@@ -89,7 +91,8 @@ export function BusinessSetup({ wid, setup, change }: { wid: string; setup: Setu
             change({ words:words.filter(item => item !== word) })
           }}><X aria-hidden="true"/></Button>
         </li>)}</ul> : <p className="text-muted-foreground">No words yet. Add your own, or let AI suggest some.</p>}
-        <form className="flex items-end gap-2" onSubmit={event => {
+        {/* A word that is typed here waits in the field, so closing the drawer has nothing to ask. */}
+        <form className="flex items-end gap-2" onInput={event => event.stopPropagation()} onSubmit={event => {
           event.preventDefault()
           change({ words:joinWords(...words,draft.trim()) })
           setDraft('')
