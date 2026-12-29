@@ -1,16 +1,15 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import type { ApplicationDatabase } from '../../lib/database.ts'
+import type { CollectionClient, CollectionFunctions } from '../../lib/database-shared.ts'
 import { classificationSchema, classifierOptions, type Classification } from './classify.ts'
 import { classifyWork, workClassifierSchema } from './work-classification.ts'
 import { classifyCollectionPage, collectProviderPage, type CollectionProvider } from './creatorcrawl.ts'
 import { collectionPlatforms, type CollectionResult } from './scrapecreators.ts'
 import { readSignalClassifier } from './classifier-data.ts'
 
-type Job = ApplicationDatabase['public']['Functions']['claim_listening_page']['Returns'][number]
+type Job = CollectionFunctions['claim_hosted_collection_page']['Returns'][number]
 
-async function finish(db: SupabaseClient<ApplicationDatabase>, job: Job, result: CollectionResult,
+async function finish(db: CollectionClient, job: Job, result: CollectionResult,
   evidence: Awaited<ReturnType<typeof classifyCollectionPage>>, signal: AbortSignal | undefined,
   provider: CollectionProvider, started: number) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -34,7 +33,7 @@ async function finish(db: SupabaseClient<ApplicationDatabase>, job: Job, result:
   throw new Error('Collection result storage unavailable')
 }
 
-export async function processCollectionPage(db: SupabaseClient<ApplicationDatabase>, wid: string,
+export async function processCollectionPage(db: CollectionClient, wid: string,
   provider: CollectionProvider, key: string, job: Job,
   {signal, env = process.env, request = fetch}: {
     signal?: AbortSignal; env?: Record<string,string | undefined>; request?: typeof fetch

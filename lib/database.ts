@@ -1,4 +1,5 @@
 import type { Settings as CrmSettings, Viewer as CrmViewer, Change as CrmChange } from '../modules/crm/roles'
+import type { CollectionFunctions, NullableArgument } from './database-shared'
 import type { Database, Json } from './database.types'
 
 type Functions = Database['public']['Functions']
@@ -18,13 +19,7 @@ type PresenceNow = {
   people:Record<string,'active'|'away'|'busy'|'meeting'>; since:Record<string,string>
   mine:{chosen:'busy'|'meeting'|null;until:string|null}|null
 }
-type NullableArgument<Function extends { Args: object }, Key extends keyof Function['Args']> =
-  Omit<Function, 'Args'> & {
-    Args: Omit<Function['Args'], Key> & { [Property in Key]: Function['Args'][Property] | null }
-  }
 
-// PostgreSQL function parameters accept null unless the function rejects it.
-// The CLI types do not encode this distinction for RPC arguments.
 export type ApplicationDatabase = Omit<Database, 'public'> & {
   public: Omit<Database['public'], 'Functions' | 'Tables'> & {
     Tables: Omit<Database['public']['Tables'], 'campaigns' | 'projects' | 'signals' | 'sources' | 'sync_runs' | 'workspace_members' | 'workspace_assets'> & {
@@ -63,11 +58,12 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Row: Database['public']['Tables']['signals']['Row'] & { ai_post_category:string|null; ai_category_provider:ClassifierProvider|null; priority_score:number; alerted_at:string|null }
       }
     }
-    Functions: Omit<Functions, 'listening_flags' | 'record_time' | 'timer_command' | 'finish_collection_page' | 'save_workspace_credential'
+    Functions: Omit<Functions, keyof CollectionFunctions | 'listening_flags' | 'record_time' | 'timer_command' | 'save_workspace_credential'
       | 'read_agent_workspace' | 'assign_workspace_task' | 'set_member_department' | 'log_cairo_time'
       | 'start_time_entry' | 'review_time_entry' | 'save_time_account' | 'start_account_time_entry'
-      | 'log_account_cairo_time' | 'time_insights' | 'finish_rate_limited_collection_page'
-      | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'> & import('./portal-admin-types').PortalAdminFunctions & import('./access-contracts').AccessFunctions & import('../modules/meta/social-contracts').SocialFunctions & {
+      | 'log_account_cairo_time' | 'time_insights'
+      | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'>
+      & CollectionFunctions & import('./portal-admin-types').PortalAdminFunctions & import('./access-contracts').AccessFunctions & import('../modules/meta/social-contracts').SocialFunctions & {
       process_crm_automation: {Args:Record<never,never>;Returns:number}
       crm_automation: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/automation-form').AutomationState}
       crm_export_leads: {Args:{wid:string;ids:string[]};Returns:import('../modules/crm/report-data').ExportRow[]}
@@ -324,20 +320,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Args: { wid:string; sid:string; cadence:string; every_minutes:number|null; local_time:string|null; local_date:string|null }
         Returns: undefined
       }
-      authorize_collection_scheduler: { Args: { candidate:string }; Returns:boolean }
-      hosted_collection_workspaces: {
-        Args: Record<PropertyKey, never>
-        Returns: { workspace_id:string; provider:string; target_id:string|null }[]
-      }
-      claim_hosted_collection_page: {
-        Args: { wid:string; provider_name:string; target_id:string|null }
-        Returns: Functions['claim_listening_page']['Returns']
-      }
       queue_web_collection: { Args: { wid: string; sid: string | null; parent_id: string | null; use_checkpoint: boolean }; Returns: string }
       claim_web_collection_page: { Args: { wid: string; target_id: string }; Returns: (Functions['claim_listening_page']['Returns'][number] & { provider: 'creatorcrawl' | 'scrapecreators'; api_key: string })[] }
       pending_signal_classification: { Args: { wid: string }; Returns: { id: string; content: string; revision: string; market: string }[] }
       listening_flags: { Args: { wid: string }; Returns: (Functions['listening_flags']['Returns'][number] & { client_id: string | null; client_name: string | null })[] }
-      worker_market: { Args: { rid: string }; Returns: string | null }
       begin_business_search: { Args: { wid: string }; Returns: string }
       finish_business_search: { Args: { rid: string; result: string; charged: number | null }; Returns: undefined }
       /** The page number of each business that is a lead already, with the lead only for who may open it. */
@@ -349,8 +335,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       signal_keyword_rules: { Args: { wid: string }; Returns: import('./database.types').Json }
       save_signal_keyword_changes: { Args: { wid: string; expected_rules: Json; new_rules: Json }; Returns: undefined }
       set_signal_keyword_rules: { Args: { wid: string; new_rules: import('./database.types').Json }; Returns: undefined }
-      worker_signal_classification: { Args: { wid: string }; Returns: import('./database.types').Json }
-      worker_signal_classification_with_topics: { Args:{wid:string}; Returns:Json }
       read_agent_signal_topics: { Args: { resource: string; wid: string }; Returns: import('./database.types').Json }
       signal_ai_provider: { Args: { wid:string }; Returns: string }
       set_workspace_access_level: { Args: { wid: string; member: string; requested_level: string }; Returns: undefined }
@@ -402,7 +386,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       begin_ai_category_classification: { Args: {wid:string; record_kind:string; target_id:string}; Returns:Json }
       finish_ai_category_classification: { Args: {wid:string; actor_id:string; record_kind:string; target_id:string;
         revision:string; category_name:string; provider_name:string}; Returns:boolean }
-      worker_competitor_posts: { Args: {rid:string; external_ids:string[]}; Returns:string[] }
       change_campaign: { Args: { wid:string; cid:string; operation:string; label:string; goal:string; first_day:string|null; last_day:string|null }; Returns:boolean }
       import_meta_campaigns: { Args: { wid:string; actor_id:string; pid:string; account_id:string; campaign_rows:Json }; Returns:number }
       connect_meta_page_credential: { Args: { wid:string; actor_id:string; selected_id:string; selected_name:string;
@@ -474,7 +457,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       }
       update_staff_access: NullableArgument<Functions['update_staff_access'], 'department'>
       create_staff_email_invite: NullableArgument<Functions['create_staff_email_invite'], 'department'>
-      finish_rate_limited_collection_page: NullableArgument<Functions['finish_rate_limited_collection_page'], 'charged'>
       set_collection_monthly_quota: NullableArgument<Functions['set_collection_monthly_quota'], 'aid'>
       set_source_time_account: NullableArgument<Functions['set_source_time_account'], 'aid'>
       save_time_account: NullableArgument<Functions['save_time_account'], 'account'>
@@ -513,7 +495,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       timer_command: NullableArgument<Functions['timer_command'], 'tid'>
       save_workspace_credential: NullableArgument<Functions['save_workspace_credential'], 'app_identifier'>
       read_agent_workspace: NullableArgument<Functions['read_agent_workspace'], 'wid'>
-      finish_collection_page: NullableArgument<Functions['finish_collection_page'], 'charged' | 'continuation'>
     }
   }
 }

@@ -1,7 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ApplicationDatabase } from '../../lib/database.ts'
+import type { CollectionClient } from '../../lib/database-shared.ts'
 
-export async function readSignalClassifier(db:SupabaseClient<ApplicationDatabase>,wid:string) {
+export async function readSignalClassifier(db:CollectionClient,wid:string) {
   const configuration = await db.rpc('worker_signal_classification_with_topics',{wid})
   return configuration.error && ['PGRST202','42883'].includes(configuration.error.code)
     ? db.rpc('worker_signal_classification',{wid})

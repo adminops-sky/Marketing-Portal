@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { ApplicationDatabase } from '../../../lib/database.ts'
+import type { CollectionDatabase } from '../../../lib/database-shared.ts'
 import { collectionProviders, type CollectionProvider } from '../../../modules/listening/creatorcrawl.ts'
 import { processCollectionPage } from '../../../modules/listening/process-collection.ts'
 
@@ -12,7 +12,7 @@ const url = Deno.env.get('SUPABASE_URL')
 const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 if (!url || !key) throw new Error('Collection scheduler database configuration is missing')
 
-const db = createClient<ApplicationDatabase>(url, key, {
+const db = createClient<CollectionDatabase>(url, key, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
 const env = {
