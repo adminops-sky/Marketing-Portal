@@ -1,4 +1,11 @@
 {
   "entry": ["tests/*.test.ts", "modules/google/*.test.*", "modules/notifications/*.test.ts"],
+  "supportEntry": [
+    "tests/local/providers.mjs",
+    "tests/seed/assets.mjs",
+    "tests/seed/browser.mjs",
+    "tests/seed/concurrency.mjs",
+    "tests/seed/gateway.mjs"
+  ],
   "ignorePatterns": ["lib/database.types.ts"]
 }

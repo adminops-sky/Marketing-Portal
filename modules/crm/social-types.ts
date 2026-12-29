@@ -4,6 +4,6 @@ export const sources = {
 } as const
 export type Channel = keyof typeof sources
 export type Source = {channel:Channel;account:string;label?:string|null}
-export type Rule = Source & {mode:'auto'|'review'|'off';last?:string;pending:number;failure?:string}
+type Rule = Source & {mode:'auto'|'review'|'off';last?:string;pending:number;failure?:string}
 export type Submission = Source & {id:string;input:Record<string,string>;reason:string;arrived:string}
 export type SocialData = {channels?:Rule[];events?:Submission[];status?:string}

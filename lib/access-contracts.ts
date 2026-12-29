@@ -1,5 +1,5 @@
-export type GroupLevel = 'deny' | 'view' | 'editor' | 'full'
-export type GroupEntries = Record<string, { level:GroupLevel; blocked:string[] }>
+type GroupLevel = 'deny' | 'view' | 'editor' | 'full'
+type GroupEntries = Record<string, { level:GroupLevel; blocked:string[] }>
 export type PermissionGroup = {
   id:string; name:string; purpose:string; revision:number; archived:boolean
   member_count:number; assigned:boolean; entries:GroupEntries

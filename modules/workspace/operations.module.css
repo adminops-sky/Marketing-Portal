@@ -1,4 +1,4 @@
-.headingActions,.rowActions {
+.headingActions,.rowActions,.logTools {
   display:flex;
   flex-wrap:wrap;
   align-items:center;
@@ -161,7 +161,6 @@
 .logHeader h2 { font-size:1rem; font-weight:650; }
 .approval { position:relative; padding:.625rem 1rem; border-block-end:1px solid var(--line); }
 .approval::after { content:''; position:absolute; inset-inline:0; inset-block-end:-1px; block-size:3px; inline-size:var(--approved,0%); background:var(--primary); }
-.logTools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .logTools :is(a,button) { min-block-size:var(--control-height); }
 /* The label sits beside the choice, so a toolbar stays one line high. */
 div.unitField { display:flex; align-items:center; gap:.5rem; inline-size:auto; }

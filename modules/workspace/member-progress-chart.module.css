@@ -15,8 +15,6 @@
 .dateControl button { inline-size:2.75rem; block-size:2.75rem; }
 .dateControl:dir(rtl) svg { transform:scaleX(-1); }
 .dateControl time { min-inline-size:3.5rem; text-align:center; font-size:.875rem; font-weight:600; font-variant-numeric:tabular-nums; }
-.chart { aspect-ratio:auto; inline-size:100%; min-inline-size:0; block-size:var(--dashboard-plot-height); }
-.chart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }
 .seriesLegend { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; list-style:none; margin:0; padding:0; font-size:.8125rem; }
 .seriesLegend li { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .5rem; color:var(--muted-text); }
 .seriesLegend strong,.member strong { color:var(--text); font-variant-numeric:tabular-nums; }

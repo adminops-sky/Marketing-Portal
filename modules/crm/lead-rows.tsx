@@ -20,7 +20,7 @@ import { RiskBadge } from './risk-badge'
 import { OpenWhatsApp, reachable } from './whatsapp'
 import s from './sales.module.css'
 
-export type LeadRowData = {lead:Lead;dueAt:number|null;label?:string;incomplete:boolean}
+type LeadRowData = {lead:Lead;dueAt:number|null;label?:string;incomplete:boolean}
 const countries:Record<string,string>={'20':'EG','966':'SA','971':'AE','965':'KW','974':'QA','973':'BH','968':'OM','962':'JO','961':'LB'}
 const storage='crm-lead-details-v1'
 
@@ -28,7 +28,7 @@ const storage='crm-lead-details-v1'
 export type LeadLink=(id:string,tab?:string)=>ComponentProps<typeof Link>
 
 /** The choice fields a row shows. The Rating field is the lead's own rating, which the row already has. */
-export function detailFields(config:Config):Field[] {
+function detailFields(config:Config):Field[] {
   return config.fields.filter(field=>field.type==='select' && !field.archived && field.id!=='rating')
 }
 

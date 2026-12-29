@@ -12,7 +12,7 @@ import { checkAuthForm, type AuthFormName, type AuthState } from '@/lib/auth-for
 import { connectionLost } from '@/lib/connection-lost'
 import { PasswordInput } from './password-input'
 
-export type AuthField = {
+type AuthField = {
   id: string
   name: string
   label: string

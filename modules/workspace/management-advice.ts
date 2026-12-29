@@ -15,7 +15,7 @@ export type ManagementEvidence = {
   followUp?: FollowUp
   aggregate?: object
 }
-export type ManagementSuggestion = {
+type ManagementSuggestion = {
   subject: string
   measure: string
   action: string
@@ -34,7 +34,7 @@ export const guidanceSchema = z.object({
   criteria:z.string().trim().max(800),
   priority:z.enum(['balanced','delivery','backlog','review']),
 })
-export type AdvisorGuidance = z.infer<typeof guidanceSchema>
+type AdvisorGuidance = z.infer<typeof guidanceSchema>
 export const advisorSettingsSchema = guidanceSchema.extend({pilot:z.boolean()})
 export type AdvisorSettings = z.infer<typeof advisorSettingsSchema>
 

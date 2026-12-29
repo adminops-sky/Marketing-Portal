@@ -39,7 +39,7 @@ export type Reminder = {
 }
 /** Only the open record has these. */
 export type LeadFile = {id:string;name:string;bytes:number;at:string;by:string;mine:boolean|null}
-export type LeadOwner = {name:string;from:string;until:string|null;by:string|null;reason:string|null}
+type LeadOwner = {name:string;from:string;until:string|null;by:string|null;reason:string|null}
 export type LeadSource = {source:string;campaign:string|null;form:string|null;page:string|null;ad:string|null;ad_group:string|null;at:string;by:string|null}
 /** A task about the lead. Not one of `tasks`, which are its follow-ups and meetings. */
 export type LinkedTask = {id:string;title:string;status:TaskState;due_on:string|null;due_time:string|null;person:string}

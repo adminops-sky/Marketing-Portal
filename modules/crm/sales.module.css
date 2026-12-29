@@ -64,7 +64,6 @@ details > .pair {padding:1rem .875rem 0}
 .pair {display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}
 @container (max-width:42rem){
   .toolbar small {margin:0}
-  .filters button {padding:.5rem;font-size:.82rem}
   .filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .filters button {font-size:.775rem;padding:.4rem .25rem;overflow-wrap:anywhere}
   .filters strong {font-size:1.25rem}
@@ -242,9 +241,6 @@ details > .pair {padding:1rem .875rem 0}
 .zone { margin-inline-start:auto; }
 .listTools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .check { display:inline-flex; align-items:center; gap:.5rem; }
-.facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,8.5rem),1fr)); gap:.75rem 1rem; padding:.85rem 1rem; background:var(--muted); border:1px solid var(--line); font-size:.84rem; }
-.facts dt { font-size:.75rem; color:var(--muted-text); }
-.facts dd { margin:.1rem 0 0; font-weight:550; }
 @container (max-width:69rem) {
   /* The phone sits under the name and the buttons under the stage, so no corner of the row stays empty. */
   .leadMain,.leadMain:has(> [data-pick]) { grid-template:"name due stage" "who due stage" "phone due actions" / minmax(0,1.2fr) minmax(0,1fr) var(--buttons,14.5rem); gap:.25rem .875rem; }

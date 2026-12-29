@@ -25,6 +25,7 @@ import {
   type TaskChartStatus,
 } from "./task-chart-statuses";
 import styles from "./member-progress-chart.module.css";
+import chartStyles from "./task-chart.module.css";
 
 const colors = [
   "var(--primary)",
@@ -371,7 +372,7 @@ export function MemberProgressChart({
         </div>
         {point && drawingSeries.length > 0 ? (
           <ChartContainer pointCount={data.length}
-            className={styles.chart}
+            className={chartStyles.chart}
             config={config}
             aria-label={views[view].description}
           >

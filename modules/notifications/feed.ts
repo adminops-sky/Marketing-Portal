@@ -16,7 +16,7 @@ const response = z.object({unread:z.number().int().nonnegative(),latestUnread:ev
   summary:z.array(z.object({client:z.string(),posts:z.number(),complaints:z.number(),questions:z.number(),buyers:z.number(),competitors:z.number()})).nullish(),
 })).max(26)})
 
-export type FeedQuery = {
+type FeedQuery = {
   view:'count'|'bell'|'history'; before?:string|null; filter?:typeof readFilters[number];
   areas?:readonly typeof notificationAreas[number][]; start?:string|null; end?:string|null
 }

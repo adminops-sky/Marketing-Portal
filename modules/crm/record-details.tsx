@@ -63,7 +63,7 @@ export function contactValues({phone,...data}:Record<string,string>) {
 const readable=(field:Field,viewer:Viewer)=>viewer.administrator || !field.read?.length || field.read.includes(viewer.code)
 const writable=(field:Field,viewer:Viewer)=>viewer.permissions.includes('fields_edit') && !field.readonly &&
   (viewer.administrator || !field.write?.length || field.write.includes(viewer.code))
-export const openFields=(desk:Desk,viewer:Viewer,answers:Answers)=>desk.config.fields.filter(field=>applicable(field,answers) && readable(field,viewer))
+const openFields=(desk:Desk,viewer:Viewer,answers:Answers)=>desk.config.fields.filter(field=>applicable(field,answers) && readable(field,viewer))
 export const fillable=(desk:Desk,viewer:Viewer,answers:Answers)=>openFields(desk,viewer,answers).filter(field=>writable(field,viewer))
 
 /** `shared` marks answers that also change this person's other inquiries. */

@@ -3,12 +3,13 @@
 import { saved, useActionError } from './feedback'
 import { CrmSummary } from './disclosure'
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { Check, CircleAlert, Copy, SlidersHorizontal, Plus, ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { updateMetaPage, getCallbackToken } from './meta-actions'
 import type { MetaStatus, PageInfo } from './meta-types'
+import { useConnectionForm } from './use-social'
 import s from './config-editor.module.css'
 
 type Props={appId?:string;dedicated?:boolean;canCopy:boolean;wid:string;status:MetaStatus;callback:string;storage:boolean;webhook:boolean;delivery:boolean}
@@ -16,9 +17,16 @@ type Props={appId?:string;dedicated?:boolean;canCopy:boolean;wid:string;status:M
 function PageEditor({wid,page,storage,delivery,onSaved}:Pick<Props,'wid'|'storage'|'delivery'> &
   {page?:PageInfo;onSaved:(message:string)=>void}) {
   const [enabled,setEnabled]=useState(!!page?.dataset)
-  const [error,setError]=useActionError()
   const [removing,setRemoving]=useState(false)
-  const [pending,start]=useTransition()
+  const {error,pending,submit}=useConnectionForm({
+    update:input=>updateMetaPage(wid,input),
+    onSuccess:remove=>{
+      setEnabled(false)
+      onSaved(remove?'Page disconnected. Capture and conversion sharing stopped.':
+        page?'Page settings saved.':'Page verified. Choose capture rules below.')
+    },
+    failure:'Unable to confirm this change. Refresh and check the Page.',
+  })
   return <details className={s.access+' '+s.item} onToggle={event=>{
     if (!event.currentTarget.open) setRemoving(false)
   }}>
@@ -26,26 +34,7 @@ function PageEditor({wid,page,storage,delivery,onSaved}:Pick<Props,'wid'|'storag
         {page && <small className="block">{page.instagram && 'Instagram '+page.instagram+' · '}{page.forms.length} Facebook forms · {page.igForms?.length??0} Instagram forms · {page.dataset ?
           'Dataset '+page.dataset+' · '+page.sent+' sent · '+page.pending+' pending · '+page.failed+' failed':'Conversion sharing off'}</small>}
       </span></CrmSummary>
-    <form className={s.stack+' pt-3'} onSubmit={e=>{
-      e.preventDefault()
-      const form=e.currentTarget
-      const input=new FormData(form)
-      const remove=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='remove'
-      if (remove) input.set('operation','remove')
-      setError('')
-      start(async()=>{
-        try {
-          const message=await updateMetaPage(wid,input)
-          if (message) return setError(message)
-          form.reset()
-          setEnabled(false)
-          const details=form.closest('details')
-          if (details) details.open=false
-          onSaved(remove?'Page disconnected. Capture and conversion sharing stopped.':
-            page?'Page settings saved.':'Page verified. Choose capture rules below.')
-        } catch {setError('Unable to confirm this change. Refresh and check the Page.')}
-      })
-    }}>
+    <form className={s.stack+' pt-3'} onSubmit={submit}>
       {page && <input type="hidden" name="revision" value={page.revision}/>}
       <fieldset disabled={pending} className={s.stack}>
         <div className={s.grid}>

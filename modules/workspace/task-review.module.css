@@ -1,4 +1,4 @@
-.actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.actions,.recordStatus { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .reviewState { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.5rem; color:var(--muted-text); font-size:.8125rem; }
 .feedback { display:grid; gap:.5rem; padding:.75rem; border:1px solid var(--line); background:var(--canvas); }
 .feedbackHeading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.5rem; font-size:.8125rem; }
@@ -111,7 +111,6 @@ th.listTime,td.listTime { min-inline-size:5rem; }
 
 .recordText { padding:0 1rem 1rem; max-inline-size:75ch; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; }
 dd .assignmentTrigger { margin-inline-start:-.5rem; }
-.recordStatus { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .recordRemoval > button { margin-inline-start:-.625rem; }
 
 .assigneeChart { container:assignees / inline-size; padding:0 1rem .875rem; }
@@ -202,8 +201,6 @@ dd .assignmentTrigger { margin-inline-start:-.5rem; }
 }
 .missionTrend { padding-block-start:1rem; }
 .missionTrend h3 { font-size:.875rem; font-weight:600; }
-.missionChart { aspect-ratio:auto; min-inline-size:0; inline-size:100%; block-size:var(--dashboard-plot-height); }
-.missionChart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }
 .missionNote { margin-block:.25rem .625rem; color:var(--muted-text); font-size:.8125rem; }
 .missionTrendDetails { margin-block-start:.625rem; }
 .missionTrendDetails summary {

@@ -7,7 +7,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import type { MissionControlData } from "./mission-control-data";
-import styles from "./task-review.module.css";
+import styles from "./task-chart.module.css";
 
 type Point = MissionControlData["trend"][number];
 type Series = {
@@ -35,7 +35,7 @@ export function TaskStatusTrend({
   );
   return (
     <ChartContainer pointCount={trend.length}
-      className={styles.missionChart}
+      className={styles.chart}
       config={config}
       aria-label="Daily task counts by current status"
     >

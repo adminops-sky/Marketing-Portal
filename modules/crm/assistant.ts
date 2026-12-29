@@ -65,7 +65,7 @@ export function rankReports(d:Facts) {
   }
 }
 
-export type Suggestion={choices:Record<string,string>;evidence:string[]}
+type Suggestion={choices:Record<string,string>;evidence:string[]}
 export function suggest(feature:Feature,d:Facts,ar:boolean):Suggestion {
   const choices:Record<string,string>={}
   const evidence:string[]=[]

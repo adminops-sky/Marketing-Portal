@@ -22,7 +22,7 @@
 .stack, .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .625rem 1rem; align-items: end; }
 .grid > button { justify-self: start; }
-.row, .footer, .heading, .order { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.row, .footer, .heading, .order, .endpoint { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .row, .footer { justify-content: space-between; }
 .group { border: 1px solid var(--line); }
 .heading { padding: .75rem; background: var(--muted); align-items: end; }
@@ -53,7 +53,6 @@
 .connection { display:grid; grid-template-columns:minmax(0,6fr) minmax(0,5fr); gap:1.5rem; align-items:start; }
 .connection aside { padding-inline-start:1.5rem; border-inline-start:1px solid var(--line); }
 .connection h2 { margin-block-end:.25rem; }
-.endpoint { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
 .endpoint code { flex:1 1 16rem; min-width:0; }
 .connection code { font-size:.8rem; user-select:all; overflow-wrap:anywhere; }
 .snippet { display:block; white-space:pre-wrap; padding:.75rem; background:var(--muted); margin:.5rem 0; }

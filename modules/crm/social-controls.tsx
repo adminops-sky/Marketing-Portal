@@ -1,13 +1,11 @@
 'use client'
 
-import { saved, useActionError } from './feedback'
 import Link from 'next/link'
-import { useTransition } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
-import { changeSocial } from './social-actions'
 import { sources, type Channel, type SocialData, type Source } from './social-types'
+import { useSocialAction } from './use-social'
 import { displayTime } from './journey'
 import s from './config-editor.module.css'
 
@@ -19,20 +17,8 @@ const groups = [
 
 type Props={wid:string;data:SocialData;accounts:Source[];invalid:boolean}
 export function SocialControls({wid,data,accounts,invalid}:Props) {
-  const [notice,setNotice]=useActionError()
-  const [pending,start]=useTransition()
+  const {notice,pending,submit}=useSocialAction(wid)
   const rules=data.channels??[]
-  function submit(cmd:Record<string,string>) {
-    setNotice('')
-    start(async()=>{
-      try {
-        const result=await changeSocial(wid,cmd)
-        if (typeof result==='string') setNotice(result)
-        else saved(result.message)
-      }
-      catch {setNotice('Could not confirm this change. Refresh before retrying.')}
-    })
-  }
   function sourceRow(channel:Channel) {
     const active=accounts.filter(a=>a.channel===channel).map(a=>a.account)
     const known=rules.filter(r=>r.channel===channel).map(r=>r.account)

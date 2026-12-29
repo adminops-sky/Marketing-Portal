@@ -12,7 +12,7 @@ import { DateMenu, presetName } from './date-menu'
 import { ManagementAdvisor } from './management-advisor'
 
 /** `follow`: the section shows the dates of the page and can differ. `own`: it is the only one on the page with dates. */
-export type SectionDates = 'follow'|'own'
+type SectionDates = 'follow'|'own'
 
 export function DashboardRangeSlot({workspace,viewer,section,selection,period,dates,advisor,children}: {
   workspace:string;viewer:string;section:DashboardSection;selection:string;period:DashboardPeriod;dates?:SectionDates

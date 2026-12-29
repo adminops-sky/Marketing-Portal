@@ -37,7 +37,7 @@ export type ClientChange = Partial<{
 }>
 
 export const healthLabels = {risk:'At risk',watch:'Watch',good:'Good'} as const
-export type HealthLevel = keyof typeof healthLabels
+type HealthLevel = keyof typeof healthLabels
 const serious:HealthRule['rule'][]=['emergency','overdue','contract','leads','waiting']
 export function healthLevel(rules:HealthRule[]|null):HealthLevel|null {
   if (!rules) return null

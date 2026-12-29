@@ -24,7 +24,7 @@
   font-size: .825rem;
 }
 
-.connectionActions {
+.connectionActions, .capture {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -95,13 +95,6 @@
 .portfolioHeader h2 {
   font-size: 1.2rem;
   overflow-wrap: anywhere;
-}
-
-.capture {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem;
 }
 
 .capture small {

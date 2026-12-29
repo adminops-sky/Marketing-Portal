@@ -11,7 +11,7 @@ export type ImportBatch = {
   id:string; source:string; account:string; historical:boolean; created_at:string; rows:RowResult[]
   counts:Partial<Record<RowResult['status'],number>>
 }
-export type Prospect = {received?:string; ref?:string; name:string; phone?:string; hidden?:string; interest:string; campaign?:string; note?:string; followup?:string}
+type Prospect = {received?:string; ref?:string; name:string; phone?:string; hidden?:string; interest:string; campaign?:string; note?:string; followup?:string}
 export type Dispute = {
   id:string; source:string; account:string; historical:boolean; created_at:string; reason:string; input:Prospect
   /** The name of the client it is for. */

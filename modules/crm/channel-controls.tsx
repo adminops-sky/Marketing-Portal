@@ -1,15 +1,16 @@
 'use client'
 
-import { saved, useActionError } from './feedback'
+import { saved } from './feedback'
 import { CrmSummary } from './disclosure'
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { SlidersHorizontal, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { updateChannel } from './meta-actions'
 import type { ChannelAccount, MetaStatus, Provider } from './meta-types'
+import { useConnectionForm } from './use-social'
 import s from './config-editor.module.css'
 
 type Props={wid:string;status:MetaStatus;origin:string}
@@ -17,12 +18,15 @@ const names={whatsapp:'WhatsApp number',google:'Google Ads',tiktok:'TikTok'}
 function ChannelEditor({wid,status,origin,provider,current,onSaved}:Props & {
   provider:Provider;current?:ChannelAccount;onSaved:(message:string)=>void
 }) {
-  const [error,setError]=useActionError()
-  const [pending,start]=useTransition()
   const [removing,setRemoving]=useState(false)
   const phone=provider==='whatsapp'
   const page=status.pages.find(p=>p.account===current?.pageId)
   const title=names[provider]
+  const {error,pending,submit}=useConnectionForm({
+    update:input=>updateChannel(wid,input),
+    onSuccess:remove=>onSaved(title+(remove?' disconnected.':phone?' verified. Review tracking settings and capture rules.':' saved. Test the webhook before enabling capture.')),
+    failure:'Could not confirm this change. Refresh to check the connection.',
+  })
   return <details className={s.access+' '+s.item} onToggle={event=>{
     if (!event.currentTarget.open) setRemoving(false)
   }}>
@@ -30,24 +34,7 @@ function ChannelEditor({wid,status,origin,provider,current,onSaved}:Props & {
       {current && <small className="block">{title} · {current.account} · {phone ?
         page ? page.label || 'Page '+page.account : 'Independent number' : current.forms.length+' forms'}</small>}
     </span></CrmSummary>
-    <form onSubmit={e=>{
-      e.preventDefault()
-      const form=e.currentTarget
-      const input=new FormData(form)
-      const remove=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='remove'
-      if (remove) input.set('operation','remove')
-      setError('')
-      start(async()=>{
-        try {
-          const message=await updateChannel(wid,input)
-          if (message) return setError(message)
-          form.reset()
-          const details=form.closest('details')
-          if (details) details.open=false
-          onSaved(title+(remove?' disconnected.':phone?' verified. Review tracking settings and capture rules.':' saved. Test the webhook before enabling capture.'))
-        } catch {setError('Could not confirm this change. Refresh to check the connection.')}
-      })
-    }}>
+    <form onSubmit={submit}>
       <input name="provider" type="hidden" value={provider}/>
       {current && <input name="revision" type="hidden" value={current.revision}/>}
       <fieldset disabled={pending} className={s.stack+' pt-3'}>

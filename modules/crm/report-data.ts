@@ -1,11 +1,11 @@
 import { filterQuery, type Filter, type FilterKey } from './filters.ts'
 
-export type Counts = {inquiries:number; qualified:number; handoffs:number; won:number}
+type Counts = {inquiries:number; qualified:number; handoffs:number; won:number}
 export type Measure = keyof Counts
-export type Money = {currency:string; amount:number}[]
+type Money = {currency:string; amount:number}[]
 export const breakdowns = {campaign:'Campaign', source:'Source', team:'Team', stage:'Current stage', pipeline:'Pipeline'} as const
-export type Breakdown = keyof typeof breakdowns
-export type Steps = {new:number; contacted:number; qualified:number; won:number; lost:number}
+type Breakdown = keyof typeof breakdowns
+type Steps = {new:number; contacted:number; qualified:number; won:number; lost:number}
 export type WorkRow = {
   /** Null for a team, and for leads without an owner. */
   id:string|null; label:string; calls:number; answered:number; held:number; qualified:number; handoffs:number; won:number

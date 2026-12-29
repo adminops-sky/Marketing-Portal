@@ -1,0 +1,2 @@
+.chart { aspect-ratio:auto; inline-size:100%; min-inline-size:0; block-size:var(--dashboard-plot-height); }
+.chart :global(.recharts-cartesian-axis-tick-value) { fill:var(--muted-text); }

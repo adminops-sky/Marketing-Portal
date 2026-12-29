@@ -1,22 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useTransition, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Check, CopyCheck, RefreshCw, ScanSearch, UserCheck, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { CrmSummary } from './disclosure'
-import { saved, useActionError } from './feedback'
 import { filterQuery } from './filters'
 import type { Dispute, IntakeData } from './intake-types'
 import { displayTime, type Config } from './journey'
 import { PhoneNumber } from './phone-number'
 import { Review, useRoutingAction } from './routing'
 import type { RoutingStaff } from './routing-types'
-import { changeSocial } from './social-actions'
 import { sources, type Submission } from './social-types'
+import { useSocialAction } from './use-social'
 import s from './config-editor.module.css'
 
 // The database writes this when a form names no interest.
@@ -72,19 +71,7 @@ function Match({wid,entry,staff}:{wid:string;entry:Dispute;staff:RoutingStaff[]}
 }
 
 function Inquiry({wid,event:{id,input,channel,account}}:{wid:string;event:Submission}) {
-  const [notice,setNotice]=useActionError()
-  const [pending,start]=useTransition()
-  function submit(cmd:Record<string,string>) {
-    setNotice('')
-    start(async()=>{
-      try {
-        const result=await changeSocial(wid,cmd)
-        if (typeof result==='string') setNotice(result)
-        else saved(result.message)
-      }
-      catch {setNotice('Could not confirm this change. Refresh before retrying.')}
-    })
-  }
+  const {notice,pending,submit}=useSocialAction(wid)
   return <form onSubmit={e=>{
     e.preventDefault()
     const form=new FormData(e.currentTarget)

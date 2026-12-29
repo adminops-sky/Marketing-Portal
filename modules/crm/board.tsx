@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import s from './sales.module.css'
 
-export type Lane<Item>={
+type Lane<Item>={
   id:string;name:string;color?:string
   /** A line above the name, such as the phase or the amount. */
   caption?:ReactNode

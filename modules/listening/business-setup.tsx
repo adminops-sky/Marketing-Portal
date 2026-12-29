@@ -12,7 +12,7 @@ import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { joinWords, searchCountries, wordLimit, type SearchCountry } from './business-search'
 import { suggestMarketWords } from './businesses-actions'
 
-export type Setup = { about: string; country: SearchCountry; words: string[] }
+type Setup = { about: string; country: SearchCountry; words: string[] }
 type Change = (part: Partial<Setup> | ((now: Setup) => Partial<Setup>)) => void
 
 /** How one person searches in one workspace.

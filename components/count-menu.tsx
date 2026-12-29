@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel
 import s from './count-menu.module.css'
 
 const count=new Intl.NumberFormat('en-GB')
-export type CountChoice={id:string;label:ReactNode;count:number;href:string;color?:string}
+type CountChoice={id:string;label:ReactNode;count:number;href:string;color?:string}
 
 /** One filter with the number of records behind every choice. */
 export function CountMenu({label,value,groups,linkComponent:ChoiceLink=Link}:{

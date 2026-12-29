@@ -51,7 +51,7 @@ export function mergeBusinesses(before: Business[], more: Business[]) {
 }
 
 /** `credits` is null when nobody knows the price. The database counts that as one. */
-export type BusinessSearch = { state: 'complete'; credits: number | null; businesses: Business[]; cursor: string | null }
+type BusinessSearch = { state: 'complete'; credits: number | null; businesses: Business[]; cursor: string | null }
   | { state: 'restricted' | 'credits_exhausted' | 'paused' | 'failed'; credits: number | null }
 
 const refusals: Record<number, 'restricted' | 'credits_exhausted' | 'paused'> = { 401:'restricted', 403:'restricted', 402:'credits_exhausted', 429:'paused' }

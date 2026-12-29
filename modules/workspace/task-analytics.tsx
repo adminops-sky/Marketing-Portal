@@ -32,7 +32,7 @@ const taskPage = z.object({
     person:z.uuid(),seconds:z.number().nonnegative().nullable(),
   })),
 })
-export type AnalyticsTaskPage = z.infer<typeof taskPage>
+type AnalyticsTaskPage = z.infer<typeof taskPage>
 export type AnalyticsMember = Pick<CommandCenterAnalytics['members'][number],'id'|'name'|'progress'> & {title:string;href?:string}
 const workflow:Record<AnalyticsTaskPage['rows'][number]['status'],number> = {
   backlog:0,todo:1,doing:2,changes:2,review:3,approved:4,done:4,

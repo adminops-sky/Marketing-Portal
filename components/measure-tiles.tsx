@@ -1,6 +1,6 @@
 import styles from './measure-tiles.module.css'
 
-export type Measure<K extends string = string> = {key:K;label:string;value:string;note?:string}
+type Measure<K extends string = string> = {key:K;label:string;value:string;note?:string}
 
 /** Totals under a chart. Choosing one plots it, so every measure is read on its own scale. */
 export function MeasureTiles<K extends string>({label,measures,selected,onSelect}:{
