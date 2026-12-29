@@ -132,7 +132,7 @@ export function StaffRoleForm({ workspace, member, memberRole, customRole, custo
   const [department, setDepartment] = useState(memberDepartment)
   const changed = role!==current || department!==memberDepartment
 
-  return <form className="panel" action={action} aria-labelledby="member-role-heading">
+  return <form className="panel" action={action} aria-labelledby="member-role-heading" onReset={event=>{ if (state.error) event.preventDefault() }}>
     <header className="panel-header"><div><h2 id="member-role-heading">Role and department</h2>
       <p>The role decides which sections this person opens, who they can give tasks to and who they manage.</p></div></header>
     <input type="hidden" name="member" value={member}/>

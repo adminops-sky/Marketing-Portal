@@ -27,46 +27,50 @@ export function RetryPermissionGroups() {
 
 export function GroupEditor({wid,group}:{wid:string;group?:PermissionGroup}) {
   const target = group ? {id:group.id,revision:group.revision} : null
-  const [notice,submit,pending] = useFormAction(saveGroup.bind(null,wid,target,false),'')
-  const [name,setName] = useState(group?.name ?? '')
-  const [purpose,setPurpose] = useState(group?.purpose ?? '')
-  const [levels,setLevels] = useState<Record<string,string>>(
-    ()=>Object.fromEntries(Object.entries(group?.entries ?? {}).map(([k,v])=>[k,v.level])))
-  const changed = workspaceFeatureKeys.filter(key=>levels[key])
   return <div className="flex flex-wrap items-center gap-2">
     <DetailSheet title={group?'Edit permission group':'Create permission group'}
       description="Group blocks take priority. The strongest group level applies within role and individual limits."
       label={group?'Edit':'Create group'} accessibleLabel={group?'Edit '+group.name:undefined} triggerSize={group?'sm':'lg'}>
-      <form action={submit} className="form-grid single" onReset={event=>event.preventDefault()}>
-        <Field label="Group name"><Input name="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></Field>
-        <Field label="Purpose"><Input name="purpose" value={purpose} onChange={e=>setPurpose(e.target.value)} maxLength={300}/></Field>
-        <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
-          <legend className="mb-3 font-medium">Section access</legend>
-          {workspaceFeatureKeys.filter(key=>key!=='staff' && key!=='integrations').map(key=>
-            <FormSelect key={key} label={workspaceFeatures[key].label} name={key}
-              value={levels[key] ?? ''} onValueChange={level=>setLevels({...levels,[key]:level})} options={options}/>)}
-        </fieldset>
-        {changed.filter(key=>['time','tasks','projects','campaigns','assets'].includes(key)).map(key=>{
-          const table = key==='time'?'time_entries':key==='assets'?'workspace_assets':key
-          return <fieldset key={key} className="flex flex-wrap gap-3 text-sm">
-            <legend className="mb-1">Block actions for {workspaceFeatures[key].label}</legend>
-            {['insert','update','delete'].map(verb=><label key={verb} className="flex items-center gap-2">
-              <input type="checkbox" name={'block-'+key} value={table+'.'+verb}
-                defaultChecked={group?.entries[key]?.blocked.includes(table+'.'+verb)}/>
-              {verb==='insert'?'Create':verb==='update'?'Edit':'Delete'}</label>)}
-          </fieldset>
-        })}
-        <p role="status" className="text-sm">{changed.length ? changed.map(key=>workspaceFeatures[key].label+' · '+levels[key]).join(', ') : 'All sections inherit existing permissions.'}</p>
-        {!!group?.member_count && <p className="notice warning">Saving changes affects {group.member_count} assigned members immediately.</p>}
-        {notice && <p role="alert" className="notice warning">{notice}</p>}
-        <Button type="submit" disabled={pending || !changed.length}>{pending?'Saving…':'Save group'}</Button>
-      </form>
+      <GroupForm {...{wid,group,target}}/>
     </DetailSheet>
     {group && (!group.member_count ? <RecordRemovalDialog size="sm" label="Archive" pendingLabel="Archiving…"
       accessibleLabel={'Archive '+group.name} action={saveGroup.bind(null,wid,target,true)}
       description={<>Archive <bdi>{group.name}</bdi>? It will be unavailable for new assignments. Pending invitations using this group will need to be reissued.</>}/>
       : <small className="text-muted-foreground">Unassign members to archive</small>)}
   </div>
+}
+
+function GroupForm({wid,group,target}:{wid:string;group?:PermissionGroup;target:Parameters<typeof saveGroup>[1]}) {
+  const [notice,submit,pending] = useFormAction(saveGroup.bind(null,wid,target,false),'')
+  const [name,setName] = useState(group?.name ?? '')
+  const [purpose,setPurpose] = useState(group?.purpose ?? '')
+  const [levels,setLevels] = useState<Record<string,string>>(
+    ()=>Object.fromEntries(Object.entries(group?.entries ?? {}).map(([k,v])=>[k,v.level])))
+  const changed = workspaceFeatureKeys.filter(key=>levels[key])
+  return <form action={submit} className="form-grid single" aria-busy={pending} onReset={event=>event.preventDefault()}>
+    <Field label="Group name"><Input name="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></Field>
+    <Field label="Purpose"><Input name="purpose" value={purpose} onChange={e=>setPurpose(e.target.value)} maxLength={300}/></Field>
+    <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
+      <legend className="mb-3 font-medium">Section access</legend>
+      {workspaceFeatureKeys.filter(key=>key!=='staff' && key!=='integrations').map(key=>
+        <FormSelect key={key} label={workspaceFeatures[key].label} name={key}
+          value={levels[key] ?? ''} onValueChange={level=>setLevels({...levels,[key]:level})} options={options}/>)}
+    </fieldset>
+    {changed.filter(key=>['time','tasks','projects','campaigns','assets'].includes(key)).map(key=>{
+      const table = key==='time'?'time_entries':key==='assets'?'workspace_assets':key
+      return <fieldset key={key} className="flex flex-wrap gap-3 text-sm">
+        <legend className="mb-1">Block actions for {workspaceFeatures[key].label}</legend>
+        {['insert','update','delete'].map(verb=><label key={verb} className="flex items-center gap-2">
+          <input type="checkbox" name={'block-'+key} value={table+'.'+verb}
+            defaultChecked={group?.entries[key]?.blocked.includes(table+'.'+verb)}/>
+          {verb==='insert'?'Create':verb==='update'?'Edit':'Delete'}</label>)}
+      </fieldset>
+    })}
+    <p role="status" className="text-sm">{changed.length ? changed.map(key=>workspaceFeatures[key].label+' · '+levels[key]).join(', ') : 'All sections inherit existing permissions.'}</p>
+    {!!group?.member_count && <p className="notice warning">Saving changes affects {group.member_count} assigned members immediately.</p>}
+    {notice && <p role="alert" className="notice warning">{notice}</p>}
+    <Button type="submit" disabled={pending || !changed.length}>{pending?'Saving…':'Save group'}</Button>
+  </form>
 }
 
 export function GroupChoices({groups,onSelect}:{groups:PermissionGroup[];onSelect?:(ids:string[])=>void}) {

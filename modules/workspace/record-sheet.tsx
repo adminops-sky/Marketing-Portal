@@ -3,13 +3,13 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { DateControl } from '@/components/ui/date-picker'
 import { FormTouched } from '@/components/ui/form-touched'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { LeaveQuestion, useAskOnLeave } from './leave-question'
 import styles from './record-sheet.module.css'
 
 type Guard={
@@ -21,30 +21,6 @@ type Guard={
 }
 const RecordGuard=createContext<Guard>({busy:false,touch:()=>{},clear:()=>{},leave:go=>go()})
 export const useLeave=()=>useContext(RecordGuard).leave
-
-// Not in TypeScript's browser types yet.
-type Traverse=Event & {navigationType:string;destination:{key:string}}
-type History=EventTarget & {traverseTo:(key:string)=>unknown}
-
-/** While something typed is `waiting` to be saved, Back and closing the page ask first. `ask` gets what to run when the person leaves anyway. */
-export function useAskOnLeave(waiting:boolean,ask:(leaving:{go:()=>void})=>void) {
-  useEffect(()=>{
-    if (!waiting) return
-    const unload=(event:BeforeUnloadEvent)=>event.preventDefault()
-    window.addEventListener('beforeunload',unload)
-    // shortcut: a browser without the Navigation API leaves on Back without asking, remove this note once every supported browser has it.
-    const history=(window as {navigation?:History}).navigation
-    let allowed=false
-    const back=(event:Event)=>{
-      const {navigationType,cancelable,destination}=event as Traverse
-      if (allowed || navigationType!=='traverse' || !cancelable) return
-      event.preventDefault()
-      ask({go:()=>{ allowed=true;history?.traverseTo(destination.key) }})
-    }
-    history?.addEventListener('navigate',back)
-    return ()=>{ window.removeEventListener('beforeunload',unload);history?.removeEventListener('navigate',back) }
-  },[waiting,ask])
-}
 
 /** The drawer that holds one record. It asks before anything typed in its forms is lost. */
 export function RecordSheet({open,close,busy,status,children}:{open:boolean;close:()=>void;busy:boolean;status?:ReactNode;children:ReactNode}) {
@@ -66,25 +42,6 @@ export function RecordSheet({open,close,busy,status,children}:{open:boolean;clos
     </Sheet>
     <LeaveQuestion open={!!leaving} stay={()=>setLeaving(undefined)} leave={()=>{ setUnsaved([]);setLeaving(undefined);leaving?.go() }}/>
   </RecordGuard>
-}
-
-/** Asked before a drawer closes over something that was typed and not saved. */
-export function LeaveQuestion({open,stay,leave}:{open:boolean;stay:()=>void;leave:()=>void}) {
-  return <AlertDialog.Root open={open} onOpenChange={next=>{ if (!next) stay() }}>
-    <AlertDialog.Portal>
-      <AlertDialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>
-      <AlertDialog.Popup className="panel overlay-surface record-confirmation fixed inset-x-0 top-1/2 z-50 mx-auto w-[calc(100%-2rem)] max-w-lg -translate-y-1/2">
-        <div className="record-confirmation-heading"><div>
-          <AlertDialog.Title>Leave without saving?</AlertDialog.Title>
-          <AlertDialog.Description>What you typed here is not saved yet. If you leave now, it is lost.</AlertDialog.Description>
-        </div></div>
-        <div className="record-confirmation-form"><div className="record-confirmation-actions">
-          <AlertDialog.Close render={<Button type="button" size="lg"/>}>Keep editing</AlertDialog.Close>
-          <Button type="button" variant="outline" size="lg" onClick={leave}>Leave without saving</Button>
-        </div></div>
-      </AlertDialog.Popup>
-    </AlertDialog.Portal>
-  </AlertDialog.Root>
 }
 
 /** A link inside a record. It asks first, like closing the record does. */

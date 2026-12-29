@@ -1,10 +1,11 @@
 'use client'
 
-import { useId, useRef, useState, useTransition, type FormEvent } from 'react'
+import { useContext, useId, useRef, useState, useTransition, type FormEvent } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import { ConfirmAction } from '@/modules/workspace/record-controls'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { FormTouched } from '@/components/ui/form-touched'
 import { Input } from '@/components/ui/input'
 import { addSignalTopic, changeSignalTopicKeyword, type KeywordChange } from './classification-actions'
 import { signalTopicLabel as label } from './signal-labels'
@@ -31,10 +32,12 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
   const feedbackId = useId()
   const listId = useId()
   const entry = useRef<HTMLInputElement>(null)
+  const touched = useContext(FormTouched)
   const phrases = values[topic]??emptyPhrases
   const full = phrases.length>=24 && editing===null
 
   function resetEditor() {
+    touched(entry.current?.form,false)
     setInput('')
     setEditing(null)
     setError('')
@@ -116,8 +119,8 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
       }} options={[...new Set([...topics,...Object.keys(values)])].map(value=>({value,label:label(value),detail:(values[value]?.length??0)+' / 24 phrases'}))}/>
       <DetailSheet title="Add topic type" description="Create a workspace topic, then add phrases that should match it."
         label={<><Plus data-icon="inline-start" aria-hidden="true"/>Add topic type</>} open={adding}
-        onOpenChange={open=>{setAdding(open);if(open) setTopicError('')}}>
-        <form onSubmit={createTopic} className="form-grid single">
+        onOpenChange={open=>{setAdding(open);if(open) {setTopicError('');setTopicName('')}}}>
+        <form onSubmit={createTopic} className="form-grid single" aria-busy={pending}>
           <Field label="Topic name"><Input value={topicName} dir="auto" maxLength={60} required
             onChange={event=>setTopicName(event.target.value)}/></Field>
           {topicError && <p role="alert" className="notice warning">{topicError}</p>}

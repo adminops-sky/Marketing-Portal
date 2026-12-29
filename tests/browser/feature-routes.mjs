@@ -715,6 +715,10 @@ test('Integration settings separate demos from usable connections and show missi
       const app=drawer.getByLabel('Meta app ID',{exact:true})
       await drawer.getByText('Meta API credentials',{exact:true}).click()
       await app.fill('654321')
+      // A link in the drawer opens another page, so it asks too.
+      await drawer.getByRole('link',{name:'Connect with Facebook'}).click()
+      await leave.getByRole('button',{name:'Keep editing'}).click()
+      await leave.waitFor({state:'hidden'})
       await page.evaluate(()=>history.back())
       await leave.getByRole('button',{name:'Keep editing'}).click()
       await leave.waitFor({state:'hidden'})

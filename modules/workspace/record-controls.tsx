@@ -17,7 +17,8 @@ export function RecordEditForm({ action, children, kind = 'project', submitLabel
   action:RecordAction; children:ReactNode; kind?:'project'|'source'|'department'|'account'; submitLabel?:string; removalWarning?:ReactNode
 }) {
   const [notice, submit] = useFormAction(action, '')
-  return <form action={submit} className="form-grid single">
+  // React empties a form after its action. A refused one keeps what was typed.
+  return <form action={submit} className="form-grid single" onReset={event=>{ if (notice && notice!=='saved') event.preventDefault() }}>
     {children}
     {notice === 'saved' ? <p className="notice success" role="status">{kind[0].toUpperCase()+kind.slice(1)} saved.</p>
       : notice && <p className="notice warning" role="alert">{notice}</p>}

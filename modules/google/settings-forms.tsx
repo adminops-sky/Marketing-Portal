@@ -1,10 +1,9 @@
 'use client'
 
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { FormSelect } from '@/components/ui/filter-select'
-import { FormTouched } from '@/components/ui/form-touched'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useFormAction } from '@/hooks/use-form-action'
@@ -26,10 +25,6 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
   const [history, setHistory] = useState(String(mapping?.historyDays ?? googleHistoryDays.default))
   const [refresh, setRefresh] = useState(String(mapping?.refreshHours ?? googleRefreshHours.default))
   const [priorities, setPriorities] = useState(mapping?.priorities ?? '')
-  const touched = useContext(FormTouched)
-  const saving = useRef(false)
-  // A refused save keeps what was typed, so it is unsaved again.
-  useEffect(() => { if (saving.current && (state.fields || state.error)) touched() }, [state, touched])
   const discovered = state.discoveries?.managerId === manager.trim() ? state.discoveries.resources : null
   const descriptor = googleResourceFields[source]
   const fieldError = (name: MappingField) => {
@@ -41,9 +36,7 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
     'aria-describedby': [hint, state.fields?.[name] ? `google-${source}-${name}-error` : undefined].filter(Boolean).join(' ') || undefined,
   })
 
-  return <form action={formAction} className={styles.mappingForm} onSubmit={event => {
-    saving.current = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'discover'
-  }}>
+  return <form action={formAction} className={styles.mappingForm} onReset={event => { if (!state.saved) event.preventDefault() }}>
     <div className={styles.mappingFields}>
       <div>
         <Field label={descriptor.label}>

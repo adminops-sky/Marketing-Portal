@@ -134,7 +134,7 @@ export function DatePickerField({ label, name, value, onValueChange, ...input }:
     <label htmlFor={id}>{label}</label>
     <DateControl label={label} min={input.min} max={input.max} disabled={input.disabled} readValue={() => field.current?.value ?? ''}
       onSelect={date => {
-        touched()
+        touched(field.current?.form)
         if (onValueChange) onValueChange(date)
         else if (field.current) field.current.value = date
       }}>

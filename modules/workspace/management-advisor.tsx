@@ -18,20 +18,22 @@ const AdvisorResults = dynamic(() => import('./advisor-results'), {
   loading: () => <p className="text-sm" role="status">Loading decisions…</p>,
 })
 
+type Feedback = { error?:string; message?:string | null }
 type Props = { workspace:string; query:Record<string,string>; period:string; canConfigure:boolean }
 
 export function ManagementAdvisor({workspace,query,period,canConfigure}:Props) {
   const [settings,setSettings] = useState<AdvisorSettings>()
   const [revision,setRevision] = useState(0)
   const [open,setOpen] = useState(false)
-  const [feedback,update,saving] = useActionState(async (_:string | null,form:FormData) => {
+  const [{error,message},update,saving] = useActionState(async (_:Feedback,form:FormData):Promise<Feedback> => {
     const response = await editAdvisorSettings(workspace,form).catch(error=>({error:connectionLost(error)}))
-    if ('error' in response) return response.error
+    if ('error' in response) return {error:response.error}
     if (response.message) setRevision(value=>value+1)
     setSettings(response.settings)
     setOpen(true)
-    return response.message
-  },null)
+    return {message:response.message}
+  },{})
+  const feedback = error ?? message
   const [advice,generate,pending] = useActionState(async () => ({
     result:await generateManagementAdvice(workspace,query).catch(error=>({error:connectionLost(error)})), revision,
   }),null)
@@ -51,7 +53,7 @@ export function ManagementAdvisor({workspace,query,period,canConfigure}:Props) {
       </form>}
     </div>
     {canConfigure && <div id="advisor-settings" hidden={!open}>
-      {settings && <AdvisorEditor settings={settings} update={update} disabled={pending || saving}/>}
+      {settings && <AdvisorEditor settings={settings} update={update} disabled={pending || saving} refused={!!error}/>}
     </div>}
     {feedback && (open || !settings) && <p className="text-sm" role="status">{feedback}</p>}
     <div aria-busy={pending}>
@@ -61,8 +63,8 @@ export function ManagementAdvisor({workspace,query,period,canConfigure}:Props) {
   </DetailSheet>
 }
 
-function AdvisorEditor({settings,update,disabled}:{
-  settings:AdvisorSettings; update:(form:FormData)=>void; disabled:boolean
+function AdvisorEditor({settings,update,disabled,refused}:{
+  settings:AdvisorSettings; update:(form:FormData)=>void; disabled:boolean; refused:boolean
 }) {
   const [instructions,setInstructions] = useState(settings.instructions)
   const [criteria,setCriteria] = useState(settings.criteria)
@@ -71,7 +73,7 @@ function AdvisorEditor({settings,update,disabled}:{
       Workspace guidance is shared with task managers and sent to the configured AI provider. Leave out names, secrets and client data.
       The provider can only select actions supported by your evidence.
     </p>
-    <form action={update}>
+    <form action={update} onReset={event=>{ if (refused) event.preventDefault() }}>
       <fieldset disabled={disabled} className="grid min-w-0 gap-3 md:grid-cols-2">
         <Field label="System prompt">
           <Textarea name="instructions" rows={3} maxLength={1200} value={instructions} dir="auto"

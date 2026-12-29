@@ -39,31 +39,36 @@ export function AdminAssignments({wid,people,roles,groups,user}:{
   </section>
 }
 
-function AssignmentEditor({wid,person,roles,groups}:{
-  wid:string; person:AdminAssignment; roles:Options; groups:PermissionGroup[]
-}) {
+type Assigned={wid:string;person:AdminAssignment;roles:Options;groups:PermissionGroup[]}
+
+function AssignmentEditor(props:Assigned) {
+  const {person} = props
+  return <DetailSheet title={'Roles and groups for '+person.display_name} triggerSize="sm"
+    description="These assignments identify responsibilities in this workspace. They do not change administrator permissions."
+    label="Roles and groups" accessibleLabel={'Roles and groups for '+person.display_name}>
+    <AssignmentForm {...props}/>
+  </DetailSheet>
+}
+
+function AssignmentForm({wid,person,roles,groups}:Assigned) {
   const [notice,submit,pending] = useFormAction(saveAdminDuties.bind(null,wid,person.member_id,person.duties),'')
   const [role,setRole] = useState(person.duties.role ?? '')
   const [selected,setSelected] = useState(Object.keys(person.duties.groups))
   const changed = role!==(person.duties.role ?? '') || selected.length!==Object.keys(person.duties.groups).length ||
     selected.some(id=>!(id in person.duties.groups))
-  return <DetailSheet title={'Roles and groups for '+person.display_name} triggerSize="sm"
-    description="These assignments identify responsibilities in this workspace. They do not change administrator permissions."
-    label="Roles and groups" accessibleLabel={'Roles and groups for '+person.display_name}>
-    <form action={submit} onReset={event=>event.preventDefault()} className="grid gap-4">
-      <FormSelect label="Operational role" name="role" value={role} onValueChange={setRole}
-        options={[{value:'',label:'No additional role'},...roles.filter(option=>!option.archived || option.value===person.duties.role)]}/>
-      <fieldset className="grid gap-2 text-sm">
-        <legend className="mb-2 font-medium">Permission groups</legend>
-        {!groups.length && <p className="text-muted-foreground">Create a group in Workspace roles to assign it here.</p>}
-        {groups.map(group=><label key={group.id} className="flex items-center gap-2 wrap-anywhere">
-          <input type="checkbox" name="group" value={group.id+'/'+group.revision} checked={selected.includes(group.id)}
-            onChange={event=>setSelected(event.target.checked ? [...selected,group.id] : selected.filter(id=>id!==group.id))}/>
-          <bdi>{group.name}</bdi>
-        </label>)}
-      </fieldset>
-      {notice && notice!=='saved' && <p role="alert" className="notice warning">{notice}</p>}
-      <Button type="submit" disabled={pending || !changed}>{pending?'Saving…':'Save assignments'}</Button>
-    </form>
-  </DetailSheet>
+  return <form action={submit} aria-busy={pending} onReset={event=>event.preventDefault()} className="grid gap-4">
+    <FormSelect label="Operational role" name="role" value={role} onValueChange={setRole}
+      options={[{value:'',label:'No additional role'},...roles.filter(option=>!option.archived || option.value===person.duties.role)]}/>
+    <fieldset className="grid gap-2 text-sm">
+      <legend className="mb-2 font-medium">Permission groups</legend>
+      {!groups.length && <p className="text-muted-foreground">Create a group in Workspace roles to assign it here.</p>}
+      {groups.map(group=><label key={group.id} className="flex items-center gap-2 wrap-anywhere">
+        <input type="checkbox" name="group" value={group.id+'/'+group.revision} checked={selected.includes(group.id)}
+          onChange={event=>setSelected(event.target.checked ? [...selected,group.id] : selected.filter(id=>id!==group.id))}/>
+        <bdi>{group.name}</bdi>
+      </label>)}
+    </fieldset>
+    {notice && notice!=='saved' && <p role="alert" className="notice warning">{notice}</p>}
+    <Button type="submit" disabled={pending || !changed}>{pending?'Saving…':'Save assignments'}</Button>
+  </form>
 }

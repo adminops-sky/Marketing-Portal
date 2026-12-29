@@ -1,8 +1,9 @@
 'use client'
 
 import { Check } from 'lucide-react'
-import { useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react'
+import { useContext, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { Notice } from '@/components/fields'
+import { FormTouched } from '@/components/ui/form-touched'
 import styles from './task-review.module.css'
 
 export function TaskMutationForm({ action, children, className, onSaved, savedNotice, successText, resetOnSave }: {
@@ -17,6 +18,7 @@ export function TaskMutationForm({ action, children, className, onSaved, savedNo
   const [pending, startSaving] = useTransition()
   const [notice, setNotice] = useState<string>()
   const saving = useRef(false)
+  const touched = useContext(FormTouched)
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -36,6 +38,7 @@ export function TaskMutationForm({ action, children, className, onSaved, savedNo
       }
       if (result === savedNotice) {
         if (resetOnSave) form.reset()
+        touched(form, false)
         onSaved?.()
       }
       setNotice(result)

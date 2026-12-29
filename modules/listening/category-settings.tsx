@@ -25,7 +25,7 @@ function LabelForm({name,description,kind,action,saved}:{name?:string;descriptio
     return refused
   },'')
   // Not as the form's action: that would empty the fields when the change is refused.
-  return <form className="form-grid single" onSubmit={event=>{
+  return <form className="form-grid single" aria-busy={pending} onSubmit={event=>{
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     startTransition(()=>submit(form))

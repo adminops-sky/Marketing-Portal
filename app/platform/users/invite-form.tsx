@@ -25,7 +25,7 @@ export function PlatformInviteForm({workspaces,account}:{
   if (!workspaces.length) return <p>No workspaces are available for invitations.</p>
   if (state.queued) return <p role="status" className="notice success">Invitation saved. Setup email queued.</p>
   if (state.sent) return <p role="status" className="notice success">Email accepted for delivery to <bdi>{state.sent}</bdi>.</p>
-  return <form className="form-grid single" action={action}>
+  return <form className="form-grid single" action={action} onReset={event=>{ if (state.error && !state.link) event.preventDefault() }}>
     <FormSelect label="Workspace" name="workspace" required value={workspace} onValueChange={setWorkspace}
       options={[{value:'',label:'Choose a workspace'},...workspaces.map(({id,name})=>({value:id,label:name}))]}/>
     <Field label="Full name"><Input name="name" maxLength={80} required value={name} onChange={event=>setName(event.target.value)}/></Field>

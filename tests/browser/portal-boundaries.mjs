@@ -231,6 +231,7 @@ test('timer and manual entry can select task 151 without resetting log units',as
   await page.getByRole('button',{name:'Add manual entry'}).click()
   await choose(page.getByRole('dialog'))
   await page.keyboard.press('Escape')
+  await page.getByRole('alertdialog').getByRole('button',{name:'Leave without saving',exact:true}).click()
   await pager.getByRole('link',{name:'Previous'}).click()
   await page.waitForURL(url=>url.searchParams.get('taskPage')==='1')
   assert.equal(await page.getByText('Timer task 151',{exact:true}).count(),0)

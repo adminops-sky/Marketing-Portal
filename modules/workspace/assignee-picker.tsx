@@ -2,7 +2,8 @@
 
 import { Combobox } from '@base-ui/react/combobox'
 import { Check, ChevronDown } from 'lucide-react'
-import { useId } from 'react'
+import { useContext, useId, useRef } from 'react'
+import { FormTouched } from '@/components/ui/form-touched'
 import { ProfileAvatar } from './profile-avatar-image'
 import styles from './profile-photo.module.css'
 
@@ -32,6 +33,8 @@ export function AssigneePicker({
   description?: string
 }) {
   const inputId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const touched = useContext(FormTouched)
   const { contains } = Combobox.useFilter()
   const unassigned: AssigneeOption = { id: '', name: emptyLabel }
   const selected = options.find(option => option.id === defaultValue) ?? unassigned
@@ -40,7 +43,7 @@ export function AssigneePicker({
     <Combobox.Root<AssigneeOption> key={defaultValue} name={name} items={[unassigned, ...options]} defaultValue={selected} autoHighlight disabled={disabled}
       isItemEqualToValue={(item, value) => item.id === value.id}
       itemToStringLabel={item => item.name} itemToStringValue={item => item.id}
-      onValueChange={(item, event) => { if (item === null) event.cancel() }}
+      onValueChange={(item, event) => { if (item === null) event.cancel(); else touched(input.current?.form) }}
       filter={(item, query) => {
         const searchable = [item.name, item.detail, item.searchText].filter(Boolean).join(' ')
         return query.trim().split(/\s+/).every(term => contains(searchable, term))
@@ -50,7 +53,7 @@ export function AssigneePicker({
         <Combobox.Value>{(value: AssigneeOption | null) => value?.id
           ? <ProfileAvatar photoUrl={value.photoUrl} initial={value.name} size={23}/>
           : null}</Combobox.Value>
-        <Combobox.Input id={inputId} placeholder={placeholder} className={styles.pickerText}
+        <Combobox.Input ref={input} id={inputId} placeholder={placeholder} className={styles.pickerText}
           aria-describedby={description ? inputId+'-description' : undefined}
           onFocus={event => event.currentTarget.select()}/>
         <Combobox.Trigger className={styles.pickerTrigger} aria-label={triggerLabel}><ChevronDown size={16} aria-hidden="true"/></Combobox.Trigger>

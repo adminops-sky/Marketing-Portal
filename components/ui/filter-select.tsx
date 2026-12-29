@@ -76,7 +76,7 @@ function ThemedSelect({
         if (next === null) return
         if (!controlled) setSelected(next)
         setInvalid(false)
-        touched()
+        touched(trigger.current?.form)
         onValueChange?.(next)
       }}>
       <Select.Trigger ref={trigger} id={triggerId} type="button"
