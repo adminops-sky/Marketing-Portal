@@ -11,7 +11,7 @@ export const taskMoves: Record<TaskState, TaskState[]> = {
   done: [], cancelled: [],
 }
 export const sentiments = ['unclassified', 'positive', 'negative', 'neutral', 'inquiry', 'sarcasm', 'noise', 'unclear'] as const
-export const listeningPurposes = { community: 'Community', competitor: 'Competitor', owned: 'Owned public source' } as const
+export const listeningPurposes = { owned: 'Client’s own page or name', competitor: 'Competitor', community: 'Market: groups and words' } as const
 export const reviews = ['pending', 'reviewed', 'important', 'resolved', 'ignored', 'investigate'] as const
 export const priorities = ['low', 'normal', 'high', 'urgent'] as const
 export const workspaceRoles = ['owner', 'admin', 'md', 'head', 'manager', 'lead', 'member', 'analyst', 'viewer'] as const
@@ -60,8 +60,4 @@ export function roleHasNoDepartment(role: string | undefined) {
 
 export function isPersonalTaskRole(role: Role) {
   return role === 'member' || role === 'analyst'
-}
-
-export function canOpenListening(role: Role, department: string | null) {
-  return sourceAdmins.includes(role) || (department==='DG' && (['head','manager','lead','analyst'] as Role[]).includes(role))
 }

@@ -13,8 +13,8 @@ export function AgentPrompts({ endpoint, workspace, listening, projects, managem
     { title: 'Workspace summary', text: `Give me a brief overview of ${workspace} using the workspace counts I can access.` },
     ...(projects ? [{ title: 'Project roster', text: `List the projects in ${workspace} and group them by brand.` }] : []),
     ...(listening ? [
-      { title: 'Top signal topics', text: `Which topics generated the most signals in ${workspace} over the last 30 days?` },
-      { title: 'Review priorities', text: `Which topics in ${workspace} have the most negative or sarcastic signals and pending reviews in the last 30 days?` },
+      { title: 'Top signal topics', text: `Which topics generated the most signals in ${workspace} over the last 30 days, for the clients I can open?` },
+      { title: 'Review priorities', text: `Which topics in ${workspace} have the most negative or sarcastic signals and pending reviews in the last 30 days, for the clients I can open?` },
       ...(management ? [{title:'Add a competitor classification',text:`List the competitor classifications in ${workspace}. Help me define a category and write a description. Ask me to confirm the wording before saving it.`}] : []),
     ] : []),
   ]

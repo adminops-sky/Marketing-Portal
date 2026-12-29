@@ -68,6 +68,34 @@ _Avoid_: To-do, task
 A public post or comment collected from social media, sorted by feeling, topic and intent. It keeps the text and the link, not who wrote it.
 _Avoid_: Mention, lead
 
+**Source**:
+A public page, a Facebook group or a TikTok search word from which signals are collected. It belongs to the client of its project and is the client's own, a competitor or the market.
+_Avoid_: Feed, channel
+
+**Competitor**:
+A business that a client compares itself with. Its posts are in Competitor watch. They never alert anybody and never count for client health.
+_Avoid_: Rival, other brand
+
+**Complaint**:
+A signal with a negative or sarcastic feeling. On the client's own page, or found by a search for its name, it alerts the people who work for the client and counts for client health until somebody reviews it. Elsewhere it only stays in the list.
+_Avoid_: Negative mention, crisis
+
+**Possible emergency**:
+A signal about somebody's safety, such as a fire or an injury. It follows the rules of a complaint, but puts the client at risk at once.
+_Avoid_: Crisis, incident
+
+**Market description**:
+A few sentences on a client: what it sells, to whom and where. AI reads them when it sorts the client's signals.
+_Avoid_: Prompt, instructions, brief
+
+**Market summary**:
+The one notice a day about the signals of the day before, client by client. Each person gets only the clients whose signals they can read.
+_Avoid_: Digest, newsletter, report
+
+**Found business**:
+A business with active ads that a person found by a market word. Nothing about it is stored until somebody adds it as a lead.
+_Avoid_: Prospect, suggestion
+
 **Task**:
 A piece of internal work for one person, with a status and an optional due date. It can name a client, project, campaign, lead or deal.
 _Avoid_: Follow-up, to-do

@@ -16,6 +16,7 @@ const change=z.strictObject({
   manager:z.union([z.uuid(),z.literal('')]),
   contractStart:day,contractEnd:day,
   notes:text(3000,'The text under Notes'),
+  market:text(1000,'The text under Market'),
   contacts:z.array(z.strictObject({
     name:text(150,'The name of a contact person').min(1,'Enter a name for each contact person.'),
     job:text(100,'The job of a contact person'),

@@ -14,6 +14,7 @@ import { CrmHome } from '@/modules/crm/home'
 import { getGoogleReportAccess, googleStateRead } from '@/modules/google/server'
 import { Assets } from '@/modules/integrations/assets-view'
 import { IntegrationSettings } from '@/modules/integrations/settings-view'
+import { Businesses } from '@/modules/listening/businesses-view'
 import { CompetitorWatch } from '@/modules/listening/competitor-watch'
 import { Reports } from '@/modules/listening/reports-view'
 import { CrisisWatch, MarketIntelligence, Signals, Sources } from '@/modules/listening/views'
@@ -55,15 +56,16 @@ export default async function Workspace({ params,searchParams }: {
   const view = workspaceView(route.view)
   if (!view) notFound()
   // Moving between pages renders this page without the layout, so the reads also start here.
-  const crm = view === 'crm' || isCrmPage(view)
+  const crm = view === 'crm' || view === 'businesses' || isCrmPage(view)
   const db = crm || view === 'googleReports' ? await sessionDatabase() : null
   if (db) void (crm ? crmRead : googleStateRead)(db,route.workspace)
   const ctx = await requireWorkspace(route.workspace)
   const googleReports = view === 'googleReports' && await getGoogleReportAccess(ctx)
-  if (view === 'crm' || isCrmPage(view)) {
+  if (view === 'crm' || view === 'businesses' || isCrmPage(view)) {
     const { viewer, pages, problem } = await crmAccess(ctx)
     if (problem) return <LoadFailure what="CRM access" from="CRM access" error={problem}/>
     if (!viewer || !canOpenWorkspaceView(view,ctx.role,ctx.features,false,pages)) notFound()
+    if (view === 'businesses') return <Businesses wid={ctx.workspace.id}/>
     if (view === 'crm') {
       if (Array.isArray(query.lead)) notFound()
       redirect(workspaceViewPath(ctx.workspace.id,pages[0]) + (query.lead ? '?lead='+encodeURIComponent(query.lead) : ''))
@@ -92,7 +94,7 @@ export default async function Workspace({ params,searchParams }: {
     portfolio: <Portfolio ctx={ctx} query={query}/>,
     listening: <MarketIntelligence ctx={ctx} query={query}/>,
     competitors: <CompetitorWatch ctx={ctx} query={query}/>,
-    watch: <CrisisWatch ctx={ctx}/>,
+    watch: <CrisisWatch ctx={ctx} query={query}/>,
     operations: <Operations ctx={ctx} query={query}/>,
     accounts: query.account===undefined ? <Clients ctx={ctx} query={query}/> : <ClientPage ctx={ctx} query={query}/>,
     staff: <StaffManagement ctx={ctx} query={query}/>,

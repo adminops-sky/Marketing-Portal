@@ -315,6 +315,32 @@ test('TikTok sampled video history counts publications once by Cairo day, never 
   assert.equal(reportRows([],range,'tiktok').history,null)
 })
 
+test('comments on the own pages are read without the names of their writers',async()=>{
+  const {fetchMetaPortfolio}=await import('../modules/meta/graph.ts')
+  const asked=[]
+  const saved=await fetchMetaPortfolio(graph,{pageId:'123',pageToken:'page',userToken:'user',instagramId:'456'},async url=>{
+    const fields=url.searchParams.get('fields')
+    asked.push(fields)
+    if (url.pathname.endsWith('/published_posts')) return Response.json({data:[{permalink_url:'https://www.facebook.com/123/posts/1',comments:{data:[
+      {id:'f1',message:'How much?',created_time:'2026-05-10T07:00:00+0000',from:{id:'9',name:'Invented Writer'}},
+      {id:'f2',message:'No writer given',created_time:'2026-05-10T06:00:00+0000'},
+      {id:'f3',message:'Our own answer',created_time:'2026-05-10T08:00:00+0000',from:{id:'123'}}]}}]})
+    if (url.pathname.endsWith('/media')) return Response.json({data:[{permalink:'https://www.instagram.com/p/a/',comments:{data:[
+      {id:'i1',text:'Nice',timestamp:'2026-05-10T07:00:00+0000',username:'invented.writer'},
+      {id:'i2',text:'#ours',timestamp:'2026-05-10T07:00:00+0000',user:{id:'456'}},
+      {id:'i3',text:'#ours too',timestamp:'2026-05-10T07:00:00+0000',user:'456'}]}}]})
+    return Response.json({followers_count:5,media_count:2})
+  })
+  assert.equal(saved.status,'current')
+  assert.deepEqual(saved.facebook,[
+    {id:'f1',platform:'Facebook',text:'How much?',at:'2026-05-10T07:00:00.000Z',url:'https://www.facebook.com/123/posts/1'},
+    {id:'f2',platform:'Facebook',text:'No writer given',at:'2026-05-10T06:00:00.000Z',url:'https://www.facebook.com/123/posts/1'}])
+  assert.deepEqual(saved.instagram,[{id:'i1',platform:'Instagram',text:'Nice',at:'2026-05-10T07:00:00.000Z',url:'https://www.instagram.com/p/a/'}])
+  const comments=asked.filter(fields=>fields.includes('comments')).join()
+  assert.match(comments,/from\{id\}/)
+  assert.doesNotMatch(comments,/name|from(?!\{id\})/)
+})
+
 test('Graph transport negotiates Brotli and gzip and caps expanded payloads',async()=>{
   const {decodeGraphBody}=await import('../modules/meta/graph.ts')
   const {brotliCompressSync,gzipSync}=await import('node:zlib')

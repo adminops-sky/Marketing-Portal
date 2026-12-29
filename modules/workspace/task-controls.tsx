@@ -2,6 +2,7 @@
 
 import { ArrowRightLeft } from 'lucide-react'
 import { toast } from 'sonner'
+import { useRouter } from 'next/navigation'
 import { useId, useState, useTransition, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -27,13 +28,28 @@ const nextStep: Partial<Record<TaskState,TaskState>> = {
   backlog:'todo', todo:'doing', doing:'review', review:'approved', changes:'doing', approved:'done',
 }
 
-export function TaskCreationForm({ action, children }: { action:(form:FormData)=>Promise<string>; children:ReactNode }) {
+export function TaskCreationForm({ action, post, children }: {
+  action:(form:FormData)=>Promise<string>; children:ReactNode
+  /** The page of the post this task starts from, and the list to go to afterwards: a form that is filled in again would add the task twice. */
+  post?:{signal:string;list:string}
+}) {
   const [revision, setRevision] = useState(0)
-  return <TaskMutationForm action={action} savedNotice="saved" successText="Task added" resetOnSave
+  const [leaving, leave] = useTransition()
+  const router = useRouter()
+  async function save(form:FormData) {
+    const result = await action(form), waits = result==='postWaits'
+    if (post && (waits || result==='saved')) {
+      if (waits) toast.warning('Task added, but the post is still marked as pending. Choose its status here.')
+      else toast.success('Task added.')
+      leave(()=>router.replace(waits ? post.signal : post.list))
+    }
+    return waits ? 'saved' : result
+  }
+  return <TaskMutationForm action={save} savedNotice="saved" successText="Task added" resetOnSave
     onSaved={()=>setRevision(previous=>previous+1)} className={'form-grid '+styles.creationForm}>
     {pending => <>
-      <fieldset key={revision} disabled={pending} className={styles.creationFields}>{children}</fieldset>
-      <div className="form-actions"><Button type="submit" size="lg" disabled={pending}>{pending ? 'Adding task…' : 'Add task'}</Button></div>
+      <fieldset key={revision} disabled={pending || leaving} className={styles.creationFields}>{children}</fieldset>
+      <div className="form-actions"><Button type="submit" size="lg" disabled={pending || leaving}>{pending ? 'Adding task…' : 'Add task'}</Button></div>
     </>}
   </TaskMutationForm>
 }

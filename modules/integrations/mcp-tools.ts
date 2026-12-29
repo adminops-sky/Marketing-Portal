@@ -52,7 +52,7 @@ export function jupiterMcp(read: AgentRead, management: Management) {
   server.registerTool('get_workspace_overview',{
     outputSchema:{result:toolResults.overview},
     title:'Get a workspace overview',
-    description:'Read project and open task counts. Social Listening counts are included when the workspace role permits them.',
+    description:'Read project and open task counts, and how many public posts and comments were collected. The post counts cover only the clients that the signed-in user can open, and are 0 without access to Market Intelligence.',
     inputSchema:workspaceId, annotations,
   },({workspace_id})=>respond('overview',workspace_id))
   server.registerTool('list_projects',{
@@ -64,7 +64,7 @@ export function jupiterMcp(read: AgentRead, management: Management) {
   server.registerTool('get_recent_signal_topics',{
     outputSchema:{result:toolResults.signal_topics},
     title:'Get recent signal topics',
-    description:'Read signal counts by topic for the last 30 days of collection, including negative or sarcastic signals and pending reviews. Requires Social Listening access.',
+    description:'Read signal counts by topic for the last 30 days of collection, including negative or sarcastic signals and pending reviews. Covers only the clients that the signed-in user can open. Requires access to Market Intelligence.',
     inputSchema:workspaceId, annotations,
   },({workspace_id})=>respond('signal_topics',workspace_id))
   server.registerTool('list_competitor_classifications',{

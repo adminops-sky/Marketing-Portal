@@ -86,18 +86,18 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
       break
     }
     case 'source': {
-      allowed(['owner','admin','manager','analyst'])
+      allowed(listeningRoles)
       const platform = value(z.enum(collectionPlatforms), fields.platform)
       const input = value(z.object({
         name: z.string().trim().min(1).max(100), reference: z.string().max(100), project_id: z.uuid(),
-        provider: z.enum(['scrapecreators','creatorcrawl']).default('scrapecreators'),
+        provider: z.enum(['scrapecreators','creatorcrawl']).default('creatorcrawl'),
         listening_purpose: z.enum(Object.keys(listeningPurposes) as (keyof typeof listeningPurposes)[]).default('community'),
         brand_name: z.string().trim().max(100).default(''),
       }), fields)
       if (input.listening_purpose !== 'community' && !input.brand_name) return fail()
       let reference: string
       try { reference = validateReference(platform, input.reference) } catch { return fail() }
-      const provider = platform === 'tiktok' ? 'creatorcrawl' : input.provider
+      const provider = platform.startsWith('tiktok') ? 'creatorcrawl' : input.provider
       ;({ error } = await db.from('sources').insert({ ...input, reference, platform, provider, workspace_id: wid }))
       break
     }
@@ -144,7 +144,8 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
     if (error.code === '23505') return fail('duplicate')
     if (error.code === 'PT429') return fail('rate')
     if (error.code === '55000') return fail('provider')
-    if (error.code === '42501') return fail('permission')
+    // The role was checked above, so what is left is the client of the project.
+    if (error.code === '42501') return fail(command==='source' ? 'sourceClient' : 'permission')
     if (error.code === '23514') return fail(command==='source-schedule' ? 'scheduleInvalid' : 'state')
     if (error.code === '23P01') return fail('overlap')
     if (error.code === '23503') return fail('reference')

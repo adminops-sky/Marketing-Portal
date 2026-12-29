@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ArrowRightLeft, Bell, CalendarDays, CircleDot, FileText, Handshake, MessageCircle, Pencil, Phone, StickyNote, Tag, UserRound, type LucideIcon } from 'lucide-react'
 import { Timeline, type TimelineItem } from '@/modules/workspace/timeline'
 import { ratingLabels } from './filters'
+import { FoundPage, isFoundPage } from './found-page'
 import { displayTime, type Desk, type Lead, type LeadSource } from './journey'
 import { clientChange } from './log'
 import { whatsappResults } from './whatsapp'
@@ -88,7 +89,7 @@ export function LeadHistory({lead,desk,wid}:{lead:Lead;desk:Desk;wid:string}) {
       <ol className={r.rows}>{sources.map((source,index)=><li key={index}>
         <p><strong><bdi>{source.source}</bdi></strong></p>
         <dl>{([['Campaign',source.campaign],['Form',source.form],['Ad set',source.ad_group],['Ad',source.ad],['Page',source.page]] as const).map(([label,value])=>value &&
-          <div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl>
+          <div key={label}><dt>{label}</dt><dd>{label==='Page' && isFoundPage(source) ? <FoundPage page={value}/> : <bdi>{value}</bdi>}</dd></div>)}</dl>
         <small>{time(source.at)}{source.by && <>, added by <bdi>{source.by}</bdi></>}</small>
       </li>)}</ol></section>
     <section className={r.section}><h3>Changes</h3><LeadTimeline {...{lead,desk,wid}} only="changes"/></section>

@@ -35,9 +35,11 @@ Each business object has a workspace key. Composite references enforce project/s
 | Owner, admin | Read | Yes | Yes | Yes | Own entries |
 | Manager | Read | Yes | Yes | By admin | Own entries |
 | Lead | Read | Manage work | Review only | By admin | Own entries |
-| Member | Read | Move own assigned tasks | Read | By admin | Own entries |
+| Member | Read | Move own assigned tasks | Posts of their clients, with the section | By admin | Own entries |
 | Analyst | Read | Read | Review and define sources | By admin | Own entries |
-| Viewer | Read | Read | Read | By admin | Read own entries |
+| Viewer | Read | Read | No | By admin | Read own entries |
+
+Sources, posts, runs and saved reports follow the client. People see them when they have Market Intelligence and can open the client. An account manager has the section without a setting. Owners, admins and the managing director see all of them, and the managing director changes none.
 
 Task views use workspace roles and department membership. Owners and admins can manage assignments across the workspace. The managing director can track all departments and assign and review department heads. Heads manage their department's managers, leads, analysts and members. Managers can manage leads, analysts and members in their department. Leads can manage analysts and members in their department. Members and analysts open their own assigned work. Viewers have read access to tasks.
 

@@ -111,7 +111,7 @@ function where(params,extra=[]) {
   return terms.length ? ' where '+terms.join(' and ') : ''
 }
 async function call(tx,fn,args) {
-  const found=(await tx.query(`select p.proretset or t.typtype='c' as rows,t.typname,
+  const found=(await tx.query(`select p.proretset or t.typtype='c' as rows,p.proretset and t.typtype='b' as plain,t.typname,
       (select jsonb_object_agg(n,format_type(o,null)) from unnest(p.proargnames[1:p.pronargs],p.proargtypes::oid[]) x(n,o)) args
     from pg_proc p join pg_type t on t.oid=p.prorettype where p.pronamespace='public'::regnamespace and proname=$1`,[fn])).rows
   const target=found.find(row=>Object.keys(args).every(key=>row.args?.[key])) ?? found[0]
@@ -125,14 +125,14 @@ async function call(tx,fn,args) {
 async function rest(tx,req,url,body) {
   const [,,,kind,fn]=url.pathname.split('/')
   const params=[...url.searchParams], method=req.method, prefer=String(req.headers.prefer ?? '')
-  let source, columns, joins=[]
+  let source, columns, joins=[], plain
   if (kind==='rpc') {
     const {target,input,expression}=await call(tx,fn,method==='POST' ? body ?? {} : {})
     if (!target.rows) {
       const {rows}=await tx.query('select to_jsonb('+(target.typname==='void' ? '('+expression+')::text' : expression)+') as data from '+input)
       return {data:target.typname==='void' ? undefined : rows[0].data}
     }
-    source='(select r.* from '+input+',lateral '+expression+' r)'
+    source='(select r.* from '+input+',lateral '+expression+' r)', plain=target.plain
     columns=split(url.searchParams.get('select') ?? '*').map(item=>item==='*' ? 't.*' : 't.'+name(item)).join(',')
   } else {
     source='public.'+name(kind)
@@ -166,7 +166,8 @@ async function rest(tx,req,url,body) {
   const {rows}=await tx.query('select '+columns+' from '+source+' t'+filter+(order.length ? ' order by '+order.join(',') : '')
     +' limit '+Math.min(Number(url.searchParams.get('limit') ?? 1000),1000)+' offset '+Number(url.searchParams.get('offset') ?? 0))
   const total=prefer.includes('count=exact') ? (await tx.query('select count(*)::int n from '+source+' t'+filter)).rows[0].n : '*'
-  return {data:rows,range:(rows.length ? url.searchParams.get('offset') ?? 0 : '*')+(rows.length ? '-'+(Number(url.searchParams.get('offset') ?? 0)+rows.length-1) : '')+'/'+total}
+  // A function that returns a set of plain values answers with the values, as in the real API.
+  return {data:plain ? rows.map(row=>Object.values(row)[0]) : rows,range:(rows.length ? url.searchParams.get('offset') ?? 0 : '*')+(rows.length ? '-'+(Number(url.searchParams.get('offset') ?? 0)+rows.length-1) : '')+'/'+total}
 }
 
 // The browser refreshes its own session from the portal's address, as it does with hosted Supabase.

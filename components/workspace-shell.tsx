@@ -10,7 +10,7 @@ import {
   Sparkles, Inbox, MessagesSquare, Radio, Settings, Share2, Target, Telescope, Workflow,
   FileUp, GitBranch, ListFilterPlus, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
   Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, LogOut, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
-  ClipboardCheck, Handshake, FileChartColumn, Shield, Network, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, type LucideIcon,
+  ClipboardCheck, Handshake, FileChartColumn, Shield, Network, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, Store, type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { signOut } from '@/app/auth/actions'
@@ -32,8 +32,7 @@ import { roleLabels, type Role } from '@/modules/workspace/contracts'
 import { PresenceChoice, PresenceNote, PresenceProvider } from '@/modules/workspace/presence'
 import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
 import type { WorkspaceFeature } from '@/modules/workspace/features'
-import type { CrmPage } from '@/modules/crm/pages'
-import { canOpenWorkspaceView, workspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type WorkspaceView } from '@/modules/workspace/navigation'
+import { canOpenWorkspaceView, workspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type CrmDestination, type WorkspaceView } from '@/modules/workspace/navigation'
 
 const icons: Record<Exclude<WorkspaceView, 'profile' | 'departments'>, LucideIcon> = {
   crmSocial: Share2, crmWhatsapp: MessagesSquare,
@@ -44,7 +43,7 @@ const icons: Record<Exclude<WorkspaceView, 'profile' | 'departments'>, LucideIco
   crmAccess: Shield, crmRoles: ShieldCheck, crmTeams: Network, crmHistory: History, crmFields: ListFilter,
   crmPipelines: SlidersHorizontal, crmCalls: PhoneCall, crmFeedback: ClipboardCheck,
   overview: LayoutDashboard, team: Users, staff: Settings2, roles: ShieldCheck, assets: Files, integrations: Plug,
-  portfolio: PanelsTopLeft, listening: Radar, signals: AudioLines, sources: Database, competitors: Radar, watch: ShieldAlert, reports: ChartNoAxesCombined,
+  portfolio: PanelsTopLeft, listening: Radar, signals: AudioLines, sources: Database, businesses: Store, competitors: Radar, watch: ShieldAlert, reports: ChartNoAxesCombined,
   googleReports: ChartLine,
   operations: BriefcaseBusiness, accounts: Users, tasks: ClipboardList, projects: FolderKanban, campaigns: CalendarDays, time: Clock3,
 }
@@ -135,7 +134,7 @@ function useSettled(count:Promise<number>|undefined) {
 function Navigation({ workspace, active, role, features, googleReports, crm, needs }: {
   /** How many integrations wait for this administrator. */
   needs:number
-  workspace: string; active: WorkspaceView | undefined; role: Role; features: readonly WorkspaceFeature[]; googleReports: boolean; crm: readonly CrmPage[]
+  workspace: string; active: WorkspaceView | undefined; role: Role; features: readonly WorkspaceFeature[]; googleReports: boolean; crm: readonly CrmDestination[]
 }) {
   const { isMobile, state, setOpenMobile } = useSidebar()
   const compact = !isMobile && state === 'collapsed'
@@ -267,7 +266,7 @@ const phoneTabs = [
 ] as const
 
 function PhoneTabs({ workspace, active, role, features, googleReports, crm }: {
-  workspace: string; active: WorkspaceView | undefined; role: Role; features: readonly WorkspaceFeature[]; googleReports: boolean; crm: readonly CrmPage[]
+  workspace: string; active: WorkspaceView | undefined; role: Role; features: readonly WorkspaceFeature[]; googleReports: boolean; crm: readonly CrmDestination[]
 }) {
   const { openMobile, setOpenMobile } = useSidebar()
   // The phone menu stays open, with its sign on the chosen page, until that page is there.
@@ -295,7 +294,7 @@ export function WorkspaceShell({ workspace, workspaces, role, features, email, d
   needs?: Promise<number>
   workspace: Workspace; workspaces: Workspace[]; role: Role; features: readonly WorkspaceFeature[];
   email: string; displayName: string; avatarRevision: string | null; viewerId:string; initialOpen: boolean; children: React.ReactNode
-  canDelete:boolean; canCreate?: boolean; platformAdmin?: boolean; workspaceRoleName?: string; demo?: boolean; googleReports?: boolean; crm?: readonly CrmPage[]; canManageTopics?: boolean; presence?: boolean
+  canDelete:boolean; canCreate?: boolean; platformAdmin?: boolean; workspaceRoleName?: string; demo?: boolean; googleReports?: boolean; crm?: readonly CrmDestination[]; canManageTopics?: boolean; presence?: boolean
 }) {
   const path = '/w/'+workspace.id
   const topicSettingsPath = path+'/settings/notifications'

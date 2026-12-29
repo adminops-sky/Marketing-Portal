@@ -18,7 +18,7 @@ function finishTaskChange(wid: string, error: { code: string } | null, notice: s
 }
 
 export async function createTask(wid: string, form: FormData) {
-  const { db, user, role, listening } = await requireWorkspaceFeature(wid, 'tasks', 'editor')
+  const { db, user, role, listening, listeningWrite } = await requireWorkspaceFeature(wid, 'tasks', 'editor')
   if (!taskOperators.includes(role)) return 'permission'
   const input = taskInput.safeParse({ priority:priorities[1], ...Object.fromEntries(form) })
   if (!input.success) return 'invalid'
@@ -27,10 +27,16 @@ export async function createTask(wid: string, form: FormData) {
   if (budget.error) return 'server'
   if (!budget.data) return 'rate'
   const {client_account_id,...task} = input.data
-  const { error } = await db.from('tasks').insert({
-    workspace_id:wid, created_by:user, ...task, ...(client_account_id ? {client_account_id} : {}),
-  })
-  return finishTaskChange(wid, error, 'saved')
+  const [{ error }, post] = await Promise.all([
+    db.from('tasks').insert({ workspace_id:wid, created_by:user, ...task, ...(client_account_id ? {client_account_id} : {}) }),
+    task.signal_id && listeningWrite ? db.from('signals').select('review_status,sentiment').eq('workspace_id',wid).eq('id',task.signal_id).maybeSingle() : null,
+  ])
+  const notice = finishTaskChange(wid, error, 'saved')
+  if (error || !task.signal_id || !post) return notice
+  // The task is saved, whatever happens now. Somebody works on the post from here on, so it no longer waits for a review.
+  const failure = post.error ?? (post.data?.review_status==='pending'
+    ? (await db.rpc('review_signal',{ wid, sid:task.signal_id, review:'investigate', polarity:post.data.sentiment })).error : null)
+  return failure ? 'postWaits' : notice
 }
 
 export async function assignTask(wid: string, task: string, form: FormData) {

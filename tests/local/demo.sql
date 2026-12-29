@@ -87,7 +87,7 @@ insert into public.signals(id,workspace_id,project_id,source_id,external_id,cont
     'https://www.facebook.com/demo/posts/'||n,posted,posted+interval '1 hour',posted+interval '1 hour',5+(n*37)%240,n%31,case when n%5 in (1,3) then n%13 end,
     (array['positive','neutral','inquiry','positive','negative','unclassified','neutral','inquiry'])[1+n%8],
     (array['pending','reviewed','important','reviewed','resolved'])[1+n%5],'post',(array['Buyers','Investors','Owners'])[1+n%3],
-    (array['Prices','Delivery dates','Service','Location'])[1+n%4],case when n%23=0 then 'complaint' end,'rules',case when n%5=4 then 900+n*17 end
+    (array['price','delivery','service','availability'])[1+n%4],case when n%23=0 then 'complaint' end,'rules',case when n%5=4 then 900+n*17 end
   from (select n,now()-power(random(),1.4)*60*interval '1 day' posted,(array['Has anyone visited Harbour residences this month?',
     'The payment plan was explained clearly. Good experience.','Still waiting for my delivery date. Nobody called back.',
     'What is the price of a two-bedroom unit?','The new entrance of Rival homes looks great.','Comparing three projects near the coast.',
@@ -154,4 +154,34 @@ do $$ declare w uuid:=demo.ident('ws',1); begin
       where c.client in (demo.ident('client',1,1),demo.ident('client',1,2),demo.ident('client',1,3),demo.ident('client',1,4)));
   update public.tasks set due_on=current_date-1 where id=(select t.id from public.tasks t join public.projects p on p.id=t.project_id
     where p.client_id=demo.ident('client',1,4) and t.status not in ('approved','done','cancelled') order by t.id limit 1);
+end $$;
+
+-- Market intelligence: what AI knows of two clients, a page of a second client, a search word, and complaints that nobody reviewed yet.
+do $$ declare w uuid:=demo.ident('ws',1); begin
+  update public.time_accounts set market='Homes and offices on the North Coast for families and investors in Greater Cairo.' where id=demo.ident('client',1,1);
+  update public.time_accounts set market='Private clinics in Nasr City and Heliopolis: dentists, skin care and children.' where id=demo.ident('client',1,2);
+  insert into public.sources(id,workspace_id,project_id,name,platform,reference,provider,eligibility,rights_note,listening_purpose,brand_name,last_success_at)
+    select demo.ident('source',1,n),w,(select id from public.projects where workspace_id=w and client_id=demo.ident('client',1,client) order by id limit 1),name,platform,reference,'creatorcrawl','approved','Invented records',purpose,brand,now()-n*interval '1 hour'
+    from (values (6,2,'Palm Clinics page','instagram','demo.palm','owned','Palm Clinics'),(7,1,'Homes on the coast','tiktok_search','شقق الساحل','community',''),
+      (8,2,'Other clinics','facebook_page','demo.clinic','competitor','City Clinics')) x(n,client,name,platform,reference,purpose,brand);
+  insert into public.signals(id,workspace_id,project_id,source_id,external_id,content,search_text,url,published_at,observed_at,reactions,comment_count,sentiment,segment,topic,alert_type,classification_method,summary,review_status,evidence_kind)
+    select demo.ident('market',1,n),s.workspace_id,s.project_id,s.id,'market-'||n,body,lower(body),case when s.platform='tiktok_search' then 'https://www.tiktok.com/@_/video/73000000000000000'||n else 'https://www.instagram.com/p/demo'||n||'/' end,
+      at,at,9*n,n,sentiment,segment,topic,alert,'gemini-flash',summary,'pending','post'
+    from (values (10,3,now()-interval '3 days','I paid the first instalment in May and still have no contract.','negative','customer experience','complaint','service','A buyer has no contract yet.'),
+      (11,3,now()-interval '5 hours','The lift has been broken for a week and nobody answers the phone.','negative','customer experience','complaint','service','The lift is broken and nobody answers.'),
+      (12,6,now()-interval '4 hours','الحجز اتلغى من غير ما حد يبلغني','negative','customer experience','complaint','service','A visit was cancelled without a message.'),
+      (13,6,now()-interval '26 hours','How much is a first visit for a child?','inquiry','purchase intent',null,'price','A parent asks for the price of a first visit.'),
+      (14,7,now()-interval '27 hours','شقة أوضتين على البحر، التسليم فوري','neutral','unassigned',null,'other','A two-bedroom flat by the sea.'),
+      (15,8,now()-interval '28 hours','Free check-up for new patients this week.','positive','unassigned',null,'other','A free check-up for new patients.'),
+      (16,2,now()-interval '2 hours','حصل حريق في الجراج والإنذار ما اشتغلش','negative','customer experience','possible emergency','safety','Someone reports a fire in the garage.'),
+      (17,2,now()-interval '25 hours','I want to buy a two-bedroom flat. Which ones are left?','inquiry','purchase intent',null,'availability','Someone wants to buy a two-bedroom flat.')) x(n,source,at,body,sentiment,segment,alert,topic,summary)
+      join public.sources s on s.id=demo.ident('source',1,x.source);
+  perform private.alert_complaints(w);
+  update public.signals set alerted_at=published_at where id=demo.ident('market',1,10);
+  insert into private.collection_credit_limits(workspace_id,provider,daily_credits) values(w,'creatorcrawl',120),(w,'scrapecreators',50) on conflict do nothing;
+  -- Invented keys. On the local site both providers answer from providers.mjs.
+  insert into private.workspace_provider_credentials(workspace_id,provider,secret_id)
+    select w,p,vault.create_secret('invented',null,'Invented provider key',null) from unnest(array['creatorcrawl','scrapecreators']) p;
+  -- Yesterday's summary, as the morning job writes it.
+  perform private.inbox_reminders();
 end $$;

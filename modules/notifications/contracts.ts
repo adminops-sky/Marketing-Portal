@@ -1,5 +1,5 @@
 import type { WorkspaceView } from '@/modules/workspace/navigation'
-import { workspaceViewPath } from '@/modules/workspace/navigation'
+import { workspaceViewPath } from '../workspace/navigation.ts'
 
 export const notificationAreas = ['account','workspace','task','crm','project','campaign','source','signal','collection','report',
   'report_draft','file','time','client','invitation','staff','permissions','segmentation','integration'] as const
@@ -9,13 +9,16 @@ export type NotificationEvent = {
   leadId?:string|null; interest?:string|null
   taskId?:string|null; eventDay?:string|null; action:string; read:boolean; task:string|null; invited:boolean; personal:boolean; staffView:boolean; report?:string|null; topics?:string[]|null
   actor?:string|null; record?:string|null
+  clientId?:string|null; /** This person may open Market Intelligence in the workspace of a complaint. */ listening?:boolean
+  /** What one day brought for each client that this person can read. */
+  summary?:{client:string;posts:number;complaints:number;questions:number;buyers:number;competitors:number}[]|null
 }
 export type NotificationPage = {unread:number;latestUnread:string|null;items:NotificationEvent[];next:string|null}
 
 export const notificationAreaLabels:Record<NotificationEvent['area'],string> = {
   crm:'CRM leads',account:'Account',workspace:'Workspace',task:'Task',project:'Project',campaign:'Campaign',source:'Listening source',
-  signal:'Signal review',collection:'Collection run',report:'Report',report_draft:'Report draft',file:'Workspace file',
-  time:'Time entry',client:'Client',invitation:'Workspace invitation',staff:'Workspace membership',
+  signal:'Market summary',collection:'Collecting stopped',report:'Report',report_draft:'Report draft',file:'Workspace file',
+  time:'Time entry',client:'Clients and complaints',invitation:'Workspace invitation',staff:'Workspace membership',
   permissions:'Workspace permissions',segmentation:'Segmentation settings',integration:'Integration settings',
 }
 export const notificationGroups = {
@@ -30,9 +33,14 @@ const destinations:Partial<Record<NotificationEvent['area'],WorkspaceView>> = {
   report:'reports',report_draft:'reports',file:'assets',time:'time',client:'accounts',segmentation:'signals',integration:'integrations',
 }
 
+// The names of these topics say more than one changed record.
+const records:Partial<Record<NotificationEvent['area'],string>> = {client:'Client',signal:'Signal review',collection:'Collection run'}
+const day = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',timeZone:'UTC'})
+const count = (value:number,one:string,many=one+'s') => value ? [value.toLocaleString('en')+' '+(value===1 ? one : many)] : []
+
 export function notificationMessage(event:NotificationEvent) {
   const {area,action,personal,task,invited,staffView,workspace} = event
-  const label = notificationAreaLabels[area]
+  const label = records[area] ?? notificationAreaLabels[area]
   let heading = action==='created' ? 'New '+label.toLowerCase() : label+' '+action
   let href = workspace && destinations[area] ? workspaceViewPath(workspace,destinations[area]) : undefined
   if (area==='account') {
@@ -59,6 +67,22 @@ export function notificationMessage(event:NotificationEvent) {
     href='/w/'+workspace+'/crm/'+(action==='approval' || action==='backup' ? 'needs-review'+(event.leadId?'?lead='+event.leadId:'')
       : action==='duplicate' ? 'needs-review?by=repeats' : action==='capture' ? 'needs-review?by=forms' : action==='target' ? 'targets'
       : 'leads'+(event.leadId?'?lead='+event.leadId:''))
+  }
+  const complaint = area==='client' && (action==='complaint' || action==='emergency')
+  if (complaint) {
+    heading=(action==='complaint' ? 'New complaints about ' : 'Possible emergency about ')+(event.record ?? 'a client')
+    if (workspace && event.clientId) href=event.listening ? workspaceViewPath(workspace,'signals')+'?client='+event.clientId+'&flag=waiting'
+      : workspaceViewPath(workspace,'accounts')+'?account='+event.clientId
+  }
+  if (area==='collection' && action==='finished') heading=notificationAreaLabels.collection
+  const lines:{client?:string;text:string}[] = []
+  if (area==='signal' && action==='summary' && event.eventDay) {
+    heading='Posts of '+day.format(new Date(event.eventDay))
+    const clients=event.summary ?? [], more=clients.length-3
+    lines.push(...clients.slice(0,3).map(({client,posts,complaints,questions,buyers,competitors})=>({client,
+      text:[...count(posts,'new post'),...count(complaints,'complaint'),...count(questions,'question'),...count(buyers,'wants to buy','want to buy'),
+        ...count(competitors,'from competitors','from competitors')].join(', ')})))
+    if (more>0) lines.push({text:'and '+more+(more===1 ? ' more client' : ' more clients')})
   }
   if (area==='time' && action==='submitted') heading='Time entry ready for review'
   if (area==='task') {
@@ -91,5 +115,5 @@ export function notificationMessage(event:NotificationEvent) {
     href=workspaceViewPath(workspace,staffView?'staff':'profile')
     if (personal) heading = area==='staff'?'Your workspace membership changed':'Your workspace access or reporting details changed'
   }
-  return {heading,href,detail:invited?'Use the link or code from your invitation email.':event.interest ?? task ?? (personal ? null : event.record)}
+  return {heading,href,lines,detail:invited?'Use the link or code from your invitation email.':event.interest ?? task ?? (personal || complaint ? null : event.record)}
 }

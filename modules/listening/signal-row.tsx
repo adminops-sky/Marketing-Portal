@@ -28,8 +28,8 @@ function Text({text}:{text:string}) {
 }
 
 /** One post or comment in a list. The name opens its page. */
-export function SignalRow({wid,signal,href,back,sentiments,can,competitors,reply}:{
-  wid:string;signal:Signal;href:string;back:string;sentiments:SignalChoice[];can:SignalAbilities;competitors?:boolean
+export function SignalRow({wid,signal,href,back,sentiments,can,client,competitors,reply}:{
+  wid:string;signal:Signal;href:string;back:string;sentiments:SignalChoice[];can:SignalAbilities;client?:string;competitors?:boolean
   /** A comment under its post, which already says where it was written. */
   reply?:boolean
 }) {
@@ -44,7 +44,7 @@ export function SignalRow({wid,signal,href,back,sentiments,can,competitors,reply
     <header>
       <BulkPick id={signal.id}/>
       <Link href={href} prefetch={false} className={s.name}><strong><bdi>{name}</bdi></strong></Link>
-      <small>{!reply && <>{signalKind(signal)} · </>}<SignalTime signal={signal}/></small>
+      <small>{client && <><bdi>{client}</bdi> · </>}{!reply && <>{signalKind(signal)} · </>}<SignalTime signal={signal}/></small>
       <span className={s.state}><SignalFlag signal={signal}/>{review.sentiment}</span>
     </header>
     <Text text={signal.content}/>

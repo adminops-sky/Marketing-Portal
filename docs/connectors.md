@@ -5,6 +5,7 @@ Marketing Portal exposes a Streamable HTTP MCP endpoint at `/api/mcp` and protec
 Workspace Owners and Admins with Full access can choose **Manage workspace** during consent or select **Allow management** for an existing client under **Integrations → Ask your agent**. Manager tools respect the account’s current feature access and the workspace’s normal review and deletion rules.
 
 - Use `list_workspace_records` to read project, task, campaign, source, signal, or assignee records. Pass a record ID to inspect a specific result.
+- Sources, signals and topic totals cover only the clients that the person can open. A new source needs a project with a client.
 - Create or edit projects, tasks, campaigns, and listening sources. Move and review tasks, start or finish campaigns, and review or dismiss listening evidence.
 - List or save competitor classifications by name and description. Competitor Watch and its AI classifier use the same definitions. The built-in **Service** category covers offerings a company already provides.
 

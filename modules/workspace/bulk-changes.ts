@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { eachRecord, type BulkResult, type BulkRow } from '@/lib/bulk'
 import { signalSentiment } from '@/modules/listening/signal-sentiment'
-import { campaignManagers, listeningRoles, readOnlyRoles, reviews, sourceAdmins, taskOperators, type Role } from './contracts'
+import { campaignManagers, readOnlyRoles, reviews, sourceAdmins, taskOperators, type Role } from './contracts'
 import { clientStatuses, type ClientStatus } from './clients'
 import { taskStatusInput } from './inputs'
 import type { WorkspaceFeature } from './features'
@@ -72,7 +72,7 @@ const changes={
       '23503':'This supervisor is no longer in the workspace.'}},
   removeStaff:{feature:'staff',level:'full',run:(db,wid,{id:member})=>db.rpc('remove_workspace_staff',{wid,member}),
     why:{'42501':'You cannot remove this member.',PT412:'Assign another active owner first.'}},
-  reviewSignals:{feature:'listening',level:'editor',allowed:role=>[...listeningRoles,'lead'].includes(role),value:z.enum(reviews),
+  reviewSignals:{feature:'listening',level:'editor',value:z.enum(reviews),
     run:(db,wid,{id:sid,version},review)=>counted(db,wid,()=>db.rpc('review_signal',{wid,sid,review,polarity:signalSentiment.parse(version)}))},
   removeSignals:{feature:'listening',level:'full',allowed:isAdmin,
     run:(db,wid,{id:sid})=>db.rpc('dismiss_listening_evidence',{wid,sid,surface:'signals'})},

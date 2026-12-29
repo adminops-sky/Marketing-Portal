@@ -12,7 +12,8 @@ import { FilterForm } from '@/components/filter-form'
 import { formatPortalTime } from '@/lib/portal-time'
 import { tableState } from '@/lib/table-state'
 import { DirectorySelect } from '@/modules/workspace/directory-select'
-import { collectionProviders, projectNames, projects, signals } from '@/modules/workspace/data'
+import { clientChoices } from '@/modules/workspace/client-data'
+import { clientProjects, collectionProviders, projectNames, signals } from '@/modules/workspace/data'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
@@ -45,8 +46,8 @@ function EvidenceLinks({rows,href,names}: {rows:z.infer<typeof breakdown>;href:(
 }
 
 export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query}) {
-  const [projectRows,defaultSource,catalog] = await Promise.all([
-    ctx.features.includes('projects') ? projects(ctx) : [],ctx.db.from('sources').select('project_id').eq('workspace_id',ctx.workspace.id)
+  const [projectRows,clients,defaultSource,catalog] = await Promise.all([
+    ctx.features.includes('projects') ? clientProjects(ctx) : [],clientChoices(ctx),ctx.db.from('sources').select('project_id').eq('workspace_id',ctx.workspace.id)
       .eq('listening_purpose','competitor').order('created_at').order('id').limit(1).maybeSingle(),
     ctx.db.rpc('read_competitor_classifications',{wid:ctx.workspace.id}),
   ])
@@ -55,9 +56,12 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
   const fallback=defaultSource.data?.project_id
   const names=await projectNames(ctx,[selected??null,fallback??null],projectRows)
   const id=selected && names.has(selected) ? selected : fallback && names.has(fallback) ? fallback : projectRows[0]?.id ?? fallback
-  const project=id ? {id,name:names.get(id)??'Source project'} : null
-  const projectChoices=projectRows.slice(0,100)
-  if (project && !projectChoices.some(row=>row.id===project.id)) projectChoices.unshift(project)
+  const project=id ? projectRows.find(row=>row.id===id) ?? {id,name:names.get(id)??'Source project',client_id:null} : null
+  const listed=projectRows.slice(0,100)
+  if (project && !listed.some(row=>row.id===project.id)) listed.unshift(project)
+  const clientNames=new Map(clients.map(({id,name})=>[id,name]))
+  // shortcut: with more than 100 projects, "Find" and the next pages show names without the client, add it to directoryOptions then.
+  const projectChoices=listed.map(({id,name,client_id})=>({id,name:[clientNames.get(client_id ?? ''),name].filter(Boolean).join(': ')})).sort((a,b)=>a.name.localeCompare(b.name))
   const source = z.uuid().safeParse(query.source).data
   const category = query.category==='Other post' ? 'Other' : categories.find(definition=>definition.name===query.category)?.name ?? ''
   const days = query.days==='all' ? null : query.days==='7' ? 7 : query.days==='90' ? 90 : 30
@@ -70,7 +74,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
   const heading = <PageHeading title="Competitor Watch"
     description="Compare brand mentions and review publishing activity across the sources in a project."
     action={canSetLabels(ctx) && <LabelsButton ctx={ctx} path={path} params={here} tab="categories" asked={query.settings}/>}/>
-  if (!project) return <>{heading}<section className="panel"><Empty title="No projects">Create a project and register its competitor accounts.</Empty></section></>
+  if (!project) return <>{heading}<section className="panel"><Empty title="No projects">Add a project for a client, then add its competitors in Sources.</Empty></section></>
   const [voice, posts, readiness, sentimentCatalog] = await Promise.all([
     ctx.db.rpc('facebook_voice',{wid:ctx.workspace.id,pid:project.id,days:days??90}),
     signals(ctx,{term,source,days,competitor:{project:project.id,category},page:table.page,size:table.size}),
@@ -133,7 +137,7 @@ export async function CompetitorWatch({ctx,query={}}:{ctx:Context;query?:Query})
       name:signalName(post,true)+' · '+(textStart(post.content,80) || formatPortalTime(post.published_at??post.observed_at))})) : []}>
       <div className="my-2"><BulkPickAll label="Select this page"/></div>
       <div className="signal-list">{posts.rows.map(post=><SignalRow key={post.id} wid={ctx.workspace.id} signal={post} href={open(post.id)} back={here.toString()}
-        sentiments={choices} can={can(post)} competitors/>)}</div>
+        sentiments={choices} can={can(post)} client={clientNames.get(post.sources.time_account_id??'')} competitors/>)}</div>
       <BulkBar actions={[{label:'Remove',done:'removed',run:changeRecords.bind(null,ctx.workspace.id,'removePosts'),
         confirm:'They leave Competitor Watch for everyone in this workspace. Existing evidence links and collection records are kept.'}]}/>
     </BulkRows> : <section className="panel mt-2"><Empty title="No competitor posts">{table.clear ? 'Change or clear the filters, or choose a longer window.'

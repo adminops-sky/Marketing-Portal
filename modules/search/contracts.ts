@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import type { Role } from '../workspace/contracts.ts'
 import type { WorkspaceFeature } from '../workspace/features.ts'
-import type { CrmPage } from '../crm/pages.ts'
-import { canOpenWorkspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type WorkspaceView } from '../workspace/navigation.ts'
+import { canOpenWorkspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type CrmDestination, type WorkspaceView } from '../workspace/navigation.ts'
 
 const searchKinds = ['feature','task','client','project'] as const
 export type SearchKind = typeof searchKinds[number]
@@ -72,7 +71,7 @@ const aliases:Partial<Record<WorkspaceView,readonly string[]>> = {
   roles:['Permission groups','Role permissions','Administrator assignments'],
   accounts:['Customers','Client accounts'],
 }
-type WorkspaceSearch = { workspace:string;role:Role;features:readonly WorkspaceFeature[];googleReports:boolean;crm?:readonly CrmPage[] }
+type WorkspaceSearch = { workspace:string;role:Role;features:readonly WorkspaceFeature[];googleReports:boolean;crm?:readonly CrmDestination[] }
 const staticFeatures = [
   {id:'notifications',title:'Notifications',href:'/notifications'},
   {id:'password',title:'Change password',href:'/settings/account/password'},

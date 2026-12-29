@@ -6,7 +6,7 @@ import { useOptimistic, useState, useTransition } from 'react'
 import { ChevronDown, ClipboardPlus, Ellipsis, MessagesSquare, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLink, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { connectionLost } from '@/lib/connection-lost'
 import type { BulkResult } from '@/lib/bulk'
 import { workspaceAction } from '@/modules/workspace/actions'
@@ -56,12 +56,14 @@ export function useReview({wid,signal,name,sentiments,can}:{wid:string;signal:Si
 }
 
 /** Everything else a person may do with a signal: a menu in a row, and buttons on its own page. `back` is the address to return to. */
-export function SignalActions({wid,signal,name,can,back,competitors,list}:{
+export function SignalActions({wid,signal,name,can,back,competitors,list,made}:{
   wid:string;signal:Signal;name:string;can:SignalAbilities;back:string
   /** The list of competitor posts, which has its own page and its own way to remove a post. */
   competitors?:boolean
   /** The list this signal's own page belongs to. The actions are buttons there, and removing the signal goes back to the list. */
   list?:string
+  /** The task that was made from this signal. */
+  made?:{id:string;title:string}|null
 }) {
   const router = useRouter()
   const [working,setWorking] = useState('')
@@ -85,7 +87,7 @@ export function SignalActions({wid,signal,name,can,back,competitors,list}:{
     ...(can.classify ? [{label:signal.ai_category_provider ? 'Classify again with AI' : 'Classify with AI',busy:'Classifying…',Icon:Sparkles,
       action:()=>classifyWorkRecord(wid,'competitor',signal.id,Object.fromEntries(new URLSearchParams(back)))}] : []),
   ]
-  const task = can.task && '/w/'+wid+'/operations/tasks?create=1&signal='+signal.id+'#new-task'
+  const tasks = '/w/'+wid+'/operations/tasks?', task = can.task && tasks+'create=1&signal='+signal.id+'#new-task'
   const surface = signal.sources.listening_purpose==='competitor' && signal.evidence_kind==='post' ? 'competitor' : 'signals'
   async function remove() {
     const refused = await removeListeningRecord(wid,surface,signal.id)
@@ -94,14 +96,15 @@ export function SignalActions({wid,signal,name,can,back,competitors,list}:{
   }
   return <>
     {pending && !list && <small role="status">{working}</small>}
-    {(task || items.length>0 || can.remove) && <div className={s.actions} data-buttons={list ? '' : undefined}>{list ? <>
+    {task && !list && <Link href={task} aria-label={'Create task for '+name} className={buttonVariants({variant:'outline',size:'sm'})}><ClipboardPlus aria-hidden="true"/>Create task</Link>}
+    {((list && (task || made)) || items.length>0 || can.remove) && <div className={s.actions} data-buttons={list ? '' : undefined}>{list ? <>
+      {made && <Link href={tasks+'task='+made.id} className="quiet-link"><span>Task: <bdi>{made.title}</bdi></span></Link>}
       {task && <Link href={task} className={buttonVariants({variant:'outline',size:'lg'})}><ClipboardPlus aria-hidden="true"/>Create task</Link>}
       {items.map(({label,busy,Icon,action})=><Button key={label} type="button" variant="outline" size="lg" disabled={pending} onClick={()=>run(busy,action)}>
         <Icon aria-hidden="true"/>{pending && working===busy ? busy : label}</Button>)}
-    </> : (task || items.length>0) && <DropdownMenu>
+    </> : items.length>0 && <DropdownMenu>
       <DropdownMenuTrigger disabled={pending} className={buttonVariants({size:'icon',variant:'ghost'})} title="More actions" aria-label={'More actions for '+name}><Ellipsis aria-hidden="true"/></DropdownMenuTrigger>
       <DropdownMenuContent>
-        {task && <DropdownMenuLink className="menu-item" render={<Link href={task}/>}><ClipboardPlus size={16} aria-hidden="true"/>Create task</DropdownMenuLink>}
         {items.map(({label,busy,Icon,action})=><DropdownMenuItem key={label} className="menu-item" onClick={()=>run(busy,action)}><Icon size={16} aria-hidden="true"/>{label}</DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>}

@@ -104,7 +104,7 @@ export async function updateCreditLimit(wid: string, form: FormData) {
   const back = target+'?setup='+(credentialProviders.find(name=>name===form.get('provider')) ?? 'credits')+'&notice='
   const rawQuota = z.string().regex(/^\d{1,10}$/).transform(Number).pipe(z.int().min(0).max(2147483647))
   const input = z.discriminatedUnion('period',[
-    z.object({ period:z.literal('daily'), provider:z.enum(['scrapecreators','creatorcrawl']), quota:rawQuota.pipe(z.number().max(20)) }),
+    z.object({ period:z.literal('daily'), provider:z.enum(['scrapecreators','creatorcrawl']), quota:rawQuota.pipe(z.number().max(1000)) }),
     z.object({ period:z.literal('monthly'), account:z.union([z.literal(''),z.uuid()]), quota:rawQuota }),
   ]).safeParse(Object.fromEntries(form))
   if (!input.success) redirect(back+'invalid')

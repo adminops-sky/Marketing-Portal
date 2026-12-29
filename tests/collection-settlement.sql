@@ -68,8 +68,8 @@ begin
   if not exists(select 1 from public.sync_runs where id=revoked_run and state='failed' and rows_saved=0)
     or (select count(*) from public.signals where source_id=sid)<>1
     then raise exception 'Source revocation did not fence in-flight collection'; end if;
-  if (select credits_used_current_period from public.workspaces where id=wid) is distinct from 2
-    or (select credits_used_current_period from public.time_accounts where id=aid) is distinct from 2
-    then raise exception 'Quota should only include the page with new signals'; end if;
+  if (select credits_used_current_period from public.workspaces where id=wid) is distinct from 6
+    or (select credits_used_current_period from public.time_accounts where id=aid) is distinct from 6
+    then raise exception 'The month should count every credit the supplier charged'; end if;
 end $$;
 rollback;

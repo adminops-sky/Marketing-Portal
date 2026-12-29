@@ -29,7 +29,8 @@ export CLOUDINARY_URL="cloudinary://local:local@local?upload_prefix=$NEXT_PUBLIC
 npm run build
 node tests/browser/supabase-fixture.mjs &
 fixture=$!
-node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3216 &
+# The two data providers answer from providers.mjs, so no request leaves this computer.
+NODE_OPTIONS="--import=$(node -p "require('node:url').pathToFileURL('tests/local/providers.mjs').href")" node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3216 &
 portal=$!
 trap 'kill "$portal" "$fixture" 2>/dev/null || true' EXIT
 for attempt in {1..60}; do

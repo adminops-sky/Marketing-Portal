@@ -14,9 +14,10 @@ const options = [
 ]
 
 type Result = Awaited<ReturnType<typeof saveSourceEligibility>>
-export function SourceEligibility({ eligibility, rights, action }: {
+export function SourceEligibility({ eligibility, rights, word, action }: {
   eligibility: string
   rights: string
+  word: boolean
   action: (result: Result | null, data: FormData) => Promise<Result>
 }) {
   const [result, submit, pending] = useActionState<Result | null,FormData>((previous,data)=>action(previous,data)
@@ -27,7 +28,7 @@ export function SourceEligibility({ eligibility, rights, action }: {
   return <form action={submit} className="form-grid single" aria-busy={pending}>
     <FormSelect label="Eligibility" name="decision" options={options} value={decision??eligibility} disabled={pending}
       aria-describedby={help} onValueChange={setDecision}/>
-    <small id={help}>Saving a new approval starts collection when the provider is ready and quota is available.</small>
+    <small id={help}>{word && <strong>Do not approve a word that is the name of a private person. </strong>}Saving a new approval starts collection when the provider is ready and credits are left.</small>
     <Field label="Rights and approved purpose (optional)">
       <textarea name="rights" rows={2} maxLength={500} value={note??rights}
         onChange={event=>setNote(event.target.value)} disabled={pending}/>

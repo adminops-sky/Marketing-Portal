@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const collectionPlatforms = ['instagram', 'facebook_page', 'facebook_group', 'tiktok'] as const
+export const collectionPlatforms = ['instagram', 'facebook_page', 'facebook_group', 'tiktok', 'tiktok_search'] as const
 export type Platform = typeof collectionPlatforms[number]
 
 export function normalizeSearch(text: string) {
@@ -21,7 +21,13 @@ export function searchPatterns(term: string) {
     .map(char => sameLetter[char] ? '[' + sameLetter[char] + ']' : char.replace(/[\\^$.*+?()[\]{}|]/, '\\$&')).join(''))
 }
 
+/** The same rules as the check on the table "sources". */
 export function validateReference(platform: Platform, value: string) {
+  if (platform === 'tiktok_search') {
+    const word = value.trim()
+    if (!/^[^@\p{Cc}\p{Zl}\p{Zp}]{2,80}$/u.test(word)) throw new Error('Enter a search word of 2 to 80 letters, without the @ sign.')
+    return word
+  }
   const reference = value.trim().replace(/^@/, '')
   const pattern = platform === 'facebook_group' ? /^[0-9]{3,40}$/ : /^[a-zA-Z0-9._]{1,80}$/
   if (!pattern.test(reference)) throw new Error('Enter a numeric group ID or a public profile handle.')
@@ -62,6 +68,7 @@ export const providerEnvelope = z.object({
   errorStatus: z.number().optional(),
   error: z.string().nullish(),
   credits_charged: z.number().int().min(0).max(2147483647).optional(),
+  credits_used: z.number().int().min(0).max(2147483647).optional().catch(undefined),
   next_max_id: cursorValue.nullish(),
   cursor: cursorValue.nullish(),
   next_cursor: cursorValue.nullish(),
@@ -73,7 +80,7 @@ export const providerEnvelope = z.object({
   comments: z.array(z.unknown()).optional(),
   videos: z.array(z.unknown()).optional(),
 })
-const routes: Record<Exclude<Platform, 'tiktok'>, string> = {
+const routes: Record<Exclude<Platform, 'tiktok' | 'tiktok_search'>, string> = {
   instagram: '/v2/instagram/user/posts',
   facebook_page: '/v1/facebook/profile/posts',
   facebook_group: '/v1/facebook/group/posts',
@@ -146,6 +153,11 @@ export function providerRetrySeconds(value: string | null) {
   return Number.isFinite(seconds) ? Math.min(3600, Math.max(0, seconds)) : 0
 }
 
+/** A refusal costs nothing, unless the answer names a price. Null means that nobody knows, and the database counts 1. */
+export function requestCredits(price: number | null | undefined, ...codes: (number | undefined)[]) {
+  return price ?? (codes.some(code => [401, 402, 403, 429].includes(code ?? 0)) ? 0 : null)
+}
+
 export function collectionDeadline(signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(20_000)
   return signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -153,7 +165,7 @@ export function collectionDeadline(signal?: AbortSignal) {
 
 export async function collectPage(platform: Platform, rawReference: string, key: string, request: typeof fetch = fetch,
   cursor: string | null = null, parentUrl?: string, signal?: AbortSignal): Promise<CollectionResult> {
-  if (platform === 'tiktok') throw new Error('TikTok sources use CreatorCrawl.')
+  if (platform === 'tiktok' || platform === 'tiktok_search') throw new Error('TikTok sources use CreatorCrawl.')
   const reference = validateReference(platform, rawReference)
   const commentUrl = parentUrl ? safeLink(parentUrl) : null
   if (parentUrl && !commentUrl) throw new Error('Invalid post URL')
@@ -167,11 +179,12 @@ export async function collectPage(platform: Platform, rawReference: string, key:
   const response = await request(url, { headers: { 'x-api-key': key }, signal: collectionDeadline(signal), redirect: 'error' })
   const payload = providerEnvelope.safeParse(await response.json().catch(() => undefined))
   const data = payload.data
-  const empty = (coverage: Coverage): CollectionResult => ({ coverage, credits: data?.credits_charged ?? null, items: [], cursor: null })
-  if (response.status === 402) return empty('credits_exhausted')
-  if (response.status === 401 || response.status === 403 || data?.errorStatus === 401 || data?.errorStatus === 403) return empty('restricted')
-  if (response.status === 404 || data?.errorStatus === 404) return empty('unavailable')
-  if (response.status === 429 || data?.errorStatus === 429) return { ...empty('failed'), retryAfter: providerRetrySeconds(response.headers.get('Retry-After')) || 30 }
+  const codes = [response.status, data?.errorStatus]
+  const empty = (coverage: Coverage): CollectionResult => ({ coverage, credits: requestCredits(data?.credits_charged, ...codes), items: [], cursor: null })
+  if (codes.includes(402)) return empty('credits_exhausted')
+  if (codes.includes(401) || codes.includes(403)) return empty('restricted')
+  if (codes.includes(404)) return empty('unavailable')
+  if (codes.includes(429)) return { ...empty('failed'), retryAfter: providerRetrySeconds(response.headers.get('Retry-After')) || 30 }
   if (!response.ok || !data || data.success === false || data.error) return empty('failed')
   const candidates = commentUrl ? data.comments : data.items ?? data.posts
   if (!candidates) return empty('failed')
@@ -179,6 +192,8 @@ export async function collectPage(platform: Platform, rawReference: string, key:
     const item = normalizeEvidence(raw, { parentUrl: commentUrl ?? undefined })
     return item ? [[item.external_id, item] as const] : []
   })).values()]
+  // Nothing readable among the rows means that the provider changed its answers, not that the page has no posts.
+  if (candidates.length && !items.length) return empty('failed')
   const continuation = platform === 'instagram' && !commentUrl ? data.next_max_id : data.cursor ?? data.next_cursor
   const more = continuation || data.next_page_id || data.has_more || data.has_next_page
   const next = continuation && continuation !== cursor && !continuation.includes('\x00') ? continuation : null

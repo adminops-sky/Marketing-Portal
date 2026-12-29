@@ -14,7 +14,7 @@ import { z } from 'zod'
 import { buttonVariants } from '@/components/ui/button'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, ChevronDown, Columns3, List, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, ChevronDown, Columns3, List, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
 import { PageHeading } from '@/components/page-heading'
 import { Empty, Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
@@ -40,6 +40,7 @@ import { TaskReview } from './task-review'
 import { TaskStatus } from './task-status'
 import { ProfileAvatar } from './profile-avatar-image'
 import { DetailSheet } from './detail-sheet'
+import { postTask } from './post-task'
 import { deleteWorkspaceRecord, editWorkspaceProject } from './record-actions'
 import { DeleteRecordDialog, RecordEditForm } from './record-controls'
 import { directoryFilters, type DirectoryQuery } from './directory-filters'
@@ -216,24 +217,26 @@ function displayPerson({memberLabel,photos}:Pick<TaskWorkspace,'memberLabel'|'ph
 }
 
 function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
-  const {hasProjects,hasAccounts,source,sourceId,projectRows,clientOptions,wid,person,signalPath,assignmentOptions} = work
+  const {hasProjects,hasAccounts,source,sourceId,projectRows,clientOptions,wid,person,signalPath,assignmentOptions,manager,table} = work
   if (!hasProjects && !hasAccounts && !source) return null
+  const {title,priority} = source ? postTask(source) : {title:undefined,priority:'normal'}
+  const signal = signalPath+'?id='+sourceId
   return <DetailSheet key={String(open)} defaultOpen={open} primary title="Add task" description="Say what has to be done, who does it and by when."
     label={<><Plus aria-hidden="true"/>Add task</>}>
-    {source || projectRows.length || clientOptions.length ? <TaskCreationForm action={createTask.bind(null,wid)}>
+    {source || projectRows.length || clientOptions.length ? <TaskCreationForm action={createTask.bind(null,wid)} post={source ? {signal,list:table.href({})} : undefined}>
       {source && <div className="form-actions">
         <input type="hidden" name="signal_id" value={sourceId}/><input type="hidden" name="project_id" value={source.project_id}/>
-        <Link className="quiet-link" href={signalPath+'?id='+source.id}>Source signal</Link>
+        <Link className="quiet-link" href={signal}>Open in Signals</Link>
         {source.content && <p dir="auto">{source.content.slice(0,220)}</p>}
       </div>}
-      <div className={styles.creationWide}><Field label="Task title"><input name="title" maxLength={160} required/></Field></div>
+      <div className={styles.creationWide}><Field label="Task title"><input name="title" maxLength={160} required defaultValue={title}/></Field></div>
       <div className={styles.creationWide}><Field label="Description"><textarea name="description" maxLength={3000} rows={4}/></Field></div>
       {!source && <TaskDestination wid={wid} projects={projectRows} clients={clientOptions}/>}
-      <FormSelect label="Priority" name="priority" defaultValue="normal"
+      <FormSelect label="Priority" name="priority" defaultValue={priority}
         options={priorities.map(value=>({value,label:priorityLabel(value)}))}/>
       <DatePickerField label="Due date" name="due_on"/>
       <div className={styles.creationWide}><AssigneePicker label="Assignee" name="assignee" options={assignmentOptions}
-        defaultValue={assignmentOptions.some(option=>option.id===person) ? person : undefined}/></div>
+        defaultValue={[manager,person].find(id=>assignmentOptions.some(option=>option.id===id))}/></div>
     </TaskCreationForm> : <p>Add a project or an active client before creating a task.
       {hasProjects && <> <Link className="quiet-link" href={workspaceViewPath(wid,'projects')}>Go to projects</Link></>}
       {hasAccounts && <> <Link className="quiet-link" href={workspaceViewPath(wid,'accounts')}>Go to clients</Link></>}
@@ -244,7 +247,7 @@ function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
 const priorityLabel = (value:string) => value.charAt(0).toUpperCase()+value.slice(1)
 
 /** What this person may see and change on each task of a page. A row has room for icons only. */
-function taskRows(work:TaskWorkspace,ctx:Context,{rows,projectName,photos,reviewsReady}:Awaited<TaskWorkspace['listing']>,icon:boolean) {
+function taskRows(work:TaskWorkspace,ctx:Context,{rows,projectName,photos,links,reviewsReady}:Awaited<TaskWorkspace['listing']>,icon:boolean) {
   const {wid} = work
   return rows.map(task=>{
     const canManage = canManageTask(work,task)
@@ -257,7 +260,8 @@ function taskRows(work:TaskWorkspace,ctx:Context,{rows,projectName,photos,review
         : work.clientName.get(task.client_account_id ?? '') ?? 'Client',
       assignee:renderAssignment({...work,photos},task,canManage),
       due:<DueDate due={task.due_on} status={task.status}/>,
-      source:task.signal_id && ctx.listening ? <Link className="quiet-link task-source" href={work.signalPath+'?id='+task.signal_id}>Source signal</Link> : null,
+      // The database gives the link only to the assignee and to people who may read the post.
+      source:links[task.id] ? <a className="quiet-link task-source" href={links[task.id]} rel="noreferrer" target="_blank">Open the post <ArrowUpRight size={14} aria-hidden="true"/></a> : null,
       moves:canMove ? taskMoves[task.status].filter(next=>canManage ? next!=='approved' || !own : ['todo','doing','review'].includes(next)) : [],
       review:reviewsReady ? renderTaskReview(work,ctx,task,icon) : null,
       removal:ctx.sectionLevels.tasks==='full' && canManage ? <DeleteRecordDialog kind="task" name={task.title} size={icon ? 'icon' : 'default'}
@@ -338,6 +342,8 @@ async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
   if (listing.error) return <><PageHeading title="Task" description="Task details" action={back}/>
     <section className="panel"><LoadFailure what="The task" error={listing.error} from="Task"/></section></>
   if (!task) notFound()
+  // A viewer reads no posts, and a post can be without a link of its own.
+  const inSignals = ctx.listening && ctx.role!=='viewer'
   const linked = task.project_id ? ctx.features.includes('projects') && workspaceViewPath(wid,'projects')+'?project='+task.project_id
     : clients.some(({id})=>id===task.client_account_id) && workspaceViewPath(wid,'accounts')+'?account='+task.client_account_id
   return <>
@@ -370,7 +376,8 @@ async function SelectedTask({work,ctx}:{work:TaskWorkspace;ctx:Context}) {
           <div><dt>Priority</dt><dd><Priority value={task.priority}/></dd></div>
           <div><dt>Linked to</dt><dd>{linked ? <Link className="quiet-link" href={linked}><bdi>{task.destination}</bdi></Link> : <bdi>{task.destination}</bdi>}</dd></div>
           {task.loggedTime && <div><dt>Logged time</dt><dd>{task.loggedTime}</dd></div>}
-          {task.source && <div><dt>Created from</dt><dd>{task.source}</dd></div>}
+          {task.signal_id && (task.source || inSignals) && <div><dt>Created from</dt><dd>{task.source}
+            {inSignals && <Link className="quiet-link" href={work.signalPath+'?id='+task.signal_id}>Open in Signals</Link>}</dd></div>}
         </dl>
         {task.removal && <div className={styles.recordRemoval}>{task.removal}</div>}
       </aside>

@@ -6,7 +6,7 @@ import type { Role } from '@/modules/workspace/contracts'
 type Shape = 'summary' | 'form' | 'cards' | 'table' | 'filters'
 const layouts: Record<Exclude<WorkspaceView, CrmPage>, Shape[]> = {
   crm:['filters','table'], overview:['summary','table'], portfolio:['summary','table'], listening:['summary','cards'],
-  signals:['filters','table'], sources:['filters','table'], competitors:['filters','table'],
+  signals:['filters','table'], sources:['filters','table'], businesses:['filters','table'], competitors:['filters','table'],
   watch:['table'], reports:['cards'], googleReports:['filters','summary','table'], operations:['cards'], projects:['table'], tasks:['filters','table'],
   campaigns:['filters','table'], time:['form','summary','table'], accounts:['filters','table'], assets:['table'],
   integrations:['table','table'], team:['filters','table'], staff:['filters','table'], departments:['table'], roles:['table'], profile:['form','form'],

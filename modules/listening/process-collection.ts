@@ -40,7 +40,7 @@ export async function processCollectionPage(db: SupabaseClient<ApplicationDataba
     signal?: AbortSignal; env?: Record<string,string | undefined>; request?: typeof fetch
   } = {}) {
   const started = performance.now()
-  let result: CollectionResult = { coverage: 'failed', credits: signal?.aborted ? 0 : null, items: [], cursor: null }
+  let result: CollectionResult = { coverage: 'failed', credits: 0, items: [], cursor: null }
   const platform = collectionPlatforms.find(name => name === job.platform)
   if (!signal?.aborted && platform && (!job.resuming || job.cursor_value) && (!job.parent_signal_id || job.parent_url)) {
     try {
@@ -48,16 +48,21 @@ export async function processCollectionPage(db: SupabaseClient<ApplicationDataba
         cursor: job.cursor_value ?? null, parentUrl: job.parent_url ?? undefined }, key, request)
     } catch {
       // An ambiguous network failure may have incurred a charge. Do not replay it.
+      result = { ...result, credits: null }
       console.error('Collection provider response unavailable', { operation: job.run_id, provider })
     }
   }
   const cached = new Map<string, Classification>()
   let settings: z.infer<typeof workClassifierSchema> | undefined
+  let market: string | null = null
   if (result.items.length && !signal?.aborted) {
-    const [prior, configuration] = await Promise.all([
+    const [prior, configuration, client] = await Promise.all([
       db.rpc('read_collection_classifications', { rid: job.run_id, external_ids: result.items.map(item => item.external_id) }),
       readSignalClassifier(db,wid),
+      db.rpc('worker_market', { rid: job.run_id }),
     ])
+    if (client.error) console.error('Client market unavailable', { code: client.error.code })
+    market = client.data
     settings = workClassifierSchema.safeParse(configuration.data).data
     if (!settings) console.error('Signal classification settings unavailable', { code: configuration.error?.code })
     if (prior.error) {
@@ -71,7 +76,7 @@ export async function processCollectionPage(db: SupabaseClient<ApplicationDataba
   }
   const options = {...(settings && classifierOptions(settings,env.GEMINI_MODEL)),signal,request}
   const [evidence,categories] = await Promise.all([
-    classifyCollectionPage(result.items,{...options,cached}),
+    classifyCollectionPage(result.items,{...options,cached,market}),
     categorizePosts(),
   ])
   const settled = await finish(db,job,result,evidence.map(item=>{

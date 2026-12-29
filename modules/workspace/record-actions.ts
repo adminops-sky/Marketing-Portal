@@ -49,18 +49,20 @@ export async function editListeningSource(wid: string, sid: string, platform: st
     name:z.string().trim().min(1).max(100), reference:z.string().trim().min(1).max(100),
     purpose:z.enum(['community','competitor','owned']), brand:z.string().trim().max(100),
   }).safeParse(Object.fromEntries(form))
-  if (!network.success || !input.success) return 'Check the source name, reference and monitoring purpose.'
-  if (input.data.purpose !== 'community' && !input.data.brand) return 'Enter a brand for an owned or competitor source.'
+  if (!network.success || !input.success) return 'Check the source name, purpose, and reference or search word.'
+  if (input.data.purpose !== 'community' && !input.data.brand) return 'Enter the brand name of the client or competitor.'
   let reference
+  const word = network.data === 'tiktok_search'
   try { reference = validateReference(network.data,input.data.reference) }
-  catch { return 'Enter a valid public reference for this platform.' }
+  catch { return word ? 'Enter a search word of 2 to 80 letters, without the @ sign.' : 'Enter a valid public reference for this platform.' }
   const {error} = await db.rpc('update_listening_source',{
     wid,sid,label:input.data.name,target_reference:reference,purpose:input.data.purpose,brand:input.data.brand,
   })
   if (error?.code==='42501') notFound()
   if (error?.code==='P0002') return 'This source is no longer available.'
-  if (error?.code==='PT409') return 'Keep the public reference for this source or register a separate source for the new reference.'
-  if (error?.code==='23505') return 'That reference is already registered for this provider and project.'
+  if (error?.code==='PT409') return word ? 'This word was searched already, so it cannot change. Disable this source and register the new word.'
+    : 'Keep the public reference for this source or register a separate source for the new reference.'
+  if (error?.code==='23505') return `That ${word ? 'search word' : 'reference'} is already registered for this provider and project.`
   if (error?.code==='PT429') return 'Too many requests. Wait a minute, then try again.'
   if (error?.code==='PGRST202' || error?.code==='42883') return 'Source editing requires the source management migration.'
   if (error) return 'The source could not be saved. Check the fields and try again.'

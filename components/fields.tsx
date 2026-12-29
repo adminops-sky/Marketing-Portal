@@ -128,8 +128,9 @@ const notices: Record<string, string> = {
   provider:
     "Save an API key for this source’s provider in Integrations.",
   creditQuota:
-    "The workspace or client has reached its monthly scraping credit quota.",
-  dailyCredits: "Collection reached a daily quota or request limit. See Today’s collection budget for the current status.",
+    "Nothing was collected. This month’s credits are used up, or the client is paused or has ended.",
+  dailyCredits: "Nothing was collected. The daily limit of this provider is used up, held by other runs or set to 0. Sources shows its status and when the count starts again.",
+  sourceClient: "The source was not saved. Choose a project whose client you can open, or ask an Owner or Admin for access to the client.",
   pagePending: "A collection page is already pending for this source.",
   state: "This action is unavailable at the record’s current stage. Refresh the page and check its status.",
   reference: "The selected item is unavailable. Choose an item from this workspace and project.",

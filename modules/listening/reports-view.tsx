@@ -27,7 +27,7 @@ export async function Reports({ ctx,query }: {ctx:Context;query:Record<string,un
   const create = workspaceAction.bind(null,ctx.workspace.id,'report')
   const canDelete = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.reports === 'full'
   return <>
-    <PageHeading title="Reports" description="Save fixed counts from collected evidence for a selected date range."/>
+    <PageHeading title="Reports" description="Save fixed counts from collected evidence for a selected date range. A report holds the sources you can open. Others can read it when they can open all of them."/>
     {ctx.listeningWrite && ctx.sectionLevels.reports !== 'view' && listeningRoles.includes(ctx.role) ? <details open={!items.length && !error} className="panel create-panel"><summary><Plus size={17}/> Create report</summary>
       <form action={create} className="form-grid">
         <Field label="Report name"><input name="title" required maxLength={100}/></Field>

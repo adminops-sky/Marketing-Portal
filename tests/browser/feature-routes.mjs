@@ -15,8 +15,9 @@ const routes = [
   ['', 'Overview'],
   ['/portfolio', 'Company Portfolio'],
   ['/listening', 'Market Intelligence', 'Listening activity'],
-  ['/listening/signals', 'Signals', 'No matching signals'],
+  ['/listening/signals', 'Signals', 'None of your clients has a source yet'],
   ['/listening/sources', 'Sources', 'No sources registered'],
+  ['/listening/businesses', 'Find businesses', 'Type a market word'],
   ['/listening/competitors', 'Competitor Watch', 'No competitor posts'],
   ['/listening/watch', 'Crisis watch', 'No unresolved alerts'],
   ['/listening/reports', 'Reports', 'No report snapshots'],
@@ -289,7 +290,7 @@ test('a review is saved in place, and a signal leads back to the same rows',asyn
   // A number nobody reported is left out, never shown as 0.
   assert.equal(await first.getByText(/^(Shares|Views)/).count(),0)
   await last.getByText('Views 900').waitFor()
-  await last.getByRole('link',{name:'Source 001'}).click()
+  await last.getByRole('link',{name:'Source 001',exact:true}).click()
   await page.getByRole('heading',{level:1,name:'Facebook Page post'}).waitFor()
   await page.getByText('No comments collected',{exact:true}).waitFor()
   assert.equal(await page.getByRole('complementary',{name:'Signal details'}).getByText('900').count(),1)

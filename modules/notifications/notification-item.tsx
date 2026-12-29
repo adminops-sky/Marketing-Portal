@@ -20,6 +20,7 @@ export function NotificationItem({item,saving,workspace,grouped=false,onState,on
   const details=<>
     <span className={styles.title}><bdi>{message.heading}</bdi></span>
     {message.detail && <span className={styles.detail}><bdi>{message.detail}</bdi></span>}
+    {message.lines.map(({client,text},index)=><span key={index}>{client && <><bdi>{client}</bdi>: </>}{text}</span>)}
     {date && <span className={styles.deadline}><CalendarClock size={13} aria-hidden="true"/>
       {item.area==='task'?'Due ':'Scheduled for '}{date}</span>}
     <small className={styles.meta}>

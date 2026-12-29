@@ -86,6 +86,31 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.add_found_business(wid uuid, page text, business text, word text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare made uuid; rules jsonb:=private.crm_rules(wid);
+begin
+  if not private.finds_businesses(wid) then raise insufficient_privilege; end if;
+  if (page ~ '^[0-9]{5,32}$' and length(btrim(business)) between 1 and 150 and length(btrim(word)) between 1 and 200) is not true
+    then raise check_violation using message='Check the business'; end if;
+  if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(wid::text,42));
+  select lead_id into made from private.crm_receipts where workspace_id=wid and source='ad library' and account='facebook' and ref=page and record_type='lead';
+  if found then return jsonb_build_object('already',true,'lead',private.found_lead(wid,made)); end if;
+  -- It has no client and no campaign, so it stays the agency's own lead. Assignment works as for a lead that a person adds.
+  -- Where a manager selects the pipeline, the first one is taken, because the page of the results has no field for it.
+  made:=(private.crm_routed_command(wid,gen_random_uuid(),jsonb_build_object('kind','create','name',btrim(business),'interest',btrim(word),'source','Ad Library',
+    'pipeline',case rules->>'selection' when 'manual' then rules#>>'{pipelines,0,id}' end))->>'id')::uuid;
+  update private.crm_lead_sources set page='https://www.facebook.com/'||add_found_business.page where workspace_id=wid and lead_id=made;
+  insert into private.crm_receipts(workspace_id,source,account,ref,record_type,lead_id) values(wid,'ad library','facebook',page,'lead',made);
+  return jsonb_build_object('already',false,'lead',private.found_lead(wid,made));
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION private.add_signal_topic(wid uuid, topic_name text)
  RETURNS text
  LANGUAGE plpgsql
@@ -366,10 +391,11 @@ begin
     if not found then raise sqlstate 'PT409'; end if;
   when 'create_source' then
     if coalesce(payload->>'provider','scrapecreators') not in ('scrapecreators','creatorcrawl')
-      or payload->>'platform' not in ('instagram','facebook_page','facebook_group','tiktok') then raise check_violation; end if;
+      or payload->>'platform' not in ('instagram','facebook_page','facebook_group','tiktok','tiktok_search')
+      or not exists(select from public.projects p where p.workspace_id=wid and p.id=pid and p.client_id is not null) then raise check_violation; end if;
     insert into public.sources(workspace_id,project_id,name,platform,reference,provider,listening_purpose,brand_name)
     values(wid,pid,btrim(payload->>'name'),payload->>'platform',btrim(payload->>'reference'),
-      coalesce(payload->>'provider','scrapecreators'),coalesce(payload->>'listening_purpose','community'),
+      coalesce(payload->>'provider','creatorcrawl'),coalesce(payload->>'listening_purpose','community'),
       coalesce(btrim(payload->>'brand'),''))
     returning id into rid;
   when 'update_source' then
@@ -381,7 +407,8 @@ begin
     if not found then raise no_data_found; end if;
   when 'review_signal' then
     update public.signals s set review_status=coalesce(payload->>'review_status',s.review_status),
-      sentiment=coalesce(payload->>'sentiment',s.sentiment)
+      sentiment=coalesce(payload->>'sentiment',s.sentiment),
+      alert_type=private.alert_after_review(s.alert_type,s.sentiment,coalesce(payload->>'sentiment',s.sentiment))
     where s.workspace_id=wid and s.id=rid and s.dismissed_at is null;
     if not found then raise no_data_found; end if;
   when 'dismiss_signal' then
@@ -410,6 +437,41 @@ AS $function$
     )
     else false end
 $function$
+;
+
+CREATE OR REPLACE FUNCTION private.alert_after_review(alert text, before_review text, after_review text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  select case when before_review is not distinct from after_review then alert
+    when after_review in ('negative','sarcasm') then coalesce(alert,'complaint')
+    when after_review not in ('positive','neutral','inquiry','noise') then alert end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.alert_complaints(wid uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  with fresh as (
+    update public.signals s set alerted_at=now() from public.sources src join public.time_accounts a on a.workspace_id=wid and a.id=src.time_account_id and a.archived_at is null
+    where src.workspace_id=wid and src.listening_purpose='owned' and s.source_id=src.id
+      and s.alert_type is not null and s.review_status='pending' and s.alerted_at is null and s.dismissed_at is null and s.crisis_dismissed_at is null
+      and coalesce(s.published_at,s.observed_at)>now()-interval '7 days'
+      and not exists(select from public.sources o join public.signals p on p.source_id=o.id and p.evidence_kind=s.evidence_kind and p.external_id=s.external_id
+        where o.workspace_id=wid and o.time_account_id=src.time_account_id and p.alerted_at is not null)
+    returning src.time_account_id client_id,s.alert_type
+  )
+  insert into private.portal_notification_events(workspace_id,area,action,resource_id,detail_code)
+    select distinct wid,'client','updated',client_id,case alert_type when 'complaint' then 'complaint' else 'emergency' end from fresh;
+exception when others then
+  -- The posts are paid for. An alert that fails must not lose them, and the next collection tries it again.
+  raise warning 'Complaint alert failed: %',sqlerrm;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION private.apply_source_review(wid uuid, sid uuid, decision text, rights text)
@@ -627,6 +689,27 @@ AS $function$
 begin
   perform private.import_graph_observations(new.id);
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.begin_business_search(wid uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare rid uuid;
+begin
+  if not private.finds_businesses(wid) then raise insufficient_privilege; end if;
+  perform pg_advisory_xact_lock(hashtextextended(wid::text,17));
+  if not exists(select from private.workspace_provider_credentials join private.collection_credit_limits using(workspace_id,provider)
+    where workspace_id=wid and provider='scrapecreators' and daily_credits>0) then raise object_not_in_prerequisite_state using message='Save a key and a daily limit first'; end if;
+  if exists(select from private.collection_leases where workspace_id=wid and provider='scrapecreators' and retry_after_at>now()) then raise sqlstate 'P1005'; end if;
+  update public.sync_runs set state='failed',finished_at=now() where workspace_id=wid and source_id is null and state='running' and started_at<now()-interval '3 minutes';
+  if not private.has_monthly_collection_budget(wid,null,true) then raise sqlstate 'P1004'; end if;
+  if not private.has_collection_budget(wid,'scrapecreators',true) then raise sqlstate 'P1001'; end if;
+  insert into public.sync_runs(workspace_id,requested_by,state,started_at) values(wid,auth.uid(),'running',now()) returning id into rid;
+  return rid;
 end $function$
 ;
 
@@ -859,7 +942,7 @@ CREATE OR REPLACE FUNCTION private.can_review_saved_report(wid uuid, rid uuid)
 AS $function$
   select private.current_account_is_approved() and private.can_edit_workspace_feature(wid,'reports') and (
     private.workspace_role(wid) in ('owner','admin')
-    or (private.workspace_role(wid)='manager' and private.can_open_listening(wid))
+    or (private.workspace_role(wid)='manager' and private.can_open_listening(wid) and rid in (select private.my_reports()))
     or exists(select 1 from private.report_review_assignments a where a.report_id=rid and a.workspace_id=wid and a.reviewer=(select auth.uid()))
   )
 $function$
@@ -1079,7 +1162,12 @@ CREATE OR REPLACE FUNCTION private.capture_notification_recipients()
 AS $function$
 declare feature text;
 begin
-  if new.area='crm' then
+  if new.area='client' and new.detail_code in ('complaint','emergency') then
+    insert into private.portal_notification_recipients(event_id,user_id)
+      select new.id,p from private.complaint_people(new.workspace_id,new.resource_id) p on conflict do nothing;
+    return null;
+  end if;
+  if new.area='crm' or new.detail_code='summary' then
     if new.subject_id is not null and new.subject_id is distinct from new.actor_id then
       insert into private.portal_notification_recipients values(new.id,new.subject_id);
     end if;
@@ -1728,7 +1816,7 @@ begin
       where s.id=r.source_id and s.eligibility='approved' and (not r.scheduled or s.scheduled_by=r.requested_by)
         and private.can_run_source_collection(wid,r.requested_by)));
   if not private.has_collection_budget(wid,provider_name,false) or
-      exists(select 1 from public.sync_runs where workspace_id=wid and state='running') then return; end if;
+      exists(select 1 from public.sync_runs where workspace_id=wid and state='running' and source_id is not null) then return; end if;
   return query
     with next_job as (
       select r.id,s.platform,s.reference from public.sync_runs r join public.sources s on s.id=r.source_id
@@ -1888,9 +1976,12 @@ CREATE OR REPLACE FUNCTION private.client_health(wid uuid, only_client uuid DEFA
  SET search_path TO ''
 AS $function$
   select a.id,to_jsonb(array_remove(array[
+    case when posts.emergency is not null then jsonb_build_object('rule','emergency','at',posts.emergency) end,
     case when work.due<day-(lim->>'lateDays')::int then jsonb_build_object('rule','overdue','at',work.due) end,
     case when a.contract_end<=day+(lim->>'contractDays')::int then jsonb_build_object('rule','contract','at',a.contract_end) end,
     case when leads.earlier>=(lim->>'leadsMin')::int and leads.recent*100<=leads.earlier*(100-(lim->>'leadsDrop')::int) then '{"rule":"leads"}'::jsonb end,
+    case when posts.complaint<now()-(lim->>'complaintDays')::int*interval '1 day' then jsonb_build_object('rule','waiting','at',posts.complaint) end,
+    case when posts.complaint>=now()-(lim->>'complaintDays')::int*interval '1 day' then jsonb_build_object('rule','complaint','at',posts.complaint) end,
     case when work.due<day and work.due>=day-(lim->>'lateDays')::int then jsonb_build_object('rule','late','at',work.due) end,
     case when greatest(work.finished,a.created_at)<now()-(lim->>'quietDays')::int*interval '1 day'
       then jsonb_build_object('rule','quiet','at',greatest(work.finished,a.created_at)) end],null))
@@ -1905,6 +1996,11 @@ AS $function$
     cross join lateral (
       select count(*) filter(where received_at>now()-interval '30 days') recent,count(*) filter(where received_at<=now()-interval '30 days') earlier
       from public.crm_lead_records where workspace_id=wid and client_id=a.id and deleted_at is null and not historical and received_at>now()-interval '60 days') leads
+    cross join lateral (
+      select min(s.alerted_at) filter(where s.alert_type='possible emergency') emergency,min(s.alerted_at) filter(where s.alert_type='complaint') complaint
+      from public.sources src join public.signals s on s.source_id=src.id and s.alert_type is not null and s.review_status='pending'
+        and s.alerted_at is not null and s.dismissed_at is null and s.crisis_dismissed_at is null
+      where src.workspace_id=wid and src.time_account_id=a.id and src.listening_purpose<>'competitor') posts
   where a.workspace_id=wid and (only_client is null or a.id=only_client) and a.archived_at is null and not a.paused and a.account_group<>'int'
 $function$
 ;
@@ -1927,7 +2023,7 @@ CREATE OR REPLACE FUNCTION private.client_limits(wid uuid)
  STABLE
  SET search_path TO ''
 AS $function$
-  select '{"lateDays":3,"contractDays":30,"leadsDrop":50,"leadsMin":10,"quietDays":14}'::jsonb
+  select '{"lateDays":3,"contractDays":30,"leadsDrop":50,"leadsMin":10,"quietDays":14,"complaintDays":2}'::jsonb
     ||coalesce((select health from private.client_settings where workspace_id=wid),'{}')
 $function$
 ;
@@ -1969,7 +2065,7 @@ CREATE OR REPLACE FUNCTION private.client_record(wid uuid, client uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select r||jsonb_build_object('version',a.version,'notes',a.notes,'contractStart',a.contract_start,
+  select r||jsonb_build_object('version',a.version,'notes',a.notes,'market',case when private.can_use_workspace_feature(wid,'listening') then a.market end,'contractStart',a.contract_start,
       'contacts',(select coalesce(jsonb_agg(jsonb_build_object('name',c.name,'job',c.job,'email',c.email,'phone',c.phone) order by c.n),'[]')
         from private.client_contacts c where c.workspace_id=wid and c.client_id=a.id),
       'accounts',(select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'provider',s.provider,'name',s.display_name) order by s.provider,s.display_name),'[]')
@@ -2110,12 +2206,10 @@ begin
       select user_id,sum(elapsed_seconds) as seconds,sum(elapsed_seconds) filter(where task_id is not null) as task_seconds
       from tracked group by user_id
     ), source_scope as materialized (
-      select s.id,s.last_success_at from public.sources s where has_listening and s.workspace_id=wid and
-        (actor_role in ('owner','admin','md') or s.time_account_id in (select account_id from assignments)
-          or (s.time_account_id is null and s.project_id in (select project_id from project_scope)))
+      select s.id,s.last_success_at,s.listening_purpose from public.sources s where has_listening and s.workspace_id=wid and s.id in (select private.my_sources())
     ), signals as materialized (
       select s.sentiment,s.review_status,date_trunc(bucket_unit,s.observed_at at time zone 'Africa/Cairo') as bucket
-      from public.signals s join source_scope src on src.id=s.source_id
+      from public.signals s join source_scope src on src.id=s.source_id and src.listening_purpose<>'competitor'
       where s.workspace_id=wid and s.dismissed_at is null
         and s.observed_at >= period_start at time zone 'Africa/Cairo'
         and s.observed_at < period_end at time zone 'Africa/Cairo' and s.observed_at <= statement_timestamp()
@@ -2470,6 +2564,25 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.complaint_people(wid uuid, client uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with team as materialized (
+    select m.user_id from private.client_people(wid) p join public.time_accounts a on a.workspace_id=wid and a.id=p.client_id
+      join public.workspace_members m on m.workspace_id=wid and m.user_id=p.user_id and m.role<>'viewer'
+    where p.client_id=client and (a.account_group<>'int' or a.manager_id=m.user_id)
+      and private.account_is_approved(m.user_id) and private.workspace_feature_for(wid,m.user_id,'accounts')
+  ), boss as materialized (
+    select m.user_id from public.workspace_members m where m.workspace_id=wid and m.role in ('owner','admin') and private.account_is_approved(m.user_id)
+  )
+  select user_id from team union select user_id from boss where not exists(select from team)
+  union select a.user_id from private.platform_administrators a where not exists(select from team) and not exists(select from boss)
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.complete_staff_invitation_delivery(job uuid, claim uuid, result text, delay_seconds integer)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -2537,6 +2650,25 @@ declare quiet text[]:='{version,credits_used_current_period,quota_period_start}'
 begin
   new.version:=old.version+(new.version<>old.version or to_jsonb(new)-quiet is distinct from to_jsonb(old)-quiet)::int;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.count_credits()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare month timestamptz:=date_trunc('month',now(),'UTC'); claims text:=current_setting('request.jwt.claims',true); person text:=current_setting('request.jwt.claim.sub',true);
+begin
+  -- The next request of a person can end one that was lost. The portal counts then, not that person, so what they may change does not matter.
+  perform set_config('request.jwt.claims','',true),set_config('request.jwt.claim.sub','',true);
+  update public.workspaces w set quota_period_start=month,credits_used_current_period=least(2147483647,
+    coalesce(new.credits,1)::bigint+case when w.quota_period_start=month then w.credits_used_current_period else 0 end) where w.id=new.workspace_id;
+  update public.time_accounts a set quota_period_start=month,credits_used_current_period=least(2147483647,
+    coalesce(new.credits,1)::bigint+case when a.quota_period_start=month then a.credits_used_current_period else 0 end) where a.workspace_id=new.workspace_id and a.id=new.time_account_id;
+  perform set_config('request.jwt.claims',coalesce(claims,''),true),set_config('request.jwt.claim.sub',coalesce(person,''),true);
+  return null;
 end $function$
 ;
 
@@ -7555,11 +7687,11 @@ CREATE OR REPLACE FUNCTION private.daily_collection_runs(wid uuid)
  STABLE
  SET search_path TO ''
 AS $function$
-  select s.provider,r.state='queued',
+  select coalesce(s.provider,'scrapecreators'),r.state='queued',
     r.state='running' and r.started_at>=now()-interval '3 minutes',
     coalesce(r.started_at>=date_trunc('day',now(),'UTC'),false),
-    r.credits,case when r.rows_saved>0 then coalesce(r.credits,0) else 0 end
-  from public.sync_runs r join public.sources s on s.workspace_id=r.workspace_id and s.id=r.source_id
+    r.credits,case when r.finished_at is null and r.started_at>=now()-interval '3 minutes' then 0 else coalesce(r.credits,1) end
+  from public.sync_runs r left join public.sources s on s.workspace_id=r.workspace_id and s.id=r.source_id
   where r.workspace_id=wid and (
     r.started_at>=date_trunc('day',now(),'UTC')
     or (r.state='queued' and r.created_at>=now()-interval '1 hour')
@@ -7997,6 +8129,8 @@ begin
   -- Match the ordering in listening_flags. Evidence newer than the selected group stays open.
   update public.signals s set crisis_dismissed_at=statement_timestamp()
   where s.workspace_id=wid and s.alert_type=anchor.alert_type and s.topic is not distinct from anchor.topic
+    and s.source_id in (select x.id from public.sources x join public.sources mine on mine.id=anchor.source_id
+      and mine.time_account_id is not distinct from x.time_account_id where x.workspace_id=wid and x.listening_purpose<>'competitor')
     and s.dismissed_at is null and s.crisis_dismissed_at is null and s.review_status not in ('resolved','ignored')
     and s.observed_at>=now()-interval '7 days'
     and (s.observed_at<anchor.observed_at or (s.observed_at=anchor.observed_at and s.id>=anchor.id));
@@ -8347,6 +8481,17 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.finds_businesses(wid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select coalesce(private.can_edit_workspace_feature(wid,'listening') and v->'permissions' ?& array['create','contacts'] and v->>'scope'<>'none',false)
+  from (select private.crm_context(wid) v) x
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.finish_collection_page(rid uuid, result text, charged integer, evidence jsonb, continuation text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -8551,6 +8696,16 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.found_lead(wid uuid, lead uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select l.id from public.crm_lead_records l where l.workspace_id=wid and l.id=lead and private.crm_project(wid,auth.uid(),l.id,'search') is not null
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.freeze_report(wid uuid, label text, first_day date, last_day date, client text, request_key uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -8567,7 +8722,7 @@ begin
     select s.id,s.name,s.provider,count(*) as signals,count(*) filter(where i.sentiment in ('negative','sarcasm')) as negative,
       count(*) filter(where i.review_status<>'pending') as reviewed
     from public.signals i join public.sources s on s.id=i.source_id and s.workspace_id=i.workspace_id
-    where i.workspace_id=wid and i.dismissed_at is null and i.observed_at>=window_start
+    where i.workspace_id=wid and s.id in (select private.sources_for(wid,auth.uid())) and i.dismissed_at is null and i.observed_at>=window_start
       and i.observed_at<window_end
     group by s.id
   )
@@ -8749,7 +8904,7 @@ AS $function$
     from private.daily_collection_runs(wid) r
   )
   select exists(select 1 from private.collection_credit_limits l cross join usage u
-    where l.workspace_id=wid and l.provider=provider_name and u.attempts<20 and u.charged+u.reserved<l.daily_credits)
+    where l.workspace_id=wid and l.provider=provider_name and u.charged+u.reserved<l.daily_credits)
 $function$
 ;
 
@@ -8784,7 +8939,7 @@ AS $function$
     left join public.time_accounts a on a.workspace_id=w.id and a.id=aid
     where w.id=wid
       and case when w.quota_period_start=period.starts_at then w.credits_used_current_period else 0 end+p.total < w.monthly_credit_quota
-      and (aid is null or (a.id is not null and
+      and (aid is null or (a.id is not null and a.archived_at is null and not a.paused and
         case when a.quota_period_start=period.starts_at then a.credits_used_current_period else 0 end+p.for_account < a.monthly_credit_quota))
   )
 $function$
@@ -8880,6 +9035,11 @@ begin
       and t.status not in ('cancelled','approved','done')
     on conflict do nothing;
 
+  insert into private.portal_notification_events(workspace_id,area,action,subject_id,resource_id,detail_code,event_day)
+    select m.workspace_id,'signal','updated',m.user_id,m.user_id,'summary',today-n from public.workspace_members m cross join generate_series(1,2) n
+    where private.market_summary(m.workspace_id,m.user_id,today-n) is not null
+    on conflict do nothing;
+
   perform private.notify_integration(c.workspace_id,'social_expiring',c.workspace_id) from private.workspace_meta_credentials c
     where c.user_token_expires_at between now() and now()+interval '7 days';
 
@@ -8914,7 +9074,7 @@ AS $function$
     select 1 from public.workspaces w where w.id=wid
   )) or exists (
     select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=member
-      and (m.role in ('owner','admin') or (m.department_code='DG' and m.role in ('head','manager','lead','analyst')))
+      and m.role not in ('md','viewer')
   )
 $function$
 ;
@@ -9068,6 +9228,19 @@ begin
     insert into public.time_entry_notes(entry_id,author_id,body) values(new.id,new.reviewed_by,new.review_note);
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.known_businesses(wid uuid, pages text[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if not private.finds_businesses(wid) then raise insufficient_privilege; end if;
+  return (select coalesce(jsonb_object_agg(r.ref,private.found_lead(wid,r.lead_id)),'{}') from private.crm_receipts r
+    where r.workspace_id=wid and r.source='ad library' and r.account='facebook' and r.record_type='lead' and r.ref=any(pages[1:200]));
 end $function$
 ;
 
@@ -9559,6 +9732,26 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.market_summary(wid uuid, person uuid, day date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select jsonb_agg(to_jsonb(c) order by c.posts desc,c.client) from (
+    select coalesce(a.name,'No client') client,count(distinct s.external_id) filter(where src.listening_purpose<>'competitor') posts,
+      count(distinct s.external_id) filter(where src.listening_purpose<>'competitor' and s.alert_type is not null) complaints,
+      count(distinct s.external_id) filter(where src.listening_purpose<>'competitor' and s.sentiment='inquiry') questions,
+      count(distinct s.external_id) filter(where src.listening_purpose<>'competitor' and s.segment='purchase intent') buyers,
+      count(distinct s.external_id) filter(where src.listening_purpose='competitor') competitors
+    from public.sources src join public.signals s on s.workspace_id=wid and s.source_id=src.id
+      left join public.time_accounts a on a.workspace_id=wid and a.id=src.time_account_id
+    where src.id in (select private.sources_for(wid,person)) and s.dismissed_at is null
+      and s.observed_at>=day::timestamp at time zone 'Africa/Cairo' and s.observed_at<(day+1)::timestamp at time zone 'Africa/Cairo'
+    group by a.id,a.name) c
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.matches_mcp_resource(resource text)
  RETURNS boolean
  LANGUAGE sql
@@ -9650,6 +9843,18 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.move_project_sources()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  update public.sources set time_account_id=new.client_id where workspace_id=new.workspace_id and project_id=new.id;
+  return null;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION private.my_account_approval()
  RETURNS text
  LANGUAGE sql
@@ -9690,6 +9895,16 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.my_reports()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select r from private.my_workspaces('reports') w cross join lateral private.reports_for(w,(select auth.uid())) r
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.my_rosters()
  RETURNS TABLE(workspace_id uuid, user_id uuid)
  LANGUAGE sql
@@ -9697,6 +9912,16 @@ CREATE OR REPLACE FUNCTION private.my_rosters()
  SET search_path TO ''
 AS $function$
   select w,a from private.my_workspaces('team') w cross join lateral private.team_roster_members(w) a
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.my_sources()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select s from private.my_workspaces('listening') w cross join lateral private.sources_for(w,(select auth.uid())) s
 $function$
 ;
 
@@ -9806,9 +10031,10 @@ begin
         and a.report_id=event.resource_id and a.reviewer=actor and a.notification_event_id=event.id);
   end if;
   if event.area='client' then
-    return role_name in ('owner','admin','md') or exists(select from private.client_people(event.workspace_id,actor) p where p.client_id=event.resource_id);
+    return role_name in ('owner','admin','md') or exists(select from private.client_people(event.workspace_id,actor) p where p.client_id=event.resource_id and role_name<>'viewer');
   end if;
-  if event.area='collection' then return event.subject_id=actor or role_name in ('owner','admin','md','head','manager','analyst'); end if;
+  if event.area='report' and event.action<>'removed' then return event.resource_id in (select private.reports_for(event.workspace_id,actor)); end if;
+  if event.area in ('collection','source') then return (event.subject_id=actor or role_name in ('owner','admin')) is true; end if;
   if event.area='report_draft' then return event.subject_id=actor or role_name in ('owner','admin','md','manager','analyst'); end if;
   if event.area in ('integration','segmentation') then return role_name in ('owner','admin','manager','analyst'); end if;
   return true;
@@ -10440,6 +10666,8 @@ begin
       'taskId',t.id,'eventDay',e.event_day,'read',r.event_id is not null,'task',t.title,
       'report',case when e.area='report' and e.action='assigned' then e.resource_id end,
       'topics',e.topic_labels,
+      'clientId',case when e.area='client' and e.action<>'removed' then e.resource_id end,
+      'summary',case when e.detail_code='summary' then private.market_summary(e.workspace_id,viewer,e.event_day) end,
       'actor',(select coalesce(nullif(m.display_name,''),nullif(left(btrim(u.raw_user_meta_data->>'display_name'),80),''))
         from auth.users u left join public.workspace_members m on m.workspace_id=e.workspace_id and m.user_id=u.id
         where u.id=e.actor_id),
@@ -10576,13 +10804,13 @@ AS $function$
     ('project','Project',array['created','updated','removed']),
     ('campaign','Campaign',array['created','updated','removed']),
     ('source','Listening source',array['created','updated','removed']),
-    ('signal','Signal review',array['updated']),
-    ('collection','Collection run',array['completed','finished']),
+    ('signal','Market summary',array['updated']),
+    ('collection','Collecting stopped',array['completed','finished']),
     ('report','Report',array['created','updated','removed','assigned']),
     ('report_draft','Report draft',array['created','updated']),
     ('file','Workspace file',array['created','updated','removed']),
     ('time','Time entry',array['submitted','pending','approved','returned']),
-    ('client','Client',array['created','updated','removed']),
+    ('client','Clients and complaints',array['created','updated','removed']),
     ('invitation','Workspace invitation',array['created','accepted']),
     ('staff','Workspace membership',array['created','updated','removed']),
     ('permissions','Workspace permissions',array['created','updated','removed']),
@@ -10732,12 +10960,13 @@ begin
   if event.area='time' then
     return event.subject_id=viewer;
   end if;
-  if event.area='collection' then
-    return (event.subject_id=viewer or role_name in ('owner','admin','md','head','manager','analyst')) is true;
+  if event.area='report' and event.action<>'removed' then return event.resource_id in (select private.reports_for(event.workspace_id,viewer)); end if;
+  if event.area in ('collection','source') then
+    return (event.subject_id=viewer or role_name in ('owner','admin')) is true;
   end if;
   if event.area='client' then
     return private.can_manage_time_accounts(event.workspace_id) is true or exists(
-      select 1 from private.client_people(event.workspace_id,viewer) p where p.client_id=event.resource_id);
+      select 1 from private.client_people(event.workspace_id,viewer) p where p.client_id=event.resource_id and role_name<>'viewer');
   end if;
   if event.area='report_draft' then
     return (event.subject_id=viewer or role_name in ('owner','admin','md','manager','analyst')) is true;
@@ -11015,8 +11244,8 @@ begin
       'open_tasks',(select count(*) from public.tasks t
         where t.workspace_id=wid and private.workspace_feature_for(wid,actor,'tasks') and t.status not in ('approved','done','cancelled')
           and private.can_see_task(wid,t.assignee,t.created_by)),
-      'collected_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null),
-      'unreviewed_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null and review_status='pending')
+      'collected_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null and source_id in (select private.sources_for(wid,actor))),
+      'unreviewed_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null and review_status='pending' and source_id in (select private.sources_for(wid,actor)))
     );
   elsif section='projects' then
     select coalesce(jsonb_agg(to_jsonb(rows)),'[]'::jsonb) into result from (
@@ -11476,6 +11705,20 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.reports_for(wid uuid, person uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with mine as materialized (select s id from private.sources_for(wid,person) s)
+  select r.id from public.reports r where r.workspace_id=wid and (private.sees_all_clients(wid,person)
+    or (jsonb_typeof(r.snapshot->'sources')='array' and (r.snapshot->'sources'<>'[]' or r.created_by=person)
+      and not exists(select from jsonb_array_elements(r.snapshot->'sources') s where s->>'id' is null or (s->>'id')::uuid not in (select id from mine)))
+    or exists(select from private.report_review_assignments a where a.report_id=r.id and a.reviewer=person))
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.require_agent_management(resource text, wid uuid, feature text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -11820,7 +12063,7 @@ declare every boolean:=private.can_manage_time_accounts(wid); cid uuid:=client; 
 begin
   if private.can_edit_workspace_feature(wid,'accounts') is not true then raise insufficient_privilege; end if;
   if (jsonb_typeof(change)='object' and octet_length(change::text)<=65536
-    and change-array['name','group','status','manager','contractStart','contractEnd','notes','contacts','teams','fee']
+    and change-array['name','group','status','manager','contractStart','contractEnd','notes','market','contacts','teams','fee']
       -case when client is null then 'deal' else '' end='{}'
     and (goal is null or goal in ('active','paused','ended'))
     and (not change ? 'contacts' or (jsonb_typeof(change->'contacts')='array' and jsonb_array_length(change->'contacts')<=20))
@@ -11843,7 +12086,8 @@ begin
   end if;
   select * into old from public.time_accounts where workspace_id=wid and id=cid for update;
   if not found or (every or (old.manager_id=auth.uid() and private.workspace_role(wid)<>'viewer')) is not true
-    or (not every and change ?| array['name','group','manager','teams','fee']) then raise insufficient_privilege; end if;
+    or (not every and change ?| array['name','group','manager','teams','fee'])
+    or (change ? 'market' and not private.can_use_workspace_feature(wid,'listening')) then raise insufficient_privilege; end if;
   if client is not null and old.version is distinct from seen then
     raise sqlstate 'PT409' using message='This client was changed by someone else'; end if;
 
@@ -11879,7 +12123,8 @@ begin
     manager_id=case when change ? 'manager' then boss else a.manager_id end,
     contract_start=case when change ? 'contractStart' then nullif(change->>'contractStart','')::date else a.contract_start end,
     contract_end=case when change ? 'contractEnd' then nullif(change->>'contractEnd','')::date else a.contract_end end,
-    notes=case when change ? 'notes' then coalesce(btrim(change->>'notes'),'') else a.notes end
+    notes=case when change ? 'notes' then coalesce(btrim(change->>'notes'),'') else a.notes end,
+    market=case when change ? 'market' then coalesce(btrim(change->>'market'),'') else a.market end
     where a.workspace_id=wid and a.id=cid;
   -- On its own, because naming these columns tells the client's people that the client changed.
   if (goal='ended')<>(old.archived_at is not null) or change->>'name'<>old.name or change->>'group'<>old.account_group then
@@ -11899,9 +12144,10 @@ AS $function$
 begin
   if (private.can_manage_time_accounts(wid) and private.can_edit_workspace_feature(wid,'accounts')
     and not private.member_action_blocked(wid,auth.uid(),'time_accounts.update')) is not true then raise insufficient_privilege; end if;
-  if (jsonb_typeof(limits)='object' and limits-array['lateDays','contractDays','leadsDrop','leadsMin','quietDays']='{}'
+  if (jsonb_typeof(limits)='object' and limits-array['lateDays','contractDays','leadsDrop','leadsMin','quietDays','complaintDays']='{}'
     and (limits->>'lateDays')::int between 0 and 90 and (limits->>'contractDays')::int between 1 and 365 and (limits->>'leadsDrop')::int between 1 and 100
-    and (limits->>'leadsMin')::int between 1 and 10000 and (limits->>'quietDays')::int between 1 and 365) is not true
+    and (limits->>'leadsMin')::int between 1 and 10000 and (limits->>'quietDays')::int between 1 and 365
+    and coalesce((limits->>'complaintDays')::int,2) between 0 and 90) is not true
     then raise check_violation using message='Check the client health limits'; end if;
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
   insert into private.client_settings values(wid,limits) on conflict(workspace_id) do update set health=excluded.health;
@@ -12359,7 +12605,7 @@ AS $function$
 declare assigned uuid; label text; manageable boolean; options jsonb:='[]';
 begin
   if not private.current_account_is_approved() or private.can_use_workspace_feature(wid,'reports') is not true
-    or not exists(select 1 from public.reports r where r.id=rid and r.workspace_id=wid) then raise insufficient_privilege; end if;
+    or not exists(select 1 from public.reports r where r.id=rid and r.workspace_id=wid and r.id in (select private.my_reports())) then raise insufficient_privilege; end if;
   manageable:=private.workspace_role(wid) in ('owner','admin') and private.can_edit_workspace_feature(wid,'reports');
   select a.reviewer,coalesce(nullif(m.display_name,''),nullif(u.raw_user_meta_data->>'display_name',''),'Workspace member')
     into assigned,label from private.report_review_assignments a
@@ -12478,6 +12724,17 @@ begin
   select new.id,code,name,true from private.core_departments();
   return new;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.sees_all_clients(wid uuid, person uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select private.is_platform_admin_actor(person) or exists(select from public.workspace_members m
+    where m.workspace_id=wid and m.user_id=person and m.role in ('owner','admin','md'))
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.set_agent_workspace_management(wid uuid, client_identifier text, resource text, enabled boolean)
@@ -12637,6 +12894,18 @@ begin
     or octet_length(new_rules::text)>60000 then raise sqlstate 'PT422'; end if;
   insert into private.workspace_signal_keywords(workspace_id,rules) values(wid,new_rules)
     on conflict(workspace_id) do update set rules=excluded.rules;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.set_source_client()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  new.time_account_id:=coalesce((select p.client_id from public.projects p where p.workspace_id=new.workspace_id and p.id=new.project_id),new.time_account_id);
+  return new;
 end $function$
 ;
 
@@ -12885,6 +13154,20 @@ AS $function$
     and (private.is_platform_admin_actor(actor) or exists (
       select from public.workspace_members m where m.workspace_id=wid and m.user_id=actor and m.role in ('owner','admin')
     )),false)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.sources_for(wid uuid, person uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with may as materialized (select private.sees_all_clients(wid,person) every
+    where private.workspace_feature_for(wid,person,'listening') and private.workspace_feature_for(wid,person,'accounts'))
+  select s.id from may cross join public.sources s where s.workspace_id=wid and (may.every or (
+    s.time_account_id in (select p.client_id from private.client_people(wid,person) p)
+    and exists(select from public.workspace_members m where m.workspace_id=wid and m.user_id=person and m.role<>'viewer')))
 $function$
 ;
 
@@ -13143,7 +13426,7 @@ CREATE OR REPLACE FUNCTION private.stop_failed_schedule()
  SET search_path TO ''
 AS $function$
 begin
-  if new.state in ('credits_exhausted','restricted','unavailable') then
+  if new.parent_signal_id is null and new.state in ('credits_exhausted','restricted','unavailable') then
     update public.sources set scheduled_by=null,next_collection_at=null
       where id=new.source_id and scheduled_by=new.requested_by;
   end if;
@@ -13159,6 +13442,18 @@ CREATE OR REPLACE FUNCTION private.task_assignees(wid uuid)
 AS $function$
   select m.user_id from public.workspace_members m where m.workspace_id=wid
     and private.can_assign_team_member(wid,m.user_id) and private.can_receive_task(wid,m.user_id)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.task_links(wid uuid, ids uuid[])
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select coalesce(jsonb_object_agg(t.id,s.url),'{}') from public.tasks t join public.signals s on s.workspace_id=wid and s.id=t.signal_id
+  where t.workspace_id=wid and t.id=any(ids[1:200]) and s.url is not null and private.can_use_workspace_feature(wid,'tasks')
+    and (t.assignee=(select auth.uid()) and private.workspace_role(wid)<>'viewer' or s.source_id in (select private.my_sources()))
 $function$
 ;
 
@@ -13424,6 +13719,7 @@ AS $function$
         when feature_name='staff' and m.role<>'admin' then false
         else coalesce((b.section_access->>feature_name)::boolean,(o.settings->>feature_name)::boolean,case
           when feature_name='listening' then m.role in ('admin','md')
+            or exists(select from public.time_accounts a where a.workspace_id=wid and a.manager_id=actor and a.archived_at is null)
             or (m.department_code='DG' and m.role in ('head','manager','lead','analyst'))
           when feature_name in ('portfolio','reports') then m.role in ('admin','md')
             or (m.department_code='DG' and m.role in ('head','manager','lead','analyst'))
@@ -14165,6 +14461,13 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.add_found_business(wid uuid, page text, business text, word text)
+ RETURNS jsonb
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.add_found_business(wid,page,business,word) $function$
+;
+
 CREATE OR REPLACE FUNCTION public.add_signal_topic(wid uuid, topic_name text)
  RETURNS text
  LANGUAGE sql
@@ -14355,11 +14658,18 @@ begin
     return (select jsonb_build_object('text',s.content,'revision',md5(s.content))
       from public.signals s join public.sources source on source.id=s.source_id
       where s.workspace_id=wid and s.id=target_id and s.evidence_kind='post' and btrim(s.content)<>''
-        and source.listening_purpose='competitor' and source.eligibility='approved');
+        and source.listening_purpose='competitor' and source.eligibility='approved' and source.id in (select private.my_sources()));
   end if;
   return (select jsonb_build_object('text',c.name||E'\n'||c.objective,'revision',md5(jsonb_build_array(c.name,c.objective)::text))
     from public.campaigns c where c.workspace_id=wid and c.id=target_id);
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.begin_business_search(wid uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$ select private.begin_business_search(wid) $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.can_accept_workspace_invite(invite_code text)
@@ -14829,6 +15139,13 @@ begin
     'logged',(select coalesce(sum(e.elapsed_seconds),0) from public.time_entries e where e.workspace_id=wid and e.account_id=client
         and e.state='stopped' and e.started_at>=(day-29)::timestamp at time zone 'Africa/Cairo'),
     'files',(select count(*) from public.workspace_assets f where f.workspace_id=wid and f.client_id=client),
+    'feedback',case when private.can_use_workspace_feature(wid,'listening') then (
+      select jsonb_build_object('posts',count(*) filter(where s.observed_at>=now()-interval '30 days'),
+        'questions',count(*) filter(where s.observed_at>=now()-interval '30 days' and s.sentiment='inquiry'),
+        'buyers',count(*) filter(where s.observed_at>=now()-interval '30 days' and s.segment='purchase intent'),
+        'waiting',count(*) filter(where s.alert_type is not null and s.review_status='pending' and s.alerted_at is not null and s.crisis_dismissed_at is null))
+      from public.sources src join public.signals s on s.source_id=src.id
+      where src.workspace_id=wid and src.time_account_id=client and src.listening_purpose<>'competitor') end,
     'google',exists(select from public.google_report_mappings g where g.workspace_id=wid and g.client_id=client)));
 end $function$
 ;
@@ -14867,8 +15184,8 @@ AS $function$
     from public.collection_credit_limits(wid) l left join relevant r on r.provider=l.provider
     group by l.provider,l.daily_credits
   )
-  select u.provider,u.daily_credits,u.supplier_charged,u.reserved,u.pending,u.unknown,w.started,w.reserved,20,
-    u.quota_used+u.reserved<u.daily_credits and w.started+w.reserved<20,
+  select u.provider,u.daily_credits,u.supplier_charged,u.reserved,u.pending,u.unknown,w.started,w.reserved,(sum(u.daily_credits) over())::int,
+    u.quota_used+u.reserved<u.daily_credits,
     date_trunc('day',now(),'UTC')+interval '24 hours',u.quota_used
   from usage u cross join workspace w order by u.provider
 $function$
@@ -15665,7 +15982,7 @@ begin
     with scoped as materialized (
       select (s.observed_at at time zone 'Africa/Cairo')::date as local_day,
         coalesce(s.sentiment,'unclassified') as sentiment
-      from public.signals s where s.workspace_id=wid
+      from public.signals s join public.sources src on src.id=s.source_id and src.listening_purpose<>'competitor' where s.workspace_id=wid
         and s.observed_at>=from_day::timestamp at time zone 'Africa/Cairo'
         and s.observed_at<(to_day+1)::timestamp at time zone 'Africa/Cairo'
     ), days as (
@@ -16022,7 +16339,7 @@ begin
   if record_kind='competitor' then
     if not private.competitor_category_exists(wid,category_name) then raise check_violation; end if;
     update public.signals s set ai_post_category=category_name,ai_category_provider=provider_name
-    from public.sources source where source.id=s.source_id and source.listening_purpose='competitor' and source.eligibility='approved'
+    from public.sources source where source.id=s.source_id and source.listening_purpose='competitor' and source.eligibility='approved' and source.id in (select private.sources_for(wid,actor_id))
       and s.workspace_id=wid and s.id=target_id and s.evidence_kind='post' and md5(s.content)=revision;
   else
     update public.campaigns c set ai_category=category_name,ai_category_provider=provider_name
@@ -16030,6 +16347,16 @@ begin
   end if;
   return found;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.finish_business_search(rid uuid, result text, charged integer)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  update public.sync_runs set state=result,credits=charged,finished_at=now() where id=rid and source_id is null and state='running'
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.finish_collection(rid uuid, result text, charged integer, evidence jsonb)
@@ -16059,26 +16386,30 @@ begin
   if result in ('complete','partial') then
     if evidence is null or jsonb_typeof(evidence)<>'array' or jsonb_array_length(evidence)>100 then raise check_violation; end if;
     kind:=case when run.parent_signal_id is null then 'post' else 'comment' end;
-    network:=case when src.platform in ('facebook_page','facebook_group') then 'facebook' else src.platform end;
+    network:=case when src.platform in ('facebook_page','facebook_group') then 'facebook' when src.platform='tiktok_search' then 'tiktok' else src.platform end;
 
-    insert into private.signal_classifications as cached(workspace_id,platform,evidence_kind,external_id,sentiment,topic,segment,summary,alert_type,classification_method)
-    select run.workspace_id,network,kind,r.external_id,r.sentiment,r.topic,r.segment,r.summary,r.alert_type,r.classification_method
+    insert into private.signal_classifications as cached(client_id,workspace_id,platform,evidence_kind,external_id,sentiment,topic,segment,summary,alert_type,classification_method)
+    select run.time_account_id,run.workspace_id,network,kind,r.external_id,r.sentiment,r.topic,r.segment,r.summary,r.alert_type,r.classification_method
     from jsonb_to_recordset(evidence) r(external_id text,sentiment text,topic text,segment text,summary text,alert_type text,classification_method text)
     where r.classification_method in ('gemini-flash','safety-regex','keyword','openai-gpt','claude') and r.summary is not null
-    on conflict (workspace_id,platform,evidence_kind,external_id) do update set
+    on conflict (workspace_id,platform,evidence_kind,external_id,client_id) do update set
       sentiment=excluded.sentiment,topic=excluded.topic,segment=excluded.segment,summary=excluded.summary,
       alert_type=excluded.alert_type,classification_method=excluded.classification_method
       where cached.classification_method='keyword' and excluded.classification_method<>'keyword';
 
     insert into public.signals(workspace_id,project_id,source_id,external_id,content,search_text,url,published_at,reactions,comment_count,
       shares,views,evidence_kind,parent_signal_id,sentiment,segment,topic,alert_type,classification_method,summary)
-    select run.workspace_id,run.project_id,run.source_id,r.external_id,r.content,r.search_text,r.url,r.published_at,r.reactions,r.comment_count,
+    select run.workspace_id,run.project_id,run.source_id,r.external_id,r.content,r.search_text,case when run.parent_signal_id is not null then (select p.url from public.signals p where p.id=run.parent_signal_id)
+        when src.platform='tiktok_search' then 'https://www.tiktok.com/@_/video/'||r.external_id
+        when src.platform='facebook_group' and r.url !~ '^https://www\.facebook\.com/groups/[^/]+/(posts|permalink)/[0-9]+/?$'
+          then 'https://www.facebook.com/groups/'||src.reference||'/posts/'||substring(r.external_id from '^[0-9]+$')
+        else r.url end,r.published_at,r.reactions,r.comment_count,
       r.shares,r.views,kind,run.parent_signal_id,coalesce(c.sentiment,r.sentiment,'unclassified'),coalesce(c.segment,r.segment),
       coalesce(c.topic,r.topic),coalesce(c.alert_type,r.alert_type),coalesce(c.classification_method,r.classification_method),c.summary
     from jsonb_to_recordset(evidence) r(external_id text,content text,search_text text,url text,published_at timestamptz,
       reactions bigint,comment_count bigint,shares bigint,views bigint,sentiment text,segment text,topic text,alert_type text,classification_method text)
     left join private.signal_classifications c on c.workspace_id=run.workspace_id and c.platform=network
-      and c.evidence_kind=kind and c.external_id=r.external_id
+      and c.evidence_kind=kind and c.external_id=r.external_id and c.client_id is not distinct from run.time_account_id
     on conflict(source_id,evidence_kind,external_id) do nothing;
     
     get diagnostics saved=row_count;
@@ -16102,7 +16433,7 @@ begin
     where s.source_id=run.source_id and s.evidence_kind=kind and s.external_id=r.external_id
       and s.dismissed_at is null and s.review_status='pending' and s.sentiment='unclassified'
       and (s.summary is null or (s.classification_method='keyword' and c.classification_method<>'keyword'))
-      and c.workspace_id=run.workspace_id and c.platform=network and c.evidence_kind=kind and c.external_id=s.external_id;
+      and c.workspace_id=run.workspace_id and c.platform=network and c.evidence_kind=kind and c.external_id=s.external_id and c.client_id is not distinct from run.time_account_id;
 
     if kind='post' then
       update public.signals s set reactions=e.reactions,comment_count=e.comment_count,shares=e.shares,views=e.views,metrics_observed_at=now()
@@ -16112,21 +16443,13 @@ begin
     update public.sources set last_success_at=now() where id=run.source_id;
   end if;
 
-  if charged is not null and saved>0 then
-    update public.workspaces w set quota_period_start=period_start,
-      credits_used_current_period=least(2147483647,charged::bigint+
-        case when w.quota_period_start=period_start then w.credits_used_current_period else 0 end)::integer
-      where w.id=run.workspace_id;
-    update public.time_accounts a set quota_period_start=period_start,
-      credits_used_current_period=least(2147483647,charged::bigint+
-        case when a.quota_period_start=period_start then a.credits_used_current_period else 0 end)::integer
-      where a.workspace_id=run.workspace_id and a.id=run.time_account_id;
-  end if;
+
   if result<>'failed' then
     update private.collection_leases l set consecutive_failures=0,retry_after_at=null
       where l.workspace_id=run.workspace_id and l.provider=src.provider;
   end if;
   update public.sync_runs set state=result,credits=charged,rows_saved=saved,finished_at=now() where id=rid;
+  if result in ('complete','partial') then perform private.alert_complaints(run.workspace_id); end if;
   return saved;
 end $function$
 ;
@@ -16159,8 +16482,10 @@ begin
   if (fb_comments is not null and (jsonb_typeof(fb_comments)<>'array' or octet_length(fb_comments::text)>262144))
     or (ig_comments is not null and (jsonb_typeof(ig_comments)<>'array' or octet_length(ig_comments::text)>262144))
     then raise check_violation; end if;
-  update public.meta_portfolios m set facebook_comments=coalesce(fb_comments,m.facebook_comments),
-    instagram_comments=coalesce(ig_comments,m.instagram_comments)
+  update public.meta_portfolios m set facebook_comments=coalesce(case when fb_comments is not null then
+      (select coalesce(jsonb_agg(c||'{"author":null}' order by n),'[]') from jsonb_array_elements(fb_comments) with ordinality x(c,n)) end,m.facebook_comments),
+    instagram_comments=coalesce(case when ig_comments is not null then
+      (select coalesce(jsonb_agg(c||'{"author":null}' order by n),'[]') from jsonb_array_elements(ig_comments) with ordinality x(c,n)) end,m.instagram_comments)
     where m.workspace_id=wid and m.claim=lease;
   perform public.finish_meta_refresh(wid,lease,outcome,fb,ig,media);
 end $function$
@@ -16315,7 +16640,7 @@ begin
   perform private.require_agent_report(resource,wid,false);
   select jsonb_build_object('contract_version',1,'snapshot_id',r.id,'title',r.title,
     'period_start',r.period_start,'period_end',r.period_end,'frozen_at',r.created_at,'snapshot',r.snapshot)
-    into strict result from public.reports r where r.id=snapshot_id and r.workspace_id=wid;
+    into strict result from public.reports r where r.id=snapshot_id and r.workspace_id=wid and r.id in (select private.reports_for(wid,auth.uid()));
   return result;
 end $function$
 ;
@@ -16875,6 +17200,14 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.known_businesses(wid uuid, pages text[])
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$ select private.known_businesses(wid,pages) $function$
+;
+
 CREATE OR REPLACE FUNCTION public.link_client(wid uuid, kind text, record uuid, client uuid)
  RETURNS void
  LANGUAGE sql
@@ -16892,7 +17225,7 @@ begin
   perform private.require_agent_report(resource,wid,false);
   return (select coalesce(jsonb_agg(to_jsonb(rows) order by created_at desc,snapshot_id),'[]'::jsonb) from (
     select r.id as snapshot_id,r.title,r.created_at,r.period_start,r.period_end from public.reports r
-    where r.workspace_id=wid order by r.created_at desc,r.id limit 30
+    where r.workspace_id=wid and r.id in (select private.reports_for(wid,auth.uid())) order by r.created_at desc,r.id limit 30
   ) rows);
 end $function$
 ;
@@ -16912,7 +17245,7 @@ AS $function$
       count(*) filter (where s.evidence_kind='comment') as comments,
       sum(s.reactions) filter (where s.evidence_kind='post')::bigint as reactions,
       sum(s.shares) filter (where s.evidence_kind='post')::bigint as shares
-    from public.signals s cross join bounds b
+    from public.signals s join public.sources src on src.id=s.source_id and src.listening_purpose<>'competitor' cross join bounds b
     where s.workspace_id=wid and s.dismissed_at is null
       and s.observed_at >= ((b.today-29)::timestamp at time zone 'Africa/Cairo')
       and s.observed_at < ((b.today+1)::timestamp at time zone 'Africa/Cairo')
@@ -16944,7 +17277,7 @@ begin
         count(*) filter(where s.evidence_kind='comment') as comments,
         sum(s.reactions) filter(where s.evidence_kind='post')::bigint as reactions,
         sum(s.shares) filter(where s.evidence_kind='post')::bigint as shares
-      from public.signals s
+      from public.signals s join public.sources src on src.id=s.source_id and src.listening_purpose<>'competitor'
       where s.workspace_id=wid and s.dismissed_at is null
         and s.observed_at>=from_day::timestamp at time zone 'Africa/Cairo'
         and s.observed_at<(to_day+1)::timestamp at time zone 'Africa/Cairo'
@@ -16965,24 +17298,25 @@ CREATE OR REPLACE FUNCTION public.listening_breakdown(wid uuid)
  SET search_path TO ''
 AS $function$
   select s.topic, s.sentiment, count(*)
-  from public.signals s
+  from public.signals s join public.sources src on src.id=s.source_id and src.listening_purpose<>'competitor'
   where s.workspace_id = wid and s.observed_at >= now() - interval '30 days'
   group by s.topic, s.sentiment
 $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.listening_flags(wid uuid)
- RETURNS TABLE(flag text, topic_name text, records bigint, latest_id uuid)
+ RETURNS TABLE(flag text, topic_name text, records bigint, latest_id uuid, client_id uuid, client_name text)
  LANGUAGE sql
  STABLE
  SET search_path TO ''
 AS $function$
-  select s.alert_type, s.topic, count(*), (array_agg(s.id order by s.observed_at desc, s.id))[1]
-  from public.signals s
+  select s.alert_type,s.topic,count(*),(array_agg(s.id order by s.observed_at desc,s.id))[1],src.time_account_id,a.name
+  from public.signals s join public.sources src on src.id=s.source_id and src.listening_purpose<>'competitor'
+    left join public.time_accounts a on a.workspace_id=wid and a.id=src.time_account_id
   where s.workspace_id=wid and s.alert_type is not null and s.crisis_dismissed_at is null
     and s.observed_at>=now()-interval '7 days' and s.review_status not in ('resolved','ignored')
-  group by s.alert_type, s.topic
-  order by (s.alert_type='possible emergency') desc, count(*) desc, s.topic
+  group by s.alert_type,s.topic,src.time_account_id,a.name
+  order by (s.alert_type='possible emergency') desc,count(*) desc,s.topic,a.name
 $function$
 ;
 
@@ -17484,20 +17818,22 @@ $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.pending_signal_classification(wid uuid)
- RETURNS TABLE(id uuid, content text, revision text)
+ RETURNS TABLE(id uuid, content text, revision text, market text)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
 begin
-  if not private.can_open_listening(wid) or not private.can_edit_workspace_feature(wid,'listening')
-    then raise insufficient_privilege; end if;
+  if not private.can_open_listening(wid) or not private.can_edit_workspace_feature(wid,'listening') then raise insufficient_privilege; end if;
   if not private.consume_budget((select auth.uid()),wid,'credential') then raise sqlstate 'PT429'; end if;
-  return query
-    select s.id,s.content,md5(s.content) from public.signals s
-    where s.workspace_id=wid and s.review_status='pending' and s.dismissed_at is null
+  return query with waiting as (
+    select s.id,s.content,s.observed_at,src.time_account_id client,coalesce(a.market,'') market from public.signals s join public.sources src on src.id=s.source_id
+      left join public.time_accounts a on a.workspace_id=wid and a.id=src.time_account_id
+    where s.workspace_id=wid and s.review_status='pending' and s.dismissed_at is null and a.archived_at is null and src.id in (select private.my_sources())
       and s.sentiment='unclassified' and (s.classification_method is null or s.classification_method='keyword')
-    order by s.observed_at desc,s.id limit 12;
+  ) select w.id,w.content,md5(w.content),w.market from waiting w
+    where w.client is not distinct from (select n.client from waiting n order by n.observed_at desc,n.id limit 1)
+    order by w.observed_at desc,w.id limit 12;
 end $function$
 ;
 
@@ -17514,7 +17850,7 @@ AS $function$
     select jsonb_build_object('signals',count(*),
       'negative',count(*) filter(where sentiment in ('negative','sarcasm')),
       'review_queue',count(*) filter(where review_status='pending'))
-    from public.signals where workspace_id=wid
+    from public.signals s join public.sources src on src.id=s.source_id and src.listening_purpose<>'competitor' where s.workspace_id=wid
   ) else '{}'::jsonb end
   from public.workspaces where id=wid and (select auth.uid()) is not null
 $function$
@@ -18095,7 +18431,7 @@ begin
     select coalesce(s.topic,'unclassified') as topic,count(*) as signals,
       count(*) filter(where s.sentiment in ('negative','sarcasm')) as negative,
       count(*) filter(where s.review_status='pending') as pending
-    from public.signals s where s.workspace_id=wid and s.dismissed_at is null and s.observed_at>=now()-interval '30 days'
+    from public.signals s where s.workspace_id=wid and s.source_id in (select private.sources_for(wid,actor)) and s.dismissed_at is null and s.observed_at>=now()-interval '30 days'
     group by coalesce(s.topic,'unclassified') order by signals desc,topic limit 20
   ) summary);
 end $function$
@@ -18138,9 +18474,9 @@ AS $function$
   select c.external_id,c.sentiment,c.topic,c.segment,c.summary,c.alert_type,c.classification_method
   from public.sync_runs r join public.sources s on s.id=r.source_id
   join private.signal_classifications c on c.workspace_id=r.workspace_id
-    and c.platform=case when s.platform in ('facebook_page','facebook_group') then 'facebook' else s.platform end
+    and c.platform=case when s.platform in ('facebook_page','facebook_group') then 'facebook' when s.platform='tiktok_search' then 'tiktok' else s.platform end
     and c.evidence_kind=case when r.parent_signal_id is null then 'post' else 'comment' end
-  where r.id=rid and r.state='running' and cardinality(external_ids)<=100 and c.external_id=any(external_ids)
+  where r.id=rid and r.state='running' and cardinality(external_ids)<=100 and c.external_id=any(external_ids) and c.client_id is not distinct from r.time_account_id
 $function$
 ;
 
@@ -18500,7 +18836,9 @@ CREATE OR REPLACE FUNCTION public.review_signal(wid uuid, sid uuid, review text,
 AS $function$
 begin
   if not private.can_open_listening(wid) then raise insufficient_privilege; end if;
-  update public.signals set review_status=review,sentiment=polarity where workspace_id=wid and id=sid;
+  update public.signals set review_status=review,sentiment=polarity,
+    alert_type=private.alert_after_review(alert_type,sentiment,polarity)
+    where workspace_id=wid and id=sid and source_id in (select private.my_sources());
   if not found then raise no_data_found; end if;
 end $function$
 ;
@@ -18635,7 +18973,7 @@ declare draft public.report_drafts;
 begin
   perform private.require_agent_report(resource,wid,true);
   -- Serialize submissions against the immutable snapshot, including retries.
-  perform 1 from public.reports where id=snapshot_id and workspace_id=wid for update;
+  perform 1 from public.reports where id=snapshot_id and workspace_id=wid and id in (select private.reports_for(wid,auth.uid())) for update;
   if not found then raise no_data_found; end if;
   select * into draft from public.report_drafts where requested_by=auth.uid()
     and oauth_client_id=private.oauth_client() and request_id=request_key;
@@ -18704,7 +19042,7 @@ begin
     alert_type=case when c.safety or (c.topic='safety' and c.sentiment in ('negative','sarcasm')) then 'possible emergency'
       when c.sentiment in ('negative','sarcasm') then 'complaint' end
   from jsonb_to_recordset(classifications) c(id uuid,revision text,sentiment text,topic text,segment text,summary text,safety boolean)
-  where s.workspace_id=wid and s.id=c.id and s.review_status='pending' and s.dismissed_at is null
+  where s.workspace_id=wid and s.id=c.id and s.source_id in (select private.sources_for(wid,p_actor)) and s.review_status='pending' and s.dismissed_at is null
     and s.sentiment='unclassified' and (s.classification_method is null or s.classification_method='keyword')
     and c.revision=md5(s.content) and c.sentiment in ('positive','negative','neutral','inquiry','sarcasm')
     and (c.topic in ('safety','delivery','price','service','quality','availability','other') or exists(
@@ -18713,6 +19051,7 @@ begin
     and c.segment in ('purchase intent','customer experience','product research','unassigned')
     and length(c.summary) between 1 and 280;
   get diagnostics saved=row_count;
+  if saved>0 then perform private.alert_complaints(wid); end if;
   return saved;
 end $function$
 ;
@@ -19801,6 +20140,14 @@ CREATE OR REPLACE FUNCTION public.task_assignees(wid uuid)
 AS $function$ select private.task_assignees(wid) $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.task_links(wid uuid, ids uuid[])
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$ select private.task_links(wid,ids) $function$
+;
+
 CREATE OR REPLACE FUNCTION public.task_progress(wid uuid, department text, only_mine boolean)
  RETURNS TABLE(assignee uuid, active bigint, in_review bigint, finished bigint, rated bigint, rating_points bigint)
  LANGUAGE sql
@@ -20380,6 +20727,16 @@ AS $function$
       select 1 from public.signals s where s.source_id=src.id and s.evidence_kind='post'
         and s.external_id=e.external_id and s.ai_post_category not in ('Other post')
     )
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.worker_market(rid uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select a.market from public.sync_runs r join public.time_accounts a on a.workspace_id=r.workspace_id and a.id=r.time_account_id where r.id=rid
 $function$
 ;
 

@@ -24,7 +24,7 @@ export type ClientOptions={groups:AccountGroup[];managers:Named[]}
 /** What a won deal fills in. `phone` is null when the number could not be opened. */
 export type ClientStart={deal:string;lead:string;name:string;phone:string|null;currency:string|null}
 // A new client sends no empty answers: someone who may not choose teams can still add one.
-const empty:ClientChange={status:'active',manager:'',contractStart:'',contractEnd:'',notes:'',contacts:[],teams:[],fee:null}
+const empty:ClientChange={status:'active',manager:'',contractStart:'',contractEnd:'',notes:'',market:'',contacts:[],teams:[],fee:null}
 type Send=(answers:ClientChange,seen:number|null,done:()=>void)=>void
 
 const choices=(rows:Named[])=>rows.map(({id,name})=>({value:id,label:name}))
@@ -45,7 +45,8 @@ function useSend(wid:string,client:string|null,saved:(id:string)=>void) {
   return {refused,pending,send}
 }
 
-export function EditClient({wid,client,...options}:{wid:string;client:ClientDetails} & Partial<ClientOptions>) {
+/** `market` is true for who has Market Intelligence. Nobody else sees that field. */
+export function EditClient({wid,client,...options}:{wid:string;client:ClientDetails;market:boolean} & Partial<ClientOptions>) {
   const [open,setOpen]=useState(false)
   const close=()=>setOpen(false)
   const {refused,pending,send}=useSend(wid,client.id,close)
@@ -59,7 +60,7 @@ export function EditClient({wid,client,...options}:{wid:string;client:ClientDeta
 }
 
 /** Open for as long as the address asks for it. `back` is the list without the form. */
-export function NewClient({wid,back,start,...options}:{wid:string;back:string;start?:ClientStart;teams?:Named[]} & ClientOptions) {
+export function NewClient({wid,back,start,...options}:{wid:string;back:string;market:boolean;start?:ClientStart;teams?:Named[]} & ClientOptions) {
   const router=useRouter()
   const [open,setOpen]=useState(true)
   // The address forgets the deal, so when the page draws itself again it does not open the phone number a second time.
@@ -74,8 +75,8 @@ export function NewClient({wid,back,start,...options}:{wid:string;back:string;st
   </RecordSheet>
 }
 
-function ClientForm({client,start,groups,managers=[],teams,refused,send,close}:Partial<ClientOptions> & {
-  client?:ClientDetails;start?:ClientStart;teams?:Named[];refused:{error?:string;stale?:boolean};send:Send;close:()=>void
+function ClientForm({client,start,market,groups,managers=[],teams,refused,send,close}:Partial<ClientOptions> & {
+  client?:ClientDetails;start?:ClientStart;market:boolean;teams?:Named[];refused:{error?:string;stale?:boolean};send:Send;close:()=>void
 }) {
   // The client as this person opened it. A newer one behind the form would make old answers look like a change.
   const [base]=useState(client)
@@ -120,6 +121,7 @@ function ClientForm({client,start,groups,managers=[],teams,refused,send,close}:P
     <Contacts saved={base?.contacts ?? (start ? [{name:start.name,job:'',email:'',phone:start.phone ?? ''}] : [])}
       hint={start?.phone===null ? 'The phone number of this lead could not be opened. Add it by hand.' : undefined}/>
     <RecordField label="Notes" name="notes" multiline dir="auto" maxLength={3000} defaultValue={base?.notes} hint="Everyone who works for this client can read them."/>
+    {market && <RecordField label="Market" name="market" multiline dir="auto" maxLength={1000} defaultValue={base?.market ?? undefined} hint="What this client sells, to whom and where. AI reads it when it sorts posts."/>}
     {error && <p role="alert" className="action-error">{error}</p>}
     <RecordActions submit={base ? 'Save client' : 'Add client'} cancel={close}>
       {/* A full load: the router still holds this address for the page behind the form, so it would show that one again. */}
@@ -178,6 +180,7 @@ const limitFields:[keyof ClientLimits,string,string][]=[
   ['leadsDrop','Drop in new leads, in percent','The last 30 days next to the 30 days before. A drop of this size or more puts the client at risk.'],
   ['leadsMin','Leads needed to measure a drop','With fewer leads in the 30 days before, the drop does not count.'],
   ['quietDays','Days without finished work','After this many days the client is on watch.'],
+  ['complaintDays','Days until a complaint must be reviewed','Any complaint puts a client on watch. After this many days without a review it is at risk.'],
 ]
 
 export function HealthLimits({wid,limits}:{wid:string;limits:ClientLimits}) {

@@ -43,6 +43,10 @@ insert into public.tasks(id,workspace_id,project_id,title,created_by,assignee,st
   (gen_random_uuid(),pg_temp.fixture_id('other_workspace'),pg_temp.fixture_id('other_project'),'Outside scope',pg_temp.fixture_id('other_owner'),pg_temp.fixture_id('other_owner'),'review',null);
 insert into public.time_accounts(id,workspace_id,name,account_group)
 values(pg_temp.fixture_id('workspace'),pg_temp.fixture_id('workspace'),'Portal client','ext');
+-- The posts of a project follow its client, so the member works for the client.
+update public.projects set client_id=pg_temp.fixture_id('workspace') where id=pg_temp.fixture_id('project');
+insert into public.time_account_assignments(workspace_id,account_id,user_id)
+values(pg_temp.fixture_id('workspace'),pg_temp.fixture_id('workspace'),pg_temp.fixture_id('member'));
 insert into public.google_report_mappings(workspace_id,client_id,source,resource_id,resource_name,history_days,refresh_hours,priorities,status)
 values(pg_temp.fixture_id('workspace'),pg_temp.fixture_id('workspace'),'ga4','12345','Analytics',30,24,'','pending');
 update public.google_report_mappings set status='failed' where workspace_id=pg_temp.fixture_id('workspace');

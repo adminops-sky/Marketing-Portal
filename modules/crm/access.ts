@@ -1,6 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import type { Database } from '@/lib/supabase'
+import { findsBusinesses, type CrmDestination } from '@/modules/workspace/navigation'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { pagesFor } from './pages'
 
@@ -15,5 +16,7 @@ export const crmRead = cache(async (db: Database, wid: string) => db.rpc('crm_co
 export const crmAccess = cache(async (ctx: WorkspaceSession) => {
   const { data, error } = await crmRead(ctx.db, ctx.workspace.id)
   const viewer = error ? null : data
-  return { viewer, pages: pagesFor(viewer), problem: error }
+  const pages: CrmDestination[] = pagesFor(viewer)
+  if (findsBusinesses(ctx.sectionLevels.listening, viewer)) pages.push('businesses')
+  return { viewer, pages, problem: error }
 })

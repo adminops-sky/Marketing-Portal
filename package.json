@@ -16,7 +16,7 @@
     "test:unit": "node --conditions=react-server --test '**/*.test.ts' '**/*.test.mjs'",
     "test:sql": "node tests/sql/run-pglite.mjs",
     "test:contracts": "node --test tests/browser/api-contracts.mjs tests/browser/auth-callback.mjs",
-    "test:browser": "node --test --test-concurrency=1 tests/browser/invitation-entry.mjs tests/browser/notification-delivery.mjs tests/browser/portal-search.mjs tests/browser/portal-v5-regression.mjs tests/browser/responsive-smoke.mjs tests/browser/theme.mjs tests/browser/portal-boundaries.mjs tests/browser/directory-pages.mjs tests/browser/clients.mjs tests/browser/speed.mjs tests/browser/presence.mjs tests/browser/feature-routes.mjs",
+    "test:browser": "node --test --test-concurrency=1 tests/browser/invitation-entry.mjs tests/browser/notification-delivery.mjs tests/browser/portal-search.mjs tests/browser/portal-v5-regression.mjs tests/browser/responsive-smoke.mjs tests/browser/theme.mjs tests/browser/portal-boundaries.mjs tests/browser/directory-pages.mjs tests/browser/clients.mjs tests/browser/market.mjs tests/browser/speed.mjs tests/browser/presence.mjs tests/browser/feature-routes.mjs",
     "test:ci": "npm run lint && npm run typecheck && node tests/architecture.mjs && npm run test:unit && npm run test:sql && bash tests/run-browser.sh",
     "lint": "eslint app components hooks lib modules proxy.ts supabase/functions"
   },

@@ -7,20 +7,27 @@ import { FixedTable } from '@/components/data-table'
 import { Empty } from '@/components/fields'
 import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
+import { Pagination } from '@/components/pagination'
 import { PendingLink } from '@/components/pending-link'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { dayText } from '@/lib/portal-time'
+import { tableState, type TableState } from '@/lib/table-state'
 import { crmAccess } from '@/modules/crm/access'
 import { money } from '@/modules/crm/report-data'
 import { getGoogleReportAccess } from '@/modules/google/server'
 import { ClientFiles } from '@/modules/integrations/client-files'
+import { signalAbilities } from '@/modules/listening/signal-access'
+import { sentimentChoices } from '@/modules/listening/signal-labels'
+import { SignalRow } from '@/modules/listening/signal-row'
 import { networks } from '@/modules/meta/social-contracts'
 import { assignClient } from './account-actions'
 import { EditClient } from './client-form'
 import { ClientHealth } from './client-health'
 import { clientDetails, type ClientRecord } from './clients'
 import { clientOptions, ClientStatusBadge } from './clients-view'
+import { sourceAdmins } from './contracts'
+import { collectionProviders, signals } from './data'
 import type { DirectoryQuery } from './directory-filters'
 import { workspaceViewPath } from './navigation'
 import { ConfirmAction } from './record-controls'
@@ -34,18 +41,22 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 const listKeys = ['q','status','health','team','sort','size','page']
 const quiet = (text:string)=><span className="text-muted-foreground">{text}</span>
 const count = new Intl.NumberFormat('en',{maximumFractionDigits:1})
+const tile = (label:string,value:number,href:string,note?:ReactNode)=><div>
+  <Link prefetch={false} href={href}>{label}<strong>{count.format(value)}</strong></Link>{note && <small>{note}</small>}</div>
 
 export async function ClientPage({ctx,query}:{ctx:Context;query:DirectoryQuery}) {
   const client = z.uuid().safeParse(query.account).data
   if (!client) notFound()
   const wid = ctx.workspace.id, path = workspaceViewPath(wid,'accounts')
   const manages = canManageAccounts(ctx.role)
-  const [{data:record,error},crm,google,options,crew] = await Promise.all([ctx.db.rpc('client_page',{wid,client}),crmAccess(ctx),getGoogleReportAccess(ctx),
-    manages && ctx.sectionLevels.accounts!=='view' ? clientOptions(ctx) : null,manages && query.tab==='people' ? readCrew(ctx,client) : null])
-  // The database gives the same answer for a client that does not exist and for one this person may not open.
-  if (error?.code==='42501') notFound()
   // The list as this person left it, so the way back keeps its filters.
   const list = Object.entries(query).filter((entry):entry is [string,string]=>listKeys.includes(entry[0]) && typeof entry[1]==='string' && !!entry[1])
+  const posts = tableState(path,query,{prefix:'post',keep:{...Object.fromEntries(list),account:client,tab:'feedback'},hash:'#posts'})
+  const [{data:record,error},crm,google,options,crew,found] = await Promise.all([ctx.db.rpc('client_page',{wid,client}),crmAccess(ctx),getGoogleReportAccess(ctx),
+    manages && ctx.sectionLevels.accounts!=='view' ? clientOptions(ctx) : null,manages && query.tab==='people' ? readCrew(ctx,client) : null,
+    ctx.listening && query.tab==='feedback' ? readPosts(ctx,client,posts).catch((error:Error)=>error) : null])
+  // The database gives the same answer for a client that does not exist and for one this person may not open.
+  if (error?.code==='42501') notFound()
   const back = <Link className={buttonVariants({variant:'ghost',size:'lg',className:'-ms-2.5 mb-3'})} href={path+(list.length ? '?'+new URLSearchParams(list) : '')}>
     <ArrowLeft aria-hidden="true"/>Back to clients</Link>
   if (error || !record) return <>{back}<PageHeading title="Client" description="Details, work and people of one client."/>
@@ -53,7 +64,7 @@ export async function ClientPage({ctx,query}:{ctx:Context;query:DirectoryQuery})
 
   const {name,status,groupName,health,canEdit} = record
   const tabs:Record<string,string> = {overview:'Overview',...(ctx.features.includes('projects') && {projects:'Projects'}),
-    ...(ctx.features.includes('assets') && {files:'Files'}),people:'People'}
+    ...(ctx.features.includes('assets') && {files:'Files'}),...(record.feedback && {feedback:'Feedback'}),people:'People'}
   const tab = typeof query.tab==='string' && Object.hasOwn(tabs,query.tab) ? query.tab : 'overview'
   const address = (tab:string)=>path+'?'+new URLSearchParams([...list,['account',client],...(tab==='overview' ? [] : [['tab',tab]])])
   return <>
@@ -63,22 +74,26 @@ export async function ClientPage({ctx,query}:{ctx:Context;query:DirectoryQuery})
       <div className={s.marks}><ClientStatusBadge status={status}/><bdi>{groupName}</bdi><ClientHealth rules={health} reasons/></div>
     </div>
       {canEdit && (options?.error ? <LoadFailure what="The edit form" error={options.error} from="Edit client"/>
-        : <EditClient wid={wid} client={clientDetails(record)} {...options?.data}/>)}
+        : <EditClient wid={wid} client={clientDetails(record)} market={ctx.listening} {...options?.data}/>)}
     </header>
-    <Totals ctx={ctx} record={record} leads={crm.pages.includes('crmLeads')} files={address('files')}/>
+    <Totals ctx={ctx} record={record} leads={crm.pages.includes('crmLeads')} files={address('files')} feedback={address('feedback')}/>
     <nav aria-label={'Pages about '+name} className={s.tabs}>{Object.entries(tabs).map(([key,label])=>
       <PendingLink key={key} prefetch={false} scroll={false} href={address(key)} aria-current={key===tab ? 'page' : undefined}>{label}</PendingLink>)}</nav>
     {tab==='files' ? <ClientFiles ctx={ctx} client={client} path={address('files')}/>
+      : tab==='feedback' && record.feedback && found ? <Feedback ctx={ctx} client={client} numbers={record.feedback} found={found} table={posts}/>
       : tab==='projects' ? <Projects ctx={ctx} record={record}/>
       : tab==='people' ? <People wid={wid} record={record} crew={crew} names={options?.data?.managers} back={address('people').split('?')[1]}/>
       : <Overview ctx={ctx} record={record} google={google}/>}
   </>
 }
 
-function Totals({ctx:{features,workspace:{id:wid}},record:{id,leads,tasks,logged,files},leads:opensLeads,files:filesHref}:{ctx:Context;record:ClientRecord;leads:boolean;files:string}) {
+/** Complaints to review, also older ones, so this link has no period. */
+const toReview = (wid:string,client:string)=>workspaceViewPath(wid,'signals')+'?client='+client+'&flag=waiting'
+
+function Totals({ctx:{features,workspace:{id:wid}},record:{id,leads,tasks,logged,files,feedback},leads:opensLeads,files:filesHref,feedback:feedbackHref}:{
+  ctx:Context;record:ClientRecord;leads:boolean;files:string;feedback:string
+}) {
   const to = (view:Parameters<typeof workspaceViewPath>[1],more='')=>workspaceViewPath(wid,view)+'?client='+id+more
-  const tile = (label:string,value:number,href:string,note?:ReactNode)=><div>
-    <Link prefetch={false} href={href}>{label}<strong>{count.format(value)}</strong></Link>{note && <small>{note}</small>}</div>
   return <section aria-label="Totals" className={'panel '+s.tiles}>
     {opensLeads && leads && tile('Leads',leads.all,to('crmLeads'),<>
       <Link prefetch={false} href={to('crmLeads','&state=open')}>{count.format(leads.open)} open</Link>
@@ -86,6 +101,8 @@ function Totals({ctx:{features,workspace:{id:wid}},record:{id,leads,tasks,logged
     {features.includes('tasks') && tile('Open tasks',tasks.open,to('tasks','&state=open'),tasks.late ? tasks.late+' late' : 'None late')}
     {features.includes('time') && tile('Hours',logged/3600,to('time','&period=30'),'In the last 30 days')}
     {features.includes('assets') && tile('Files',files,filesHref)}
+    {feedback && tile('New posts',feedback.posts,feedbackHref,<>In the last 30 days{feedback.waiting>0 &&
+      <Link prefetch={false} href={toReview(wid,id)}>{count.format(feedback.waiting)} {feedback.waiting===1 ? 'complaint' : 'complaints'} to review</Link>}</>)}
   </section>
 }
 
@@ -98,7 +115,7 @@ function contract({contractStart:start,contractEnd:end}:ClientRecord) {
 }
 
 function Overview({ctx,record,google}:{ctx:Context;record:ClientRecord;google:boolean}) {
-  const {id,manager,teams,contacts,notes,accounts,fee} = record
+  const {id,manager,teams,contacts,notes,market,feedback,accounts,fee} = record
   const leads = teams.find(team=>team.leads)
   return <div className={directory.record}>
     <div className={directory.recordMain}>
@@ -108,6 +125,7 @@ function Overview({ctx,record,google}:{ctx:Context;record:ClientRecord;google:bo
         {email && <a href={'mailto:'+email}><bdi dir="ltr">{email}</bdi></a>}
       </li>)}</ul> : <p className={s.notes}>{quiet('No contact people yet.')}</p>}</Panel>
       <Panel title="Notes"><p className={s.notes} dir="auto">{notes || quiet('No notes yet.')}</p></Panel>
+      {feedback && <Panel title="Market"><p className={s.notes} dir="auto">{market || quiet('No market description yet.')}</p></Panel>}
       {ctx.features.includes('portfolio') && <Panel title="Pages and ad accounts">{accounts.length ? <ul className={s.list}>{accounts.map(({id,name,provider})=><li key={id}>
         <strong><bdi>{name}</bdi></strong><small>{networks[provider as keyof typeof networks] ?? provider}</small></li>)}</ul>
         : <p className={s.notes}>{quiet('No page or ad account is linked to this client yet.')}</p>}</Panel>}
@@ -139,6 +157,32 @@ function Projects({ctx:{features,workspace:{id:wid}},record:{id,projects}}:{ctx:
         <Link key={view} className="quiet-link" prefetch={false} href={workspaceViewPath(wid,view)+'?client='+id}>All {view} of this client</Link>)}</footer>}
     </> : <Empty title="No projects yet">An owner or admin can choose this client on a project.</Empty>}
   </Panel>
+}
+
+/** The newest posts and comments about a client, with what a person needs to review them. */
+const readPosts = (ctx:Context,client:string,{page,size}:TableState)=>Promise.all([signals(ctx,{client,newest:true,page,size}),
+  ctx.db.rpc('signal_sentiment_catalog',{wid:ctx.workspace.id}),sourceAdmins.includes(ctx.role) ? collectionProviders(ctx) : null])
+
+function Feedback({ctx,client,numbers:{posts,questions,buyers,waiting},found,table}:{
+  ctx:Context;client:string;numbers:NonNullable<ClientRecord['feedback']>;found:Awaited<ReturnType<typeof readPosts>>|Error;table:TableState
+}) {
+  const wid = ctx.workspace.id, back = 'client='+client, path = workspaceViewPath(wid,'signals')+'?'+back, month = 'In the last 30 days'
+  const totals = <section aria-label="Feedback numbers" className={'panel '+s.tiles}>
+    {tile('Posts',posts,path+'&period=30d',month)}
+    {tile('Questions',questions,path+'&sentiment=inquiry&period=30d',month)}
+    {tile('People who want to buy',buyers,path+'&segment=purchase+intent&period=30d',month)}
+    {tile('Complaints to review',waiting,toReview(wid,client))}
+  </section>
+  if (found instanceof Error) return <>{totals}<LoadFailure what="The posts of this client" error={found} from="Client feedback"/></>
+  const [{rows,page,total},catalog,providers] = found
+  const sentiments = sentimentChoices(catalog.data), can = signalAbilities(ctx,providers)
+  return <>
+    {totals}
+    {rows.length ? <section id="posts" aria-label="Newest posts and comments" className="signal-list mt-4">{rows.map(signal=>
+      <SignalRow key={signal.id} {...{wid,signal,sentiments,back}} can={can(signal)} href={path+'&id='+signal.id}/>)}</section>
+      : <section className="panel mt-4"><Empty title="No posts yet">Add a page of this client in <Link className="quiet-link" href={workspaceViewPath(wid,'sources')}>Sources</Link>.</Empty></section>}
+    <Pagination label="Post pages" page={page} total={total} size={table.size} href={n=>table.href({page:String(n)})} sizeHref={n=>table.href({size:String(n)})}/>
+  </>
 }
 
 type Crew = Awaited<ReturnType<typeof readCrew>>

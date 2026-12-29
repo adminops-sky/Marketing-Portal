@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 import { z } from 'zod'
 import { authenticated, sessionDatabase, type Database } from '@/lib/supabase'
-import { canOpenListening, roleLabels, workspaceRoles } from './contracts'
+import { readOnlyRoles, roleLabels, workspaceRoles } from './contracts'
 import { workspaceFeatureKeys, type WorkspaceFeature } from './features'
 
 export const workspaceAccessLevels = ['view', 'editor', 'full'] as const
@@ -128,7 +128,7 @@ export const requireWorkspace = cache(async (id: string, session?:PortalSession)
   const roleNames = Object.fromEntries(builtinRoles.map(option=>[option.code,option.name])) as typeof roleLabels
   const listening = features.includes('listening')
   return { ...auth, displayName:accountName.data ?? auth.displayName, workspace: workspace.data, role: role.data, membershipRole, platformAdmin, sectionLevels, department, features, builtinRoles, roleNames, roleSettingsAvailable:!roleOptions.error, listening,
-    listeningWrite: listening && sectionLevels.listening !== 'view' && canOpenListening(role.data,department) }
+    listeningWrite: listening && sectionLevels.listening !== 'view' && !readOnlyRoles.includes(role.data) }
 })
 
 export async function requireWorkspaceFeature(id: string, feature: WorkspaceFeature, minimum: WorkspaceAccessLevel = 'view') {

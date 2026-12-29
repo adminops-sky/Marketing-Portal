@@ -12,6 +12,7 @@ const views = {
   listening: { path: 'listening', label: 'Listening overview' },
   signals: { path: 'listening/signals', label: 'Signals' },
   sources: { path: 'listening/sources', label: 'Sources' },
+  businesses: { path: 'listening/businesses', label: 'Find businesses' },
   competitors: { path: 'listening/competitors', label: 'Competitor watch' },
   watch: { path: 'listening/watch', label: 'Crisis watch' },
   reports: { path: 'listening/reports', label: 'Reports' },
@@ -44,7 +45,7 @@ const viewFeatures: Partial<Record<WorkspaceView, WorkspaceFeature>> = {
 export const workspaceSections = [
   { area: 'Workspace', label: 'Overview', items: ['overview'] },
   { area: 'Workspace', label: 'Brand Hub', items: ['portfolio'] },
-  { area: 'Workspace', label: 'Market Intelligence', items: ['listening', 'signals', 'sources', 'competitors', 'watch', 'reports', 'googleReports'] },
+  { area: 'Workspace', label: 'Market Intelligence', items: ['listening', 'signals', 'sources', 'businesses', 'competitors', 'watch', 'reports', 'googleReports'] },
   { area: 'Workspace', label: 'Mission Control', items: ['operations', 'time', 'tasks', 'accounts', 'projects', 'campaigns'] },
   { area: 'Workspace', label: 'Workspace settings', items: ['integrations', 'team', 'staff', 'roles', 'assets'] },
   { area: 'CRM', label: 'Sales', items: crmSalesPages },
@@ -71,9 +72,17 @@ export function workspaceViewName(view: WorkspaceView, role?: Role, features?: r
   return views[view].label
 }
 
-export function canOpenWorkspaceView(view: WorkspaceView, role: Role, features: readonly WorkspaceFeature[], googleReports = false, crm: readonly CrmPage[] = []) {
+/** What a CRM role opens. Finding businesses adds leads, so it needs that role besides Market Intelligence. */
+export type CrmDestination = CrmPage | 'businesses'
+
+/** The same rule as `private.finds_businesses` in the database. */
+export function findsBusinesses(listening: string, crm: { scope: string; permissions: readonly string[] } | null) {
+  return listening !== 'view' && !!crm && crm.scope !== 'none' && ['create','contacts'].every(permission => crm.permissions.includes(permission))
+}
+
+export function canOpenWorkspaceView(view: WorkspaceView, role: Role, features: readonly WorkspaceFeature[], googleReports = false, crm: readonly CrmDestination[] = []) {
   if (view === 'crm') return crm.length > 0
-  if (isCrmPage(view)) return crm.includes(view)
+  if (isCrmPage(view) || view === 'businesses') return crm.includes(view)
   if (view === 'googleReports') return googleReports
   if (view === 'staff' && !sourceAdmins.includes(role)) return false
   if (view === 'departments' || view === 'roles') return sourceAdmins.includes(role) && features.includes('staff')

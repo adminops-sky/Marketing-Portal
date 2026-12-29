@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { googleFixture } from './google-fixture.mjs'
 import { createServer, request as httpRequest } from 'node:http'
@@ -27,16 +28,42 @@ export const demoWorkspace = demoId('ws',1)
 const demoPort = port+1000
 const demoEmail = /@portal\.example\.test$/
 export const demoPerson = (n,company=1) => 'team'+company+'.'+n+'@portal.example.test'
+async function ask(path,body,token,at=port) {
+  const response=await fetch('http://127.0.0.1:'+at+path,{method:body ? 'POST' : 'GET',body:body && JSON.stringify(body),
+    headers:{'content-type':'application/json',apikey:'local-publishable-key',...(token && {authorization:'Bearer '+token})}}), text=await response.text()
+  if (!response.ok) throw Error(path+' '+text)
+  return text && JSON.parse(text)
+}
 /** The database as one demo person, so a test can make its own records and read what a screen saved. */
 export async function demoApi(n,company=1) {
-  const wid=demoId('ws',company), headers={'content-type':'application/json',apikey:'local-publishable-key'}
-  async function post(path,body) {
-    const response=await fetch('http://127.0.0.1:'+port+path,{method:'POST',headers,body:JSON.stringify(body)}), text=await response.text()
-    if (!response.ok) throw Error(path+' '+text)
-    return text && JSON.parse(text)
-  }
-  headers.authorization='Bearer '+(await post('/auth/v1/token?grant_type=password',{email:demoPerson(n,company),password})).access_token
-  return {rpc:(name,args)=>post('/rest/v1/rpc/'+name,{wid,...args}),insert:(table,row)=>post('/rest/v1/'+table,{workspace_id:wid,...row})}
+  const wid=demoId('ws',company), {access_token}=await ask('/auth/v1/token?grant_type=password',{email:demoPerson(n,company),password})
+  return {rpc:(name,args)=>ask('/rest/v1/rpc/'+name,{wid,...args},access_token),insert:(table,row)=>ask('/rest/v1/'+table,{workspace_id:wid,...row},access_token),
+    rows:query=>ask('/rest/v1/'+query,undefined,access_token)}
+}
+/** The same database as the worker that collects posts. */
+export const demoWorker=(name,args)=>ask('/rest/v1/rpc/'+name,args,sessionKey,demoPort)
+/** A browser of its own for one demo person, signed in. */
+export async function demoPage(t,n,{company=1,width=1440}={}) {
+  const {chromium}=await import('playwright'), origin=new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
+  assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname),'Use a loopback test server')
+  const browser=await chromium.launch({channel:'chromium'})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({baseURL:origin.href,viewport:{width,height:900},reducedMotion:'reduce'})
+  await page.routeWebSocket('**/realtime/v1/websocket*',()=>{})
+  page.setDefaultTimeout(8000)
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(demoPerson(n,company))
+  await page.getByLabel('Password',{exact:true}).fill(password)
+  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  // Person 8 works in two companies and starts in the other one.
+  await page.waitForURL(/\/w\//)
+  return page
+}
+/** Nothing on the page is wider than the screen. */
+export async function fits(page,what) {
+  await page.evaluate(()=>document.fonts.ready)
+  assert.deepEqual(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('.workspace-scroll,[role=dialog],[role=dialog] fieldset,[role=dialog] form')]
+    .filter(node=>node.scrollWidth>node.clientWidth+1 && node.getClientRects().length).map(node=>node.tagName+'.'+node.className+' '+node.scrollWidth+' > '+node.clientWidth)),[],what)
 }
 const secret = randomBytes(32)
 // One hour, as in the service. It counts from the start of this server, and the presence test moves its clock on by half an hour.
@@ -217,6 +244,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (isDemo(request)) return askDemo(request,response)
     const authorized=accounts.find(entry=>request.headers.authorization==='Bearer '+entry.token)
     if (sessionKey && request.headers.authorization==='Bearer '+sessionKey) {
+      // Only the demo companies have a provider key for a business search.
+      if (['worker_collection_provider_key','finish_business_search'].some(name=>route.endsWith('/'+name))) return askDemo(request,response)
       if (route.startsWith('/rest/v1/rpc/crm_')) {
         const {crmWorkerFixture}=await import('./crm-fixture.mjs')
         return json(response,await crmWorkerFixture(route.split('/').at(-1),await readBody(request)))
@@ -354,7 +383,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
         ? {id:lead,source:'Web',interest:'Inquiry',contact:{name:'Test contact',phone:'010-000'},timeline:[]} : null)
       if (route.endsWith('/crm_context')) {
         const code = {member:'sales_agent', manager:'sales_manager', analyst:'marketing', admin:'crm_admin'}[actor]
-        const role = crm.roles.find(r=>r.code===code)
+        // The platform administrator opens every page, so also Find businesses, which asks for a CRM role that adds leads.
+        const role = platform ? {code:'lead_finder',name:'Lead finder',scope:'assigned',permissions:['create','contacts']} : crm.roles.find(r=>r.code===code)
         return json(response,role ? {...role,teams:[],recycle:code==='crm_admin'} : null)
       }
       return json(response,{code:'42501'},403)

@@ -2,29 +2,13 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { demoApi, demoId, demoPerson, demoWorkspace, password } from './supabase-fixture.mjs'
+import { demoApi, demoId, demoPage as signIn, demoWorkspace, fits } from './supabase-fixture.mjs'
 
-const origin=new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
-assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname),'Use a loopback test server')
-const { chromium }=await import('playwright')
 const base='/w/'+demoWorkspace, list=base+'/operations/accounts', at=client=>list+'?account='+client
 const unique=text=>text+' '+randomUUID().slice(0,8)
 /** A day in Cairo, `days` from now. */
 const day=days=>new Date(Date.now()+days*86400000).toLocaleDateString('en-CA',{timeZone:'Africa/Cairo'})
 
-async function signIn(t,n,{company=1,width=1440}={}) {
-  const browser=await chromium.launch({channel:'chromium'})
-  t.after(()=>browser.close())
-  const page=await browser.newPage({baseURL:origin.href,viewport:{width,height:900},reducedMotion:'reduce'})
-  await page.routeWebSocket('**/realtime/v1/websocket*',()=>{})
-  page.setDefaultTimeout(8000)
-  await page.goto('/login')
-  await page.getByLabel('Email').fill(demoPerson(n,company))
-  await page.getByLabel('Password',{exact:true}).fill(password)
-  await page.getByRole('button',{name:'Sign in',exact:true}).click()
-  await page.waitForURL('/w/'+demoId('ws',company))
-  return page
-}
 const owner=await demoApi(1)
 const addClient=(change,{rpc}=owner)=>rpc('save_client',{client:null,seen:null,change:{group:'ext',...change}})
 const read=(client,{rpc}=owner)=>rpc('client_page',{client})
@@ -286,24 +270,18 @@ test('the list, the page and the forms fit a phone',async t=>{
   const name='مجموعة الساحل للاستثمار العقاري والتطوير '+unique('Mediterranean hospitality and residences'), page=await signIn(t,1,{width:375})
   const client=await addClient({name,contractStart:day(-10),contractEnd:day(3),notes:'https://example.test/'+'long-address-'.repeat(12),fee:{amount:'99999999999999.99',currency:'EGP'},
     contacts:[{name:'Alexandra Papadopoulou-Mohamed',job:'Head of regional marketing',email:'alexandra.papadopoulou-mohamed@mediterranean-hospitality.example.test',phone:'+201000007001'}]})
-  const fits=async what=>{
-    await page.evaluate(()=>document.fonts.ready)
-    const wide=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('.workspace-scroll,[role=dialog],[role=dialog] fieldset,[role=dialog] form')]
-      .filter(node=>node.scrollWidth>node.clientWidth+1 && node.getClientRects().length).map(node=>node.tagName+'.'+node.className+' '+node.scrollWidth+' > '+node.clientWidth))
-    assert.deepEqual(wide,[],what)
-  }
   await page.goto(list+'?q=Mediterranean')
   await page.getByRole('link',{name,exact:true}).waitFor()
-  await fits('the list')
+  await fits(page,'the list')
   for (const [tab,panel] of [['overview','Contact people'],['projects','Projects'],['files','Upload a file'],['people','Assigned people']]) {
     await page.goto(at(client)+(tab==='overview' ? '' : '&tab='+tab))
     await page.locator('main section, main details').getByText(panel,{exact:true}).first().waitFor()
-    await fits('the tab '+tab)
+    await fits(page,'the tab '+tab)
   }
   await page.getByRole('button',{name:'Edit client'}).click()
   await page.getByRole('dialog',{name:'Edit client'}).getByRole('button',{name:'Save client'}).waitFor()
-  await fits('the edit form')
+  await fits(page,'the edit form')
   await page.goto(list+'?new=1')
   await page.getByRole('dialog',{name:'New client'}).getByRole('button',{name:'Add client'}).waitFor()
-  await fits('the form for a new client')
+  await fits(page,'the form for a new client')
 })

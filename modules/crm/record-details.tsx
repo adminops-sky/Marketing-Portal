@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { FormSelect } from '@/components/ui/filter-select'
 import { RecordActions, RecordField, RecordForm, RecordLink } from '@/modules/workspace/record-sheet'
 import { CrmSummary } from './disclosure'
+import { FoundPage, isFoundPage } from './found-page'
 import { applicable, displayTime, missingByStage, type Answers, type Desk, type Field, type Lead, type Save } from './journey'
 import { dealValue } from './lead-rows'
 import type { Viewer } from './roles'
@@ -40,13 +41,15 @@ export function ClientField({desk,lead,pick}:{desk:Desk;lead?:Lead;pick?:(client
     options={[{value:'',label:'No client'},...clients.map(({id,name})=>({value:id,label:name}))]}/>
 }
 
+const foundPage=(lead?:Lead)=>lead?.sources?.find(isFoundPage)?.page
+
 export function ContactInputs({lead}:{lead?:Lead}) {
-  const hidden=lead?.contact?.hidden, country='Numbers outside Egypt need the country code.'
+  const hidden=lead?.contact?.hidden, country='Numbers outside Egypt need the country code.', page=foundPage(lead)
   return <>
     <div className={s.pair}>
       <RecordField label="Full name" name="name" required autoComplete="off" defaultValue={lead?.contact?.name} maxLength={120}/>
       <RecordField label="Mobile number" name="phone" type="tel" inputMode="tel" required={!!lead?.contact?.phone} defaultValue={lead?.contact?.phone} maxLength={24}
-        placeholder={hidden ?? '+20…'} hint={hidden ? 'Leave empty to keep the saved number.' : lead?.contact?.phone ? country : 'Optional. '+country}/>
+        placeholder={hidden ?? '+20…'} hint={hidden ? 'Leave empty to keep the saved number.' : lead?.contact?.phone ? country : <>Optional. {country} {page && <FoundPage page={page}/>}</>}/>
     </div>
     {lead && <label className={s.check}><Checkbox key={String(lead.contact?.optOut)} name="optOut" defaultChecked={lead.contact?.optOut}/>Do not call or message</label>}
   </>
@@ -105,7 +108,7 @@ export function Details({lead,desk,viewer,user,wid,save,edit,setEdit,canEdit,act
   const fields=openFields(desk,viewer,lead.fields ?? {})
   const contact=canEdit && !!lead.contact
   const needed=missingByStage(lead,desk.config)
-  const {client}=lead
+  const {client}=lead, page=foundPage(lead)
   if (edit && (contact || canEdit)) return <RecordForm label="Edit details" save={({optOut,interest,client:picked,...data},done)=>{
     const values=JSON.parse(data.values ?? '{}')
     delete data.values
@@ -117,7 +120,7 @@ export function Details({lead,desk,viewer,user,wid,save,edit,setEdit,canEdit,act
     <Facts title="Inquiry" rows={[['Interested in',lead.interest==='Interest pending' ? '' : lead.interest],
       ...(client || desk.clients?.length ? [['Client',client && (desk.clients?.some(({id})=>id===client.id)
         ? <RecordLink className="underline underline-offset-4" href={'/w/'+wid+'/operations/accounts?account='+client.id}>{client.name}</RecordLink> : client.name)] as [string,ReactNode]] : []),
-      ['Source',lead.source],
+      ['Source',lead.source],...(page ? [['Page',<FoundPage key="page" page={page}/>] as [string,ReactNode]] : []),
       ['Received',time(lead.received_at)],['Assigned',time(lead.assigned_at)],['Qualified',time(lead.qualified_at)],
       ...(lead.customerSince ? [['Customer since',time(lead.customerSince)] as [string,ReactNode]] : []),...(dealValue(lead) ? [['Deal value',dealValue(lead)] as [string,ReactNode]] : []),
       ...(lead.contact ? [['Calls and messages',lead.contact.optOut ? 'Not allowed' : 'Allowed'] as [string,ReactNode]] : [])]}/>

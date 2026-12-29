@@ -2,10 +2,11 @@
 .marks { display:flex; flex-wrap:wrap; align-items:center; gap:.375rem .75rem; margin-block-start:.625rem; font-size:.875rem; }
 .marks ul { flex-basis:100%; padding:0; margin:0; list-style:none; }
 
-.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap:1px; background:var(--line); }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap:1px; overflow:clip; }
+/* Each tile draws the line after it and under it, so a row that is not full stays plain. */
 .tiles > div {
   position:relative; display:grid; align-content:start; gap:.25rem; min-inline-size:0; padding:.875rem 1rem;
-  background:var(--surface); font-size:.8125rem; color:var(--muted-text); overflow-wrap:anywhere;
+  background:var(--surface); box-shadow:1px 0 var(--line),0 1px var(--line); font-size:.8125rem; color:var(--muted-text); overflow-wrap:anywhere;
 }
 .tiles > div:has(> a:is(:hover,:focus-visible)) { background:var(--tint); }
 .tiles strong { display:block; margin-block-start:.25rem; color:var(--text); font-size:1.5rem; font-weight:650; line-height:1.2; letter-spacing:-.025em; font-variant-numeric:tabular-nums; }
@@ -17,7 +18,7 @@
 .tiles small a { position:relative; z-index:1; padding-block:.25rem; color:var(--text); text-decoration:underline; text-decoration-color:var(--muted-text); text-underline-offset:.2em; }
 .tiles small a:hover { text-decoration-color:var(--primary); }
 
-.tabs { display:flex; gap:.25rem 1.5rem; margin-block:1.25rem 1rem; overflow-x:auto; border-block-end:1px solid var(--line); scrollbar-width:none; }
+.tabs { display:flex; gap:.25rem clamp(.75rem,4vw,1.5rem); margin-block:1.25rem 1rem; overflow-x:auto; border-block-end:1px solid var(--line); scrollbar-width:none; }
 .tabs a { position:relative; flex:none; padding-block:.75rem; border-block-end:2px solid transparent; color:var(--muted-text); font-size:.875rem; font-weight:600; }
 .tabs a:hover { color:var(--text); }
 .tabs a:focus-visible { outline-offset:-2px; }

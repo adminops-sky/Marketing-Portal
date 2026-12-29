@@ -298,17 +298,14 @@ export async function listMetaAccounts(config: MetaConfig, token: string, reques
   }
 }
 
-const commentSource = z.object({
-  id: z.string().min(1).max(120),
-  from: z.object({
-    id: z.string().optional(),
-    name: z.string().optional(),
-    username: z.string().optional(),
-  }).nullish(),
-})
-const facebookComment = commentSource.extend({ created_time: z.string(), message: z.string() })
-const instagramComment = commentSource.extend({
-  timestamp: z.string(), text: z.string(), username: z.string().optional(),
+// Only the number of a writer is read, to leave out what the account wrote itself. No name is asked for or kept.
+const commentWriter = z.object({ id: z.string() })
+const commentId = z.string().min(1).max(120)
+const facebookComment = z.object({ id: commentId, created_time: z.string(), message: z.string(), from: commentWriter.nullish().catch(null) })
+// Instagram gives "user" only for a comment of the account itself.
+const instagramComment = z.object({
+  id: commentId, timestamp: z.string(), text: z.string(),
+  user: z.union([commentWriter, z.string().transform(id => ({ id }))]).nullish().catch(null),
 })
 const commentFeed = z.object({
   data: z.array(z.object({
@@ -337,26 +334,22 @@ export function metaPostUrl(value: unknown) {
 
 export const portfolioComments = z.array(z.object({
   id: z.string(), platform: z.enum(['Facebook','Instagram']),
-  text: z.string(), author: z.string().nullable(), at: z.iso.datetime(), url: z.string().nullable(),
+  text: z.string(), at: z.iso.datetime(), url: z.string().nullable(),
 }))
 type PortfolioComment = z.infer<typeof portfolioComments>[number]
 
-function recentComments(feed: z.infer<typeof commentFeed>, platform: PortfolioComment['platform'], owner: string, username?: string) {
+function recentComments(feed: z.infer<typeof commentFeed>, platform: PortfolioComment['platform'], owner: string) {
   const comments = new Map<string, PortfolioComment>()
   for (const post of feed.data) {
     for (const item of post.comments?.data ?? []) {
       const fb = platform === 'Facebook' ? facebookComment.safeParse(item).data : undefined
       const ig = platform === 'Instagram' ? instagramComment.safeParse(item).data : undefined
-      const authorId = fb?.from?.id ?? ig?.from?.id
-      const author = fb?.from?.name ?? ig?.from?.username ?? ig?.username
       const text = (fb?.message ?? ig?.text)?.trim().slice(0, 1800)
       const at = Date.parse(fb?.created_time ?? ig?.timestamp ?? '')
       const id = fb?.id ?? ig?.id
-      if (!id || !text || !Number.isFinite(at) || authorId === owner
-        || (username && author?.toLowerCase() === username.toLowerCase())) continue
+      if (!id || !text || !Number.isFinite(at) || (fb?.from ?? ig?.user)?.id === owner) continue
       comments.set(id, {
-        id, platform, text, author: author?.trim().slice(0, 120) || null,
-        at: new Date(at).toISOString(), url: metaPostUrl(post.permalink_url ?? post.permalink),
+        id, platform, text, at: new Date(at).toISOString(), url: metaPostUrl(post.permalink_url ?? post.permalink),
       })
     }
   }
@@ -364,7 +357,7 @@ function recentComments(feed: z.infer<typeof commentFeed>, platform: PortfolioCo
 }
 
 export async function fetchMetaPortfolio(config: GraphConfig, credentials: {
-  pageId: string; pageToken: string; userToken: string | null; instagramId: string | null; instagramName: string | null
+  pageId: string; pageToken: string; userToken: string | null; instagramId: string | null
 }, request = requestGraph) {
   const page = metaPageId.parse(credentials.pageId)
   const instagram = credentials.instagramId && metaPageId.parse(credentials.instagramId)
@@ -372,12 +365,12 @@ export async function fetchMetaPortfolio(config: GraphConfig, credentials: {
   const results = await Promise.allSettled([
     graphGet(config, page, { fields: 'followers_count' }, facebookMetrics, request, credentials.pageToken),
     graphGet(config, `${page}/published_posts`, {
-      fields: 'permalink_url,comments.filter(toplevel).order(reverse_chronological).limit(12){id,message,created_time,from}',
+      fields: 'permalink_url,comments.filter(toplevel).order(reverse_chronological).limit(12){id,message,created_time,from{id}}',
       limit: '12',
     }, commentFeed, request, credentials.pageToken),
     instagram && user ? graphGet(config, instagram, { fields: 'followers_count,media_count' }, instagramMetrics, request, user) : null,
     instagram && user ? graphGet(config, `${instagram}/media`, {
-      fields: 'permalink,comments.limit(12){id,text,timestamp,from,username}',
+      fields: 'permalink,comments.limit(12){id,text,timestamp,user}',
       limit: '12',
     }, commentFeed, request, user) : null,
   ])
@@ -402,6 +395,6 @@ export async function fetchMetaPortfolio(config: GraphConfig, credentials: {
     fbFollowers, igFollowers, igMedia,
     facebook: fbFeed.status === 'fulfilled' ? recentComments(fbFeed.value, 'Facebook', page) : null,
     instagram: igFeed.status === 'fulfilled' && igFeed.value && instagram
-      ? recentComments(igFeed.value, 'Instagram', instagram, credentials.instagramName ?? undefined) : null,
+      ? recentComments(igFeed.value, 'Instagram', instagram) : null,
   }
 }

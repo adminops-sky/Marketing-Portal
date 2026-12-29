@@ -82,3 +82,32 @@ test('three storage failures give up without another supplier request', async t 
   assert.equal(fixture.request.mock.callCount(),1)
   assert.equal(fixture.rpc.mock.callCount(),3)
 })
+
+test('a found video is saved with the market read by AI, and without its writer',async t=>{
+  const video={id:'7300000000000000001',text:'خدمة سيئة جدا',url:'https://www.tiktok.com/@private.person/video/7300000000000000001',author:{handle:'private.person'}}
+  const rows=[{index:0,topic:'service',segment:'customer experience',sentiment:'negative',summary:'شكوى من الخدمة',emergency:false}]
+  let input
+  const answers={worker_market:'Flats in New Cairo',worker_signal_classification_with_topics:{keywords:{},key:'synthetic-ai-key',provider:'gemini'},read_collection_classifications:[],worker_competitor_posts:[],finish_collection_page:1}
+  const rpc=t.mock.fn(async name=>({data:answers[name],error:null}))
+  t.mock.method(console,'info',()=>{})
+  const settled=await processCollectionPage({rpc},'workspace','creatorcrawl','synthetic-key',{...job,platform:'tiktok_search',reference:'شقق للبيع'},{env:{},request:async(url,init)=>{
+    if (String(url).startsWith('https://api.creatorcrawl.com/')) return Response.json({data:[video],meta:{},page:{cursor:null,has_more:false}},{headers:{'X-Credits-Used':'1'}})
+    input=JSON.parse(JSON.parse(init.body).contents[0].parts[0].text)
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(rows)}]}}]})
+  }})
+  assert.equal(settled.coverage,'complete')
+  assert.deepEqual(input,{market:'Flats in New Cairo',posts:[{index:0,text:video.text}]})
+  const saved=rpc.mock.calls.map(call=>call.arguments).find(([name])=>name==='finish_collection_page')[1]
+  assert.equal(saved.charged,1)
+  assert.equal(saved.evidence[0].url,'https://www.tiktok.com/@_/video/'+video.id)
+  assert.equal(saved.evidence[0].alert_type,'complaint')
+  assert.equal(saved.evidence[0].classification_method,'gemini-flash')
+  assert.doesNotMatch(JSON.stringify(rpc.mock.calls.map(call=>call.arguments)),/private/)
+})
+
+test('a page that was never asked for costs nothing',async t=>{
+  const fixture=worker(t,async()=>assert.fail('no request may be sent'))
+  await processCollectionPage({rpc:fixture.rpc},'workspace','creatorcrawl','synthetic-key',{...job,parent_signal_id:'post',parent_url:null},{request:fixture.request})
+  assert.equal(fixture.request.mock.callCount(),0)
+  assert.equal(fixture.rpc.mock.calls[0].arguments[1].charged,0)
+})

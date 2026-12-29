@@ -16,8 +16,8 @@ const change = z.object({
 const approvalOutcomes: Record<string,string> = {
   queued: 'Source approved. Collection requested.',
   missing_key: 'Source approved. Save a provider key to collect.',
-  daily_limit: 'Source approved. The daily collection limit has been reached.',
-  monthly_limit: 'Source approved. The monthly collection quota has been reached.',
+  daily_limit: 'Source approved. Nothing was collected, because the daily limit is used up, held by other runs or set to 0.',
+  monthly_limit: 'Source approved. Nothing was collected, because this month’s credits are used up, or the client is paused or has ended.',
   cooldown: 'Source approved. The provider is in cooldown.',
   busy: 'Source approved. A collection is already pending for this source.',
 }

@@ -3,7 +3,7 @@ import type { Signal } from '@/modules/workspace/data'
 import type { Platform } from './scrapecreators'
 
 export const platformNames: Record<Platform,string> = {
-  instagram:'Instagram', facebook_page:'Facebook Page', facebook_group:'Facebook group', tiktok:'TikTok',
+  instagram:'Instagram', facebook_page:'Facebook Page', facebook_group:'Facebook group', tiktok:'TikTok', tiktok_search:'TikTok search',
 }
 
 const capital = (text:string) => text.charAt(0).toUpperCase()+text.slice(1)
@@ -23,7 +23,7 @@ export const sentimentChoices = (custom:readonly {code:string;name:string;archiv
 ]
 
 // The choices a list keeps in its address. Opening a signal carries them along, so the way back returns to the same rows.
-const listKeys = new Set(['q','sentiment','source','topic','evidence','segment','flag','period','parent','order','project','days','category','from','size','page','id'])
+const listKeys = new Set(['q','sentiment','source','client','topic','evidence','segment','flag','period','parent','order','project','days','category','from','size','page','id'])
 /** Reads them back from an address or a form. Everything else is dropped. */
 export function listQuery(value:unknown) {
   return new URLSearchParams([...new URLSearchParams(typeof value==='string' ? value.slice(0,2000) : '')].filter(([key])=>listKeys.has(key)))

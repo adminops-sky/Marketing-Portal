@@ -38,7 +38,7 @@ export async function refreshMetaPortfolio(db: NonNullable<ReturnType<typeof met
     const config = (!direct && apps.meta) || apps.page
     snapshot = await fetchMetaPortfolio(config, {
       pageId: claim.page_id, pageToken: credentials.page_token, userToken: credentials.user_token,
-      instagramId: credentials.instagram_id, instagramName: credentials.instagram_name,
+      instagramId: credentials.instagram_id,
     })
   } catch {
     await db.rpc('finish_meta_portfolio_refresh', write)

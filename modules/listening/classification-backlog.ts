@@ -25,7 +25,7 @@ export async function classifyPendingSignals(ctx: Context, testing = false) {
     return sample && sample.classification_method!=='keyword' ? 'classificationTestPassed' : 'classificationUnavailable'
   }
   if (!data.length) return 'classificationCaughtUp'
-  const results = await classifySignals(data.map(row=>({external_id:row.id,content:row.content})),options)
+  const results = await classifySignals(data.map(row=>({external_id:row.id,content:row.content})),{...options,market:data[0].market})
   const updates = data.flatMap(row=>{
     const result = results.get(row.id)
     if (!result || result.classification_method==='keyword') return []

@@ -83,8 +83,8 @@ function ThemedSelect({
         aria-label={accessibleLabel} aria-labelledby={accessibleLabel ? undefined : labelId} aria-invalid={showError || undefined}
         aria-describedby={[descriptionId, showError && errorId].filter(Boolean).join(' ') || undefined}
         className={'filter-trigger ' + styles.trigger} data-field-name={name}>
-        <Select.Value className="filter-value" data-placeholder={selectedOption ? undefined : ''}>
-          <bdi>{selectedOption?.label ?? placeholder ?? 'Select an option'}</bdi>
+        <Select.Value dir="auto" className="filter-value" data-placeholder={selectedOption ? undefined : ''}>
+          {selectedOption?.label ?? placeholder ?? 'Select an option'}
         </Select.Value>
         <Select.Icon className={styles.chevron}><ChevronDown size={16} aria-hidden="true"/></Select.Icon>
       </Select.Trigger>

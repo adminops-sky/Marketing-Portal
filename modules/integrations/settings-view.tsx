@@ -71,12 +71,12 @@ function CreditMeter({
       ) : null}
       <details>
         <summary className="cursor-pointer text-xs font-medium underline-offset-4 hover:underline">
-          Adjust quota
+          Adjust limit
         </summary>
         <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
           <input type="hidden" name="period" value="monthly" />
           <input type="hidden" name="account" value={account ?? ""} />
-          <Field label="Monthly quota">
+          <Field label="Monthly credit limit">
             <Input
               name="quota"
               type="number"
@@ -87,7 +87,7 @@ function CreditMeter({
               required
             />
           </Field>
-          <Submit secondary>Save quota</Submit>
+          <Submit secondary>Save limit</Submit>
         </form>
       </details>
     </li>
@@ -251,7 +251,7 @@ async function IntegrationDetails({
       key: "scrapecreators",
       title: "ScrapeCreators",
       description:
-        "Collect posts and comments from approved social media sources.",
+        "Collect posts and comments from approved social media sources, and search for businesses that pay for ads.",
     },
   ] as const;
   const models = [
@@ -606,7 +606,13 @@ async function IntegrationDetails({
           </section>
           <section className="panel" aria-labelledby="integration-collection">
             <header className="panel-header">
-              <h2 id="integration-collection">Collection providers</h2>
+              <div>
+                <h2 id="integration-collection">Collection providers</h2>
+                <p>
+                  Every credit counts for the day and the month, also of business
+                  searches. A request without a known price counts as 1.
+                </p>
+              </div>
             </header>
             <ul className={styles.rows}>
             {providers.map(({ key, title, description }) => {
@@ -617,7 +623,7 @@ async function IntegrationDetails({
               const standing = collectorStanding(configured,daily);
               return (
                 <IntegrationRow key={key} name={title} about={description} standing={standing}
-                  detail={configured && <p>Daily credit limit {daily}</p>}>
+                  detail={configured && <p>Daily credit limit {credits.format(daily)}</p>}>
                   <SetupSheet name={key} answer={answer} title={title} description={description} label={configured ? "Manage" : "Set up"}>
                   <ProviderCredential
                     provider={key}
@@ -637,13 +643,13 @@ async function IntegrationDetails({
                         type="number"
                         inputMode="numeric"
                         min={0}
-                        max={20}
+                        max={1000}
                         defaultValue={daily}
                         required
                       />
                     </Field>
                     <Submit secondary>Save limit</Submit>
-                    <p>Set to 0 to pause collection. Only runs that save new signals count toward this limit.</p>
+                    <p>0 to 1,000. With 0 this provider is paused.</p>
                   </form>
                   </SetupSheet>
                 </IntegrationRow>
@@ -664,7 +670,7 @@ async function IntegrationDetails({
                 standing={total && total.used>=total.quota ? {tone:"paused",label:total.quota ? "Monthly limit reached" : "Collection paused"} : undefined}
                 detail={total && <p>{credits.format(total.used)} / {credits.format(total.quota)} used</p>}>
                 <SetupSheet name="credits" answer={answer} title="Monthly scraping credits" label="Manage"
-                  description="Charges count against the workspace and the linked client.">
+                  description="Credits count for the workspace, and for the client of the source. A business search counts for the workspace only.">
             <ul className="grid gap-2.5">
               {monthly?.data?.map((usage) => (
                 <CreditMeter

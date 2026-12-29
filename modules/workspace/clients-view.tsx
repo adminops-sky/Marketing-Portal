@@ -98,7 +98,7 @@ export async function Clients({ctx,query}:{ctx:Context;query:DirectoryQuery}) {
         {data?.limits && <HealthLimits wid={wid} limits={data.limits}/>}
         <PendingLink prefetch={false} scroll={false} className={buttonVariants({size:'lg',className:'relative'})} href={open({new:'1'})}><Plus aria-hidden="true"/>New client</PendingLink>
       </div>}/>
-    {form && (form.options.data ? <NewClient wid={wid} back={table.href(here)} start={form.start} teams={form.teams} {...form.options.data}/>
+    {form && (form.options.data ? <NewClient wid={wid} back={table.href(here)} market={ctx.listening} start={form.start} teams={form.teams} {...form.options.data}/>
       : <LoadFailure what="The form for a new client" error={form.options.error} from="New client"/>)}
     {groups && (groups.error ? <LoadFailure what="Client groups" error={groups.error} from="Client groups"/>
       : <ClientGroups wid={wid} groups={groups.data as AccountGroup[]} open={query.manageGroups==='1'}/>)}

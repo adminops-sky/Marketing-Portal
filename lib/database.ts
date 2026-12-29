@@ -35,8 +35,9 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       crm_workspace_access: { Row:{workspace_id:string;user_id:string;role_code:string}; Insert:never; Update:never; Relationships:[] }
       google_report_settings: { Row:{workspace_id:string;enabled:boolean}; Insert:never; Update:never; Relationships:[] }
       google_report_mappings: { Row:GoogleMappingRow; Insert:never; Update:never; Relationships:[] }
-      sync_runs: Database['public']['Tables']['sync_runs'] & {
-        Row: Database['public']['Tables']['sync_runs']['Row'] & { approval_triggered: boolean; hidden_at:string|null }
+      // A business search has no source and no project.
+      sync_runs: Omit<Database['public']['Tables']['sync_runs'], 'Row'> & {
+        Row: Omit<Database['public']['Tables']['sync_runs']['Row'], 'source_id' | 'project_id'> & { source_id:string|null; project_id:string|null; approval_triggered: boolean; hidden_at:string|null }
       }
       sources: Database['public']['Tables']['sources'] & {
         Row: Database['public']['Tables']['sources']['Row'] & {
@@ -59,10 +60,10 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Row: Database['public']['Tables']['campaigns']['Row'] & { meta_campaign_id:string|null; ai_category:string|null; ai_category_provider:ClassifierProvider|null }
       }
       signals: Database['public']['Tables']['signals'] & {
-        Row: Database['public']['Tables']['signals']['Row'] & { ai_post_category:string|null; ai_category_provider:ClassifierProvider|null; priority_score:number }
+        Row: Database['public']['Tables']['signals']['Row'] & { ai_post_category:string|null; ai_category_provider:ClassifierProvider|null; priority_score:number; alerted_at:string|null }
       }
     }
-    Functions: Omit<Functions, 'record_time' | 'timer_command' | 'finish_collection_page' | 'save_workspace_credential'
+    Functions: Omit<Functions, 'listening_flags' | 'record_time' | 'timer_command' | 'finish_collection_page' | 'save_workspace_credential'
       | 'read_agent_workspace' | 'assign_workspace_task' | 'set_member_department' | 'log_cairo_time'
       | 'start_time_entry' | 'review_time_entry' | 'save_time_account' | 'start_account_time_entry'
       | 'log_account_cairo_time' | 'time_insights' | 'finish_rate_limited_collection_page'
@@ -334,7 +335,16 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       }
       queue_web_collection: { Args: { wid: string; sid: string | null; parent_id: string | null; use_checkpoint: boolean }; Returns: string }
       claim_web_collection_page: { Args: { wid: string; target_id: string }; Returns: (Functions['claim_listening_page']['Returns'][number] & { provider: 'creatorcrawl' | 'scrapecreators'; api_key: string })[] }
-      pending_signal_classification: { Args: { wid: string }; Returns: { id: string; content: string; revision: string }[] }
+      pending_signal_classification: { Args: { wid: string }; Returns: { id: string; content: string; revision: string; market: string }[] }
+      listening_flags: { Args: { wid: string }; Returns: (Functions['listening_flags']['Returns'][number] & { client_id: string | null; client_name: string | null })[] }
+      worker_market: { Args: { rid: string }; Returns: string | null }
+      begin_business_search: { Args: { wid: string }; Returns: string }
+      finish_business_search: { Args: { rid: string; result: string; charged: number | null }; Returns: undefined }
+      /** The page number of each business that is a lead already, with the lead only for who may open it. */
+      known_businesses: { Args: { wid: string; pages: string[] }; Returns: Record<string,string|null> }
+      add_found_business: { Args: { wid: string; page: string; business: string; word: string }; Returns: { already: boolean; lead: string | null } }
+      /** The link of the post behind each task, only for its assignee and for who may read the post. */
+      task_links: { Args: { wid: string; ids: string[] }; Returns: Record<string,string> }
       save_signal_classifications: { Args: { wid: string; p_actor: string; model_provider: string; classifications: Json }; Returns: number }
       signal_keyword_rules: { Args: { wid: string }; Returns: import('./database.types').Json }
       save_signal_keyword_changes: { Args: { wid: string; expected_rules: Json; new_rules: Json }; Returns: undefined }

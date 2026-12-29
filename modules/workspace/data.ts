@@ -29,7 +29,8 @@ export type Campaign = {id: string; project_id: string; name: string; objective:
 type Report = {id: string; title: string; created_at: string; period_start: string; period_end: string;
   snapshot: {signals: number; negative: number; reviewed: number; window_start?: string; window_end?: string;
     sources: {name: string; provider: string}[]}}
-type Sync = { sources: {name:string} | null; id: string; source_id: string; state: string; created_at: string; credits: number | null; rows_saved: number;
+/** `source_id` is null for a business search. */
+type Sync = { sources: {name:string} | null; id: string; source_id: string | null; state: string; created_at: string; started_at: string | null; credits: number | null; rows_saved: number;
   approval_triggered: boolean; scheduled: boolean; parent_signal_id: string | null }
 
 /** Can be sent before the workspace is known. Read the answer through `workspaceShellContext`. */
@@ -95,6 +96,13 @@ export async function projectById(ctx:Context,id:string) {
 export async function projects(ctx:Context) {
   return read<Pick<Project,'id'|'name'>[]>(await ctx.db.from('projects').select('id,name')
     .eq('workspace_id',ctx.workspace.id).order('name').order('id').limit(101),'project choices')
+}
+
+/** Projects with their client, by name. */
+// shortcut: the first 1000 projects, load the projects of the chosen client when a workspace has more.
+export async function clientProjects(ctx:Context) {
+  return read<Pick<Project,'id'|'name'|'client_id'>[]>(await ctx.db.from('projects').select('id,name,client_id')
+    .eq('workspace_id',ctx.workspace.id).order('name').order('id').limit(1000),'project choices')
 }
 
 // A row may refer to a project beyond the current picker page.
@@ -183,11 +191,6 @@ export async function timeTaskChoices(ctx: Context, page:number) {
       : row.time_accounts?.name ? 'Client · '+row.time_accounts.name : 'Linked client'}))}
 }
 
-export async function signalForTask(ctx: Context, id: string) {
-  return read<{id:string;project_id:string;content:string}|null>(await ctx.db.from('signals')
-    .select('id,project_id,content').eq('workspace_id',ctx.workspace.id).eq('id',id).maybeSingle(), 'source signal')
-}
-
 export const campaignSorts=['name','starts_on','status']
 export async function campaigns(ctx:Context,{page,size,sort}:Listing,term:string,status:string,client:string) {
   const columns = 'id,project_id,name,objective,starts_on,ends_on,status'
@@ -226,7 +229,7 @@ export async function sources(ctx:Context, selected?:string) {
 }
 
 export async function syncRuns(ctx: Context) {
-  return read<Sync[]>(await ctx.db.from('sync_runs').select('id,source_id,state,created_at,credits,rows_saved,approval_triggered,scheduled,parent_signal_id,sources(name)')
+  return read<Sync[]>(await ctx.db.from('sync_runs').select('id,source_id,state,created_at,started_at,credits,rows_saved,approval_triggered,scheduled,parent_signal_id,sources(name)')
     .eq('workspace_id',ctx.workspace.id).is('hidden_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(25),'collection history')
 }
 
@@ -238,11 +241,13 @@ export async function sourceCollectionStatuses(ctx: Context) {
 
 const signalColumns = `id,source_id,content,url,sentiment,review_status,observed_at,published_at,reactions,comment_count,shares,views,
   metrics_observed_at,evidence_kind,parent_signal_id,alert_type,segment,topic,summary,classification_method,post_category,ai_post_category,
-  ai_category_provider,sources!inner(listening_purpose,name,brand_name,platform,provider,eligibility)` as const
+  ai_category_provider,sources!inner(listening_purpose,name,brand_name,platform,provider,eligibility,time_account_id)` as const
 
 /** Posts and comments. With `competitor`, only the posts of a project's competitors. A list without it leaves them out. */
 export async function signals(ctx: Context, filters: {
   term?: string; sentiment?: string; source?: string; id?: string; topic?: string; evidence?: string; segment?: string; flag?: string
+  client?: string; /** Complaints and possible emergencies that were announced and nobody reviewed. The client page counts the same ones. */ waiting?: boolean
+  /** By the time of writing. All posts of one collection have the same time of collection. */ newest?: boolean
   parent?: string; days?: number|null; priority?: boolean; competitor?: {project:string;category:string}; page: number; size: number
 }) {
   const {competitor} = filters
@@ -256,6 +261,8 @@ export async function signals(ctx: Context, filters: {
     if (filters.parent) query = query.eq('parent_signal_id', filters.parent)
     if (filters.sentiment) query = query.eq('sentiment', filters.sentiment)
     if (filters.source) query = query.eq('source_id', filters.source)
+    if (filters.client) query = query.eq('sources.time_account_id', filters.client)
+    if (filters.waiting) query = query.not('alert_type','is',null).eq('review_status','pending').not('alerted_at','is',null).is('crisis_dismissed_at',null)
     if (filters.evidence) query = query.eq('evidence_kind', filters.evidence)
     if (filters.segment === 'unassigned') query = query.or('segment.is.null,segment.eq.unassigned')
     else if (filters.segment) query = query.eq('segment', filters.segment)
@@ -265,6 +272,7 @@ export async function signals(ctx: Context, filters: {
     else if (filters.topic) query = query.eq('topic',filters.topic)
     for (const pattern of searchPatterns(filters.term ?? '')) query = query.regexMatch('search_text',pattern)
     if (filters.priority) query = query.order('priority_score',{ascending:false})
+    if (filters.newest) query = query.order('published_at',{ascending:false,nullsFirst:false})
     return query.order('observed_at',{ascending:false}).order('id').range(from,to)
   })
   if (result.error) throw new Error('Signals are unavailable.')

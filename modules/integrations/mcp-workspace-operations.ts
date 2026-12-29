@@ -25,7 +25,8 @@ const campaign = {
 }
 const source = {
   name,brand:description.max(100).optional(),
-  listening_purpose:z.enum(['community','competitor','owned']).optional(),
+  listening_purpose:z.enum(['community','competitor','owned']).optional()
+    .describe('owned: the client’s own page, or a search for its name. Complaints found there alert the client’s team. competitor: a competitor of the client. community: groups and words of the market'),
 }
 const operationResults = z.object({id:z.uuid()})
 const listedRecords = z.array(z.record(z.string(),z.json())).max(30)
@@ -105,10 +106,10 @@ export function registerWorkspaceOperations(server: McpServer, operate: Operate)
     set_campaign_status:{title:'Start or finish campaign',summary:'Start a planned campaign or finish a planned or active campaign in Marketing Portal.',args:{
       record_id:recordId,status:z.enum(['active','finished']),
     }},
-    create_source:{title:'Create listening source',summary:'Register a public reference for review. Provide a brand for competitor or owned sources. Registration does not run collection.',args:{
-      project_id:z.uuid(),...source,platform:z.enum(collectionPlatforms),
-      provider:z.enum(['scrapecreators','creatorcrawl']).optional(),
-      reference:z.string().trim().min(1).max(300),
+    create_source:{title:'Create listening source',summary:'Register a public page, group or TikTok search word for review. The project needs a client, which is set in the portal, and the posts belong to that client. Provide a brand for competitor or owned sources. Registration does not run collection.',args:{
+      project_id:z.uuid(),...source,platform:z.enum(collectionPlatforms).describe('tiktok_search finds public TikTok videos by a word. The others follow one page or group'),
+      provider:z.enum(['scrapecreators','creatorcrawl']).optional().describe('TikTok always uses creatorcrawl'),
+      reference:z.string().trim().min(1).max(300).describe('Page name without @, numeric ID of a Facebook group, or for tiktok_search a word of 2 to 80 letters without @. Never the name of a private person'),
     }},
     update_source:{title:'Update listening source',summary:'Edit a source’s name, brand or monitoring purpose while keeping its public reference and collection settings.',args:{
       record_id:recordId,...source,name:name.optional(),

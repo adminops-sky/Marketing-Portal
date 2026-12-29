@@ -252,7 +252,6 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
                 return <li key={comment.platform + comment.id} className="px-4 py-3 wrap-anywhere">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     <span className="badge">{comment.platform}</span>
-                    {comment.author && <bdi>{comment.author}</bdi>}
                     <time className="text-muted-foreground" dateTime={comment.at}>{formatPortalTime(comment.at)}</time>
                   </div>
                   <p dir="auto" className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{comment.text}</p>

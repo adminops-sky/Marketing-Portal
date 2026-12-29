@@ -74,7 +74,7 @@ export function SignalsLiveBanner({ workspace, destination, refreshWhileCollecti
     {destination && newSignals > 0 ? <Button variant="outline" className="listening-live"
       onClick={() => {
         acknowledge()
-        if (window.location.pathname === destination && !window.location.search) router.refresh()
+        if (window.location.pathname + window.location.search === destination) router.refresh()
         else router.push(destination)
       }}>
       <Radio size={16} aria-hidden="true"/>{newSignals} new {newSignals === 1 ? 'signal' : 'signals'} collected <span>· View</span>
