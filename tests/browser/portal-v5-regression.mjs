@@ -159,6 +159,9 @@ test('reset dates stay reset in status links while another selection remains act
   try {
     await page.goto(new URL('/w/'+workspace+'?range-team-totals=last7&range-team-performance=month',origin).href)
     const totals=page.locator('#dashboard-team-totals')
+    await totals.getByRole('button',{name:/^Reset/}).waitFor()
+    // Slow enough to choose a status before the page has drawn the reset.
+    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate',{rate:12})
     await totals.getByRole('button',{name:/^Reset/}).click()
     await page.waitForURL(url=>!url.searchParams.has('range-team-totals'))
     const status=page.locator('#dashboard-task-analytics').getByRole('button',{name:/^Status Open/})
