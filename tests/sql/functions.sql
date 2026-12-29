@@ -7056,6 +7056,12 @@ begin
     if found then kind:=c.channel; end if;
   end if;
   if c.mode is null or c.mode='off' then return '{"status":"off"}'; end if;
+  -- New: a lead that still waits for its details follows its form to the other kind. It is there once, with the rule and the source of that kind.
+  if kind in ('fb_form','ig_form') then
+    update private.crm_submissions s set channel=kind where s.workspace_id=wid and s.account=acct and s.ref=ref_arg
+      and s.channel in ('fb_form','ig_form') and s.channel<>kind and s.state='failed' and s.input ? 'fetchFailed'
+      and not exists(select from private.crm_submissions o where o.workspace_id=wid and o.channel=kind and o.account=acct and o.ref=ref_arg);
+  end if;
   select * into e from private.crm_submissions where workspace_id=wid and channel=kind and account=acct and ref=ref_arg;
   if found and e.state='failed' and e.input ? 'fetchFailed' and payload ? 'fetchFailed' then
     update private.crm_submissions set input=input||jsonb_build_object('fetchFailed',payload->'fetchFailed') where id=e.id;

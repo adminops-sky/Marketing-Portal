@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { tooMany } from './access'
 import { portalConnections, retryConnections } from './meta-connections'
+import { formSource } from './social-events'
 import { receive } from './social-ingest'
 
 export async function changeSocial(wid:string,cmd:Record<string,string>) {
@@ -14,9 +15,8 @@ export async function changeSocial(wid:string,cmd:Record<string,string>) {
       const {data}=await db.rpc('crm_social',{wid,cmd:{kind:'review'}})
       const event=data?.events?.find(e=>e.id===cmd.id)
       if (!event || !event.input.fetchFailed) return 'Review changed. Refresh the page.'
-      const list=await retryConnections(event.account)
-      const binding=list.find(b=>b.wid===wid && b.channel===event.channel && b.account===event.account)
-      if (!binding?.forms?.length) return 'Reconnect this account before retrying.'
+      const binding=formSource((await retryConnections(event.account)).filter(b=>b.wid===wid),event.account,event.input.form ?? '',event.channel)
+      if (!binding) return 'Reconnect this account before retrying.'
       status=await receive({binding,payload:event.input})
     } else {
       if (cmd.kind==='configure' && cmd.mode!=='off') {

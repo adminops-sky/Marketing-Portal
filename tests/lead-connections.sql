@@ -59,6 +59,26 @@ begin
     or public.crm_social_receive(w,'fb_form','123','{"ref":"907","form":"10","name":"Nour","phone":"+201000000907"}')->>'status'<>'off' then raise exception 'An unknown form was lost behind a switch'; end if;
   perform public.crm_social(w,'{"kind":"configure","channel":"fb_form","account":"123","mode":"auto"}');
 
+  -- A lead that waits for its details follows its form to the other kind: there once, with the rule and the source of that kind.
+  perform public.crm_social_receive(w,'fb_form','123',jsonb_build_object('ref',r,'form','20','fetchFailed','token')) from unnest(array['921','922','923']) r;
+  result:=public.crm_social_receive(w,'ig_form','123','{"ref":"921","form":"20","name":"Laila","phone":"+201000000921","interest":"Penthouse"}')->>'status';
+  if result<>'inserted' or (select string_agg(channel||' '||state,',') from private.crm_submissions where workspace_id=w and ref='921')<>'ig_form inserted'
+    or (select source from public.crm_leads where workspace_id=w and interest='Penthouse')<>'Instagram' then raise exception 'A lead did not follow its form: %',result; end if;
+  -- Behind a switch that is off it stays, and can be asked for again.
+  perform public.crm_social(w,'{"kind":"configure","channel":"ig_form","account":"123","mode":"off"}');
+  result:=public.crm_social_receive(w,'ig_form','123','{"ref":"922","form":"20","name":"Hany","phone":"+201000000922"}')->>'status';
+  if result<>'off' or (select string_agg(channel||' '||state,',') from private.crm_submissions where workspace_id=w and ref='922')<>'fb_form failed' then raise exception 'A lead moved behind a closed switch: %',result; end if;
+  -- An unlisted form asked for as Instagram is kept by Facebook, which is on, and is not there twice.
+  result:=public.crm_social_receive(w,'ig_form','123','{"ref":"923","form":"97","name":"Dina","phone":"+201000000923","unlisted":"true"}')->>'status';
+  if result<>'review' or (select string_agg(channel||' '||state,',') from private.crm_submissions where workspace_id=w and ref='923')<>'fb_form review' then raise exception 'A lead is there twice: %',result; end if;
+  perform public.crm_social(w,'{"kind":"configure","channel":"ig_form","account":"123","mode":"auto"}');
+  -- The other way round: stored as Instagram, which is off now, and its form is listed nowhere.
+  perform public.crm_social_receive(w,'ig_form','123','{"ref":"924","form":"97","fetchFailed":"token"}');
+  perform public.crm_social(w,'{"kind":"configure","channel":"ig_form","account":"123","mode":"off"}');
+  result:=public.crm_social_receive(w,'fb_form','123','{"ref":"924","form":"97","name":"Adam","phone":"+201000000924","unlisted":"true"}')->>'status';
+  if result<>'review' or (select string_agg(channel||' '||state,',') from private.crm_submissions where workspace_id=w and ref='924')<>'fb_form review' then raise exception 'A lead from Instagram is there twice: %',result; end if;
+  perform public.crm_social(w,'{"kind":"configure","channel":"ig_form","account":"123","mode":"auto"}');
+
   -- A form without a phone question can be accepted, and says that the number is missing.
   perform public.crm_social_receive(w,'fb_form','123','{"ref":"903","form":"10","name":"Sara","phone":"","note":"email: sara@example.test"}');
   result:=public.crm_social(w,jsonb_build_object('kind','accept','id',(select id from private.crm_submissions where workspace_id=w and ref='903'),'name','Sara','phone','','interest','Villa'))->>'status';

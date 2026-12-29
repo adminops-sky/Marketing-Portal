@@ -23,6 +23,13 @@ export function authenticated(raw:string,signature:string,secret?:string) {
 }
 export function verifies(value:string,expected=process.env.CRM_META_VERIFY_TOKEN) {return matches(value,expected)}
 
+/** The connection that answers for a lead form: the one that lists it, else one of the same Page. The lead may be stored under the other
+    kind of form. The database moves it. */
+export function formSource(list:Binding[],account:string,form:string,kept='') {
+  const own=list.filter(b=>(b.channel==='fb_form'||b.channel==='ig_form') && b.account===account && b.forms?.length)
+  return own.find(b=>b.forms?.includes(form)) ?? own.find(b=>b.channel===kept) ?? own[0]
+}
+
 /** A lead from a form nobody approved yet is kept for a person to decide. The sender does not send it twice. */
 export function formListed(b:Binding,id:string) {return !b.forms?.length || b.forms.includes(id)}
 export function formPages(body:unknown) {
@@ -94,8 +101,7 @@ export function deliveries(provider:string,body:unknown,list:Binding[],auth=''):
         }
       } else if (change.field==='leadgen' && data.object==='page') {
         const ref=str(v.leadgen_id),form=str(v.form_id)
-        const own=list.filter(b=>(b.channel==='fb_form'||b.channel==='ig_form') && b.account===account && b.forms?.length)
-        const binding=own.find(b=>b.forms?.includes(form)) ?? own[0]
+        const binding=formSource(list,account,form)
         if (binding && form && /^\d+$/.test(ref) && (!v.page_id||str(v.page_id)===account))
           out.push({binding,payload:{ref,form,ad:str(v.ad_id),received:iso(v.created_time)}})
       } else if (ig ? change.field==='comments' : data.object==='page' && change.field==='feed' && v.item==='comment' && v.verb==='add') {

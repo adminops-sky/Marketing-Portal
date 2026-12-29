@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { connections } from '../modules/crm/social-connections.ts'
-import { authenticated, deliveries, fetchForm, formListed } from '../modules/crm/social-events.ts'
+import { authenticated, deliveries, fetchForm, formListed, formSource } from '../modules/crm/social-events.ts'
 
 const wid=crypto.randomUUID(), account='123',token=crypto.randomUUID()
 const cfg=connections(JSON.stringify(['whatsapp','ctwa','google','tiktok','fb_form','ig_dm','fb_comment'].map(channel=>({wid,channel,account,token:channel==='tiktok'?'a'+token:token,forms:['22']}))))
@@ -51,6 +51,16 @@ test('every form of a connected Page arrives, also one that is not on the list, 
   assert.deepEqual(events.map(({binding,payload})=>[binding.channel,payload.ref,formListed(binding,payload.form)]),[['fb_form','44',true],['fb_form','23',false]])
   // A Page without any form is connected for messages and comments only.
   assert.equal(deliveries('meta',{object:'page',entry:[entry]},cfg.map(b=>b.channel==='fb_form' ? {...b,forms:[]} : b)).length,0)
+})
+test('a lead form is answered by the connection that lists it, else by one of the same Page',()=>{
+  const page=(channel:'fb_form'|'ig_form',forms:string[],id=account)=>({wid,channel,account:id,token,forms})
+  const both=[page('fb_form',['22']),page('ig_form',['33'])]
+  assert.equal(formSource(both,account,'33','fb_form')?.channel,'ig_form')
+  assert.equal(formSource(both,account,'22','ig_form')?.channel,'fb_form')
+  // Listed nowhere: the kind the lead is stored under, or the only one that still has forms.
+  assert.equal(formSource(both,account,'99','ig_form')?.channel,'ig_form')
+  assert.equal(formSource([page('fb_form',[]),page('ig_form',['33'])],account,'99','fb_form')?.channel,'ig_form')
+  assert.equal(formSource([page('ig_form',['33'],'999'),page('fb_form',[])],account,'33','fb_form'),undefined)
 })
 test('a comment cut inside an emoji stays readable for the database',()=>{
   const entry={id:account,changes:[{field:'feed',value:{item:'comment',verb:'add',from:{id:'9'},comment_id:'5',message:'x'.repeat(299)+'😀 yes'}}]}
