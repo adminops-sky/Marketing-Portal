@@ -128,8 +128,8 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
         </form>
       </DetailSheet>
     </div>
-    <form onSubmit={submit} className={styles.keywordCard}>
-      <fieldset className={styles.keywordFields} disabled={pending || Boolean(latest)} aria-busy={pending}>
+    <form onSubmit={submit} className={styles.keywordCard} aria-busy={pending}>
+      <fieldset className={styles.keywordFields} disabled={pending || Boolean(latest)}>
         <label htmlFor={inputId}>{editing===null ? 'New phrase' : 'Edit phrase'}</label>
         <div className={styles.keywordEntry}>
           <Input ref={entry} id={inputId} dir="auto" name="phrase" value={input}

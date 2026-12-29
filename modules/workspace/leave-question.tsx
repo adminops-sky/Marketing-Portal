@@ -30,7 +30,9 @@ export function useAskOnLeave(waiting:boolean,ask:(leaving:{go:()=>void})=>void,
       ask({go:()=>{
         allowed=true
         const step=history?.traverseTo(destination.key)
-        step?.committed.catch(nothing)
+        // A step that did not happen gives no right to the next one.
+        const used=()=>{ allowed=false }
+        step?.committed.then(used,used)
         step?.finished.catch(nothing)
       }})
     }
