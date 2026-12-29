@@ -23,6 +23,8 @@ export type Role = {
 }
 /** `recycle`: may delete and restore any lead without seeing its contact details. */
 export type Viewer = Role & { teams: readonly string[]; administrator?: boolean; duty?: string; recycle?: boolean }
+/** Money of several people together, the same rule as in the report. The amount of one deal stays for everyone who may edit it, because a win needs one. */
+export const seesSums = (viewer: Pick<Viewer,'scope'|'permissions'>) => viewer.scope === 'assigned' || viewer.permissions.includes('revenue')
 export type Team = { id: string; name: string; parent: string | null }
 export type Member = { administrator?: boolean; id: string; name: string; code: string | null; teams: string[] }
 export type Snapshot = {
