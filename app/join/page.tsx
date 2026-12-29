@@ -23,7 +23,8 @@ export default async function JoinWorkspace({searchParams}:{searchParams:Promise
   const recipient = session && invite ? await verifiedInvitation(session.db,invite) : null
   const next = invitationNextStep(session?.approval ?? null, { hasCode:!!invite, recipient:recipient?.detail ?? null })
   const continuation = authContinuation(invite,undefined)
-  if (next==='password') redirect(authPagePath(staffInvitationPath,continuation))
+  // A code that is not for this account must not stop the person from choosing a password.
+  if (next==='password') redirect(authPagePath(staffInvitationPath,recipient?.detail || recipient?.error ? continuation : authContinuation(undefined,undefined)))
   const availability = next==='unavailable' && invite && !recipient?.detail && !recipient?.error
     ? await staffInvitationAvailability(invite) : null
   const issue = query.notice==='sign-out-failed' ? 'Your account is still signed in. Try switching accounts again.'

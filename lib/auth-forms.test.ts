@@ -13,8 +13,8 @@ const authError = (code: string, status = 400) => ({ name: 'AuthApiError', messa
 test('each field reports one readable problem and valid input is normalized', () => {
   assert.deepEqual(checkAuthForm('signIn', form({ email: '', password: '' })).state?.fields,
     { email: 'Enter your email address.', password: 'Enter your password.' })
-  assert.deepEqual(checkAuthForm('signUp', form({ email: 'nobody', password: 'short' })).state,
-    { fields: { email: 'Enter a full email address, such as name@company.com.', password: 'Use at least 8 characters.' }, email: 'nobody' })
+  assert.deepEqual(checkAuthForm('signUp', form({ email: 'nobody' })).state,
+    { fields: { email: 'Enter a full email address, such as name@company.com.' }, email: 'nobody' })
   assert.deepEqual(checkAuthForm('signIn', form({ email: ' Person@Example.test ', password: ' keep spaces ' })).data,
     { email: 'person@example.test', password: ' keep spaces ' })
   assert.deepEqual(checkAuthForm('reset', form({ email: 'a@example.test', password: 'long enough', confirm_password: 'different' })).state?.fields,
@@ -33,6 +33,6 @@ test('sign-in and sign-up never say whether an address is registered', () => {
   for (const code of ['user_already_exists', 'email_exists', 'over_email_send_rate_limit', 'email_address_not_authorized']) {
     assert.equal(signUpErrorState(authError(code, 422)), null, code)
   }
-  assert.ok(signUpErrorState(authError('weak_password', 422))?.fields?.password)
+  assert.ok(signUpErrorState(authError('email_address_invalid', 422))?.fields?.email)
   assert.ok(signUpErrorState(authError('over_request_rate_limit', 429))?.toast)
 })

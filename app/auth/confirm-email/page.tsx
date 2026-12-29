@@ -25,7 +25,10 @@ export default async function ConfirmEmail({searchParams}:{
         <Submit>Verify and sign in</Submit>
       </form>
     </AuthLayout>
-    : <AuthLayout title="Verify your email" description="This link is incomplete or has expired. Open a newer email, or sign in with your password.">
-      <p className={styles.links}><Link className="quiet-link" href="/login">Go to sign in</Link></p>
+    : <AuthLayout title="Verify your email" description="This link is incomplete, expired or already used. Enter your email again to get a new one.">
+      <div className={styles.links}>
+        <Link className="quiet-link" href="/register">Send a new link</Link>
+        <Link className="quiet-link" href="/login">Go to sign in</Link>
+      </div>
     </AuthLayout>
 }

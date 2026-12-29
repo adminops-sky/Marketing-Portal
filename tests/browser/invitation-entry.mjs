@@ -18,6 +18,12 @@ test('a signed-out invitation retains the code and offers setup and sign-in with
     assert.equal(new URL(page.url()).pathname,'/join')
     assert.equal(await page.getByRole('link',{ name:'Create account' }).getAttribute('href'),'/register?invite=' + code)
     assert.equal(await page.getByRole('link',{ name:'Sign in' }).getAttribute('href'),'/login?invite=' + code)
+    // The password comes after the email is confirmed, so that only the owner of the address can choose it.
+    for (const path of ['/register','/register?invite=' + code]) {
+      await page.goto(new URL(path,origin).href)
+      await page.locator('#login-email').waitFor()
+      assert.equal(await page.locator('input[type=password]').count(),0)
+    }
   } finally {
     await browser.close()
   }

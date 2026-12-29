@@ -13,9 +13,9 @@ test('verified invitees resume password setup, while ordinary signed-in users ke
   assert.equal(invitationNextStep('password-required',{ hasCode:true,recipient:{ needsPassword:undefined } }), 'password')
 })
 
-test('a wrong account or unusable invitation cannot proceed to setup or acceptance', () => {
+test('a wrong account or unusable invitation cannot be accepted, but password setup still comes first', () => {
   assert.equal(invitationNextStep('approved',{ hasCode:true,recipient:null }), 'unavailable')
-  assert.equal(invitationNextStep('password-required',{ hasCode:true,recipient:null }), 'unavailable')
+  assert.equal(invitationNextStep('password-required',{ hasCode:true,recipient:null }), 'password')
   assert.equal(invitationNextStep('unavailable',{ hasCode:true,recipient:{ needsPassword:true } }), 'unavailable')
   assert.equal(invitationNextStep('approved',{ hasCode:false,recipient:null }), 'accept')
 })

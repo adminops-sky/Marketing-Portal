@@ -59,7 +59,7 @@ export async function setStaffPassword(_state: AuthState, form: FormData): Promi
     console.error('Invited password was not saved', { code: error.code, status: error.status })
     return error.code === 'weak_password'
       ? { fields: { password: 'Choose a stronger password. Try a longer phrase or a password manager.' } }
-      : { message: 'We couldn’t save your password. Try again, or reopen your invitation.' }
+      : { message: 'We couldn’t save your password. Try again, or sign out and choose Forgot password.' }
   }
   redirect(afterAuthPath(continuation))
 }

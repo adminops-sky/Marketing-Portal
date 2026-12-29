@@ -20,7 +20,7 @@ sign_in_sign_ups = 30
 
 [auth.email]
 enable_signup = true
-enable_confirmations = false
+enable_confirmations = true
 otp_expiry = 3600
 
 [auth.email.template.confirmation]

@@ -49,6 +49,41 @@ do $$ begin
   if (select encrypted_password from auth.users where email='squatted@ownership.test')<>'chosen-by-owner' then raise exception 'Password was not kept'; end if;
 end $$;
 
+-- Whoever registered an address first must not keep a password on it once its owner confirms the email.
+insert into auth.users(id,email,encrypted_password,created_at) values
+ ('91000000-0000-4000-8000-000000000005','code@ownership.test','chosen-by-someone',now()-interval '1 minute'),
+ ('91000000-0000-4000-8000-000000000006','uninvited@ownership.test','chosen-by-someone',now()-interval '1 minute'),
+ ('91000000-0000-4000-8000-000000000007','created@ownership.test','given',now());
+insert into private.workspace_invites(workspace_id,digest,email,display_name,member_role,invited_by,expires_at)
+  select '93000000-0000-4000-8000-000000000001',sha256(convert_to(repeat(d,64),'UTF8')),e,'Invited','member','91000000-0000-4000-8000-000000000001',now()+interval '1 hour'
+  from (values('b','code@ownership.test'),('c','created@ownership.test')) v(d,e);
+update auth.users set email_confirmed_at=now() where email in ('code@ownership.test','uninvited@ownership.test','created@ownership.test');
+do $$ begin
+  if (select string_agg(coalesce(nullif(encrypted_password,''),'none'),',' order by id) from auth.users
+    where email in ('code@ownership.test','uninvited@ownership.test','created@ownership.test')) is distinct from 'none,none,given'
+    then raise exception 'Confirming an address must drop only a password chosen before it'; end if;
+end $$;
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000005',true);
+  if public.my_account_approval() is distinct from 'password-required' then raise exception 'Password setup was skipped for a private code'; end if;
+  perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000006',true);
+  if public.my_account_approval() is distinct from 'password-required' then raise exception 'Password setup was skipped for a registration'; end if;
+  perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000005',true);
+  begin
+    perform public.redeem_workspace_invite(repeat('b',64));
+    raise exception 'Joined with a private code before choosing a password';
+  exception when sqlstate 'PT422' then null; end;
+end $$;
+reset role;
+update auth.users set encrypted_password='chosen-by-owner' where email='code@ownership.test';
+set local role authenticated;
+do $$ begin
+  if public.redeem_workspace_invite(repeat('b',64)) is distinct from '93000000-0000-4000-8000-000000000001'::uuid
+    then raise exception 'The invited person could not join after choosing a password'; end if;
+end $$;
+reset role;
+
 set local role service_role;
 do $$ declare office uuid:='94000000-0000-4000-8000-000000000001'; person uuid:='94000000-0000-4000-8000-000000000002'; begin
   for n in 1..11 loop

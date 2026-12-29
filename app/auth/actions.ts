@@ -24,17 +24,18 @@ export async function signIn(_state: AuthState, form: FormData): Promise<AuthSta
 }
 
 export async function signUp(_state: AuthState, form: FormData): Promise<AuthState> {
-  const { data: input, state } = checkAuthForm('signUp', form)
+  const { data, state } = checkAuthForm('signUp', form)
   if (state) return state
   const continuation = authContinuation(form.get('invite'), form.get('authorization_id'))
-  const { email } = input
+  const { email } = data
   const budget = await passwordBudget(email)
   if (budget!=='allowed') return { ...(budget==='limited' ? authLimited : authUnavailable), email }
   const app = canonicalAppOrigin()
   if (!app) return { ...authUnavailable, email }
   const db = await database()
-  const { data, error } = await db.auth.signUp({
-    ...input,
+  // The password comes after the email is confirmed, so that only the owner of the address can choose it.
+  const { error } = await db.auth.signInWithOtp({
+    email,
     options: { emailRedirectTo: new URL(signupConfirmationPath, app).href },
   })
   if (error) {
@@ -42,7 +43,6 @@ export async function signUp(_state: AuthState, form: FormData): Promise<AuthSta
     const problem = signUpErrorState(error)
     if (problem) return { ...problem, email }
   }
-  if (data.session) redirect(afterAuthPath(continuation))
 
   const jar = await cookies()
   for (const [name, value] of [[inviteCallbackCookie, continuation.invite], [authorizationCallbackCookie, continuation.authorizationId]] as const) {

@@ -41,21 +41,20 @@ export async function AuthScreen({ searchParams, register = false }: AuthPagePro
   const result = Object.hasOwn(results, notice) ? results[notice] : null
 
   return <AuthLayout title={register ? 'Create your account' : 'Sign in to your workspace'}
-    description={invite ? 'Use the email address your teammate invited.'
-      : register ? 'Use your work email. An administrator approves each new account.' : 'Use your work email and password.'}>
+    description={invite ? 'Use the email address your teammate invited.'+(register ? ' You’ll create a password after you confirm it.' : '')
+      : register ? 'Use your work email. You’ll create a password after you confirm it, and an administrator approves each new account.' : 'Use your work email and password.'}>
     {result && <NoticeToast message={result} success/>}
     {problem && <Alert variant="destructive"><CircleAlert aria-hidden="true"/><AlertDescription>{problem}</AlertDescription></Alert>}
     {notice === 'check-email' && <Alert role="status"><MailCheck aria-hidden="true"/>
       <AlertTitle>Check your email</AlertTitle>
-      <AlertDescription>If this address is new, we sent it a link to confirm the account. If you already have an account, sign in or reset your password.
-        {invite && ' After you confirm, open your invitation again.'}</AlertDescription></Alert>}
+      <AlertDescription>Open the link we sent to confirm your email and create your password. If you already have an account, the link signs you in.
+        {invite && ' If you open it on another device, open your invitation again afterwards.'}</AlertDescription></Alert>}
     <AuthForm key={register ? 'register' : 'login'} form={register ? 'signUp' : 'signIn'} action={register ? signUp : signIn}
       submit={register ? 'Create account' : 'Sign in'} working={register ? 'Creating account…' : 'Signing in…'}
       fields={[
         { id:'login-email', name:'email', label:'Email', kind:'email' },
-        { id:'login-password', name:'password', label:'Password', kind:register ? 'new-password' : 'password',
-          hint:register ? 'Use at least 8 characters.' : undefined,
-          aside:register ? undefined : <Link className="quiet-link" href={authPagePath('/auth/forgot-password', continuation)}>Forgot password?</Link> },
+        ...(register ? [] : [{ id:'login-password', name:'password', label:'Password', kind:'password' as const,
+          aside:<Link className="quiet-link" href={authPagePath('/auth/forgot-password', continuation)}>Forgot password?</Link> }]),
       ]}>
       {authorizationId && <input type="hidden" name="authorization_id" value={authorizationId}/>}
       {invite && <input type="hidden" name="invite" value={invite}/>}

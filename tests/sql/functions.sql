@@ -8319,6 +8319,18 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.drop_password_before_confirmation()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  new.encrypted_password:='';
+  new.invited_at:=coalesce(new.invited_at,now());
+  return new;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION private.edit_platform_user(wid uuid, member uuid, member_name text, title text, requested_role text, department text)
  RETURNS void
  LANGUAGE plpgsql

@@ -23,7 +23,6 @@ export function signUpErrorState(error: AuthError): AuthState | null {
     case 'over_email_send_rate_limit':
     case 'email_address_not_authorized': return null
     case 'email_address_invalid': return { fields: { email: 'Enter a valid work email address.' } }
-    case 'weak_password': return { fields: { password: 'Choose a stronger password. Try a longer phrase or a password manager.' } }
     case 'signup_disabled': return { message: 'Account registration is closed. Ask your administrator for access.' }
   }
   if (error.status === 429) return authLimited

@@ -40,7 +40,7 @@ Super Admins, Admins, and Managing Directors can create workspaces, including a 
 
 The workspace creator is the owner. Owners and admins open **Staff management** to send email invitations, track acceptance and update eligible roles and departments. Only owners can grant ownership. Staff accept the invitation with the matching verified Supabase email. The full name of the invitation becomes the display name of a new account. Under **Platform → Super Admins**, a Super Admin can reinvite or permanently delete accounts that are in no workspace.
 
-Sign in at `/login` or create an account at `/register`. A workspace owner can open the workspace switcher, choose **Delete workspace**, and type its exact name to confirm permanent deletion.
+Sign in at `/login` or create an account at `/register`. A new account confirms its email first and then chooses a password. A workspace owner can open the workspace switcher, choose **Delete workspace**, and type its exact name to confirm permanent deletion.
 
 In **Staff management**, owners can add and rename departments, edit job titles, and set monthly hour targets. Choose **Change** in a member's **Reports to** column to assign their supervisor. The directory shows how many clients each person works for and the time logged over the last 30 days. Under **Clients → Client groups**, owners can create and rename groups.
 

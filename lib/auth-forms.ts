@@ -11,7 +11,7 @@ const mismatch = { path: ['confirm_password'], message: 'Both passwords must mat
 
 const authForms = {
   signIn: z.object({ email, password: currentPassword }),
-  signUp: z.object({ email, password: newPassword }),
+  signUp: z.object({ email }),
   recovery: z.object({ email }),
   invitation: z.object({ invite: z.string().trim().min(1, 'Enter your invitation code.')
     .regex(/^[a-f0-9]{64}$/, 'Enter all 64 characters of the code from your invitation.') }),
