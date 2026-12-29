@@ -20,6 +20,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { DatePickerField } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { taskOperators } from "./contracts";
 import { clientChoices } from "./client-data";
 import { taskChoicePage, timeTaskChoices } from "./data";
@@ -117,7 +118,7 @@ function ManualEntry({
       <Fields rows={rows} entry={entry} accounts={accounts} />
       <DatePickerField label="Date" name="date" max={today} defaultValue={first?.day ?? today} required />
       <Field label="Start time">
-        <input
+        <Input
           name="start"
           type="time"
           step={1}
@@ -128,7 +129,7 @@ function ManualEntry({
         />
       </Field>
       <Field label="End time">
-        <input
+        <Input
           name="end"
           type="time"
           step={1}
@@ -188,7 +189,7 @@ function ReviewControls({
           >
             {fixed}
             <Field label="What needs fixing?">
-              <textarea name="feedback" rows={3} required maxLength={1000} />
+              <Textarea name="feedback" rows={3} required maxLength={1000} />
             </Field>
             <div className="form-actions">
               <Submit secondary>Return with note</Submit>
@@ -293,7 +294,7 @@ function EntryDetails({
             <SavedFilters filters={filters} />
             <input type="hidden" name="entry" value={item.id} />
             <Field label="Feedback">
-              <textarea name="feedback" rows={3} required maxLength={1000} />
+              <Textarea name="feedback" rows={3} required maxLength={1000} />
             </Field>
             <div className="form-actions">
               <Submit secondary>Add note</Submit>

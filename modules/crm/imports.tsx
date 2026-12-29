@@ -8,6 +8,8 @@ import Link from 'next/link'
 import { Database, FileSpreadsheet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { intakeAction } from './intake-actions'
 import type { ImportBatch, IntakeData, RowResult } from './intake-types'
 import type { Config } from './journey'
@@ -70,10 +72,11 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
     })
   }}>
     <fieldset disabled={pending} className={s.stack}>
-      <div className="segmented interior justify-self-start" role="group" aria-label="Import from">
-        <button type="button" aria-pressed={!api} onClick={()=>switchMode(false)}><FileSpreadsheet size={15} className="me-1.5" aria-hidden/>File upload</button>
-        <button type="button" aria-pressed={api} onClick={()=>switchMode(true)}><Database size={15} className="me-1.5" aria-hidden/>Read-only API</button>
-      </div>
+      <ToggleGroup className="segmented interior justify-self-start" aria-label="Import from" value={[api ? 'api' : 'file']}
+        onValueChange={([next=api ? 'api' : 'file'])=>switchMode(next==='api')}>
+        <ToggleGroupItem value="file"><FileSpreadsheet size={15} className="me-1.5" aria-hidden/>File upload</ToggleGroupItem>
+        <ToggleGroupItem value="api"><Database size={15} className="me-1.5" aria-hidden/>Read-only API</ToggleGroupItem>
+      </ToggleGroup>
       {api ? <>
         <div className={s.grid}>
           <FormSelect label="Source account" name="connection" required options={accounts.map((a,i)=>({value:String(i),label:a.source,detail:a.account}))}/>
@@ -84,16 +87,16 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
           <div className={s.grid}>
             <DatePickerField label="From" name="from"/>
             <DatePickerField label="Through" name="to"/>
-            <label>Form<input name="form" placeholder="All forms" /></label>
+            <label>Form<Input name="form" placeholder="All forms" /></label>
           </div>
         </details>
         <p>The simulated account contains two examples from March 2026. Confirming saves them to this workspace.</p>
       </> : <>
         <div className={s.grid}>
-          <label>Source system<input name="source" required maxLength={80} placeholder="Original CRM or platform" /></label>
-          <label>Source account<input name="account" required maxLength={80} placeholder="Account ID or name" /></label>
+          <label>Source system<Input name="source" required maxLength={80} placeholder="Original CRM or platform" /></label>
+          <label>Source account<Input name="account" required maxLength={80} placeholder="Account ID or name" /></label>
         </div>
-        <label>CSV or Excel workbook<input type="file" accept=".csv,.xlsx" required onChange={event=>{
+        <label>CSV or Excel workbook<Input type="file" accept=".csv,.xlsx" required onChange={event=>{
           const file = event.target.files?.[0]
           setSheets([])
           if (file) run(async()=>setSheets(await readImport(file)))
@@ -254,14 +257,14 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
         <div className={s.row}>
           {draft.retry ? <strong>Update the details that need correction</strong> :
             <strong>{mapped} of {table.headers.length} columns mapped</strong>}
-          {table.headers.length>6 && <input type="search" aria-label="Find import field"
+          {table.headers.length>6 && <Input type="search" aria-label="Find import field"
             value={search} placeholder="Find a field or column" onChange={e=>setSearch(e.target.value)}/>}
         </div>
         {!headers.length && <p role="status">No matching fields. Try a different search.</p>}
         <div className={draft.retry?s.grid:s.group}>
           {headers.map(({header,i})=>{
             if (draft.retry) return <label key={header}>{options[mapping[header]] ?? header}
-              <input value={table.rows[0][i]} onChange={e=>setTable({...table,rows:[table.rows[0].map((v,j)=>i===j?e.target.value:v)]})}/>
+              <Input value={table.rows[0][i]} onChange={e=>setTable({...table,rows:[table.rows[0].map((v,j)=>i===j?e.target.value:v)]})}/>
             </label>
             return <div className={s.item} key={header}>
               <div className={s.grid}>

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useFormAction } from '@/hooks/use-form-action'
 import { sentiments } from '@/modules/workspace/contracts'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
@@ -33,7 +34,7 @@ function LabelForm({name,description,kind,action,saved}:{name?:string;descriptio
       <Input name="name" dir="auto" required maxLength={60} defaultValue={name}/>
     </Field>
     {kind==='category' && <Field label="When to use this category">
-      <textarea name="description" dir="auto" required maxLength={500} rows={4} defaultValue={description}/>
+      <Textarea name="description" dir="auto" required maxLength={500} rows={4} defaultValue={description}/>
     </Field>}
     {error && <p role="alert" className="action-error">{error}</p>}
     <div className="form-actions"><Button type="submit" size="lg" disabled={pending}>{pending ? 'Saving…' : (name?'Save ':'Add ')+kind}</Button></div>

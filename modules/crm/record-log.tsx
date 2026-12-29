@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormSelect } from '@/components/ui/filter-select'
 import { FormTouched } from '@/components/ui/form-touched'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { RecordActions, RecordField, RecordForm } from '@/modules/workspace/record-sheet'
 import { displayTime, movable, moveBlock, type Desk, type Lead, type Save } from './journey'
 import { logCommand, quickTime, quickTimes, wallTime } from './log'
@@ -54,8 +55,9 @@ function Fields({lead,desk,user,viewer,kind,kinds,setKind,result:preset='',plan=
   const deals=lead.deals?.filter(isOpen).length ?? 0
   return <>
     <input type="hidden" name="kind" value={kind}/>
-    <div className="segmented" role="group" aria-label="Kind of activity">{kinds.map(id=>
-      <button type="button" key={id} aria-pressed={kind===id} onClick={()=>setKind(id)}>{kindLabels[id]}</button>)}</div>
+    <ToggleGroup className="segmented" aria-label="Kind of activity" value={[kind]}
+      onValueChange={([next=kind])=>setKind(next as Kind)}>{kinds.map(id=>
+      <ToggleGroupItem key={id} value={id}>{kindLabels[id]}</ToggleGroupItem>)}</ToggleGroup>
     {kind==='whatsapp' && <WhatsAppNotes {...{lead,desk}}/>}
     <div className={s.pair}>
       {(kind==='call' || kind==='whatsapp') && <FormSelect key={'result '+kind} label="Result" name="outcome" required placeholder="Choose a result" defaultValue={result}
@@ -90,12 +92,11 @@ export function NextFollowUp({due,setDue,zone,now,required,label='Next follow-up
   const [quick,setQuick]=useState('')
   return <fieldset className={r.next}>
     <legend>{label}{required && <span aria-hidden> *</span>}</legend>
-    <div className={r.quick}>{quickTimes.map(name=><button type="button" key={name} aria-pressed={!!due && quick===name} onClick={()=>{
-      const again=!!due && quick===name
+    <ToggleGroup className={r.quick} aria-label="Quick times" value={due && quick ? [quick] : []} onValueChange={([name])=>{
       touched()
-      setQuick(again ? '' : name)
-      setDue(again ? '' : quickTime(name,Date.now(),zone))
-    }}>{name}</button>)}</div>
+      setQuick(name ?? '')
+      setDue(name ? quickTime(name as typeof quickTimes[number],Date.now(),zone) : '')
+    }}>{quickTimes.map(name=><ToggleGroupItem key={name} value={name}>{name}</ToggleGroupItem>)}</ToggleGroup>
     <RecordField label="Date and time" type="datetime-local" name="due" value={due} min={wallTime(now,zone)} required={required}
       onChange={event=>{ setQuick('');setDue(event.target.value) }} hint={'Times in '+zone}/>
   </fieldset>

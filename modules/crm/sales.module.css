@@ -138,7 +138,7 @@ details > .pair {padding:1rem .875rem 0}
 .report > button { min-height:40px; }
 .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr)); gap:.75rem; }
 .target { position:relative; }
-.target progress { display:block; width:100%; height:.5rem; }
+.target [data-slot=progress-track] { height:.5rem; }
 .target > span { position:absolute; inset-block:-3px; width:2px; background:var(--text); box-shadow:0 0 0 1px var(--surface); }
 @container (max-width:38rem) { .report > * { flex:1 1 calc(50% - .75rem); } .report > :global(.field) { min-width:0; } }
 

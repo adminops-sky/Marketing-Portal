@@ -8,6 +8,7 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { intakeAction } from './intake-actions'
 import { displayTime, type Config } from './journey'
 import type { Routing as Policy, RoutingAction, RoutingData, RoutingReview, RoutingRule, RoutingStaff } from './routing-types'
@@ -71,7 +72,7 @@ function Rule({rule,config,staff,teams,edit,remove}:{
   const agents = staff.filter(m=>m.agent && m.teams.includes(rule.team))
   return <fieldset className={s.group}>
     <div className={s.heading}>
-      <label>Rule name<input required maxLength={100} value={rule.name} onChange={e=>edit({name:e.target.value})}/></label>
+      <label>Rule name<Input required maxLength={100} value={rule.name} onChange={e=>edit({name:e.target.value})}/></label>
       <label className={s.check}><input type="checkbox" checked={rule.active} onChange={e=>edit({active:e.target.checked})}/>Active</label>
       <Button type="button" variant="ghost" onClick={remove}>Remove rule</Button>
     </div>
@@ -82,7 +83,7 @@ function Rule({rule,config,staff,teams,edit,remove}:{
           onValueChange={next=>edit({field:next,value:''})}/>
         {choices ? <FormSelect label="Match value" value={rule.value} placeholder="Choose a value" required
           options={choices.map(value=>({value,label:value}))} onValueChange={value=>edit({value})}/> :
-          <label>Match value<input required maxLength={256} type={field?.type ?? 'text'} step="any"
+          <label>Match value<Input required maxLength={256} type={field?.type ?? 'text'} step="any"
             value={rule.value} onChange={e=>edit({value:e.target.value})}/></label>}
         <FormSelect label="Destination team" value={rule.team} placeholder="Choose a team" required
           options={teams.map(value=>({value,label:value}))} onValueChange={team=>edit({team,owner:''})}/>
@@ -98,9 +99,9 @@ function Calendar({policy,update}:{policy:Policy;update:(patch:Partial<Policy>)=
   const {days,holidays} = policy
   return <>
     <div className={s.grid}>
-      <label>Time zone<input required placeholder="Africa/Cairo" value={policy.zone} onChange={e=>update({zone:e.target.value})}/></label>
-      <label>Opens<input required type="time" value={policy.opens} onChange={e=>update({opens:e.target.value})}/></label>
-      <label>Closes<input required type="time" value={policy.closes} onChange={e=>update({closes:e.target.value})}/></label>
+      <label>Time zone<Input required placeholder="Africa/Cairo" value={policy.zone} onChange={e=>update({zone:e.target.value})}/></label>
+      <label>Opens<Input required type="time" value={policy.opens} onChange={e=>update({opens:e.target.value})}/></label>
+      <label>Closes<Input required type="time" value={policy.closes} onChange={e=>update({closes:e.target.value})}/></label>
     </div>
     <fieldset>
       <legend>Working days</legend>
@@ -188,7 +189,7 @@ function Settings({wid,initial,config,staff,teams}:{wid:string;initial:Policy;co
               onValueChange={value=>update({primary:value})}/>
             <FormSelect label="Backup manager" value={backup} options={people(managers,'No backup',backup)}
               onValueChange={value=>update({backup:value})}/>
-            <label>Escalate after (working minutes)<input required type="number" min={1} max={1440} value={policy.minutes || ''}
+            <label>Escalate after (working minutes)<Input required type="number" min={1} max={1440} value={policy.minutes || ''}
               onChange={e=>update({minutes:Number(e.target.value)})}/></label>
           </div>
           <p>The backup manager hears about a request that waited this long. Only working hours count.</p>
@@ -265,7 +266,7 @@ export function Review({wid,data,config,review}:Props & {review:RoutingReview}) 
           options={(selected?.teams ?? []).map(value=>({value,label:value}))} onValueChange={setDestination}/>
         {review.pipeline && <FormSelect label="Pipeline" value={pipeline} placeholder="Choose a pipeline"
           options={config.pipelines.map(p=>({value:p.id,label:p.name}))} onValueChange={setPipeline}/>}
-        <label>Decision reason<input required name="reason" maxLength={500}/></label>
+        <label>Decision reason<Input required name="reason" maxLength={500}/></label>
       </div>
       <div className={s.row}>
         {status}

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Field } from '@/components/fields'
 import { ConfirmAction } from './record-controls'
 import { buttonVariants } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useFormAction } from '@/hooks/use-form-action'
 import { deleteWorkspace } from './delete-action'
 
@@ -13,7 +14,7 @@ export function DeleteWorkspaceForm({ workspace }: { workspace: { id: string; na
   const [error, action, pending] = useFormAction(deleteWorkspace.bind(null, workspace.id), '')
   return <form action={action} className="form-grid single">
     <Field label="Workspace name">
-      <input name="confirmation" required autoComplete="off" spellCheck={false} aria-describedby="delete-instruction"
+      <Input name="confirmation" required autoComplete="off" spellCheck={false} aria-describedby="delete-instruction"
         value={confirmation} onChange={event => setConfirmation(event.target.value)}/>
     </Field>
     <small id="delete-instruction">Type <strong>{workspace.name}</strong> to confirm.</small>

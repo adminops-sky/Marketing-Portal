@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useFormAction } from '@/hooks/use-form-action'
 import { createWorkspace } from './auth/actions'
 import styles from './workspace-creation.module.css'
@@ -26,7 +27,7 @@ export function WorkspaceCreationForm() {
   }}>
     <div className={styles.field}>
       <label htmlFor="create-workspace-name">Workspace name</label>
-      <input ref={field} id="create-workspace-name" name="name" value={name} required maxLength={100}
+      <Input ref={field} id="create-workspace-name" name="name" value={name} required maxLength={100}
         autoComplete="organization" readOnly={pending} aria-invalid={fieldError ? true : undefined}
         aria-describedby={fieldError ? 'create-workspace-error' : undefined}
         onChange={event => {

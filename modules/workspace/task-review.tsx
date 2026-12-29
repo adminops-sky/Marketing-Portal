@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import { Field } from '@/components/fields'
 import { StarRating, StarRatingInput } from '@/components/star-rating'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { TaskMutationForm } from './task-mutation-form'
 import { TaskStatus } from './task-status'
 import { DetailSheet } from './detail-sheet'
@@ -59,7 +60,7 @@ function ReviewDecision({task,rate,returnTask}: {
       {requestingChanges && returnTask ? <TaskMutationForm action={returnTask} savedNotice="taskChanges"
         successText="Changes requested" className={styles.form}>
         {pending=><fieldset disabled={pending} className={styles.reviewFields}>
-          <Field label="Changes needed"><textarea name="feedback" rows={4} required maxLength={1000}
+          <Field label="Changes needed"><Textarea name="feedback" rows={4} required maxLength={1000}
             aria-describedby={formId+'-help'}/></Field>
           <p id={formId+'-help'} className={styles.fieldHelp}>Moves the task to Changes requested and shares your feedback with the assignee.</p>
           <div><Button type="submit" size="lg" disabled={pending}>{pending ? 'Sending feedback…' : 'Send back for changes'}</Button></div>
@@ -68,7 +69,7 @@ function ReviewDecision({task,rate,returnTask}: {
         successText="Review saved" className={styles.form}>
         {pending=><fieldset disabled={pending} className={styles.reviewFields}>
           <StarRatingInput rating={task.review_rating}/>
-          <Field label="Feedback (optional)"><textarea name="feedback" rows={4} maxLength={1000}
+          <Field label="Feedback (optional)"><Textarea name="feedback" rows={4} maxLength={1000}
             defaultValue={task.review_rating ? task.review_note ?? '' : ''}/></Field>
           <div><Button type="submit" size="lg" disabled={pending}>
             {pending ? 'Saving review…' : approving ? 'Approve with rating' : 'Save rating'}

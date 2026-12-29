@@ -7,6 +7,7 @@ import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
 import { Submit } from '@/components/submit'
 import { DatePickerField } from '@/components/ui/date-picker'
+import { Input } from '@/components/ui/input'
 import { workspaceAction } from '@/modules/workspace/actions'
 import { changeRecords } from '@/modules/workspace/bulk-changes'
 import { deleteWorkspaceRecord } from '@/modules/workspace/record-actions'
@@ -30,7 +31,7 @@ export async function Reports({ ctx,query }: {ctx:Context;query:Record<string,un
     <PageHeading title="Reports" description="Save fixed counts from collected evidence for a selected date range. A report holds the sources you can open. Others can read it when they can open all of them."/>
     {ctx.listeningWrite && ctx.sectionLevels.reports !== 'view' && listeningRoles.includes(ctx.role) ? <details open={!items.length && !error} className="panel create-panel"><summary><Plus size={17}/> Create report</summary>
       <form action={create} className="form-grid">
-        <Field label="Report name"><input name="title" required maxLength={100}/></Field>
+        <Field label="Report name"><Input name="title" required maxLength={100}/></Field>
         <DatePickerField label="From date" name="period_start" required/>
         <DatePickerField label="To date, inclusive" name="period_end" required/>
         <div className="form-actions"><Submit>Save snapshot</Submit></div>

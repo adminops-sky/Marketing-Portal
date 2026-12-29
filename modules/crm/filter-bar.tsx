@@ -80,7 +80,7 @@ export function FilterBar({wid,page,path,desk,contacts,history,wide,recycle,boar
         event.preventDefault()
         go({...filter,q:String(new FormData(event.currentTarget).get('q') ?? '').trim()})
       }}>
-        <input name="q" type="search" aria-label="Search visible leads" maxLength={120} defaultValue={filter.q}
+        <Input name="q" type="search" aria-label="Search visible leads" maxLength={120} defaultValue={filter.q}
           placeholder={contacts ? 'Name, phone, interest or source' : 'Interest or source'}/>
         <Button type="submit" size="icon" variant="outline" aria-label="Search"><Search aria-hidden/></Button>
       </form>

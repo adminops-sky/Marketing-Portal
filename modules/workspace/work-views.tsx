@@ -21,6 +21,8 @@ import { Submit } from '@/components/submit'
 import { Pagination } from '@/components/pagination'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { changeRecords } from './bulk-changes'
 import { canReviewTaskAssignee, closedTasks, managers, priorities, sourceAdmins, taskMoves, taskStates, type Role } from './contracts'
 import { DirectorySelect } from './directory-select'
@@ -67,14 +69,14 @@ function ProjectFields({ item, clients }: { item?: Project; clients: ClientChoic
   const current = item?.client_id, brand = !current && item?.brand, active = clients.filter(({ended})=>!ended)
   const name = clients.find(({id})=>id===current)?.name
   return <>
-    <Field label="Project name"><input required maxLength={100} name="name" defaultValue={item?.name}/></Field>
+    <Field label="Project name"><Input required maxLength={100} name="name" defaultValue={item?.name}/></Field>
     {(clients.length>0 || brand) && <div className="min-w-0">
       {clients.length>0 && <FormSelect label="Client" name="client_id" defaultValue={current ?? ''} aria-describedby={brand ? 'brand-'+item.id : undefined}
         options={[{value:'',label:'No client'},...active.map(({id,name})=>({value:id,label:name})),
           ...(current && !active.some(({id})=>id===current) ? [{value:current,label:'Current client'+(name ? ': '+name : '')}] : [])]}/>}
       {brand && <p id={'brand-'+item.id} className="mt-1.5 text-xs text-muted-foreground wrap-anywhere">Old brand name: <bdi>{brand}</bdi></p>}
     </div>}
-    <Field label="Description"><textarea maxLength={2000} name="description" rows={2} defaultValue={item?.description}/></Field>
+    <Field label="Description"><Textarea maxLength={2000} name="description" rows={2} defaultValue={item?.description}/></Field>
   </>
 }
 
@@ -229,8 +231,8 @@ function NewTask({work,open}: {work:TaskWorkspace; open:boolean}) {
         <Link className="quiet-link" href={signal}>Open in Signals</Link>
         {source.content && <p dir="auto">{source.content.slice(0,220)}</p>}
       </div>}
-      <div className={styles.creationWide}><Field label="Task title"><input name="title" maxLength={160} required defaultValue={title}/></Field></div>
-      <div className={styles.creationWide}><Field label="Description"><textarea name="description" maxLength={3000} rows={4}/></Field></div>
+      <div className={styles.creationWide}><Field label="Task title"><Input name="title" maxLength={160} required defaultValue={title}/></Field></div>
+      <div className={styles.creationWide}><Field label="Description"><Textarea name="description" maxLength={3000} rows={4}/></Field></div>
       {!source && <TaskDestination wid={wid} projects={projectRows} clients={clientOptions}/>}
       <FormSelect label="Priority" name="priority" defaultValue={priority}
         options={priorities.map(value=>({value,label:priorityLabel(value)}))}/>

@@ -14,6 +14,7 @@ import { Submit } from '@/components/submit'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Textarea } from '@/components/ui/textarea'
 import { classifyWorkRecord } from '@/modules/listening/work-classification-actions'
 import { classificationProviderNames } from '@/modules/listening/work-classification'
 import { changeRecords } from './bulk-changes'
@@ -35,7 +36,7 @@ function CampaignFields({campaign}: {campaign?:Campaign}) {
     <Field label="Campaign name"><Input name="name" required maxLength={100} defaultValue={campaign?.name}/></Field>
     <DatePickerField label="Start date" name="starts_on" defaultValue={campaign?.starts_on ?? ''}/>
     <DatePickerField label="End date" name="ends_on" defaultValue={campaign?.ends_on ?? ''}/>
-    <Field label="Objective"><textarea name="objective" maxLength={1000} rows={3} defaultValue={campaign?.objective}/></Field>
+    <Field label="Objective"><Textarea name="objective" maxLength={1000} rows={3} defaultValue={campaign?.objective}/></Field>
   </>
 }
 

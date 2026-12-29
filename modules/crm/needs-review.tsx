@@ -6,6 +6,7 @@ import { Check, CopyCheck, RefreshCw, ScanSearch, UserCheck, type LucideIcon } f
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { CrmSummary } from './disclosure'
 import { saved, useActionError } from './feedback'
 import { filterQuery } from './filters'
@@ -98,10 +99,10 @@ function Inquiry({wid,event:{id,input,channel,account}}:{wid:string;event:Submis
         {input.hidden && <p>Received number <PhoneNumber wid={wid} kind="form" id={id} contact={input} name={input.name || 'this inquiry'}/></p>}
       </div>
       {!input.fetchFailed && <div className={s.grid}>
-        <label>Contact name<input required={!input.sender} name="name" maxLength={150} defaultValue={input.name}/></label>
-        <label>Phone with country code<input required={!input.sender && !input.hidden} name="phone" type="tel" pattern="[+][0-9]{6,15}" defaultValue={input.phone}
+        <label>Contact name<Input required={!input.sender} name="name" maxLength={150} defaultValue={input.name}/></label>
+        <label>Phone with country code<Input required={!input.sender && !input.hidden} name="phone" type="tel" pattern="[+][0-9]{6,15}" defaultValue={input.phone}
           placeholder={input.hidden && 'Leave empty to keep the received number'}/></label>
-        <label>Interest<input name="interest" maxLength={200} defaultValue={input.interest}/></label>
+        <label>Interest<Input name="interest" maxLength={200} defaultValue={input.interest}/></label>
       </div>}
       <div className={s.footer}>
         {notice ? <strong role="alert">{notice}</strong> : <p role="status">{pending ? 'Saving…' : ''}</p>}

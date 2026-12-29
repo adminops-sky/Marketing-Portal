@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { features, featureKeys, needsLead, filterKeys, options, type Feature, type Filters, type Policy, type Settings } from './assistant'
 import { requestReview, savePolicy, decideReview, searchResults, type Review } from './assistant-actions'
 import { useJourney } from './use-journey'
@@ -52,15 +54,15 @@ export function AiSettings({wid,state,provider,setup,canUse}:Base & {provider?:s
       <div className={s.grid}>
         <FormSelect label="Processing" value={draft.mode} onValueChange={mode=>update({mode:mode as Policy['mode']})}
           options={Object.entries(modes).map(([value,label])=>({value,label,disabled:value==='openai' && !provider && state.policy.mode!=='openai'}))}/>
-        <label>Monthly requests<input type="number" required min={1} max={100000} value={draft.limit||''}
+        <label>Monthly requests<Input type="number" required min={1} max={100000} value={draft.limit||''}
           onChange={e=>update({limit:Number(e.target.value)})}/></label>
       </div>
       <p>Rules only keeps analysis in the portal. The AI provider selects from approved suggestions using anonymous counts and status flags. Search and matching always run in the portal.</p>
       {draft.mode==='openai' && <>
         {!provider && <p role="alert" className="action-error">The assistant cannot use AI until a provider is set up. Choose Rules only to keep working without it.</p>}
         <div className={s.grid}>
-          <label>Monthly budget · US cents<input type="number" min={1} max={9999999} required value={draft.budget||''} onChange={e=>update({budget:Number(e.target.value)})}/></label>
-          <label>Reserve per request · US cents<input type="number" min={1} max={draft.budget} required value={draft.reserve||''} onChange={e=>update({reserve:Number(e.target.value)})}/></label>
+          <label>Monthly budget · US cents<Input type="number" min={1} max={9999999} required value={draft.budget||''} onChange={e=>update({budget:Number(e.target.value)})}/></label>
+          <label>Reserve per request · US cents<Input type="number" min={1} max={draft.budget} required value={draft.reserve||''} onChange={e=>update({reserve:Number(e.target.value)})}/></label>
         </div>
         <p>Use an upper bound for the configured model. Every request to the AI provider uses the reserve, even on failure or when one rule determines the answer. Provider invoices can differ.</p>
       </>}
@@ -141,7 +143,7 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
           options={[{value:'en',label:'English'},{value:'ar',label:'العربية'}]}/>}
       </div>
       {needsLead(feature) && <>
-        {(total>leads.length || term) && <label>Find an inquiry<input type="search" defaultValue={term} maxLength={120} placeholder="Name, phone or interest"
+        {(total>leads.length || term) && <label>Find an inquiry<Input type="search" defaultValue={term} maxLength={120} placeholder="Name, phone or interest"
           onKeyDown={e=>{
             if (e.key!=='Enter') return
             e.preventDefault()
@@ -153,7 +155,7 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
         <p>Opted-out contacts are excluded. {feature==='draft'?'Only open inquiries assigned to you can have a reply draft.':feature==='qualification'?'Only open inquiries that are not qualified yet are listed.':''}</p>
       </>}
       {feature==='search' && <label>Search in English or Arabic
-        <input value={query} dir="auto" maxLength={160} onChange={e=>{clear();ask(e.target.value)}} placeholder="Open Facebook leads today"/>
+        <Input value={query} dir="auto" maxLength={160} onChange={e=>{clear();ask(e.target.value)}} placeholder="Open Facebook leads today"/>
         <small>Combine a status, source and date. Try “qualified leads last 7 days” or “عملاء الموقع اليوم”.</small>
       </label>}
       {!review && <div><Button disabled={needsLead(feature)?!selected:feature==='search'&&!query.trim()} onClick={()=>work(async()=>{
@@ -174,7 +176,7 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
             else delete next[k]
             filter(next)
           }} options={[{value:'',label:'Any'},...options(k).map(value=>({value,label:value}))]}/>)}</div>:feature==='draft'?<>
-          <label>Review and edit<textarea rows={4} value={draft} dir="auto" onChange={e=>edit(e.target.value)}/></label>
+          <label>Review and edit<Textarea rows={4} value={draft} dir="auto" onChange={e=>edit(e.target.value)}/></label>
           <div><Button variant="outline" disabled={!draft.trim()} onClick={async()=>{
             try {await navigator.clipboard.writeText(draft);saved('Copied. Nothing was sent.')}
             catch {setNotice('Select and copy the draft manually.')}

@@ -7,6 +7,7 @@ import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Textarea } from '@/components/ui/textarea'
 import { connectionLost } from '@/lib/connection-lost'
 import type { AdvisorSettings } from './management-advice'
 import { DetailSheet } from './detail-sheet'
@@ -73,12 +74,12 @@ function AdvisorEditor({settings,update,disabled}:{
     <form action={update}>
       <fieldset disabled={disabled} className="grid min-w-0 gap-3 md:grid-cols-2">
         <Field label="System prompt">
-          <textarea name="instructions" rows={3} maxLength={1200} value={instructions} dir="auto"
+          <Textarea name="instructions" rows={3} maxLength={1200} value={instructions} dir="auto"
             onChange={event=>setInstructions(event.target.value)} aria-describedby="advisor-guidance"
             placeholder="Prefer actions the team can take this week."/>
         </Field>
         <Field label="Decision criteria">
-          <textarea name="criteria" rows={3} maxLength={800} value={criteria} dir="auto"
+          <Textarea name="criteria" rows={3} maxLength={800} value={criteria} dir="auto"
             onChange={event=>setCriteria(event.target.value)} aria-describedby="advisor-guidance"
             placeholder="Prioritize overdue work waiting for a reviewer."/>
         </Field>

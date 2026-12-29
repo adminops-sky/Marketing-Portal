@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { batchId, batchSize, type ImportRow, type Table } from './import-data'
 import { intakeAction } from './intake-actions'
 import type { RowResult } from './intake-types'
@@ -62,7 +63,7 @@ export function ImportRun({wid,source,account,table,rows,close}:{
         <Button variant="outline" onClick={close}>{state==='done' ? 'Done' : 'Stop here'}</Button>}
     </div>
     <p>{source} · {account} · Historical</p>
-    <progress max={total} value={progress.next} aria-label="Import progress"/>
+    <Progress max={total} value={progress.next} aria-label="Import progress"/>
     <p role="status">{number.format(progress.next)} of {number.format(total)} records checked{state==='running' && ' · Keep this page open'}</p>
     <dl className={desk.tiles}>{Object.entries(labels).map(([status,label])=>
       <div key={status} className="panel p-3"><dt className="text-sm text-muted-foreground">{label}</dt>

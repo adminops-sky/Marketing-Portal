@@ -10,6 +10,7 @@ import { PageHeading } from "@/components/page-heading";
 import { Submit } from "@/components/submit";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GoogleIntegrationSettings } from "@/modules/google/settings-view";
 import type { ApplicationDatabase } from "@/lib/database";
@@ -59,7 +60,7 @@ function CreditMeter({
           {credits.format(used)} / {credits.format(quota)} used
         </span>
       </div>
-      <progress
+      <Progress
         aria-label={label + " monthly scraping credits used"}
         value={quota ? Math.min(used, quota) : 1}
         max={quota || 1}

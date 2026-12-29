@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Eye, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useJourney } from './use-journey'
 import type { Config, FeedbackField, Field, Method, Pipeline } from './journey'
 import { leadStages, phaseColors, phaseOf, phases, type Phase } from './stages'
@@ -50,7 +52,7 @@ function Order<T>({ items, index, label, change }: {
 
 function Lines({ label, values, change }: { label: string; values?: string[]; change: (values: string[]) => void }) {
   return <label>{label}
-    <textarea rows={3} value={values?.join('\n') ?? ''} onChange={e => change(e.target.value.split('\n'))} />
+    <Textarea rows={3} value={values?.join('\n') ?? ''} onChange={e => change(e.target.value.split('\n'))} />
   </label>
 }
 
@@ -70,7 +72,7 @@ function Comparison({ label, field, value, change }: { label: string; field: Fie
   const choices = options(field)
   return choices ? <FormSelect label={label} value={value} onValueChange={change} placeholder="Choose value"
     options={choices.map(v => ({ value: v, label: field.type === 'checkbox' ? v === 'true' ? 'Checked' : 'Unchecked' : v }))} />
-    : <label>{label}<input type={field.type} step="any" value={value} onChange={e => change(e.target.value)} /></label>
+    : <label>{label}<Input type={field.type} step="any" value={value} onChange={e => change(e.target.value)} /></label>
 }
 
 function RoleAccess({ roles, selected, label, change }: {
@@ -96,7 +98,7 @@ function FieldEditor({ field, earlier, roles, published, edit }: {
   const source = earlier.find(f => f.id === condition?.field)
   return <div className={s.stack}>
     <div className={s.grid}>
-      <label>Label<input value={field.label} onChange={e => edit({ label: e.target.value })} /></label>
+      <label>Label<Input value={field.label} onChange={e => edit({ label: e.target.value })} /></label>
       <FormSelect label="Answer belongs to" disabled={published} value={field.target} onValueChange={target => edit({ target: target as Field['target'] })}
         options={[{ value: 'lead', label: 'Lead' }, { value: 'contact', label: 'Customer' }]} />
       <FormSelect label="Field type" disabled={published} value={field.type} onValueChange={type => edit({ type: type as Field['type'] })} options={choicesOf(types)} />
@@ -159,7 +161,7 @@ function Preview({ sections }: { sections: Field[][] }) {
         if (field.type === 'select') return <FormSelect key={field.id} label={title} disabled={disabled} value={value[0] ?? ''} onValueChange={next => change([next])}
           options={[{ value: '', label: 'Choose an option' }, ...clean(field.choices).map(choice => ({ value: choice, label: choice }))]} />
         return <label key={field.id}>{title}
-          <input disabled={disabled} type={field.type} step="any" value={value[0] ?? ''} onChange={e => change([e.target.value])} />
+          <Input disabled={disabled} type={field.type} step="any" value={value[0] ?? ''} onChange={e => change([e.target.value])} />
         </label>
       })}</div>
     </fieldset>)}
@@ -193,7 +195,7 @@ function Profile({ sections, roles, config, change }: Pick<Props, 'roles' | 'con
         }
         return <section key={section[0].id} className={s.group}>
           <div className={s.heading}>
-            <input aria-label={`Section ${i + 1} name`} value={section[0].section}
+            <Input aria-label={`Section ${i + 1} name`} value={section[0].section}
               onChange={e => update(section.map(f => ({ ...f, section: e.target.value })))} />
             <Order items={sections} index={i} label={section[0].section} change={change} />
           </div>
@@ -286,7 +288,7 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
         }}>Remove pipeline</Button>}
     </div>
     <div className={s.grid}>
-      <label>Pipeline name<input value={pipeline.name} onChange={e => edit({ name: e.target.value })} /></label>
+      <label>Pipeline name<Input value={pipeline.name} onChange={e => edit({ name: e.target.value })} /></label>
       <FormSelect label="Goal" value={pipeline.goal} onValueChange={goal => edit({ goal: goal as Pipeline['goal'] })}
         options={[{ value: 'sale', label: 'Won sale' }, { value: 'handoff', label: 'Accepted handoff' }, { value: 'both', label: 'Handoff and sale' }]} />
       <FormSelect label="Qualification method" value={pipeline.method ?? ''} onValueChange={next => edit({ method: (next || undefined) as Pipeline['method'] })}
@@ -330,7 +332,7 @@ function PipelineEditor({ draft, update, config }: SettingsProps & Pick<Props, '
         return <div key={stage.id} className={s.item}>
           <div className={s.row}>
             <input type="color" aria-label={`Color for ${stage.name}`} value={stage.color} onChange={e => set({ color: e.target.value })} />
-            <input aria-label={`Stage ${i + 1} name`} value={stage.name} onChange={e => set({ name: e.target.value })} />
+            <Input aria-label={`Stage ${i + 1} name`} value={stage.name} onChange={e => set({ name: e.target.value })} />
             {!pinned && <Order items={stages.slice(1)} index={i - 1} label={stage.name}
               change={items => edit({ stages: [stages[0], ...items] })} />}
             <FormSelect hideLabel label={`Phase for ${stage.name}`} disabled={fixed} value={phaseOf(stage)} onValueChange={phase => set({ phase: phase as Phase })}
@@ -367,9 +369,9 @@ function Activities({ draft, update }: SettingsProps) {
     <h3>Contact deadlines</h3>
       <p>Both timers use the working hours and holidays in Lead assignment.</p>
     <div className={s.grid}>
-      <label>First attempt (minutes)<input type="number" min="1" value={draft.attemptMinutes || ''}
+      <label>First attempt (minutes)<Input type="number" min="1" value={draft.attemptMinutes || ''}
         onChange={e => update({ attemptMinutes: Number(e.target.value) })} /></label>
-      <label>Successful contact (minutes)<input type="number" min="1" value={draft.contactMinutes || ''}
+      <label>Successful contact (minutes)<Input type="number" min="1" value={draft.contactMinutes || ''}
         onChange={e => update({ contactMinutes: Number(e.target.value) })} /></label>
     </div>
     <h3>Leads at risk</h3>
@@ -377,7 +379,7 @@ function Activities({ draft, update }: SettingsProps) {
     <div className={s.grid}>
       {([['lateDays', 'High: follow-up late for more than (working days)'], ['highDays', 'High: no contact and nothing planned for (days)'],
         ['mediumDays', 'Medium: no contact for (days)']] as const).map(([key, label]) =>
-        <label key={key}>{label}<input type="number" min="1" value={draft.risk[key] || ''}
+        <label key={key}>{label}<Input type="number" min="1" value={draft.risk[key] || ''}
           onChange={e => update({ risk: { ...draft.risk, [key]: Number(e.target.value) } })} /></label>)}
     </div>
     <h3>Call outcomes</h3>
@@ -412,7 +414,7 @@ function FeedbackEditor({ draft, update }: SettingsProps) {
         const edit = (patch: Partial<FeedbackField>) => change(replace(fields, index, { ...field, ...patch }))
         return <fieldset key={field.id} className={s.group}>
           <div className={s.heading}>
-            <label>Question {index + 1}<input value={field.label} maxLength={200}
+            <label>Question {index + 1}<Input value={field.label} maxLength={200}
               onChange={e => edit({ label: e.target.value })} /></label>
             <Order items={fields} index={index} label={field.label || 'question'} change={change} />
             <Button type="button" variant="ghost" onClick={() => change(fields.filter(f => f !== field))}>Remove</Button>

@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { FixedTable } from '@/components/data-table'
 import { dayText } from '@/lib/portal-time'
 import { saveAccess } from './actions'
@@ -98,7 +99,7 @@ function RoleEditor({ data, save, initial }: EditorProps & { initial?: Role }) {
   }
   return <>
     <div className={styles.pair}>
-      <label className="field">Role name<input maxLength={60} placeholder="Campaign analyst" value={name} onChange={e => setName(e.target.value)} /></label>
+      <label className="field">Role name<Input maxLength={60} placeholder="Campaign analyst" value={name} onChange={e => setName(e.target.value)} /></label>
       <FormSelect label="Lead visibility" value={scope} onValueChange={next => {
         setScope(next as Role['scope'])
         if (next === 'none') setSelected(selected.filter(p => !recordPermissions.has(p)))

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { Check, CircleAlert, Copy, SlidersHorizontal, Plus, ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { updateMetaPage, getCallbackToken } from './meta-actions'
 import type { MetaStatus, PageInfo } from './meta-types'
 import s from './config-editor.module.css'
@@ -48,15 +49,15 @@ function PageEditor({wid,page,storage,delivery,onSaved}:Pick<Props,'wid'|'storag
       {page && <input type="hidden" name="revision" value={page.revision}/>}
       <fieldset disabled={pending} className={s.stack}>
         <div className={s.grid}>
-          <label>Facebook Page ID<input required inputMode="numeric" name="account" defaultValue={page?.account} readOnly={!!page} maxLength={30}/></label>
-          <label>Facebook lead form IDs<input name="forms" defaultValue={page?.forms.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>
+          <label>Facebook Page ID<Input required inputMode="numeric" name="account" defaultValue={page?.account} readOnly={!!page} maxLength={30}/></label>
+          <label>Facebook lead form IDs<Input name="forms" defaultValue={page?.forms.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>
         </div>
         <div className={s.grid}>
-          <label>Instagram professional account ID<input name="instagram" inputMode="numeric" defaultValue={page?.instagram??''} placeholder="Optional linked account" maxLength={30}/></label>
-          <label>Instagram lead form IDs<input name="igForms" defaultValue={page?.igForms?.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>
+          <label>Instagram professional account ID<Input name="instagram" inputMode="numeric" defaultValue={page?.instagram??''} placeholder="Optional linked account" maxLength={30}/></label>
+          <label>Instagram lead form IDs<Input name="igForms" defaultValue={page?.igForms?.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>
         </div>
         <p>Leave forms blank for messages and comments only. Assign each form to one platform. Changing forms pauses that capture rule and drops queued conversions for removed forms.</p>
-        <label>Page access token<input type="password" required={!page} name="page" autoComplete="new-password" maxLength={4096}
+        <label>Page access token<Input type="password" required={!page} name="page" autoComplete="new-password" maxLength={4096}
           placeholder={page?'Enter again when linking Instagram':'Page token with leads retrieval access'}/></label>
         <div className={s.block+' pt-2'}>
           <label className={s.check}>
@@ -66,8 +67,8 @@ function PageEditor({wid,page,storage,delivery,onSaved}:Pick<Props,'wid'|'storag
           <p>Use the Conversions API to share the Facebook lead ID and sales milestones. Customer names, notes and phone numbers stay in the CRM.</p>
           {enabled && <>
             <div className={s.grid+' mt-3'}>
-              <label>Dataset ID<input required inputMode="numeric" name="dataset" defaultValue={page?.dataset ?? ''} maxLength={30}/></label>
-              <label>Conversions API token<input required={!page?.dataset} name="secret" type="password" autoComplete="new-password" maxLength={4096}
+              <label>Dataset ID<Input required inputMode="numeric" name="dataset" defaultValue={page?.dataset ?? ''} maxLength={30}/></label>
+              <label>Conversions API token<Input required={!page?.dataset} name="secret" type="password" autoComplete="new-password" maxLength={4096}
                 placeholder={page?.dataset?'Saved · replace when changing dataset':'From Events Manager'}/></label>
             </div>
             <p>New Facebook leads only. Changing or removing the dataset clears queued events for this Page.</p>

@@ -6,6 +6,7 @@ import { Submit } from '@/components/submit'
 import { FormSelect } from '@/components/ui/filter-select'
 import { FormTouched } from '@/components/ui/form-touched'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useFormAction } from '@/hooks/use-form-action'
 import { googleHistoryDays, googlePrioritiesLimit, googleRefreshHours, googleResourceFields, type GoogleMapping, type GoogleSource } from './contracts'
 import type { GoogleMappingFormState } from './settings-actions'
@@ -80,7 +81,7 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
     </fieldset>
     <div>
       <Field label="Reporting priorities (optional)">
-        <textarea name="priorities" rows={2} maxLength={googlePrioritiesLimit} value={priorities}
+        <Textarea name="priorities" rows={2} maxLength={googlePrioritiesLimit} value={priorities}
           onChange={event => setPriorities(event.target.value)} {...invalidField('priorities', 'google-priorities-hint-' + source)}/>
       </Field>
       <small id={'google-priorities-hint-' + source}>Metrics and questions agreed with this client</small>

@@ -7,6 +7,7 @@ import { Empty } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
+import { Progress as ProgressBar } from '@/components/ui/progress'
 import { saveTarget } from './actions'
 import { currencies } from './deal-stages'
 import { saved, useActionError } from './feedback'
@@ -40,7 +41,7 @@ function Progress({target,named,dated}:{target:Target;named?:boolean;dated?:bool
       <span className="font-medium"><bdi>{label[0].toUpperCase()+label.slice(1)}</bdi>{dated && <small className="ms-2 font-normal text-muted-foreground">{periodTitle(target.period,target.start)}</small>}</span>
       <span className="tabular-nums">{unit}{number.format(target.actual)} <span className="text-muted-foreground">of {number.format(target.amount)}</span></span>
     </div>
-    <div className={s.target}><progress max={1} value={Math.min(share,1)} aria-label={label}/>
+    <div className={s.target}><ProgressBar max={1} value={Math.min(share,1)} aria-label={label}/>
       {target.elapsed>0 && target.elapsed<1 && <span aria-hidden style={{insetInlineStart:target.elapsed*100+'%'}}/>}</div>
     <small className="text-muted-foreground"><strong className="font-semibold text-foreground">{status || 'Not started'}</strong>
       {status!=='Missed' && status!=='Reached' && <>{', '}{unit}{number.format(expected)} expected by today{perDay!=null && <>, {unit}{number.format(perDay)} needed per working day</>}</>}</small>

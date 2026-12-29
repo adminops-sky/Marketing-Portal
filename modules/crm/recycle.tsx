@@ -10,6 +10,7 @@ import { ListRows, TablePanel } from '@/components/data-table'
 import { Pagination } from '@/components/pagination'
 import { FilterForm } from '@/components/filter-form'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { dayText } from '@/lib/portal-time'
 import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { changeLeadState, changeLeadStates } from './actions'
@@ -88,7 +89,7 @@ export function LeadRecovery({wid,deleted,data,term,index,contacts}:{
   return <BulkRows noun="lead" rows={data.rows.map(recoveryPick)}><section className={s.desk}>
     <div className={s.toolbar}>
       <FilterForm action={path} role="search" className={s.recoverySearch}>
-        <input key={term} type="search" name="q" maxLength={120} defaultValue={term} aria-label={deleted?'Search deleted leads':'Search leads'}
+        <Input key={term} type="search" name="q" maxLength={120} defaultValue={term} aria-label={deleted?'Search deleted leads':'Search leads'}
           placeholder={contacts?'Name, phone or source':'Source or reference'}/>
         <input type="hidden" name="size" value={data.size}/>{deleted && <input type="hidden" name="state" value="deleted"/>}
         <Button type="submit" variant="outline">Search</Button>

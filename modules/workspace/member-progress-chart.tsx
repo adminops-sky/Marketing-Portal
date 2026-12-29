@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { FormSelect } from "@/components/ui/filter-select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ChartPeriod } from "./command-center-period";
 import type { AnalyticsMember } from "./task-analytics";
 import { mergeTaskChartTitles, TaskChartTooltip } from "./task-chart-tooltip";
@@ -315,44 +316,40 @@ export function MemberProgressChart({
       <div className={styles.plot}>
         <div className={styles.controls}>
           <div className={styles.control}>
-            <div role="group" className="segmented" aria-label="Chart view">
+            <ToggleGroup
+              className="segmented"
+              aria-label="Chart view"
+              value={[view]}
+              onValueChange={([next = view]) => {
+                setView(next as View);
+                setSelected(null);
+              }}
+            >
               {(Object.keys(views) as View[]).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={view === option}
-                  onClick={() => {
-                    setView(option);
-                    setSelected(null);
-                  }}
-                >
+                <ToggleGroupItem key={option} value={option}>
                   {views[option].label}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
           {view === "members" && (
             <div className={styles.control}>
               <span>Measure</span>
-              <div
-                role="group"
+              <ToggleGroup
                 aria-label="Progress measure"
                 className="segmented"
+                value={[measure]}
+                onValueChange={([next = measure]) => {
+                  setMeasure(next as typeof measure);
+                  setFocusedMember(null);
+                }}
               >
                 {measures.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={measure === value}
-                    onClick={() => {
-                      setMeasure(value);
-                      setFocusedMember(null);
-                    }}
-                  >
+                  <ToggleGroupItem key={value} value={value}>
                     {measureOptions[value].label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
             </div>
           )}
           {view === "statuses" && (

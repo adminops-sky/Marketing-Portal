@@ -1,6 +1,7 @@
 'use client'
 
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { Field } from './fields'
 import { InvitationLink } from './invitation-link'
@@ -19,7 +20,7 @@ export function InviteForm({workspace,roles,managers,departments}:{workspace:str
       {value:'code',label:'Create a private code · 48 hours'},
       {value:'email',label:'Email code and setup link · 1 hour'},
     ]}/>
-    <Field label="Invitee email"><input type="email" name="email" required maxLength={254}/></Field>
+    <Field label="Invitee email"><Input type="email" name="email" required maxLength={254}/></Field>
     <FormSelect label="Workspace role" name="requested_role" value={role} onValueChange={setRole}
       options={roles.map(({code,name})=>({value:code,label:name}))}/>
     {!roleHasNoDepartment(role) && <FormSelect label="Department" name="department" required={role==='head'}

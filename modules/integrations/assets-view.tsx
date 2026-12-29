@@ -15,6 +15,7 @@ import { Empty } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { PageHeading } from '@/components/page-heading'
 import { buttonVariants } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { taskManagers } from '@/modules/workspace/contracts'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { DeleteRecordDialog } from '@/modules/workspace/record-controls'
@@ -29,7 +30,7 @@ const formats = 'image/jpeg,image/png,image/webp,application/pdf'
 function FileField({ id, label }: { id: string; label: string }) {
   return <div className={styles.fileField}>
     <label className="field" htmlFor={id}>{label}</label>
-    <input id={id} type="file" name="file" required accept={formats} aria-describedby={id+'-formats'}/>
+    <Input id={id} type="file" name="file" required accept={formats} aria-describedby={id+'-formats'}/>
     <small id={id+'-formats'}>JPG, PNG, WebP, or PDF up to 3 MB</small>
   </div>
 }

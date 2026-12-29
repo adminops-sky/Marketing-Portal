@@ -4,6 +4,7 @@ import { saved as confirmSaved, useActionError } from './feedback'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { displayTime } from './journey'
 import s from './config-editor.module.css'
 
@@ -49,7 +50,7 @@ export function AutomationForm({data,submitAction}:Props) {
     </label>
   }
   function number(key:'minutes'|'attempts'|'reviewAttempts',label:string) {
-    return <label>{label}<input type="number" min={key==='attempts'?2:1} max={key==='minutes'?2400:20}
+    return <label>{label}<Input type="number" min={key==='attempts'?2:1} max={key==='minutes'?2400:20}
       value={rule[key]||''} required onChange={e=>edit({[key]:Number(e.target.value)})}/></label>
   }
   return <form className={s.editor} onSubmit={e=>{

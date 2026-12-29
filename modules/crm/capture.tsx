@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { Check, Copy as CopyIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { intakeAction } from './intake-actions'
 import type { IntakeData } from './intake-types'
 import s from './config-editor.module.css'
@@ -50,7 +51,7 @@ function Sources({data,send,origin,wid}:{data:IntakeData;send:Send;origin?:strin
   function fields(keys:string[]) {
     return <div className={s.mapping}>{keys.map(key=>
       <label key={key}><span>{fieldLabels[key]}</span>
-        <input placeholder={key} value={mapping[key] ?? ''} autoComplete="off" maxLength={80}
+        <Input placeholder={key} value={mapping[key] ?? ''} autoComplete="off" maxLength={80}
           aria-invalid={duplicate===incoming(key)} onChange={e=>setMapping({...mapping,[key]:e.target.value})}/>
       </label>)}</div>
   }
@@ -68,11 +69,11 @@ function Sources({data,send,origin,wid}:{data:IntakeData;send:Send;origin?:strin
             <p>Give each website or integration its own token for this workspace.</p>
           </div>
           <div className={s.grid}>
-            <label>Source<input name="source" list="sources" required maxLength={80} defaultValue="Website"/></label>
+            <label>Source<Input name="source" list="sources" required maxLength={80} defaultValue="Website"/></label>
             <datalist id="sources">{['Website','Custom webhook','Google Ads','TikTok','Meta'].map(v=><option key={v}>{v}</option>)}</datalist>
-            <label>Account<input name="account" required maxLength={80} placeholder="Main website"/></label>
+            <label>Account<Input name="account" required maxLength={80} placeholder="Main website"/></label>
           </div>
-          <label>Restrict to form<input maxLength={150} placeholder="All forms" value={formId} onChange={e=>setFormId(e.target.value)}/></label>
+          <label>Restrict to form<Input maxLength={150} placeholder="All forms" value={formId} onChange={e=>setFormId(e.target.value)}/></label>
           <details className={s.disclosure}>
             <CrmSummary>Map incoming fields</CrmSummary>
             <div className={s.stack}>
@@ -157,7 +158,7 @@ export function Capture({wid,page,data,origin}:{wid:string;origin?:string|null;p
         <div className={s.grid}>
           <FormSelect label="Join an open lead with" name="mode" defaultValue={data.policy.mode} options={[
             {value:'interest',label:'The same phone and interest'},{value:'active',label:'The same phone'},{value:'separate',label:'Never, always add a new lead'}]}/>
-          <label>Ask a manager when the lead is older than (days)<input type="number" name="days" min={1} max={3650} required defaultValue={data.policy.days}/></label>
+          <label>Ask a manager when the lead is older than (days)<Input type="number" name="days" min={1} max={3650} required defaultValue={data.policy.days}/></label>
         </div>
         <label className={s.check}><input type="checkbox" name="names" defaultChecked={data.policy.names}/>Also ask when only the name is the same</label>
         <div><Button type="submit">Save duplicate rules</Button></div>

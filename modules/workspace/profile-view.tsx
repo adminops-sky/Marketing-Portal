@@ -7,6 +7,8 @@ import { PageHeading } from '@/components/page-heading'
 import { StarRating } from '@/components/star-rating'
 import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
 import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import type { ApplicationDatabase } from '@/lib/database'
 import { taskOperators } from './contracts'
@@ -56,7 +58,7 @@ async function ProfileProgress({ progress: loading, tasksPath, tasksLabel = 'My 
             </dd></div>}
           </dl>
           <div className={styles.completion}>
-            <progress max={total} value={progress.finished} aria-label="Task completion"
+            <Progress max={total} value={progress.finished} aria-label="Task completion"
               aria-valuetext={`${progress.finished} of ${total} tasks approved or completed`}/>
             <span aria-hidden="true">{progress.finished} of {total} tasks approved or completed</span>
           </div>
@@ -138,8 +140,8 @@ export async function Profile({ ctx, query }: { ctx: Context; query: Query }) {
       <section className={`panel ${styles.settingsPanel}`} aria-labelledby="profile-details">
           <h2 id="profile-details">Personal details</h2>
           <form action={action} className={styles.detailsForm}>
-            <Field label="Display name"><input name="display_name" autoComplete="name" maxLength={80} defaultValue={displayName}/></Field>
-            <Field label="Job title"><input name="job_title" autoComplete="organization-title" maxLength={100} defaultValue={jobTitle}/></Field>
+            <Field label="Display name"><Input name="display_name" autoComplete="name" maxLength={80} defaultValue={displayName}/></Field>
+            <Field label="Job title"><Input name="job_title" autoComplete="organization-title" maxLength={100} defaultValue={jobTitle}/></Field>
             <div><Submit>Save profile</Submit></div>
           </form>
       </section>

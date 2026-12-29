@@ -4,6 +4,7 @@ import { useActionState, useId, useState } from 'react'
 import { Field } from '@/components/fields'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Textarea } from '@/components/ui/textarea'
 import { connectionLost } from '@/lib/connection-lost'
 import type { saveSourceEligibility } from './source-eligibility-action'
 
@@ -30,7 +31,7 @@ export function SourceEligibility({ eligibility, rights, word, action }: {
       aria-describedby={help} onValueChange={setDecision}/>
     <small id={help}>{word && <strong>Do not approve a word that is the name of a private person. </strong>}Saving a new approval starts collection when the provider is ready and credits are left.</small>
     <Field label="Rights and approved purpose (optional)">
-      <textarea name="rights" rows={2} maxLength={500} value={note??rights}
+      <Textarea name="rights" rows={2} maxLength={500} value={note??rights}
         onChange={event=>setNote(event.target.value)} disabled={pending}/>
     </Field>
     <div className="form-actions">

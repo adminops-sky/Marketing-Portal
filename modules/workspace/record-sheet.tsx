@@ -9,6 +9,7 @@ import { DateControl } from '@/components/ui/date-picker'
 import { FormTouched } from '@/components/ui/form-touched'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Textarea } from '@/components/ui/textarea'
 import styles from './record-sheet.module.css'
 
 type Guard={
@@ -152,7 +153,7 @@ export function RecordField({label,hint,multiline,value,defaultValue,onChange,..
     onChange={event=>{ setError('');setTyped(event.target.value);onChange?.(event) }}/>
   return <div className="field">
     <label htmlFor={id}>{label}{input.required && <span aria-hidden> *</span>}</label>
-    {multiline ? <textarea rows={3} {...props as ComponentProps<'textarea'>} value={typed ?? defaultValue ?? ''} onInvalid={event=>check(event.currentTarget)} onChange={event=>{ setError('');setTyped(event.target.value) }}/>
+    {multiline ? <Textarea rows={3} {...props as ComponentProps<typeof Textarea>} value={typed ?? defaultValue ?? ''} onInvalid={event=>check(event.currentTarget)} onChange={event=>{ setError('');setTyped(event.target.value) }}/>
       : input.type==='datetime-local' ? <DateControl time label={label} min={input.min?.toString()} max={input.max?.toString()} disabled={input.disabled}
         readValue={()=>field.current?.value ?? ''} onSelect={date=>{ if (field.current) typeInto(field.current,date) }}>{single}</DateControl> : single}
     {hint && <small id={id+'-hint'}>{hint}</small>}

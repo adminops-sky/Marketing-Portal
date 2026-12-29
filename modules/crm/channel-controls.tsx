@@ -7,6 +7,7 @@ import { useState, useTransition } from 'react'
 import { SlidersHorizontal, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import { updateChannel } from './meta-actions'
 import type { ChannelAccount, MetaStatus, Provider } from './meta-types'
 import s from './config-editor.module.css'
@@ -58,14 +59,14 @@ function ChannelEditor({wid,status,origin,provider,current,onSaved}:Props & {
         </div>}
         <div className={s.grid}>
           <label>{phone?'Phone number ID':provider==='google'?'Customer ID':'Advertiser ID'}
-            <input name="account" required inputMode="numeric" readOnly={!!current} maxLength={30} defaultValue={current?.account} placeholder="Digits only"/>
+            <Input name="account" required inputMode="numeric" readOnly={!!current} maxLength={30} defaultValue={current?.account} placeholder="Digits only"/>
           </label>
           {phone ? <FormSelect label="Associated Facebook Page" name="pageId" defaultValue={current?.pageId??''} options={[{value:'',label:'Independent number'},
-            ...status.pages.map(p=>({value:p.account,label:p.label || p.account,detail:p.label ? p.account : undefined}))]}/> : <label>Account name<input name="label" maxLength={120} defaultValue={current?.label??''}/></label>}
+            ...status.pages.map(p=>({value:p.account,label:p.label || p.account,detail:p.label ? p.account : undefined}))]}/> : <label>Account name<Input name="label" maxLength={120} defaultValue={current?.label??''}/></label>}
         </div>
-        {!phone && <label>Approved lead form IDs<input name="forms" required defaultValue={current?.forms.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>}
+        {!phone && <label>Approved lead form IDs<Input name="forms" required defaultValue={current?.forms.join(', ')} placeholder="Comma-separated IDs" maxLength={3200}/></label>}
         <label>{phone?'WhatsApp access token':provider==='google'?'Webhook key':'Bearer token'}
-          <input type="password" name="token" autoComplete="new-password" minLength={20} maxLength={4096} required={!current}
+          <Input type="password" name="token" autoComplete="new-password" minLength={20} maxLength={4096} required={!current}
             placeholder={current?'Leave blank to keep current settings':phone?'System user token':'Unique random key, at least 20 characters'}/>
         </label>
         <p>{phone?'Use the ID from WhatsApp Manager, not the phone number. We verify the number with Meta and discard the token. The Page association applies only in this CRM.':

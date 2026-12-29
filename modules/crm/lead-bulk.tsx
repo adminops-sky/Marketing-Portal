@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { BulkBar, countOf, useBulk } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Input } from '@/components/ui/input'
 import type { BulkRow } from '@/lib/bulk'
 import { Tag } from 'lucide-react'
 import { changeLeadStates, saveJourneys } from './actions'
@@ -58,7 +59,7 @@ function AssignLeads({wid,desk,user,rows,done}:Props & {rows:BulkRow[];done:()=>
       change(picked=>saveJourneys(wid,{kind:'transfer',...owner},picked),'assigned',{rows,close:done})
     }}>
       <Ownership desk={desk} lead={lead} user={user}/>
-      <label>Reason<input required name="reason" maxLength={500} placeholder="Balance workload, territory change…"/></label>
+      <label>Reason<Input required name="reason" maxLength={500} placeholder="Balance workload, territory change…"/></label>
       {error && <p role="alert" className="action-error">{error}</p>}
       <Button type="submit" disabled={pending}>{pending ? 'Assigning…' : 'Assign'}</Button>
     </form>
