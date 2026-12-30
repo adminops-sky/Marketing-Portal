@@ -192,7 +192,7 @@ function Settings({wid,initial,config,staff,teams}:{wid:string;initial:Policy;co
             <label>Escalate after (working minutes)<Input required type="number" min={1} max={1440} value={policy.minutes || ''}
               onChange={e=>update({minutes:Number(e.target.value)})}/></label>
           </div>
-          <p>The backup manager hears about a request that waited this long. Only working hours count.</p>
+          <p>The backup manager hears about a request that waited this long. Only working hours count. If the primary manager cannot see a lead, every manager who sees it decides.</p>
         </div>
       </details>
       <details className={s.disclosure}>

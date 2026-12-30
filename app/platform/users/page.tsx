@@ -153,6 +153,8 @@ export default async function PlatformUsers({searchParams}:{
                 action={removePlatformWorkspaceMember.bind(null,wid,row.member_id)}/>
               : null
             const deletable=row.deletable ? row.email : null
+            // Losing the Super Admin right keeps ownership, so the rule for deleting an account does not apply.
+            const revocable=!ctx && row.member_id!==user ? row.email : null
             return <li key={row.member_id} className={styles.userRow}>
               <div className={styles.withPhoto}>
                 <strong><Person id={row.member_id} name={name} size={32}/></strong>
@@ -166,14 +168,14 @@ export default async function PlatformUsers({searchParams}:{
                 {row.approval_pending ? <small className={styles.pending}>Awaiting approval</small>
                   : <small>Created <time dateTime={row.created_at}>{formatPortalTime(row.created_at)}</time></small>}
               </div>
-              {(row.editable || scopedRemoval || deletable) && <div className={styles.userActions}>
+              {(row.editable || scopedRemoval || deletable || revocable) && <div className={styles.userActions}>
                 {row.editable && <Link href={path({...here,edit:row.member_id})} className={buttonVariants({variant:'outline',size:'sm'})}
                   aria-label={'Edit '+name}><Pencil aria-hidden="true"/>Edit</Link>}
-                {(scopedRemoval || deletable) && <StaffRowActions name={name} removalActions={<>
+                {(scopedRemoval || deletable || revocable) && <StaffRowActions name={name} removalActions={<>
                   {scopedRemoval}
-                  {deletable && !ctx && <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
-                    size="sm" triggerVariant="ghost" pendingLabel="Revoking…" confirmationEmail={deletable} action={revokeSuperAdmin.bind(null,row.member_id)}
-                    description={<><bdi>{name}</bdi> will lose platform-wide access. They’ll become a Member in each workspace, without the CRM, and their open leads wait for a new owner. Ownership and sign-in stay intact.</>}/>}
+                  {revocable && <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
+                    size="sm" triggerVariant="ghost" pendingLabel="Revoking…" confirmationEmail={revocable} action={revokeSuperAdmin.bind(null,row.member_id)}
+                    description={<><bdi>{name}</bdi> will lose platform-wide access. Where they are an Owner, they stay an Owner. In the other workspaces they belong to, they’ll become a Member without the CRM, and their open leads there wait for a new owner. They can no longer open any other workspace. Their sign-in stays.</>}/>}
                   {deletable && <RecordRemovalDialog label="Delete account" accessibleLabel={(ctx?'Delete':'Permanently delete')+' account for '+name}
                     size="sm" pendingLabel="Deleting…" confirmationEmail={deletable} action={removePlatformUser.bind(null,wid,row.member_id)}
                     description={ctx

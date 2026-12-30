@@ -150,7 +150,7 @@ begin
   perform pg_temp.refused(format('select pg_temp.act(%L,%L)',a,jsonb_build_object('kind','deal','id',other,'name','x')),'42501');
   perform pg_temp.as_user(reader);
   r:=pg_temp.read(a,lid);
-  if r is null or r->'deals'<>'null'::jsonb or r::text ~ 'villa|1000' or pg_temp.page(a,'{}')->>'total'<>'0'
+  if r is null or r->'deals'<>'null'::jsonb or r::text ~ 'villa|\y1000(\.|\y)' or pg_temp.page(a,'{}')->>'total'<>'0'
     or pg_temp.page(a,'{}')::text ~ 'Desk|USD' or public.crm_find(a,'crmLeads','{"has":"deals"}',0)#>>'{listing,total}'<>'0' then raise exception 'Reader sees a deal %',r; end if;
   perform pg_temp.refused(format('select pg_temp.act(%L,%L)',a,jsonb_build_object('kind','deal','id',other,'name','x')),'42501');
   perform pg_temp.as_user(outsider);

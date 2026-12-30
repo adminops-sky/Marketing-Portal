@@ -14,19 +14,14 @@ import { requireWorkspace } from './session'
 export async function updateProfile(workspace: string, form: FormData) {
   const { db } = await requireWorkspace(workspace)
   const destination = '/w/'+workspace+'/profile'
-  const input = z.object({
-    display_name: z.string().trim().max(80),
-    job_title: z.string().trim().max(100),
-  }).safeParse(Object.fromEntries(form))
-  if (!input.success) redirect(destination+'?notice=invalid')
+  const label = z.string().trim().min(1).max(80).safeParse(form.get('display_name'))
+  if (!label.success) redirect(destination+'?notice=invalid')
 
-  const { data: allowed, error: budgetError } = await db.rpc('take_workspace_budget',{ wid:workspace, operation_name:'mutation' })
-  if (budgetError) redirect(destination+'?notice=server')
-  if (!allowed) redirect(destination+'?notice=rate')
-
-  const { error } = await db.auth.updateUser({ data:input.data })
-  if (error) redirect(destination+'?notice=server')
+  const { error } = await db.rpc('save_own_name',{ wid:workspace, label:label.data })
+  if (error) redirect(destination+'?notice='+(error.code==='PT429' ? 'rate' : 'server'))
+  // The platform pages read the name from the session.
   await db.auth.refreshSession()
+  revalidatePath('/w/[workspace]', 'layout')
   redirect(destination+'?notice=saved')
 }
 

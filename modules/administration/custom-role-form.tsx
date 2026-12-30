@@ -14,10 +14,11 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { SectionAccessRow } from '@/modules/workspace/section-access-row'
 import styles from '@/modules/workspace/staff.module.css'
 import { renameBuiltinRole, saveBuiltinRolePermissions, saveCustomRole, setBuiltinRoleArchived } from './custom-role-actions'
-import { customRoleAccessLabels, customRoleAccessLevels, customRoleFeatures } from './custom-role-permissions'
+import { customRoleAccessLabels, customRoleAccessLevels, customRoleFeatures, customRoleKinds } from './custom-role-permissions'
 import { type BuiltinRoleEditor, type CustomRoleEditor } from './custom-role-editor'
 
 const levelOptions = customRoleAccessLevels.map(value=>({value,label:customRoleAccessLabels[value]}))
+const kindOptions = customRoleAccessLevels.map(value=>({value,label:customRoleKinds[value].label}))
 const customVisibility = [{value:'allow',label:'Allow access'},{value:'block',label:'Block access'}]
 const protectedVisibility = [{value:'block',label:'Reserved for built-in roles'}]
 
@@ -34,15 +35,16 @@ export function CustomRoleForm({workspace,roleId,role}:{
   return <form className={'panel max-w-5xl '+styles.permissions} action={submit}>
     <div className="grid gap-3 px-4 py-4 sm:grid-cols-2">
       <Field label="Role name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={60}/></Field>
-      <FormSelect label="Role capability ceiling" name="access" options={levelOptions} value={access}
+      <FormSelect label="Works like" name="access" options={kindOptions} value={access} aria-describedby="custom-role-kind"
         onValueChange={value=>{
           const next=customRoleAccessLevels.find(level=>level===value)
           if (next) setAccess(next)
         }}/>
+      <small id="custom-role-kind" className="text-muted-foreground sm:col-span-2">{customRoleKinds[access].help}</small>
     </div>
     <header className="panel-header border-t border-border">
       <div><h2>Section access</h2>
-        <p>Choose the sections members can open. A section can have a lower access level than the overall role.</p></div>
+        <p>Choose the sections members can open. A section can have a lower access level than the default.</p></div>
       <Button type="button" variant="outline" onClick={()=>setEnabled(enabled.length===customRoleFeatures.length?[]:[...customRoleFeatures])}>
         {enabled.length===customRoleFeatures.length?'Block all sections':'Allow eligible sections'}
       </Button>
@@ -60,7 +62,7 @@ export function CustomRoleForm({workspace,roleId,role}:{
         level={eligible?{
           name:feature+'-level',value:selected,
           // The CRM role decides what someone does in the CRM, so the ceiling of a workspace role does not limit it.
-          options:[{value:'default',label:feature.startsWith('crm_')?'As the CRM role allows':'Role ceiling ('+customRoleAccessLabels[access]+')'},...allowedLevels],
+          options:[{value:'default',label:feature.startsWith('crm_')?'As the CRM role allows':'Default ('+customRoleAccessLabels[access]+')'},...allowedLevels],
           onValueChange:value=>setLevels(current=>({...current,[feature]:value})),
         }:undefined}/>
     })}

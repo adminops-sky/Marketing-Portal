@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Submit } from "@/components/submit";
 import { oauthAuthorizationId } from "@/lib/invite-continuation";
 import { authenticated } from "@/lib/supabase";
+import { endUnusedConsents } from "@/modules/integrations/consents";
 import { consentToConnector } from "./actions";
 import { AuthLayout } from "../../login/auth-layout";
 import links from "../../login/login.module.css";
@@ -20,13 +21,19 @@ export default async function ConnectorConsent({
   const authorization = oauthAuthorizationId.safeParse(query.authorization_id);
   if (!authorization.success) return <ConsentError />;
   const { db, user } = await authenticated(undefined, authorization.data);
+  // First, because Supabase approves an agent it remembers as soon as the request is read.
+  const checked = await endUnusedConsents(db);
   const [details, workspaces] = await Promise.all([
     db.auth.oauth.getAuthorizationDetails(authorization.data),
     db.from("workspaces").select("id,name").order("name").limit(100),
   ]);
   if (details.error || workspaces.error || !details.data)
     return <ConsentError />;
-  if ("redirect_url" in details.data) redirect(details.data.redirect_url);
+  if ("redirect_url" in details.data) {
+    // Without the check this could be an agent whose access ended. It would only get refusals.
+    if (!checked) return <ConsentError />;
+    redirect(details.data.redirect_url);
+  }
   if (details.data.user.id !== user) return <ConsentError />;
   return (
     <AuthLayout

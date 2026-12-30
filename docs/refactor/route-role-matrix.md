@@ -85,7 +85,7 @@ The remaining page file is `app/w/[workspace]/(portal)/[[...view]]/page.tsx`. Al
 | F13 | `/operations/accounts`, `/accounts` | Accounts | Owner, admin or MD editor saves and assigns accounts. Full to delete. Full owner for groups. Others receive allowed options only. |
 | F14 | `/team` | Team | Scope directory by reporting group. MD full Team can administer eligible reports. Owner or admin staff actions still require Staff. |
 | F14 | `/settings/team` | Staff and owner or admin | Full for invitations, permissions, role and supervisor changes. Transfer, deletion, move, resend and cancellation recheck target policy. |
-| F14 | `/settings/team/departments` | Owner and Staff | Owner department creation, editing and deletion with reference checks. |
+| F14 | `/settings/team/departments` | Owner and Staff | Owner department creation, editing and deletion with reference checks. The department DG cannot be deleted. |
 | F14 | `/settings/roles` | Owner policy | Custom roles and editable built-ins. Super Admin only for built-in permission changes. No deletion of assigned roles. |
 | F15 | `/profile` | Workspace | Own profile and photo changes. A member ID requests a scoped read-only team profile. |
 | F16 | `/assets` | Assets | Owner, admin, head, manager or lead with editor for upload or replacement and full for deletion. Validate format, revision, size and budget. |

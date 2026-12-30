@@ -332,6 +332,8 @@ do $$ declare today date:=(now() at time zone 'Africa/Cairo')::date; w uuid:=pg_
   update private.workspace_staff_settings set reports_to=pg_temp.id('lead') where user_id=pg_temp.id('member');
   update public.workspace_members set department_code='CR' where user_id=pg_temp.id('lead'); perform private.inbox_reminders();
   perform pg_temp.is(pg_temp.told('late'),'admin,chief,owner','a manager in another department'); update public.workspace_members set department_code='DG' where user_id=pg_temp.id('lead');
+  -- The move ended the line, so it is set again for the next one.
+  update private.workspace_staff_settings set reports_to=pg_temp.id('lead') where user_id=pg_temp.id('member');
   update public.workspace_members set role='member' where user_id=pg_temp.id('lead'); perform private.inbox_reminders();
   perform pg_temp.is(pg_temp.told('late'),'admin,chief,owner','a manager who became a Member'); update public.workspace_members set role='lead' where user_id=pg_temp.id('lead');
   -- A Super Admin who is a plain Member here opens every task, so the alert reaches them.
@@ -341,6 +343,23 @@ do $$ declare today date:=(now() at time zone 'Africa/Cairo')::date; w uuid:=pg_
   insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(w,pg_temp.id('lead'),'{"tasks":false}'); perform private.inbox_reminders();
   perform pg_temp.is(pg_temp.told('late'),'admin,chief,owner','a manager who cannot open it');
   delete from private.workspace_feature_overrides where user_id=pg_temp.id('lead'); delete from public.tasks;
+  -- "Ready for review" goes to the same people, so a task without a manager behind it does not wait unseen.
+  -- A manager who may not review it does not count, and a Super Admin does, whatever they are here.
+  declare r record; begin for r in select * from (values('lead','lead'),(null,'admin,chief,owner'),('md','admin,chief,owner'),('stranger','stranger'),('far head','admin,chief,owner'),('blocked','admin,chief,owner')) x(boss,want) loop
+    if r.boss='stranger' then insert into private.platform_administrators(user_id) values(pg_temp.id('stranger')); end if;
+    -- A head of another department whom an Owner chose, and a lead who may not change tasks.
+    if r.boss='far head' then update public.workspace_members set role='head',department_code='CR' where user_id=pg_temp.id('lead'); end if;
+    if r.boss='blocked' then update public.workspace_members set role='lead',department_code='DG' where user_id=pg_temp.id('lead');
+      insert into private.workspace_member_section_levels(workspace_id,user_id,levels,blocked_functions) values(w,pg_temp.id('lead'),'{}','{tasks.update}') on conflict(workspace_id,user_id) do update set blocked_functions=excluded.blocked_functions; end if;
+    alter table private.workspace_staff_settings disable trigger user;
+    update private.workspace_staff_settings set reports_to=pg_temp.id(case when r.boss in ('far head','blocked') then 'lead' else r.boss end) where user_id=pg_temp.id('member');
+    alter table private.workspace_staff_settings enable trigger user;
+    perform pg_temp.adds('member','own idea '||coalesce(r.boss,'alone'),'member','{}'); perform pg_temp.ask('member',format('public.move_task(%L,%L,''doing'')',w,pg_temp.task('own idea '||coalesce(r.boss,'alone')))); delete from private.portal_notification_events;
+    perform pg_temp.is(pg_temp.ask('member',format('public.move_task(%L,%L,''review'')',w,pg_temp.task('own idea '||coalesce(r.boss,'alone'))))->>'refused',null,'to review');
+    perform pg_temp.is(pg_temp.told('review'),r.want,'told that it is ready, with '||coalesce(r.boss,'nobody')||' as the manager');
+  end loop; end;
+  delete from private.platform_administrators where user_id=pg_temp.id('stranger'); update private.workspace_member_section_levels set blocked_functions='{}' where user_id=pg_temp.id('lead');
+  update private.workspace_staff_settings set reports_to=pg_temp.id('lead') where user_id=pg_temp.id('member'); delete from public.tasks;
   perform pg_temp.adds('owner','mine','owner',jsonb_build_object('due_on',today-2)); delete from private.portal_notification_events; perform private.inbox_reminders();
   perform pg_temp.is(pg_temp.told('late'),'nobody','an owner is their own manager');
   -- A missed morning loses nothing, and nothing older comes.

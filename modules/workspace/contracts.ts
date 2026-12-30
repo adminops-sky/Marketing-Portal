@@ -62,6 +62,16 @@ export const managesRole = (actor: Role, target: Role) => actor==='owner' || !['
 /** Shown wherever somebody gives the Viewer role. */
 export const viewerTasks = 'A Viewer reads only the tasks of their department. Without one they read none.'
 
+/** Shown when somebody changes a role or department. Mirrors private.end_broken_reporting_lines. */
+export const reportingChange = '“Reports to” ends where it no longer fits: when this change puts the two in different departments, or when the manager no longer has the higher role. A head of another department who was chosen on purpose stays.'
+
+/** Mirrors private.ungrouped_workspace_feature, which goes by the code of the department and not by its name. */
+export const digitalDepartment = 'DG'
+export const digitalSections = (role: string, departments: { code: string; name: string }[]) => {
+  const digital = ['head','manager','lead','analyst'].includes(role) && departments.find(({code})=>code===digitalDepartment)
+  return digital ? digital.name+' also opens Market Intelligence, its reports and Company Portfolio, unless the role or the person has other settings.' : ''
+}
+
 /** What to know before somebody changes from one role to another. Empty when nothing is lost or handed over. */
 export const roleChangeWarning = (role: string, from: string) => role===from ? '' : [
   role==='owner' && 'An Owner can do everything in this workspace, also change the role of other Owners or remove them.',

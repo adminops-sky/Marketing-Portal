@@ -21,7 +21,7 @@ import { directory } from './data'
 import { requireWorkspace } from './session'
 import { Submit } from '@/components/submit'
 import { createDepartment, updateDepartment } from './department-actions'
-import { managesRole, roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
+import { digitalSections, managesRole, reportingChange, roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
 import { PresenceStatus } from './presence'
 import { ProfileAvatar } from './profile-avatar-image'
 import { workspaceAvatarPhotos } from './workspace-avatar-photos'
@@ -154,6 +154,7 @@ async function TeamRows({ctx,q,roleFilter,table,members,details,customRoles,depa
             <input type="hidden" name="member" value={id}/>
             <FormSelect label="Department" aria-label={'Department for '+email} name="department" defaultValue={department??''}
               options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(item=>({value:item.code,label:item.name}))]}/>
+            <small>{[!customRoles.has(id) && digitalSections(role,departments),reportingChange].filter(Boolean).join(' ')}</small>
             <div className="form-actions"><Submit>Save department</Submit></div>
           </form>
         </section>}

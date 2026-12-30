@@ -4,7 +4,7 @@ import axe from 'axe-core'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { email, password, platformEmail, groupMember, workspace, legacyWorkspace, missingLevelWorkspace, largeWorkspace,
-  groupWorkspace, groupSchemaWorkspace, groupRetryWorkspace, demoId, demoPerson, demoWorkspace } from './supabase-fixture.mjs'
+  groupWorkspace, groupSchemaWorkspace, groupRetryWorkspace, demoId, demoPerson, demoWorkspace, agents } from './supabase-fixture.mjs'
 
 const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname))
@@ -457,4 +457,30 @@ test('member permission groups preserve the primary role and require a current p
   assert.equal(await setup.getAttribute('href'),'/w/'+workspace+'/settings/roles#permission-groups')
   await setup.click()
   await page.locator('#permission-groups').getByRole('button',{name:'Create group'}).waitFor()
+})
+
+test('an agent whose access ended gets the consent page again, and one with a workspace goes straight on',async t=>{
+  const page=await signedIn(t,email), [connected,ended]=agents, consent=agent=>'/oauth/consent?authorization_id='+agent
+  const remembered=async()=>(await fetch('http://127.0.0.1:'+(process.env.PORTAL_FIXTURE_PORT ?? 54328)+'/fixture-agent')).json()
+  t.after(()=>breakRead())
+  // Without the list nobody knows whether this agent still has access. It is not sent on, and no consent ends.
+  await breakRead('connected_agents')
+  await page.goto(consent(ended))
+  await page.getByRole('heading',{name:'Connection unavailable'}).waitFor()
+  assert.deepEqual(await remembered(),agents)
+  await breakRead()
+  await page.goto(consent(ended))
+  await page.getByRole('heading',{name:'Connect Fixture agent'}).waitFor()
+  await page.getByRole('button',{name:'Allow access'}).waitFor()
+  assert.deepEqual(await remembered(),[connected])
+  await page.goto(consent(connected),{waitUntil:'commit'})
+  await page.waitForURL(/\/fixture-agent\?code=/)
+
+  // Revoke in Integrations ends the consent as well.
+  const admin=await signedIn(t)
+  await admin.goto('/w/'+workspace+'/settings/integrations?setup=mcp')
+  await admin.getByRole('dialog').getByRole('button',{name:'Revoke',exact:true}).click()
+  await admin.getByRole('alertdialog').getByRole('button',{name:'Revoke',exact:true}).click()
+  await admin.getByText('No authorized agents for your account.').waitFor()
+  assert.deepEqual(await remembered(),[])
 })

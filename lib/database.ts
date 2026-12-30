@@ -152,7 +152,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       }[] }
       cancel_pending_invitations: { Args:{requested:{wid:string;target:string;expiry:string}[]}; Returns:number }
       manage_pending_invitation: { Args:{wid:string;target:string;expected_expiry:string;operation:'cancel'|'resend'}; Returns:string }
-      rotate_staff_setup_invitation: { Args:{wid:string;target:string}; Returns:string }
+      rotate_staff_setup_invitation: { Args:{wid:string;target:string;send_email:boolean}; Returns:string }
       command_center_period_analytics: { Args: { wid:string; period_unit:string; anchor_day:string }; Returns:Json }
       dashboard_listening_activity: { Args:{wid:string;from_day:string;to_day:string}; Returns:Json }
       command_center_range_analytics: { Args: { wid:string; from_day:string; to_day:string }; Returns:Json }
@@ -269,6 +269,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       agent_workspace_access: { Args: { wid: string }; Returns: {
         oauth_client_id: string; resource_uri: string; expires_at: string; management_enabled: boolean
       }[] }
+      connected_agents: { Args: Record<PropertyKey, never>; Returns: string[] }
       grant_agent_workspace_access: {
         Args: { wid: string; client_identifier: string; resource: string; management: boolean }; Returns: undefined
       }
@@ -445,6 +446,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Args: { wid:string; department_code:string; department_name:string; creating:boolean }
         Returns: undefined
       }
+      save_own_name: { Args: { wid:string; label:string }; Returns: undefined }
       save_owner_staff_details: {
         Args: { wid:string; member:string; member_name:string; title:string; supervisor:string|null; hours_per_month:number|null }
         Returns: undefined

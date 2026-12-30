@@ -47,6 +47,7 @@ export async function deleteDepartment(wid: string, code: string, rosterQuery:st
   const { error } = await db.rpc('delete_workspace_department', { wid, department_code: code, confirmation })
   if (error?.code === '23503') return 'Reassign members and wait for pending invitations to expire before deleting this department.'
   if (error?.code === '23514') return 'The department name changed. Reload the page and try again.'
+  if (error?.code === 'PT409') return 'This department opens sections for its people, so it cannot be deleted. You can rename it.'
   if (error?.code === 'PT429') return 'Too many changes. Try again in a minute.'
   if (error?.code === 'PGRST202') return 'Update the database to delete departments.'
   if (error) return 'The department could not be deleted. Reload the page and try again.'

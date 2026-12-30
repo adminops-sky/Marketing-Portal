@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import type { ApplicationDatabase } from '@/lib/database'
 import { z } from 'zod'
 import directoryStyles from './directory.module.css'
+import { digitalDepartment } from './contracts'
 import { staffListQuery } from './member-profiles'
 import { staffManagerOptions } from './staff-manager-options'
 import { AssigneePicker } from './assignee-picker'
@@ -58,7 +59,8 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
       {departments.data.map(department=><li key={department.code}>
         <div className={styles.departmentIdentity}>
           <span className="badge">{department.code}</span>
-          <strong dir="auto">{department.name}</strong>
+          <div className="min-w-0"><strong dir="auto">{department.name}</strong>
+            {department.code===digitalDepartment && <small className="block text-muted-foreground">Opens Market Intelligence, its reports and Company Portfolio for heads, managers, team leads and analysts, so it cannot be deleted.</small>}</div>
         </div>
         {editable && <div className={styles.departmentActions}>
           <DetailSheet key={department.name} title="Edit department" description={department.name}
@@ -68,8 +70,8 @@ export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<st
               <Field label="Department name"><Input name="name" defaultValue={department.name} required maxLength={60}/></Field>
             </RecordEditForm>
           </DetailSheet>
-          <DeleteRecordDialog kind="department" name={department.name} size="sm" action={deleteDepartment.bind(null,wid,department.code,rosterQuery)}
-            description="Departments with assigned members or pending invitations must be cleared first."/>
+          {department.code!==digitalDepartment && <DeleteRecordDialog kind="department" name={department.name} size="sm" action={deleteDepartment.bind(null,wid,department.code,rosterQuery)}
+            description="Departments with assigned members or pending invitations must be cleared first."/>}
         </div>}
       </li>)}
       </ul>}

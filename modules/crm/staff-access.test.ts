@@ -36,8 +36,8 @@ test('a team brings every team below it, but not the team beside it',()=>{
 
 test('the access text says which leads a role shows',()=>{
   const sees=(one:ReturnType<typeof role>,...teams:string[])=>leadsSeen(one,teams,settings.teams)
-  assert.equal(sees(role('sales_manager','team'),'East','General'),'Leads of General, East and East A')
-  assert.equal(sees(role('sales_manager','team')),'No leads until you choose a team')
+  assert.equal(sees(role('sales_manager','team'),'East','General'),'Leads of General, East and East A, and their own')
+  assert.equal(sees(role('sales_manager','team')),'Only their own leads until you choose a team')
   assert.equal(sees(role('sales_agent','assigned'),'East'),'Only their own leads')
   assert.equal(sees(role('marketing','none',['reports'])),'Totals only, no lead records')
   assert.equal(sees(role('reviewer','none',[],false)),'No lead records')
@@ -50,7 +50,7 @@ test('staff shows operational duties separately from administrative access',()=>
   assert.equal(roster.get('admin')?.role,'Sales')
   assert.equal(roster.get('admin')?.sees,'All leads in this workspace')
   assert.equal(roster.get('rep')?.sees,'Only their own leads')
-  assert.equal(roster.get('boss')?.sees,'Leads of East and East A')
+  assert.equal(roster.get('boss')?.sees,'Leads of East and East A, and their own')
   assert.equal(roster.get('none')?.role,'No CRM access')
   assert.equal(roster.get('none')?.sees,'')
   assert.equal(roster.has('absent'),false)

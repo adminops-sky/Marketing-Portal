@@ -104,11 +104,11 @@ async function deliverStaffSetup(ctx: Awaited<ReturnType<typeof requireWorkspace
     : 'Invitation saved. Email delivery failed. Retry from user management.', link }
 }
 
-/** Gives an open invitation a new code. The old link stops working. */
-async function renewInvitation(wid: string, target: string): Promise<{ctx:Awaited<ReturnType<typeof requireWorkspace>>;code:string} | {error:string}> {
+/** Gives an open invitation a new code. The old link stops working. An emailed one lives for one hour, like the sign-in link in the email. */
+async function renewInvitation(wid: string, target: string, send_email: boolean): Promise<{ctx:Awaited<ReturnType<typeof requireWorkspace>>;code:string} | {error:string}> {
   if (!z.uuid().safeParse(wid).success || !z.uuid().safeParse(target).success) return {error:'Refresh the invitation list and try again.'}
   const ctx = await requireWorkspace(wid)
-  const rotated = await ctx.db.rpc('rotate_staff_setup_invitation',{wid,target})
+  const rotated = await ctx.db.rpc('rotate_staff_setup_invitation',{wid,target,send_email})
   if (rotated.error && ['PGRST202','42883'].includes(rotated.error.code))
     return {error:'Resending from this list requires a database update. Create a new invitation if you still manage this membership.'}
   if (rotated.error?.code==='PT409') return {error:'A newer invitation is active. Resend it from the invitation list.'}
@@ -121,14 +121,15 @@ async function renewInvitation(wid: string, target: string): Promise<{ctx:Awaite
 }
 
 export async function resendStaffInvitation(wid: string, target: string): Promise<StaffInvitationState> {
-  const renewed = await renewInvitation(wid,target)
-  return 'error' in renewed ? renewed : deliverStaffSetup(renewed.ctx,renewed.code)
+  const renewed = await renewInvitation(wid,target,true)
+  // The old code is gone from here on, so an empty link takes a private one off the screen.
+  return 'error' in renewed ? renewed : {...await deliverStaffSetup(renewed.ctx,renewed.code),link:''}
 }
 
 export async function newInvitationLink(wid: string, target: string): Promise<StaffInvitationState> {
   const app = canonicalAppOrigin()
   if (!app) return {error:'The portal address is not set up. The previous link is unchanged.'}
-  const renewed = await renewInvitation(wid,target)
+  const renewed = await renewInvitation(wid,target,false)
   return 'error' in renewed ? renewed : {link:new URL(invitePath('/join',renewed.code),app).href}
 }
 

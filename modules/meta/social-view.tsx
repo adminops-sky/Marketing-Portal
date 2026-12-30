@@ -134,12 +134,13 @@ export async function CompanyInsights({ctx,accounts,query,canManage}:{
             {selected.last_success_at && <span>Last sync <time dateTime={selected.last_success_at}>{formatPortalTime(selected.last_success_at)}</time> Cairo</span>}
             {current && !data.error && <span>{observed} of {range.size} days observed</span>}
             {paid && current && <span>Rolling 30 days, {String(field(metrics,'currency')??'currency unavailable')}</span>}
+            {canManage && selected.status==='sponsor' && <span>Choose Refresh to continue in your name. No new sign-in is needed while the saved one is valid.</span>}
           </p>
         </div>
         {canManage && !selected.demo && <form action={manageCompanyAccount.bind(null,wid,selected.id)} className={styles.connectionActions}>
           {selected.status!=='access' && <>
             {selected.status!=='refreshing' && <Submit secondary name="command" value="refresh">Refresh</Submit>}
-            {selected.status!=='paused' && <Submit secondary name="command" value="cancel">Pause</Submit>}
+            {!['paused','sponsor'].includes(selected.status) && <Submit secondary name="command" value="cancel">Pause</Submit>}
           </>}
           <details className={styles.disconnect}><summary>Disconnect</summary>
             <p>Remove this account and its snapshots?</p>

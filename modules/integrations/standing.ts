@@ -30,7 +30,7 @@ export function collectorStanding(saved:boolean,daily:number):Standing {
   return !saved ? {tone:'off',label:'Setup required'} : daily ? {tone:'ok',label:'Key saved'} : {tone:'paused',label:'Paused'}
 }
 
-const lost:Record<string,string>={access:'Reconnect and grant access',confirm:'Confirm profile'}
+const lost:Record<string,string>={access:'Reconnect and grant access',sponsor:'Choose Refresh in Company Portfolio',confirm:'Confirm profile'}
 
 /** `rows` are the company accounts of one network, null when they did not load. `page` is the older saved Facebook Page. */
 export function socialStanding(rows:readonly {status:string;last_success_at?:string|null}[]|null,page?:string,now=Date.now()):Standing {

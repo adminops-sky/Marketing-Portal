@@ -105,8 +105,9 @@ export async function Profile({ ctx, query }: { ctx: Context; query: Query }) {
     if (!selected.success) notFound()
     return <TeamMemberProfile ctx={ctx} member={selected.data} query={query}/>
   }
-  const [{ data, error }, progress, department, customRole, lines] = await Promise.all([
+  const [{ data, error }, membership, progress, department, customRole, lines] = await Promise.all([
     ctx.db.auth.getUser(),
+    ctx.db.from('workspace_members').select('job_title').eq('workspace_id', ctx.workspace.id).eq('user_id', ctx.user).maybeSingle(),
     profileProgress(ctx, ctx.user),
     ctx.department ? ctx.db.from('workspace_departments').select('name')
       .eq('workspace_id', ctx.workspace.id).eq('code', ctx.department).maybeSingle() : null,
@@ -114,9 +115,9 @@ export async function Profile({ ctx, query }: { ctx: Context; query: Query }) {
     ctx.platformAdmin ? null : reportingLines(ctx, [ctx.user]),
   ])
   if (error || data.user?.id !== ctx.user) throw new Error('Profile unavailable')
-  const { display_name, job_title } = data.user.user_metadata
-  const displayName = typeof display_name === 'string' ? display_name : ''
-  const jobTitle = typeof job_title === 'string' ? job_title : ''
+  // What colleagues see. Somebody without a title in this workspace is shown with the one of the account.
+  const accountTitle: unknown = data.user.user_metadata.job_title
+  const jobTitle = membership.data?.job_title || (typeof accountTitle === 'string' ? accountTitle : '')
   const email = data.user.email ?? ctx.email
   const action = updateProfile.bind(null, ctx.workspace.id)
   const photoAction = updateProfilePhoto.bind(null, ctx.workspace.id)
@@ -125,11 +126,11 @@ export async function Profile({ ctx, query }: { ctx: Context; query: Query }) {
   const role = ctx.platformAdmin ? 'Super Admin' : customRole.data?.name ?? ctx.roleNames[ctx.role]
 
   return <>
-    <PageHeading title="Profile" description="Manage your photo and personal details across workspaces."/>
+    <PageHeading title="Profile" description="Manage your photo and name across workspaces."/>
     <div className={styles.profile}>
       <div className="panel">
-        <RecordIdentity own name={displayName.trim() || email} jobTitle={jobTitle} email={email}
-          avatar={<ProfileAvatar initial={displayName || email} revision={revision} size={72}/>}
+        <RecordIdentity own name={ctx.displayName || email} jobTitle={jobTitle} email={email}
+          avatar={<ProfileAvatar initial={ctx.displayName || email} revision={revision} size={72}/>}
           facts={[
             [ctx.platformAdmin ? 'Platform role' : 'Workspace role', <bdi key="role">{role}</bdi>],
             ['Department', <bdi key="department">{department?.data?.name ?? ctx.department ?? 'Unassigned'}</bdi>],
@@ -140,8 +141,8 @@ export async function Profile({ ctx, query }: { ctx: Context; query: Query }) {
       <section className={`panel ${styles.settingsPanel}`} aria-labelledby="profile-details">
           <h2 id="profile-details">Personal details</h2>
           <form action={action} className={styles.detailsForm}>
-            <Field label="Display name"><Input name="display_name" autoComplete="name" maxLength={80} defaultValue={displayName}/></Field>
-            <Field label="Job title"><Input name="job_title" autoComplete="organization-title" maxLength={100} defaultValue={jobTitle}/></Field>
+            <Field label="Display name"><Input name="display_name" autoComplete="name" required maxLength={80} defaultValue={ctx.displayName}/></Field>
+            {membership.data && <p className="text-sm text-muted-foreground">Job titles are set in Staff management.</p>}
             <div><Submit>Save profile</Submit></div>
           </form>
       </section>

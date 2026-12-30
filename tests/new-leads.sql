@@ -355,6 +355,61 @@ do $$ declare q uuid; begin
   perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('missedAttempt','automatic','primary','','backup','')),'saved','back to normal');
 end $$;
 
+-- The named approver counts only for the leads they can decide about. For every other lead all managers who see it are told and decide.
+create function pg_temp.asked(lead text) returns text language sql as $$
+  select coalesce(string_agg(distinct p.name,',' order by p.name),'nobody') from private.portal_notification_events e join private.portal_notification_recipients x on x.event_id=e.id
+    join people p on p.id=x.user_id where e.resource_id=pg_temp.id(lead) and e.action='approval' and e.detail_code is null $$;
+create function pg_temp.decide(who text,lead text,person text) returns text language sql as $$
+  select coalesce(pg_temp.intake(who,jsonb_build_object('kind','resolve','id',(select id from private.crm_assignment_reviews where lead_id=pg_temp.id(lead)),'decision','approve','reason','Fits',
+    'owner',pg_temp.id(person),'team',(select teams[1] from people where name=person)))->>'refused','saved') $$;
+do $$ declare a uuid:=pg_temp.id('a'); begin
+  delete from private.api_rate_buckets;
+  -- A waiting lead is announced in the team it waits in, not in the one it passed through.
+  perform pg_temp.is(pg_temp.save_rules('{"method":"manual","rules":[{"name":"Service","active":true,"field":"interest","value":"Service","team":"West"}]}'),'saved','two teams');
+  perform pg_temp.send('east one','+201000000031','Test drive'); perform pg_temp.send('west one','+201000000032','Service');
+  perform pg_temp.is(pg_temp.asked('east one')||' / '||pg_temp.asked('west one'),'boss,leader,manager / boss,west leader','told without a named approver');
+  perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('primary',pg_temp.id('leader'))),'saved','the leader of East decides');
+  perform pg_temp.send('east two','+201000000033','Test drive'); perform pg_temp.send('west two','+201000000034','Service');
+  perform pg_temp.is(pg_temp.asked('east two')||' / '||pg_temp.asked('west two'),'leader / boss,west leader','told with one');
+  perform pg_temp.is((select string_agg(p.name,',' order by p.name) from people p where p.role is distinct from 'none' and exists(select from private.crm_live_alerts(a,p.id) x
+    where x::text like '%'||(select id from private.crm_assignment_reviews where lead_id=pg_temp.id('west two'))||'%')),'boss,west leader','the alerts of the lead in West');
+  perform pg_temp.is(pg_temp.decide('manager','east two','ann')||' '||pg_temp.decide('leader','west two','wes'),'42501 42501','who may not');
+  perform pg_temp.is(pg_temp.decide('west leader','west two','wes')||' '||pg_temp.decide('leader','east two','ann'),'saved saved','who may');
+  -- Another interest sends the waiting lead to the other team, whose people are told and decide.
+  perform pg_temp.send('mover','+201000000037','Test drive');
+  perform pg_temp.is(pg_temp.crm('boss',jsonb_build_object('kind','profile','id',pg_temp.id('mover'),'name','Mover','interest','Service','phone','+201000000037'))->>'refused',null,'another interest');
+  perform pg_temp.is((select private.team_name(a,team_id) from public.crm_lead_records where id=pg_temp.id('mover')),'West','the lead waits in the other team');
+  perform pg_temp.ok(pg_temp.asked('mover') like '%west leader%','the leader of West is told');
+  perform pg_temp.is(pg_temp.decide('west leader','mover','wes'),'saved','and decides');
+  -- A renamed rule moves nothing: this one was given to West by hand, and its owner left.
+  perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('rules','[{"name":"Drive","active":true,"field":"interest","value":"Test drive","team":"East"}]'::jsonb)),'saved','a rule for East');
+  perform pg_temp.send('stays','+201000000039','Test drive'); perform pg_temp.give('stays','wes'); delete from private.crm_assignment_reviews where lead_id=pg_temp.id('stays');
+  perform pg_temp.act_as('nobody'); perform private.crm_open_review(a,pg_temp.id('stays'),'Owner left',null,'West',null,false);
+  perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('rules','[{"name":"Drives","active":true,"field":"interest","value":"Test drive","team":"East"}]'::jsonb)),'saved','another name for the rule');
+  perform pg_temp.is((select private.team_name(a,team_id) from public.crm_lead_records where id=pg_temp.id('stays')),'West','the lead stays');
+  -- A Super Admin who is no member gets no notices, so everybody else is told.
+  insert into people(name,id) values('platform',gen_random_uuid()); insert into auth.users(id,email,email_confirmed_at) values(pg_temp.id('platform'),'platform@leads.test',now());
+  insert into private.platform_administrators(user_id) values(pg_temp.id('platform'));
+  update private.crm_routing_settings set config=config||jsonb_build_object('primary',pg_temp.id('platform')) where workspace_id=a;
+  perform pg_temp.send('east zero','+201000000038','Test drive');
+  perform pg_temp.is(pg_temp.asked('east zero'),'boss,leader,manager','told when the approver is no member');
+  delete from private.platform_administrators where user_id=pg_temp.id('platform');
+  update private.crm_routing_settings set config=config||jsonb_build_object('primary',pg_temp.id('leader')) where workspace_id=a;
+  -- The setting still names somebody who lost the role.
+  update public.crm_workspace_access set role_code='marketing' where user_id=pg_temp.id('leader');
+  perform pg_temp.is(private.crm_routing_config(a)->>'primary',pg_temp.id('leader')::text,'the setting stays');
+  perform pg_temp.send('east three','+201000000035','Test drive');
+  perform pg_temp.is(pg_temp.asked('east three'),'boss,manager','told without the leader');
+  perform pg_temp.is(pg_temp.decide('manager','east three','bob'),'saved','the manager decides');
+  -- Seeing the lead is not enough to decide about it.
+  insert into private.crm_roles(workspace_id,name,scope,permissions) values(a,'Watcher','team','{contacts}');
+  update public.crm_workspace_access set role_code='custom',custom_role_id=(select r.id from private.crm_roles r where r.name='Watcher' and r.workspace_id=a) where user_id=pg_temp.id('leader');
+  perform pg_temp.send('east four','+201000000036','Test drive');
+  perform pg_temp.is(pg_temp.asked('east four'),'boss,manager','told when the leader only reads');
+  update public.crm_workspace_access set role_code='team_leader',custom_role_id=null where user_id=pg_temp.id('leader');
+  perform pg_temp.is(pg_temp.save_rules('{"method":"round_robin","rules":[],"primary":"","backup":""}'),'saved','back to normal again');
+end $$;
+
 -- 10. One set of choices for email and push.
 create function pg_temp.queued(who text) returns bigint language sql as $$
   select count(*) from private.portal_notification_deliveries d join private.portal_notification_events e on e.id=d.event_id where d.viewer=pg_temp.id(who) and e.area='crm' and e.action='repeat' and d.status='queued' $$;

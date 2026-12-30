@@ -52,3 +52,4 @@ If Facebook still blocks the request, compare just the numeric `client_id` and d
 | Authorization succeeds but no Page appears | Check Page tasks, consent, app access and business permissions. |
 | Instagram missing | Verify the professional account linkage and Instagram permissions. |
 | Scheduled sync is off or Last sync never changes | Check the scheduler, worker secret, account status and provider permissions. |
+| Refresh stopped, the person it ran for no longer manages accounts | An Owner or Admin chooses **Refresh** on that account. If it then asks to reconnect, sign in again. |

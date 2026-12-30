@@ -192,6 +192,8 @@ async function handle(req,res) {
   const session=claims(req)
   if (url.pathname==='/auth/v1/user') {
     const person=people.find(item=>item.id===session.sub)
+    // The portal also changes the name in the database.
+    if (person) person.user_metadata=(await db.query('select raw_user_meta_data as data from auth.users where id=$1',[person.id])).rows[0]?.data ?? {}
     if (person && req.method==='PUT' && body?.data) {
       // Like the hosted service: new values are merged, and null removes a value.
       person.user_metadata=Object.fromEntries(Object.entries({...person.user_metadata,...body.data}).filter(([,value])=>value!==null))

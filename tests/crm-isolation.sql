@@ -13,11 +13,13 @@ insert into people(name,code,teams) values
   ('other admin',null,'{}'),('other sales','sales_agent','{East}');
 insert into leads(name,ws,owner,team,phone) values
   ('one','a','sales','East A','+201011111111'),('two','a','peer','East A','+201022222222'),('three','a','telesales','West','+201033333333'),
-  ('four','a',null,'East','+201044444444'),('five','a','admin','General','+201055555555'),('other','b','other sales','East','+201066666666');
+  ('four','a',null,'East','+201044444444'),('five','a','admin','General','+201055555555'),('other','b','other sales','East','+201066666666'),
+  -- The manager leads East and still owns this one in West.
+  ('six','a','manager','West','+201077777777');
 insert into sees(person,ws,leads,contacts,exports) values
-  ('owner','a','{one,two,three,four,five}',true,true),('admin','a','{one,two,three,four,five}',true,true),('root','a','{one,two,three,four,five}',true,true),
-  ('root','b','{other}',true,true),('custom','a','{one,two,three,four,five}',true,false),('nameless','a','{one,two,three,four,five}',false,false),
-  ('manager','a','{one,two,four}',true,false),('leader','a','{one,two}',true,false),('sales','a','{one}',true,false),('peer','a','{two}',true,false),
+  ('owner','a','{one,two,three,four,five,six}',true,true),('admin','a','{one,two,three,four,five,six}',true,true),('root','a','{one,two,three,four,five,six}',true,true),
+  ('root','b','{other}',true,true),('custom','a','{one,two,three,four,five,six}',true,false),('nameless','a','{one,two,three,four,five,six}',false,false),
+  ('manager','a','{one,two,four,six}',true,false),('leader','a','{one,two}',true,false),('sales','a','{one}',true,false),('peer','a','{two}',true,false),
   ('telesales','a','{three}',true,false),('other admin','b','{other}',true,true),('other sales','b','{other}',true,false);
 insert into sees(person,ws,leads,contacts) select p.name,s.name,'{}',false from people p,spaces s where not exists(select from sees where person=p.name and ws=s.name);
 
@@ -252,6 +254,8 @@ begin
   if answer->>'id' is distinct from ada::text or (select name||phone from private.crm_people p join public.crm_lead_records r on r.person_id=p.id where r.id=ada) is distinct from 'Ada+201011111111' then raise exception 'Rename: %',answer; end if;
   answer:=pg_temp.ask('manager',format('public.crm_command(%L,gen_random_uuid(),%L)',wid,jsonb_build_object('kind','profile','id',ada,'name','Ada','phone','+20•••11','interest','Villa')));
   if answer->>'refused' is distinct from '23514' then raise exception 'A hidden number was saved: %',answer; end if;
+  answer:=pg_temp.ask('manager',format('public.crm_command(%L,gen_random_uuid(),%L)',wid,jsonb_build_object('kind','note','id',pg_temp.lead('six'),'note','Called')));
+  if answer->>'refused' is not null then raise exception 'The own lead in another team: %',answer; end if;
 end $$;
 
 -- 6. Export: only Super Admins, Owners and Admins, and each one is written down.

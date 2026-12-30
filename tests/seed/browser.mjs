@@ -385,7 +385,7 @@ try {
     await page.setViewportSize({width:1280,height:900})
     await page.goto(rolePath+'?role=new')
     await page.getByLabel('Role name',{exact:true}).fill('Scoped reviewer fixture')
-    await choose('Role capability ceiling','Editor')
+    await choose('Works like','Member')
     await choose('Time tracker visibility','Allow access')
     await choose('Time tracker access level','View')
     await choose('Projects visibility','Allow access')

@@ -16,7 +16,7 @@ import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import type { requireWorkspace } from '@/modules/workspace/session'
 import { deleteCustomRole, setBuiltinRoleArchived } from './custom-role-actions'
 import { BuiltinRoleForm, BuiltinRolePermissions, CustomRoleForm } from './custom-role-form'
-import { customRoleAccessLabels } from './custom-role-permissions'
+import { customRoleKinds } from './custom-role-permissions'
 import { builtinRoleEditor, customRoleEditor } from './custom-role-editor'
 
 const roleDescriptions: Record<Role,string> = {
@@ -45,7 +45,8 @@ function RoleHierarchy({roles}:{roles:BuiltinRoleOption[]}) {
     <header className="panel-header"><div><h2 id="role-hierarchy">Role hierarchy</h2>
       <p>Highest role first. Heads, managers and leads assign work inside their own department,
         and to the people who report to them when one of the two has no department.
-        CRM Managers, CRM Team Leaders, and your own CRM roles that see only the leads of their teams and may assign leads, also give tasks to the people below them in their CRM teams.</p></div></header>
+        CRM Managers, CRM Team Leaders, and your own CRM roles that see only the leads of their teams and may assign leads, also give tasks to the people below them in their CRM teams.
+        {' A custom role works like the '+name('manager')+' or like the '+name('member')+', as chosen in the role.'}</p></div></header>
     <FixedTable label="Role hierarchy">
       <thead><tr><th scope="col">Role</th><th scope="col">Assigns tasks to</th>
         <th scope="col">Manages access for</th><th scope="col">Reports to</th></tr></thead>
@@ -164,7 +165,7 @@ export async function CustomRoles({ ctx, editing }: { ctx: Awaited<ReturnType<ty
           {roles.map(role=><li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 py-4" key={role.role_id}>
             <div className="min-w-0 flex-[1_1_16rem]">
               <h3 className="text-base font-semibold wrap-anywhere"><bdi>{role.name}</bdi></h3>
-              <p className="text-sm text-muted-foreground">{customRoleAccessLabels[role.access_level]} · {role.member_count} {role.member_count===1 ? 'member' : 'members'}</p>
+              <p className="text-sm text-muted-foreground">Works like: {customRoleKinds[role.access_level].label} · {role.member_count} {role.member_count===1 ? 'member' : 'members'}</p>
               {role.features.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
                 {role.features.filter(isWorkspaceFeature).map(feature=><span className="badge" key={feature}>{workspaceFeatures[feature].label}</span>)}
               </div>}

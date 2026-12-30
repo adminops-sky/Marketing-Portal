@@ -502,6 +502,49 @@ do $$ declare a uuid:=pg_temp.id('a'); who text; one text; two text; n int; begi
   perform pg_temp.is(pg_temp.reads('server','select provider from public.hosted_collection_workspaces()'),'scrapecreators','active again');
 end $$;
 
+-- A schedule belongs to the workspace: it goes on when its person may no longer collect. Every try is undone.
+do $$ declare a uuid:=pg_temp.id('a'); leaver uuid:=gen_random_uuid(); r text; page uuid:=pg_temp.id('acme page'); begin
+  begin
+  delete from public.sync_runs where workspace_id=a; perform pg_temp.ask('server',format('public.renew_collection_provider_lease(%L,''scrapecreators'')',a));
+  insert into people(name,id) values('leaver',leaver);
+  insert into auth.users(id,email,email_confirmed_at) values(leaver,'leaver@market.test',now()); update private.account_approvals set approved_at=now() where user_id=leaver;
+  insert into public.workspace_members(workspace_id,user_id,role) values(a,leaver,'admin');
+  update public.workspace_members set joined_at=now()-interval '9 years',role='admin',department_code=null where user_id=pg_temp.id('teammate') and workspace_id=a;
+  foreach r in array array['demoted','only reads','not approved','removed','deleted'] loop
+    begin
+      update public.sources set scheduled_by=leaver,next_collection_at=now()-interval '1 minute',schedule_mode='interval',schedule_minutes=60 where id=page;
+      insert into public.sync_runs(workspace_id,project_id,source_id,requested_by,scheduled,state,created_at) select a,project_id,id,leaver,true,'queued',now()-interval '2 hours' from public.sources where id=page;
+      if r='demoted' then perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''member'',null)',a,leaver))->>'refused',null,r);
+      elsif r='only reads' then insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(a,leaver,'{"listening":"view"}');
+      elsif r='not approved' then update private.account_approvals set approved_at=null where user_id=leaver;
+      elsif r='removed' then perform pg_temp.is(pg_temp.ask('owner',format('public.remove_workspace_staff(%L,%L)',a,leaver))->>'refused',null,r);
+      else perform pg_temp.is(pg_temp.ask('owner',format('public.delete_staff_account(%L,%L,''leaver@market.test'')',a,leaver))->>'refused',null,r); end if;
+      perform pg_temp.is(pg_temp.reads('server','select provider from public.hosted_collection_workspaces()'),'scrapecreators','the scheduler still looks, '||r);
+      perform pg_temp.is(pg_temp.ask('server',format('public.enqueue_due_collections(%L)',a))#>>'{}','1','a run, '||r);
+      -- The Owner, although an Admin has been here for longer.
+      perform pg_temp.is((select p.name from public.sources s join people p on p.id=s.scheduled_by where s.id=page),'owner','whose it is, '||r);
+      perform pg_temp.is((select string_agg(state,',' order by created_at) from public.sync_runs where source_id=page),'failed,queued','the old run makes room, '||r);
+      raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end;
+  end loop;
+  -- Nobody may collect: it stands still, and goes on as soon as somebody may. Only then a removal switches it off.
+  begin
+    update public.workspace_members set role='member' where workspace_id=a and user_id in (leaver,pg_temp.id('teammate'));
+    update public.sources set scheduled_by=pg_temp.id('admin'),next_collection_at=now()-interval '1 minute' where id=page;
+    update private.account_approvals set approved_at=null where user_id in (pg_temp.id('owner'),pg_temp.id('admin'));
+    perform pg_temp.is(pg_temp.reads('server','select provider from public.hosted_collection_workspaces()'),'','nobody may');
+    perform pg_temp.is(pg_temp.ask('server',format('public.enqueue_due_collections(%L)',a))#>>'{}','0','so nothing runs');
+    update private.account_approvals set approved_at=now() where user_id=pg_temp.id('owner');
+    perform pg_temp.is(pg_temp.reads('server','select provider from public.hosted_collection_workspaces()'),'scrapecreators','the Owner may again');
+    update private.account_approvals set approved_at=null where user_id=pg_temp.id('owner');
+    perform pg_temp.is(pg_temp.ask('super',format('public.remove_workspace_staff(%L,%L)',a,pg_temp.id('admin')))->>'refused',null,'the last one leaves');
+    perform pg_temp.is((select coalesce(scheduled_by::text,'nobody')||coalesce(next_collection_at::text,' never') from public.sources where id=page),'nobody never','and it is off');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  raise sqlstate 'PT498';
+  exception when sqlstate 'PT498' then null; end;
+end $$;
+
 -- One connection cannot wait for itself. So this looks at the order in the text: a search takes its turn first and looks at the limit second.
 do $$ declare body text:=pg_get_functiondef('private.begin_business_search(uuid)'::regprocedure); begin
   perform pg_temp.ok(strpos(body,'pg_advisory_xact_lock(hashtextextended(wid::text,17))') between 1 and strpos(body,'has_monthly_collection_budget') and strpos(body,'has_monthly_collection_budget')<strpos(body,'insert into public.sync_runs'),

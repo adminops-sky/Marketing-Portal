@@ -81,6 +81,8 @@ function SourceRunResult({run}:{run:{state:string;created_at:string;rows_saved:n
   </div>
 }
 
+/** The scheduler looks every minute, so an hour is not a queue any more. */
+const overdue = (at:string) => Date.parse(at)<Date.now()-3600000
 const runName = (run:{source_id:string|null;sources:{name:string}|null}) => run.source_id ? run.sources?.name ?? 'Source' : 'Business search'
 
 export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
@@ -135,7 +137,7 @@ export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
       const scheduled = item.next_collection_at ? portalWallTime(item.next_collection_at) : null
       const cadence = item.schedule_mode==='daily' && item.schedule_local_time ? `Daily at ${item.schedule_local_time.slice(0,5)}`
         : item.schedule_mode==='once' ? 'One-time run' : `Every ${item.schedule_minutes ?? 60} minutes`
-      const scheduleSummary = item.next_collection_at ? <>{cadence}{!off && <> · Next <time dateTime={item.next_collection_at}>{formatPortalTime(item.next_collection_at)}</time></>}</>
+      const scheduleSummary = item.next_collection_at ? <>{cadence}{!off && <> · {overdue(item.next_collection_at) ? 'Waiting since' : 'Next'} <time dateTime={item.next_collection_at}>{formatPortalTime(item.next_collection_at)}</time></>}</>
         : item.schedule_mode==='once' && item.scheduled_by ? 'One-time run dispatched' : null
       const evidencePath = item.listening_purpose==='competitor'
         ? workspaceViewPath(wid,'competitors')+'?'+new URLSearchParams({project:item.project_id,source:item.id,days:'all'})

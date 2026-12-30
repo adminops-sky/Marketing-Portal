@@ -80,6 +80,27 @@ begin
   perform public.crm_update(w,(public.crm_settings(w)->>'revision')::uuid,jsonb_build_object('kind','member','id',sara,'code','sales_agent','teams','["West"]'::jsonb,'move',true));
   perform pg_temp.expect((select private.team_name(w,team_id)||' '||(owner_id=sara) from public.crm_lead_records where id=mine),'West true','team moved');
 
+  -- Whoever changes teams keeps seeing the leads that stay with them, and nobody else's. A role that stops showing leads gives them back.
+  declare beside uuid; closer uuid; begin
+    beside:=(public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','create','name','Beside','phone','+201033333333','interest','Villa','owner',omar,'team','West','source','Meta'))->>'id')::uuid;
+    perform public.crm_update(w,(public.crm_settings(w)->>'revision')::uuid,jsonb_build_object('kind','member','id',sara,'code','team_leader','teams','["East"]'::jsonb));
+    perform pg_temp.as_user(sara);
+    if public.crm_record(w,mine,'read') is null or not private.crm_inbox_eligible(w,mine,sara,'followup') then raise exception 'The own lead is out of sight'; end if;
+    perform public.crm_command(w,gen_random_uuid(),jsonb_build_object('kind','note','id',mine,'note','Still mine'));
+    if public.crm_record(w,beside,'read') is not null then raise exception 'A lead of somebody else in another team'; end if;
+    perform pg_temp.as_user(boss);
+    perform public.crm_update(w,(public.crm_settings(w)->>'revision')::uuid,jsonb_build_object('kind','member','id',sara,'code','sales_agent','teams','["West"]'::jsonb));
+    perform public.crm_update(w,(public.crm_settings(w)->>'revision')::uuid,'{"kind":"role","name":"Closer","scope":"assigned","permissions":["contacts","edit"]}');
+    select id into strict closer from private.crm_roles where workspace_id=w and name='Closer';
+    perform public.crm_update(w,(public.crm_settings(w)->>'revision')::uuid,jsonb_build_object('kind','member','id',omar,'code',closer,'teams','["West"]'::jsonb));
+    perform pg_temp.expect((select owner_id::text from public.crm_lead_records where id=beside),omar::text,'the role still shows leads');
+    perform public.crm_update(w,(public.crm_settings(w)->>'revision')::uuid,jsonb_build_object('kind','role','id',closer,'name','Closer','scope','none','permissions','[]'::jsonb));
+    perform pg_temp.expect((select coalesce(owner_id::text,'nobody') from public.crm_lead_records where id=beside),'nobody','the role shows no leads any more');
+    perform pg_temp.expect((select reason from private.crm_assignment_reviews where lead_id=beside),'Owner left','it waits for a new owner');
+    perform public.crm_update(w,(public.crm_settings(w)->>'revision')::uuid,jsonb_build_object('kind','member','id',omar,'code','sales_agent','teams','["West"]'::jsonb));
+    delete from public.crm_lead_records where id=beside;
+  end;
+
   -- The target of a team counts the team below it and names other currencies.
   update private.teams set parent_id=private.team_id(w,'East') where workspace_id=w and name='West';
   m:=to_char(now() at time zone 'UTC','YYYY-MM');

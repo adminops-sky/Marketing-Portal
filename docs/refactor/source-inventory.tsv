@@ -180,6 +180,7 @@ modules/google/settings-forms.tsx	UI	GoogleMappingForm	-	-
 modules/google/settings-view.tsx	UI	GoogleIntegrationSettings	-	-
 modules/google/sync.ts	source	-	-	google_finish_sync, google_prepare_sync, google_claim_sync
 modules/integrations/actions.ts	server actions	selectSignalProvider, runSignalClassification, credentialAction, revokeConnector, setConnectorManagement, updateCreditLimit	-	set_signal_ai_provider, remove_workspace_credential, signal_ai_provider, save_workspace_credential, revoke_agent_workspace, set_agent_workspace_management, take_workspace_budget, set_collection_credit_limit, set_collection_monthly_quota
+modules/integrations/consents.ts	source	-	-	-	connected_agents
 modules/integrations/agent-prompts.tsx	UI	AgentPrompts	-	-
 modules/integrations/assets-actions.ts	server actions	storeAsset, replaceAsset, deleteAsset	-	workspace_asset_cleanup, take_workspace_budget, reserve_workspace_asset, finish_workspace_asset, reserve_workspace_asset_replacement, finish_workspace_asset_replacement, remove_workspace_asset
 modules/integrations/assets-view.tsx	UI	Assets	-	-
@@ -310,7 +311,7 @@ modules/workspace/overview.tsx	UI	personalSections, Overview, PersonalSection	-	
 modules/workspace/owner-staff-actions.ts	server actions	saveOwnerDepartment, deleteDepartment, saveOwnerStaffDetails, saveStaffSupervisor	-	save_workspace_department, delete_workspace_department, save_owner_staff_details, set_staff_supervisor
 modules/workspace/owner-staff-view.tsx	UI	ownerStaffWorkload, DepartmentManager, OwnerStaffDetails	-	owner_staff_workload, staff_directory, staff_reporting_options
 modules/workspace/prepare-profile-photo.ts	source	-	-	-
-modules/workspace/profile-actions.ts	server actions	updateProfile, updateProfilePhoto	-	take_workspace_budget
+modules/workspace/profile-actions.ts	server actions	updateProfile, updateProfilePhoto	-	save_own_name, take_workspace_budget
 modules/workspace/profile-avatar-image.tsx	UI	ProfileAvatar	-	-
 modules/workspace/profile-avatar.ts	source	-	-	-
 modules/workspace/profile-photo-form.tsx	UI	ProfilePhotoEditor	-	-

@@ -8,6 +8,7 @@ import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { aiProviders } from '@/modules/listening/classify'
 import { classifyPendingSignals } from '@/modules/listening/classification-backlog'
+import { endUnusedConsents } from './consents'
 
 const credentialProviders = ['scrapecreators','creatorcrawl','gemini','openai','anthropic'] as const
 
@@ -81,6 +82,8 @@ export async function revokeConnector(workspace: string, form: FormData) {
   if (!grant.success) redirect(target+'&notice=invalid')
   const {error} = await db.rpc('revoke_agent_workspace',{wid:workspace,...grant.data})
   if (error) redirect(target+'&notice=server')
+  // Ends the sign-in of the agent too, unless it still has another workspace. If this fails, the consent page repeats it.
+  await endUnusedConsents(db)
   redirect(target+'&notice=saved')
 }
 

@@ -121,9 +121,33 @@ begin
   update private.account_approvals set approved_at=null where user_id=actor;
   perform public.finish_social_job(job.account,job.lease,'current','{"followers":20}','[]');
   if exists(select from private.social_snapshots where account_id=job.account)
-    or not exists(select from private.social_accounts where id=job.account and status='access' and due_at is null)
+    or not exists(select from private.social_accounts where id=job.account and status='sponsor' and due_at is null)
     then raise exception 'Revoked sponsor committed a snapshot'; end if;
   update private.social_accounts set due_at=now() where workspace_id=wid;
   if exists(select from public.claim_social_jobs()) then raise exception 'Revoked sponsor obtained grants'; end if;
+end $$;
+-- Somebody else continues the account of a person who left with one press, and not one that the provider refused.
+do $$
+declare wid uuid:='a7300000-0000-4000-8000-000000000001'; heir uuid:='a7100000-0000-4000-8000-000000000003'; account uuid; job record;
+begin
+  perform set_config('request.jwt.claim.sub','',true);
+  insert into auth.users(id,email,email_confirmed_at) values(heir,'heir@social-scope.test',now()); update private.account_approvals set approved_at=now() where user_id=heir;
+  insert into public.workspace_members(workspace_id,user_id,role) values(wid,heir,'admin');
+  select id into strict account from private.social_accounts where workspace_id=wid and external_id='200' and status='sponsor';
+  if not exists(select from private.portal_notification_events e where e.detail_code='social_failed' and e.resource_id=account) then raise exception 'Nobody is told that it stopped'; end if;
+  perform set_config('request.jwt.claim.sub',heir::text,true); set local role authenticated;
+  if (select status from public.social_accounts(wid) a where a.id=account) is distinct from 'sponsor' then raise exception 'The page does not say that the person is the reason'; end if;
+  -- The reason stays, also when the first person gets the right back.
+  reset role; update private.account_approvals set approved_at=now() where user_id='a7100000-0000-4000-8000-000000000001'; set local role authenticated;
+  if (select status from public.social_accounts(wid) a where a.id=account) is distinct from 'sponsor' then raise exception 'It now asks for a new sign-in'; end if;
+  if not public.social_control(wid,account,'refresh') then raise exception 'Somebody else could not continue'; end if;
+  if (select status from public.social_accounts(wid) a where a.id=account) is distinct from 'ready' then raise exception 'It did not go on'; end if;
+  reset role;
+  select * into strict job from public.claim_social_jobs();
+  if job.account<>account then raise exception 'Another account ran'; end if;
+  perform public.finish_social_job(job.account,job.lease,'access','{}','[]');
+  set local role authenticated;
+  if (select status from public.social_accounts(wid) a where a.id=account)<>'access' or public.social_control(wid,account,'refresh') then raise exception 'A refused sign-in was used again'; end if;
+  reset role;
 end $$;
 rollback;

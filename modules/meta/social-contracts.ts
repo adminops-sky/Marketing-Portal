@@ -27,6 +27,7 @@ export type SocialFunctions = {
 
 export const socialStatus:Record<string,string>={
   confirm:'Confirm profile',ready:'Queued for the next scheduled run',current:'Connected',partial:'Partial coverage · some fields or content unavailable',
-  access:'Refresh paused · reconnect and grant access',rate:'Rate limited · retry scheduled',paused:'Refresh paused',
+  access:'Refresh paused · reconnect and grant access',sponsor:'Refresh stopped · the person it ran for no longer manages accounts',
+  rate:'Rate limited · retry scheduled',paused:'Refresh paused',
   unavailable:'Provider unavailable · retry scheduled',disconnected:'Disconnected',refreshing:'Refresh in progress',
 }

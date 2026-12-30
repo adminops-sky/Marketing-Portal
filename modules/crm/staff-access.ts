@@ -1,6 +1,6 @@
 import type { Member, Role, Settings, Team } from './roles'
 
-export const scopes = { none:'No lead records', assigned:'Only their own leads', team:'Leads of their teams and the teams below', workspace:'All leads in this workspace' }
+export const scopes = { none:'No lead records', assigned:'Only their own leads', team:'Leads of their teams and the teams below, and their own', workspace:'All leads in this workspace' }
 
 /** Every team right after the team above it, with how deep it sits. */
 export function teamTree(teams: readonly Team[]) {
@@ -29,7 +29,7 @@ export function leadsSeen(role: Role, own: readonly string[], teams: readonly Te
   if (role.scope === 'none' && role.permissions.includes('reports')) return 'Totals only, no lead records'
   if (role.scope !== 'team') return scopes[role.scope]
   const seen = withBelow(teams,teams.filter(team => own.includes(team.name)).map(team => team.id))
-  return seen.length ? 'Leads of '+new Intl.ListFormat('en-GB').format(seen.map(team => team.name)) : 'No leads until you choose a team'
+  return seen.length ? 'Leads of '+new Intl.ListFormat('en-GB').format(seen.map(team => team.name))+', and their own' : 'Only their own leads until you choose a team'
 }
 
 type Access = {member:Member;role:string;sees:string}

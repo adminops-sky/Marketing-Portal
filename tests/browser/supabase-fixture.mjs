@@ -19,6 +19,10 @@ export const platformEmail = 'platform-portal@fixture.test'
 export const secondUserId = 'c7100000-0000-4000-8000-000000000002'
 export const secondEmail = 'second-portal@fixture.test'
 const port = Number(process.env.PORTAL_FIXTURE_PORT ?? 54328)
+/** Two agents this person once allowed. The first still has a workspace, the access of the second one ended. */
+export const agents = ['c7d00000-0000-4000-8000-000000000001','c7d00000-0000-4000-8000-000000000002']
+const consents = new Set(agents)
+let connectedAgents = [agents[0]]
 /** The fixed ids of tests/seed/seed.sql: `demoId('person',1,6)` is team1.6 of the first demo company. */
 export const demoId = (kind,company,n=0) => {
   const hex=createHash('md5').update('mp-local-v1/'+kind+'/'+company+'/'+n).digest('hex')
@@ -214,6 +218,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     if (brokenRead && route.startsWith('/rest/v1/') && route.endsWith('/'+brokenRead))
       return json(response,{code:'57014',message:'canceling statement due to statement timeout'},500)
     if (route==='/fixture-dashboard-calls') return json(response,analyticsCalls)
+    if (route==='/fixture-agent') return json(response,[...consents])
     if (route==='/fixture-health') {
       // The CRM database replays every migration on first use. A test with short limits must not wait for that.
       const {crmFixture}=await import('./crm-fixture.mjs')
@@ -305,6 +310,17 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     const actor=authorized.role
     const platform=[platformEmail,secondEmail].includes(authorized.user.email)
     if (route==='/auth/v1/user') return json(response,authorized.user)
+    if (route.startsWith('/auth/v1/oauth/authorizations/')) {
+      // The test uses the id of the agent as the id of the request. An agent with a consent is sent on at once, as the SDK describes it.
+      const agent=route.split('/').at(-1)
+      return json(response,consents.has(agent) ? {redirect_url:'http://127.0.0.1:'+port+'/fixture-agent?code='+agent}
+        : {authorization_id:agent,redirect_uri:'https://agent.test/callback',scope:'openid',client:{id:agent,name:'Fixture agent',uri:'',logo_uri:''},
+          user:{id:authorized.user.id,email:authorized.user.email}})
+    }
+    if (route==='/auth/v1/user/oauth/grants') {
+      if (request.method==='DELETE') { consents.delete(url.searchParams.get('client_id')); return response.writeHead(204).end() }
+      return json(response,[...consents].map(id=>({client:{id,name:'Fixture agent',uri:'',logo_uri:''},scopes:['openid'],granted_at:day+'T10:00:00Z'})))
+    }
     if (route==='/auth/v1/logout') {
       for (const [address,viewer] of devices) if (viewer===authorized.user.id) devices.delete(address)
       return response.writeHead(204).end()
@@ -444,7 +460,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       read_competitor_classifications:[],facebook_voice:{brands:[],sources:[],denominator:0,evidence:0},
       source_collection_status:collecting===true ? [{source_id:largeSources[0].id,state:'running',created_at:day+'T09:00:00Z',rows_saved:0,credits:null}] : [],collection_provider_status:collecting==='ready' ? [{provider:'creatorcrawl',configured:true,schedule_ready:true,retry_at:null}] : [],
       queue_web_collection:numbered('c7b00000',1),collection_daily_usage:[],
-      integration_settings:[],agent_workspace_access:[],collection_credit_limits:[],collection_monthly_usage:[],
+      integration_settings:[],collection_credit_limits:[],collection_monthly_usage:[],
       signal_ai_provider:'off',google_grant_statuses:{},
       signal_sentiment_catalog:[], management_advisor_pilot:false,
       time_account_options:{required:false,accounts:[]},working_hours:[{
@@ -468,6 +484,15 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
     }
     // Nobody is online here. The presence test answers for itself, and the demo companies ask the database.
     if (name==='presence_beat') return json(response,null)
+    if (name==='connected_agents') return json(response,connectedAgents)
+    if (name==='agent_workspace_access') return json(response,(await readBody(request)).wid===workspace ? connectedAgents.map(id=>({
+      oauth_client_id:id,resource_uri:'https://agent.test/api/mcp',expires_at:new Date(Date.now()+90*86400000).toISOString(),management_enabled:false,
+    })) : [])
+    if (name==='revoke_agent_workspace') {
+      const {client_identifier}=await readBody(request)
+      connectedAgents=connectedAgents.filter(id=>id!==client_identifier)
+      return response.writeHead(204).end()
+    }
     if (name==='can_delete_workspace') return json(response,actor==='admin' && (await readBody(request)).wid===groupWorkspace)
     if (name==='delete_workspace' && platform) {
       const {wid,confirmation}=await readBody(request)

@@ -13,8 +13,8 @@ import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { customRoleAccessLabels, type CustomRole } from '@/modules/administration/custom-role-permissions'
-import { canSupervise, roleChangeWarning, roleHasNoDepartment, viewerTasks, type BuiltinRoleOption } from './contracts'
+import { customRoleKinds, type CustomRole } from '@/modules/administration/custom-role-permissions'
+import { canSupervise, digitalSections, reportingChange, roleChangeWarning, roleHasNoDepartment, viewerTasks, type BuiltinRoleOption } from './contracts'
 import { AssigneePicker, type AssigneeOption } from './assignee-picker'
 import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
 
@@ -56,14 +56,16 @@ function StaffAccessFields({ role, roles, customRoles = [], departments, departm
     }}
       options={[
         ...roles.map(({ code, name, archived })=>({value:code,label:name,detail:archived ? 'Archived' : undefined})),
-        ...customRoles.map(option=>({value:option.role_id,label:option.name,detail:customRoleAccessLabels[option.access_level]})),
+        ...customRoles.map(option=>({value:option.role_id,label:option.name,detail:'Works like: '+customRoleKinds[option.access_level].label})),
       ]}/>
     {!withoutDepartment && <FormSelect label="Department" name="department" value={department} required={role==='head'}
       onValueChange={changeDepartment}
       options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(option=>({value:option.code,label:option.name,detail:option.code}))]}/>}
     {role==='viewer' && <small className="col-span-full">{viewerTasks}</small>}
+    {digitalSections(role,departments) && <small className="col-span-full">{digitalSections(role,departments)}</small>}
     {customRole && <small className="col-span-full">
       Assigning {customRole.name} replaces this member’s section permissions, individual exceptions and access level.
+      {' Works like: '+customRoleKinds[customRole.access_level].label+'. '+customRoleKinds[customRole.access_level].help}
     </small>}
   </>
 }
@@ -135,13 +137,14 @@ export function StaffRoleForm({ workspace, member, memberRole, customRole, custo
 
   return <form className="panel" action={action} aria-labelledby="member-role-heading" onReset={event=>{ if (state.error) event.preventDefault() }}>
     <header className="panel-header"><div><h2 id="member-role-heading">Role and department</h2>
-      <p>The role decides which sections this person opens, who they can give tasks to and who they manage.</p></div></header>
+      <p>The role and department decide which sections this person opens, who they can give tasks to and who they manage.</p></div></header>
     <input type="hidden" name="member" value={member}/>
     <div className="form-grid">
       <StaffAccessFields role={role} roles={allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles} customRoles={customRoles} department={department} departments={departments}
         changeRole={setRole} changeDepartment={setDepartment}/>
       {role==='super_admin' && <p className="notice warning col-span-full">Super Admin grants full access to every workspace and platform settings.</p>}
       {roleChangeWarning(role,current) && <p className="notice warning col-span-full">{roleChangeWarning(role,current)}</p>}
+      {changed && <small className="col-span-full">{reportingChange}</small>}
       {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
       <div className="form-actions">
         <Submit disabled={!changed}>Save role</Submit>

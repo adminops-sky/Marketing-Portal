@@ -19,7 +19,7 @@ insert into public.tasks(id,workspace_id,project_id,title,assignee,created_by,st
 insert into private.workspace_custom_roles(id,workspace_id,name,access_level,features) values
   ('c1000000-0000-4000-8000-000000000004','c1000000-0000-4000-8000-000000000001','Reader','view','{tasks}');
 do $$
-declare w uuid:='c1000000-0000-4000-8000-000000000001'; task uuid:='c1000000-0000-4000-8000-000000000003'; lead uuid; won uuid; who text;
+declare w uuid:='c1000000-0000-4000-8000-000000000001'; task uuid:='c1000000-0000-4000-8000-000000000003'; lead uuid; won uuid; who text; step record; saved uuid;
 begin
   -- Tasks: no self-approval, and no assignee who cannot work on them.
   perform set_config('request.jwt.claim.sub',pg_temp.p('manager')::text,true);
@@ -41,6 +41,15 @@ begin
   exception when insufficient_privilege then null; end;
   begin perform public.save_workspace_builtin_permissions(w,'md','{}',true); raise exception 'Admin limited the MD role';
   exception when insufficient_privilege then null; end;
+  -- The screen calls Full access "Works like: Manager" and every other level "Member". A lower level for Tasks does not change that.
+  for step in select * from (values('full','full',true),('full','view',true),('editor','editor',false),('view','view',false)) v(role_level,tasks_level,sees_team) loop
+    saved:=public.save_workspace_custom_section_access(w,null,'Works '||step.role_level||' '||step.tasks_level,step.role_level,'{tasks}',jsonb_build_object('tasks',step.tasks_level),null);
+    perform public.assign_workspace_custom_role(w,pg_temp.p('custom'),saved,'DG');
+    perform set_config('request.jwt.claim.sub',pg_temp.p('custom')::text,true);
+    if exists(select from public.tasks where id=task) is distinct from step.sees_team then
+      raise exception 'A custom role with % and Tasks at % does not work like the screen says',step.role_level,step.tasks_level; end if;
+    perform set_config('request.jwt.claim.sub',pg_temp.p('admin')::text,true);
+  end loop;
   perform public.assign_workspace_custom_role(w,pg_temp.p('custom'),'c1000000-0000-4000-8000-000000000004','DG');
   perform public.update_staff_access(w,pg_temp.p('custom'),'member','DG');
   if (select access_level from public.workspace_members where workspace_id=w and user_id=pg_temp.p('custom'))<>'full' then raise exception 'Kept the custom level'; end if;

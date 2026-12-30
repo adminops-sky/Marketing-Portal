@@ -62,7 +62,7 @@ function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:
     <summary><Mail size={17} aria-hidden="true"/>Recent invitations<span className="font-normal text-muted-foreground">{!invitations.length ? 'None yet' : waiting ? waiting+' waiting' : invitations.length}</span></summary>
     {Number.isFinite(nextExpiry) && <RefreshInvitationsAtExpiry nextExpiry={nextExpiry}/>}
     {invitations.length ? <>
-      <p className="px-4 pb-3 text-sm text-muted-foreground">Staff email invitations expire after one hour.</p>
+      <p className="px-4 pb-3 text-sm text-muted-foreground">An emailed invitation works for one hour, a private link for 48 hours.</p>
       <FixedTable label="Recent invitations">
         <thead><tr><th scope="col">Invitee</th><th scope="col" className="hidden md:table-cell">Role</th>
           <th scope="col">Reports to</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>

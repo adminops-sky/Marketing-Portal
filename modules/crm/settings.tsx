@@ -45,7 +45,7 @@ function MemberForm({ data, save, member }: EditorProps & { member: Member }) {
   // The database lists the teams by name and moves the leads to the first one of this person.
   const next = data.teams.find(team => teams.includes(team.name))?.name
   const leaves = member.teams.length ? member.teams.some(team => !teams.includes(team)) : !!member.code
-  const asks = !!next && leaves && (member.administrator || !!code)
+  const asks = !!next && leaves && (member.administrator || (role?.scope ?? 'none') !== 'none')
   function toggle(name: string, checked: boolean) {
     setTeams(!checked ? teams.filter(team => team !== name) : code === 'team_leader' ? [name] : [...teams,name])
   }
@@ -66,7 +66,7 @@ function MemberForm({ data, save, member }: EditorProps & { member: Member }) {
         </label>)}</div>
     </fieldset>
     {asks && <label className={styles.move}><Checkbox checked={move} onCheckedChange={setMove}/>
-      <span>Move their open leads to <bdi>{next}</bdi> too<small>If not, the leads stay with the team they have now.</small></span></label>}
+      <span>Move their open leads to <bdi>{next}</bdi> too<small>If not, the leads stay with the team they have now, and this person still sees them.</small></span></label>}
     <div className={styles.footer}>
       <Button type="submit" size="lg" disabled={!changed || !!problem}>Save CRM access</Button>
       <p>{problem}</p>

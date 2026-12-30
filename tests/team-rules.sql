@@ -26,12 +26,115 @@ insert into public.workspace_members(workspace_id,user_id,role,department_code,d
 insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) select pg_temp.w(),pg_temp.id(a),pg_temp.id(b)
   from (values('member','lead'),('mover','lead'),('free member','free manager'),('free helper','free manager'),('admin two','owner'),('promoted','lead'),('far lead','manager'),('far helper','far lead'),('risen helper','manager')) x(a,b)
   on conflict(workspace_id,user_id) do update set reports_to=excluded.reports_to;
+-- Such lines end by themselves now, but `line_reports` must not depend on that.
+alter table public.workspace_members disable trigger end_broken_reporting_lines;
 update public.workspace_members set department_code='CR' where user_id in (pg_temp.id('mover'),pg_temp.id('far lead'));
 update public.workspace_members set department_code=null where user_id=pg_temp.id('far helper');
 update public.workspace_members set role='manager' where user_id=pg_temp.id('promoted');
+alter table public.workspace_members enable trigger end_broken_reporting_lines;
 update private.workspace_staff_settings set reports_to=pg_temp.id('promoted') where user_id=pg_temp.id('risen helper');
 insert into public.time_entries(workspace_id,user_id,started_at,ended_at,state,elapsed_seconds,note)
   select pg_temp.w(),id,now()-interval '2 hours',now()-interval '1 hour','stopped',3600,name from people where role in ('owner','admin','md','head','manager','lead','member') and name not in ('md','new md');
+
+-- "Reports to" ends when a new role or department makes it impossible. Every try is undone.
+create function pg_temp.boss(person text) returns text language sql as $$ select coalesce((select p.name from private.workspace_staff_settings s join people p on p.id=s.reports_to where s.workspace_id=pg_temp.w() and s.user_id=pg_temp.id(person)),'nobody') $$;
+do $$ declare r record; begin
+  for r in select * from (values
+    ('md','public.set_member_department(%1$L,%2$L,''CR'')','member','member','lead','nobody','the person moves'),
+    ('owner','public.set_member_department(%1$L,%2$L,null)','member','member','lead','lead','the person has no department any more'),
+    ('owner','public.update_staff_access(%1$L,%2$L,''lead'',''CR'')','lead','member','lead','nobody','the manager moves'),
+    ('owner','public.update_staff_access(%1$L,%2$L,''member'',''DG'')','lead','member','lead','nobody','the manager becomes a Member'),
+    ('owner','public.update_staff_access(%1$L,%2$L,''manager'',''DG'')','member','member','lead','nobody','the person outranks the manager'),
+    ('owner','public.update_staff_access(%1$L,%2$L,''lead'',''DG'')','member','member','manager','manager','a promotion below the manager'),
+    ('owner','public.update_staff_access(%1$L,%2$L,''member'',''CR'')','member','member','head','nobody','the person leaves the department of the head'),
+    ('owner','public.update_staff_access(%1$L,%2$L,''lead'',''CR'')','artist','artist','head','head','a head of another department, chosen on purpose'),
+    ('admin','public.edit_platform_user(%1$L,%2$L,''Lead'','''',''lead'',''CR'')','lead','member','lead','nobody','a move on the platform page'),
+    ('super','public.update_staff_access(%1$L,%2$L,''super_admin'',null)','member','member','lead','nobody','the person becomes a Super Admin'),
+    ('super','public.update_staff_access(%1$L,%2$L,''super_admin'',null)','lead','member','lead','lead','the manager becomes a Super Admin')) x(who,call,changed,person,boss,want,label) loop
+    begin
+      perform set_config('request.jwt.claim.sub',pg_temp.id('owner')::text,true);
+      insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) values(pg_temp.w(),pg_temp.id(r.person),pg_temp.id(r.boss)) on conflict(workspace_id,user_id) do update set reports_to=excluded.reports_to;
+      perform pg_temp.is(pg_temp.ask(r.who,format(r.call,pg_temp.w(),pg_temp.id(r.changed)))->>'refused',null,r.label);
+      perform pg_temp.is(pg_temp.boss(r.person),r.want,'"Reports to" after '||r.label);
+      perform pg_temp.is(pg_temp.ask('owner',format('public.save_owner_staff_details(%L,%L,''Somebody'','''',%L,null)',pg_temp.w(),pg_temp.id(r.person),(select reports_to from private.workspace_staff_settings where workspace_id=pg_temp.w() and user_id=pg_temp.id(r.person))))->>'refused',null,'the details can be saved after '||r.label);
+      raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end;
+  end loop;
+end $$;
+do $$ declare role_id uuid; code text; how text; begin
+  begin
+    -- The end of the Super Admin right is looked at too, although the role changes while the person still has it.
+    insert into private.platform_administrators(user_id) values(pg_temp.id('free helper'));
+    update private.workspace_staff_settings set reports_to=pg_temp.id('free helper') where user_id=pg_temp.id('member');
+    perform pg_temp.is(pg_temp.ask('super',format('public.revoke_platform_administrator(%L,''free.helper@team.test'')',pg_temp.id('free helper')))->>'refused',null,'the manager is a Super Admin no more');
+    perform pg_temp.is(pg_temp.boss('member'),'nobody','"Reports to" after that');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  begin
+    -- Whoever may move somebody needs no other right for the end of the line: an Admin who may not edit staff details, a Managing director who only reads Staff.
+    insert into private.workspace_member_section_levels(workspace_id,user_id,levels,blocked_functions) values(pg_temp.w(),pg_temp.id('admin'),'{}','{workspace_staff_settings.update}'),(pg_temp.w(),pg_temp.id('md'),'{"staff":"view"}','{}');
+    perform pg_temp.is(pg_temp.ask('admin',format('public.update_staff_access(%L,%L,''member'',''CR'')',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'the Admin moves the member');
+    perform pg_temp.is(pg_temp.boss('member'),'nobody','"Reports to" then');
+    perform set_config('request.jwt.claim.sub',pg_temp.id('owner')::text,true);
+    insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) values(pg_temp.w(),pg_temp.id('leaver'),pg_temp.id('lead')) on conflict(workspace_id,user_id) do update set reports_to=excluded.reports_to;
+    perform pg_temp.is(pg_temp.ask('md',format('public.set_member_department(%L,%L,''CR'')',pg_temp.w(),pg_temp.id('leaver')))->>'refused',null,'the Managing director moves somebody');
+    perform pg_temp.is(pg_temp.boss('leaver'),'nobody','"Reports to" then');
+    perform pg_temp.is((select count(*) from private.member_lifecycle_transactions)::text,'0','nothing is left behind');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  begin
+    -- An invitation can be accepted when its manager moved, changed role or left. The person joins without one.
+    foreach how in array array['public.update_staff_access(%L,%L,''lead'',''CR'')','public.update_staff_access(%L,%L,''member'',''DG'')','public.remove_workspace_staff(%L,%L)'] loop begin
+    code:=pg_temp.ask('owner',format('public.issue_staff_invitation(%L,''invited@team.test'',''member'',''DG'',''Invited'','''',%L,true)',pg_temp.w(),pg_temp.id('lead')))#>>'{}';
+    perform pg_temp.is(pg_temp.ask('owner',format(how,pg_temp.w(),pg_temp.id('lead')))->>'refused',null,'the lead: '||how);
+    -- Its email is still sent.
+    perform pg_temp.is(pg_temp.ask('owner',format('public.enqueue_staff_invitation_delivery(%L,%L,%L)',pg_temp.w(),code,repeat('A',123)))#>>'{}','true','the email waits');
+    perform pg_temp.is((select recipient from private.claim_staff_invitation_deliveries()),'invited@team.test','the email goes out');
+    insert into people(name,id) values('invited',gen_random_uuid());
+    insert into auth.users(id,email,email_confirmed_at,encrypted_password) values(pg_temp.id('invited'),'invited@team.test',now(),'x');
+    perform pg_temp.is(pg_temp.ask('invited',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'the invited person joins');
+    perform pg_temp.is(pg_temp.boss('invited'),'nobody','without a manager');
+    raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end; end loop;
+    -- A manager who still fits stays.
+    code:=pg_temp.ask('owner',format('public.issue_staff_invitation(%L,''invited@team.test'',''member'',''DG'',''Invited'','''',%L,false)',pg_temp.w(),pg_temp.id('lead')))#>>'{}';
+    insert into people(name,id) values('invited',gen_random_uuid());
+    insert into auth.users(id,email,email_confirmed_at,encrypted_password) values(pg_temp.id('invited'),'invited@team.test',now(),'x');
+    perform pg_temp.is(pg_temp.ask('invited',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'the invited person joins the lead');
+    perform pg_temp.is(pg_temp.boss('invited'),'lead','with the manager');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  begin
+    -- A Super Admin reports to nobody but another one, also when that one still is the Owner here.
+    insert into private.platform_administrators(user_id) values(pg_temp.id('free helper')),(pg_temp.id('owner'));
+    update private.workspace_staff_settings set reports_to=pg_temp.id('owner') where user_id=pg_temp.id('free helper');
+    delete from private.platform_administrators where user_id=pg_temp.id('owner');
+    perform pg_temp.is(pg_temp.boss('free helper'),'nobody','"Reports to" of a Super Admin');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  begin
+    role_id:=(pg_temp.ask('owner',format('public.save_workspace_custom_role(%L,null,''Coordinator'',''full'',array[''tasks''])',pg_temp.w()))#>>'{}')::uuid;
+    perform pg_temp.is(pg_temp.ask('owner',format('public.assign_workspace_custom_role(%L,%L,%L,''DG'')',pg_temp.w(),pg_temp.id('lead'),role_id))->>'refused',null,'a custom role that works like a manager');
+    perform pg_temp.is(pg_temp.boss('member'),'lead','"Reports to" with it');
+    perform pg_temp.is(pg_temp.ask('owner',format('public.save_workspace_custom_role(%L,%L,''Coordinator'',''editor'',array[''tasks''])',pg_temp.w(),role_id))->>'refused',null,'the role now works like a member');
+    perform pg_temp.is(pg_temp.boss('member'),'nobody','"Reports to" after that');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+end $$;
+
+-- Digital opens three sections by its code, whatever its name is, so it cannot be deleted.
+do $$ declare sees text:=format('(select jsonb_agg(f.feature order by f.feature) from public.workspace_feature_access(%L) f where f.allowed and f.feature in (''listening'',''portfolio'',''reports''))',pg_temp.w()); begin
+  perform pg_temp.is(pg_temp.ask('owner',format('public.save_workspace_department(%L,''DG'',''Performance'',false)',pg_temp.w()))->>'refused',null,'the Owner renames Digital');
+  perform pg_temp.is(pg_temp.ask('lead',sees)::text,'["listening", "portfolio", "reports"]','the sections of a lead in Digital under its new name');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_workspace_department(%L,''DG'',''Performance'')',pg_temp.w()))->>'refused','PT409','Digital stays');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_workspace_department(%L,''PR'',''Production'')',pg_temp.w()))->>'refused',null,'another empty department can be deleted');
+  begin
+    perform pg_temp.is(pg_temp.ask('md',format('public.set_member_department(%L,%L,''CR'')',pg_temp.w(),pg_temp.id('lead')))->>'refused',null,'the lead moves');
+    perform pg_temp.is(pg_temp.ask('lead',sees)::text,'null','the sections of the lead in Creative');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  update public.workspace_departments set name='Digital' where workspace_id=pg_temp.w() and code='DG';
+end $$;
 
 -- 1. Approving. Every try is undone.
 do $$ declare r record; got text; who text; begin

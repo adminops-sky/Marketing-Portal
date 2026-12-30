@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { demoApi, demoId, demoPage as signIn, demoPerson, fits } from './supabase-fixture.mjs'
+import { demoApi, demoId, demoPage as signIn, demoPerson, demoWorker, fits } from './supabase-fixture.mjs'
 
 const wid=demoId('ws',2), base='/w/'+wid, person=n=>demoId('person',2,n)
 const platform=await demoApi('platform')
@@ -15,7 +15,7 @@ const statuses=page=>page.route(/\/rpc\/(presence_beat|choose_presence)$/,async 
 })
 const row=(page,n)=>page.locator('#recoverable').getByRole('listitem').filter({hasText:demoPerson(n,2)})
 
-test('an invitation from the team page needs the full name and shows it',async t=>{
+test('an invitation from the team page needs the full name and shows it, and a new link lasts as long as the first',async t=>{
   const page=await signIn(t,4,{company:2}), name='Invited person '+randomUUID().slice(0,8), email=randomUUID().slice(0,8)+'@invited.test'
   await page.goto(base+'/team')
   await page.getByText('Invite teammate').click()
@@ -27,6 +27,16 @@ test('an invitation from the team page needs the full name and shows it',async t
   await form.getByRole('button',{name:'Create invitation'}).click()
   await form.getByLabel('Private setup link').waitFor()
   assert.deepEqual((await platform.rpc('staff_invitation_lifecycle',{wid})).filter(invite=>invite.email===email).map(invite=>invite.display_name),[name])
+  // "New link" replaces that one and lasts as long.
+  const mine=page.getByRole('region',{name:'Your invitations'}).getByRole('listitem').filter({hasText:email})
+  await mine.getByRole('button',{name:'New link for '+email}).click()
+  await mine.getByText('Share it privately. It works once, for 48 hours.',{exact:true}).waitFor()
+  const [{expires_at}]=(await platform.rpc('staff_invitation_lifecycle',{wid})).filter(invite=>invite.email===email)
+  assert.ok(Date.parse(expires_at)-Date.now()>47*3600000,'the new link lasts 48 hours')
+  // Too soon for an email, so nothing changed and the link on screen still works.
+  await mine.getByRole('button',{name:'Resend setup email to '+email}).click()
+  await mine.getByText('Wait a few minutes before sending another setup link.',{exact:true}).waitFor()
+  await mine.getByText('Share it privately. It works once, for 48 hours.',{exact:true}).waitFor()
 })
 
 test('who chooses Offline is offline for the owner too, until they choose Online again',async t=>{
@@ -158,4 +168,134 @@ test('an Owner makes a second one, who then changes the role of the first',async
   await page.getByRole('heading',{level:1,name:'Invite workspace member'}).waitFor()
   await page.getByRole('combobox',{name:'Workspace role'}).waitFor()
   assert.equal(await page.locator('input[type=password]').count(),0)
+})
+
+test('a new name in Profile reaches the menu and the colleagues in every workspace',async t=>{
+  const page=await signIn(t,8), name='Nour '+randomUUID().slice(0,8), me=demoId('person',1,8)
+  await page.goto('/w/'+demoId('ws',1)+'/profile')
+  assert.equal(await page.getByLabel('Job title').count(),0,'the job title is not a field here')
+  await page.getByLabel('Display name').fill(name)
+  await page.getByRole('button',{name:'Save profile'}).click()
+  await page.getByText('Saved.',{exact:true}).waitFor()
+  await page.getByRole('button',{name:/Account menu/}).getByText(name).waitFor()
+  await page.getByRole('heading',{level:2,name}).waitFor()
+  for (const company of [1,4])
+    assert.equal((await (await demoApi(1,company)).rpc('workspace_people',{})).find(row=>row.member_id===me).display_name,name)
+  await page.goto('/w/'+demoId('ws',4)+'/profile')
+  await page.getByRole('heading',{level:2,name}).waitFor()
+  await (await demoApi(8)).rpc('save_own_name',{label:'Nour Nassar'})
+})
+
+test('a Super Admin revokes the right of another one who is the only Owner of a workspace',async t=>{
+  const mail=demoPerson(8,2), workspace_name='Only owner '+randomUUID().slice(0,8)
+  await platform.rpc('update_staff_access',{wid,member:person(8),requested_role:'super_admin',department:null})
+  // Whoever creates a workspace is its only Owner. This function takes no workspace.
+  const made=await (await demoApi(8,2)).rpc('create_workspace',{wid:undefined,workspace_name})
+  const page=await signIn(t,'platform'), accounts=page.getByRole('region',{name:'Active Super Admin accounts',exact:true})
+  await page.goto('/platform/users')
+  const other=accounts.getByRole('listitem').filter({hasText:mail})
+  await other.getByRole('button',{name:/^More actions for /}).click()
+  const menu=page.getByRole('dialog',{name:/^Actions for /}), revoke=menu.getByRole('button',{name:/^Revoke Super Admin for /})
+  await revoke.waitFor()
+  assert.equal(await menu.getByRole('button',{name:/^Permanently delete account for /}).count(),0,'the only Owner cannot be deleted')
+  assert.equal(await accounts.getByRole('button',{name:'More actions for Demo Platform'}).count(),0,'nobody revokes the own right')
+  await revoke.click()
+  const ask=page.getByRole('alertdialog')
+  await ask.getByText(/Where they are an Owner, they stay an Owner/).waitFor()
+  await ask.getByRole('textbox').fill(mail)
+  await ask.getByRole('button',{name:'Revoke Super Admin'}).click()
+  await page.getByText('Super Admin access revoked. The account was kept.',{exact:true}).waitFor()
+  assert.equal(await other.count(),0)
+  // Still the Owner there, so they can delete it, and a Member in the other workspace.
+  const after=await demoApi(8,2)
+  assert.deepEqual((await after.rows('workspace_members?select=role&workspace_id=eq.'+wid+'&user_id=eq.'+person(8))).map(row=>row.role),['member'])
+  await after.rpc('delete_workspace',{wid:made,confirmation:workspace_name})
+})
+
+test('the forms say what Digital opens and when "Reports to" ends',async t=>{
+  const page=await signIn(t,1,{company:2}), digital=/^Digital also opens Market Intelligence/, reporting=/“Reports to” ends where it no longer fits/
+  await page.goto(base+'/settings/team/departments')
+  await page.getByText(/so it cannot be deleted/).waitFor()
+  await page.getByRole('button',{name:'Delete department Creative'}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'Delete department Digital'}).count(),0)
+  await page.goto(base+'/settings/team?access='+person(7))
+  await page.getByText(digital).waitFor()
+  assert.equal(await page.getByText(reporting).count(),0,'nothing changed yet')
+  await page.getByRole('combobox',{name:'Department'}).click()
+  await page.getByRole('option',{name:/^Creative/}).click()
+  await page.getByText(reporting).waitFor()
+  await page.getByRole('combobox',{name:'Workspace role'}).click()
+  await page.getByRole('option',{name:'Member',exact:true}).click()
+  await page.getByText(digital).waitFor({state:'detached'})
+  const md=await signIn(t,4,{company:2})
+  await md.goto(base+'/team?q='+demoPerson(7,2))
+  await md.getByRole('button',{name:/^More actions for /}).click()
+  await md.getByRole('button',{name:/^Edit access for /}).click()
+  await md.getByText(digital).waitFor()
+  await md.getByText(reporting).waitFor()
+})
+
+test('a custom role says whose work it opens, in the role and where somebody gets it',async t=>{
+  const owner=await demoApi(1,2), page=await signIn(t,1,{company:2}), name='Studio '+randomUUID().slice(0,8)
+  const pick=async(field,option)=>{ await page.getByRole('combobox',{name:field,exact:true}).click(); await page.getByRole('option',{name:option}).click() }
+  await page.goto(base+'/settings/roles?role=new')
+  await pick('Works like',/^Member$/)
+  await page.getByText('Does their own work and manages nobody.',{exact:true}).waitFor()
+  await pick('Works like',/^Manager$/)
+  await page.getByText(/^Sees, gives and approves the tasks of team leads/).waitFor()
+  await page.getByLabel('Role name',{exact:true}).fill(name)
+  await page.getByRole('button',{name:'Create role',exact:true}).click()
+  await page.waitForURL(url=>url.searchParams.get('notice')==='saved')
+  const [role]=(await owner.rpc('workspace_custom_roles',{})).filter(item=>item.name===name)
+  t.after(()=>owner.rpc('delete_workspace_custom_role',{custom_role:role.role_id}))
+  assert.equal(role.access_level,'full')
+  await page.getByRole('listitem').filter({hasText:name}).getByText('Works like: Manager · 0 members').waitFor()
+  await page.goto(base+'/settings/team?access='+person(7))
+  await pick('Workspace role',new RegExp('^'+name))
+  await page.getByText(/Works like: Manager\. Sees, gives and approves/).waitFor()
+})
+
+test('the page of one person says what the role takes away from them',async t=>{
+  const owner=await demoApi(1,2), page=await signIn(t,1,{company:2}), section=page.getByRole('region',{name:'Campaigns',exact:true})
+  const read=role=>owner.rpc('read_workspace_builtin_permissions',{builtin_role:role})
+  const limit=async(role,sections)=>owner.rpc('save_workspace_builtin_section_access',{builtin_role:role,sections,restrict_writes:false,levels:{},expected:await read(role)})
+  const allow=overrides=>owner.rpc('save_staff_section_access',{member:person(7),overrides,levels:{}})
+  t.after(async()=>{ await limit('lead',{}); await limit('admin',{}); await allow({}) })
+  await allow({campaigns:true})
+  await limit('lead',{campaigns:false})
+  await limit('admin',{campaigns:false})
+
+  await page.goto(base+'/settings/team?access='+person(7))
+  await section.getByText('The role or a permission group blocks this section.',{exact:true}).waitFor()
+  await section.getByText('Blocked',{exact:true}).waitFor()
+  assert.equal(await section.getByRole('combobox',{name:'Campaigns access level'}).count(),0,'no level for a blocked section')
+
+  // An Admin always reads a section, so a block leaves them viewing it.
+  await page.goto(base+'/settings/team?access='+person(3))
+  await section.getByText('The role or a permission group limits this section to View.',{exact:true}).waitFor()
+  await section.getByRole('combobox',{name:'Campaigns visibility'}).click()
+  await page.getByRole('option',{name:'Limit to viewing',exact:true}).click()
+  await section.getByText('View',{exact:true}).waitFor()
+  assert.equal(await section.getByText('Blocked',{exact:true}).count(),0)
+
+  await limit('lead',{})
+  await page.goto(base+'/settings/team?access='+person(7))
+  await section.getByRole('combobox',{name:'Campaigns access level'}).waitFor()
+  assert.equal(await section.getByText(/^The role or a permission group/).count(),0)
+})
+
+test('an Owner continues a social account whose person no longer manages accounts',async t=>{
+  // Person 2 connected it with the saved sign-in of the workspace, and is a Member afterwards.
+  const owner=await demoApi(1,2), {revision}=(await demoWorker('set_meta_graph_token',{wid,actor_id:person(2),long_lived_token:'invented-token',expires_at:null}),
+    await demoWorker('get_meta_graph_token',{wid,actor_id:person(2)}))[0]
+  const id=await demoWorker('social_connect',{wid,actor_id:person(2),network:'facebook',external_key:'990000000000077',label:'Left behind',revision_id:revision,page_token:'invented-token'})
+  t.after(async()=>{ await owner.rpc('disconnect_meta_portfolio',{}); await owner.rpc('update_staff_access',{member:person(2),requested_role:'admin',department:null}) })
+  await owner.rpc('update_staff_access',{member:person(2),requested_role:'member',department:null})
+  await demoWorker('claim_social_jobs',{})
+  const page=await signIn(t,1,{company:2})
+  await page.goto(base+'/portfolio?account='+id)
+  await page.getByText('Refresh stopped · the person it ran for no longer manages accounts').first().waitFor()
+  assert.equal(await page.getByRole('button',{name:'Pause',exact:true}).count(),0)
+  await page.getByRole('button',{name:'Refresh',exact:true}).click()
+  await page.getByText('Queued for the next scheduled run').first().waitFor()
 })

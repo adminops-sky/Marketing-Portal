@@ -33,7 +33,7 @@ export async function StaffCrmEditor({ctx,member}:{ctx:WorkspaceSession;member:s
   return <section className="panel scroll-mt-24" id="crm-access" aria-labelledby="crm-access-heading">
     <header className="panel-header flex-wrap">
       <div><h2 id="crm-access-heading">CRM role and teams</h2>
-        <p>The CRM role is separate from the workspace role. Teams decide which leads a Manager or Team Leader sees.</p></div>
+        <p>The CRM role is separate from the workspace role. Teams decide which leads a Manager or Team Leader sees besides their own.</p></div>
       <Link href={workspaceViewPath(wid,'crmTeams')} className={buttonVariants({variant:'outline',size:'sm'})}>Manage teams</Link>
     </header>
     <CrmSettings key={member} wid={wid} user={ctx.user} page="crmAccess" member={access.member}

@@ -96,5 +96,15 @@ do $$ declare wid uuid:='ae200000-0000-4000-8000-000000000001'; person int; role
       is distinct from (case person when 5 then 'closed' else 'view' end)
       then raise exception 'The block of a % was ignored',role_code; end if;
   end loop;
+  -- The reverse: a block on the role wins over "Allow" for one person. The page of that person shows this answer.
+  foreach person in array array[5,3] loop
+    role_code:=case person when 5 then 'lead' else 'admin' end;
+    perform pg_temp.sign_in(1);
+    perform public.save_staff_section_access(wid,('ae000000-0000-4000-8000-00000000000'||person)::uuid,'{"tasks":true}','{}');
+    perform public.save_workspace_builtin_section_access(wid,role_code,'{"tasks":false}',false,'{}',public.read_workspace_builtin_permissions(wid,role_code));
+    if (select a.override and a.default_level='full' and case person when 5 then not a.allowed else a.allowed and a.access_level='view' end
+      from public.staff_section_access(wid,('ae000000-0000-4000-8000-00000000000'||person)::uuid) a where a.feature='tasks') is not true
+      then raise exception 'The page of a % hides the block of the role',role_code; end if;
+  end loop;
 end $$;
 rollback;

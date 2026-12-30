@@ -23,11 +23,13 @@ insert into public.workspace_members(workspace_id,user_id,role) values
  ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000007','member');
 insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values
  ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000007','{"reports":true}');
--- A once-eligible manager can keep a historical relationship after changing roles.
+-- No change of role leaves such a line behind any more, but saving the details must not depend on that.
+alter table public.workspace_members disable trigger end_broken_reporting_lines;
 update public.workspace_members set role='admin' where user_id='71000000-0000-4000-8000-000000000007';
 insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) values
  ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000003','71000000-0000-4000-8000-000000000007');
 update public.workspace_members set role='member' where user_id='71000000-0000-4000-8000-000000000007';
+alter table public.workspace_members enable trigger end_broken_reporting_lines;
 insert into private.workspace_member_section_levels(workspace_id,user_id,levels,blocked_functions) values
  ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000007','{}',array['report_drafts.update']);
 insert into public.workspace_members(workspace_id,user_id,role) values

@@ -185,7 +185,7 @@ node -e "const k=require('node:crypto').createECDH('prime256v1');k.generateKeys(
      - `https://marketing-portal-brown.vercel.app/auth/reset-password`
      - (Add `http://localhost:3000/...` equivalents only if testing against a dev project.)
 2. **Authentication → Providers → Email**:
-   - Set **Email OTP Expiration** to `3600` seconds (1 hour) to match workspace invitation expiry.
+   - Set **Email OTP Expiration** to `3600` seconds (1 hour) to match the expiry of emailed invitations.
 3. **Authentication → Emails (Custom SMTP & Templates)**:
    - Configure custom SMTP (e.g., Resend SMTP) with sender name **Marketing Portal** and **disable click/link tracking** in the SMTP provider so verification/invitation tokens are not consumed by scanners.
    - Install the four HTML templates from `supabase/templates/`:

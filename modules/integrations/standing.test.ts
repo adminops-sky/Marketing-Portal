@@ -40,4 +40,6 @@ test('what works, what is paused and what waits for the server are not counted',
   // Somebody paused it, so old figures are no surprise. A new account waits for its first run.
   assert.equal(socialStanding([{status:'paused',last_success_at:'2026-12-01T00:00:00Z'}],undefined,now).tone,'ok')
   assert.equal(socialStanding([{status:'ready',last_success_at:null}],undefined,now).tone,'wait')
+  // The person behind it left, and anybody who manages accounts can go on.
+  assert.deepEqual(socialStanding([{status:'sponsor'}]),{tone:'need',label:'Choose Refresh in Company Portfolio'})
 })

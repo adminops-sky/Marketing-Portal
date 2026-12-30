@@ -8,6 +8,7 @@ declare
   resource text := 'https://fixture.test/api/mcp';
   client text := 'fixture-client';
   claims text := jsonb_build_object('client_id',client,'aud',resource)::text;
+  token jsonb := jsonb_build_object('user_id',actor,'client_id',client,'claims',jsonb_build_object('aud','authenticated','client_id',client));
   request jsonb := '{"name":"Granted project"}';
   invalid text;
 begin
@@ -65,6 +66,21 @@ begin
     perform public.read_agent_workspace(resource,wid,'projects');
     raise exception 'Read remained possible after grant revocation';
   exception when insufficient_privilege then null; end;
+
+  -- An agent without a workspace is missing in the list, so the consent page ends its consent and asks for the workspace again.
+  perform set_config('request.jwt.claims','{}',true);
+  if exists(select public.connected_agents()) then raise exception 'A revoked agent still counts as connected'; end if;
+  perform public.grant_agent_workspace_access(wid,client,resource,false);
+  if array(select public.connected_agents()) is distinct from array[client] then raise exception 'A connected agent would lose its consent'; end if;
+  perform set_config('request.jwt.claims',claims,true);
+  if exists(select public.connected_agents()) then raise exception 'An agent reads the list of agents'; end if;
+  perform set_config('request.jwt.claims','{}',true);
+  reset role;
+  if public.jupiter_mcp_access_token_hook(token)#>>'{claims,aud}' is distinct from resource then raise exception 'The new token does not open the connector'; end if;
+  update private.agent_workspace_grants set expires_at=now() where user_id=actor;
+  if public.jupiter_mcp_access_token_hook(token)#>>'{claims,aud}' is distinct from 'authenticated' then raise exception 'Ended access still opens the connector'; end if;
+  set local role authenticated;
+  if exists(select public.connected_agents()) then raise exception 'An agent still counts as connected after its 90 days'; end if;
   reset role;
 end $$;
 rollback;
