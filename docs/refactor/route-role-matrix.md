@@ -18,8 +18,8 @@ The symbols below describe intersections. A visible page never grants a mutation
 | Workspace | Approved actor, valid workspace, readable workspace row, and membership or explicit Super Admin capability. A foreign ID must not confer access. |
 | Super Admin | Platform capability via `is_platform_admin`. Uses effective owner policy in workspace views. Keep the platform label and check the actual platform flag for platform-only changes. No ordinary role promotion from a display label. |
 | Owner | Workspace authority, department administration, role management and protected transfer rules. Ownership alone does not open platform administration. |
-| Admin | Scoped platform directory for actual Admin memberships. Full Staff is separately required for staff management operations. A peer deletion has additional target, confirmation and cross-workspace restrictions. |
-| MD | Managing director, executive reporting, Team management where enabled, head review and scoped lifecycle. MD alone does not open Platform. |
+| Admin | Scoped platform directory for actual Admin memberships. Full Staff is separately required for staff management operations. Admins manage department heads and below. Only an Owner or Super Admin manages Admins and Managing directors. |
+| MD | Managing director, executive reporting, Team management where enabled, head review. Invites and removes department heads and below, and does not delete or move them. MD alone does not open Platform. |
 | Head | Assigned department and reporting scope. Manager, lead, analyst and member task review subject to relationship. Can request team time review. |
 | Manager | Departmental lead, analyst and member task scope. Team time visibility differs from time review. |
 | Lead | Departmental member or analyst assignment and review. Team time visibility differs from time review. |
@@ -45,7 +45,7 @@ Paths follow the corresponding `app/**/page.tsx` file. The workspace prefix **W*
 | F01 | `/auth/forgot-password` | Public recovery request under budget. No account enumeration. |
 | F01 | `/auth/reset-password` | Public entry, valid recovery credentials for change and matching password inputs. |
 | F01 | `/auth/staff-invitation` | Public invitation entry. Verify recipient before session replacement. Password setup requires the eligible session. |
-| F01 | `/join` | Signed-out choices or authenticated redemption. Recipient, issuer, expiry, password and approval checked again on redeem. |
+| F01 | `/join` | Signed-out choices or authenticated redemption. Recipient, issuer, expiry and password checked again on redeem. A valid invitation approves the account. |
 | F01 | `/pending-approval` | Session status, continuation on approval, login on missing user. |
 | F01 | `/workspace-access` | Public schema or retry guidance. Workspace link returns through the workspace gate. |
 | F02 | `/platform` | Super Admin or actual workspace Admin. Directory scope and pending approval scope are separate. Require confirmed email and an authorized workspace for approval. |

@@ -16,7 +16,7 @@ export async function deleteOwnAccount(_: string, form: FormData) {
   if (typeof confirmation !== 'string' || !email || confirmation.trim().toLowerCase() !== email.toLowerCase()) return mismatch
 
   const { error } = await db.rpc('delete_my_account', { confirmation })
-  if (error?.code === '42501') return 'Only a Super Admin, Admin or MD can delete an account.'
+  if (error?.code === '42501') return 'You cannot delete your own account. Ask an administrator.'
   if (error?.code === '23514') return mismatch
   if (error?.code === 'PT409') return 'Give another member ownership of every workspace you own before deleting your account.'
   if (error?.code === 'PT412') return 'Create another Super Admin account before deleting the last Super Admin.'

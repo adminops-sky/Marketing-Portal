@@ -56,6 +56,9 @@ export const readOnlyRoles: Role[] = ['viewer','md']
 export const roleLabels: Record<Role,string> = { owner:'Owner', admin:'Admin', md:'Managing director', head:'Department head', manager:'Marketing manager', lead:'Team lead', member:'Member', analyst:'Analyst', viewer:'Viewer' }
 export const sourceAdmins: Role[] = ['owner', 'admin']
 
+/** Mirrors private.can_manage_member_role: only an Owner or Super Admin handles Admins and Managing directors. */
+export const managesRole = (actor: Role, target: Role) => actor==='owner' || !['owner','admin','md'].includes(target)
+
 export function roleHasNoDepartment(role: string | undefined) {
   return role === 'admin' || role === 'md' || role === 'super_admin'
 }

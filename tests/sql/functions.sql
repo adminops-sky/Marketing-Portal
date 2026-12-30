@@ -822,10 +822,9 @@ CREATE OR REPLACE FUNCTION private.can_manage_member_lifecycle(wid uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select public.can_administer_accounts() and (private.is_platform_admin() or
+  select private.current_account_is_approved() and private.oauth_client() is null and (private.is_platform_admin() or
     exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=auth.uid()
-      and m.role in ('admin','md') and private.can_manage_workspace_feature(wid,
-        case when m.role='md' then 'team' else 'staff' end)))
+      and m.role in ('owner','admin') and private.can_manage_workspace_feature(wid,'staff')))
 $function$
 ;
 
@@ -840,8 +839,7 @@ AS $function$
     and (private.is_platform_admin_actor(actor) or exists (
       select 1 from public.workspace_members m
       where m.workspace_id=wid and m.user_id=actor and m.role in ('owner','admin','md')
-        and target_role<>'super_admin' and (m.role='owner' or target_role<>'owner')
-        and (m.role<>'md' or target_role<>'admin')
+        and target_role<>'super_admin' and (m.role='owner' or target_role not in ('owner','admin','md'))
         and private.workspace_feature_for(wid,actor,case when m.role='md' then 'team' else 'staff' end)
         and private.member_section_level(wid,actor,case when m.role='md' then 'team' else 'staff' end)='full'
     ))
@@ -1892,8 +1890,8 @@ AS $function$
     select d.id,i.email,i.expires_at,
       (i.digest=d.version_digest and i.cancelled_at is null and i.consumed_at is null
         and i.expires_at>statement_timestamp() and private.invitation_issuer_valid(i)
-        and (private.is_platform_admin_actor(d.requested_by)
-          or (d.requested_by=i.invited_by and not i.grants_platform_admin))
+        and private.can_manage_member_role(i.workspace_id,d.requested_by,
+          case when i.grants_platform_admin then 'super_admin' else i.member_role end)
         and private.eligible_staff_supervisor(i.workspace_id,i.reports_to,
           case when i.grants_platform_admin then 'super_admin' else i.member_role end)) is true as permitted
     from private.staff_invitation_deliveries d join private.workspace_invites i on i.invitation_id=d.invitation_id
@@ -7895,7 +7893,6 @@ declare
   actor uuid:=(select auth.uid());
   account auth.users%rowtype;
   organization uuid;
-  caller_role text;
   target_role text;
   platform_admin boolean;
 begin
@@ -7915,12 +7912,9 @@ begin
   if not found then raise insufficient_privilege; end if;
   perform 1 from private.platform_administrators a where a.user_id=actor for share;
   platform_admin:=found and private.is_platform_admin();
-  select case when private.is_platform_admin() then 'owner' else (select m.role from public.workspace_members m
-    where m.workspace_id=wid and m.user_id=actor) end into caller_role;
   select m.role into target_role from public.workspace_members m where m.workspace_id=wid and m.user_id=member;
-  if private.can_manage_member_lifecycle(wid) is not true or coalesce(caller_role,'') not in ('owner','admin','md')
-    or target_role is null or (caller_role='md' and target_role in ('owner','admin','md'))
-    or (caller_role='admin' and target_role in ('owner','md'))
+  if private.can_manage_member_lifecycle(wid) is not true or target_role is null
+    or private.can_manage_member_role(wid,actor,target_role) is not true
     then raise insufficient_privilege; end if;
 
   if exists (select 1 from private.platform_administrators a where a.user_id=member)
@@ -9503,8 +9497,6 @@ begin
  if invite.consumed_at is not null then raise sqlstate 'PT410'; end if;
  if invite.cancelled_at is not null or invite.expires_at is distinct from expected_expiry then raise sqlstate 'PT409'; end if;
  if operation='resend' then
-   -- The existing queue rechecks that the requester is the issuer or a platform administrator.
-   if invite.invited_by<>auth.uid() and not private.is_platform_admin() then raise insufficient_privilege; end if;
    return private.rotate_staff_setup_invitation(wid,target);
  end if;
  if operation is distinct from 'cancel' then raise check_violation; end if;
@@ -10413,7 +10405,7 @@ CREATE OR REPLACE FUNCTION private.platform_pending_invitations(wid uuid, stage 
 AS $function$
   select i.invitation_id,w.id,w.name,i.email,case when i.grants_platform_admin then 'super_admin' else i.member_role end,
     i.first_issued_at,i.expires_at,s.onboarding,s.delivery,
-    private.invitation_issuer_valid(i) and (private.is_platform_admin() or i.invited_by=auth.uid()),count(*) over()
+    private.invitation_issuer_valid(i),count(*) over()
   from private.workspace_invites i
   join public.workspaces w on w.id=i.workspace_id
   left join private.staff_invitation_deliveries d on d.invitation_id=i.invitation_id and d.version_digest=i.digest
@@ -10498,14 +10490,7 @@ begin
       can_manage and a.user_id is null and u.id<>actor and d.member_role<>'owner'
         and (caller<>'admin' or d.member_role not in ('admin','md')),
       case when private.is_platform_admin() then private.platform_account_deletable(u.id)
-        else can_manage and a.user_id is null and u.id<>actor and d.member_role<>'owner'
-        and (caller<>'admin' or d.member_role<>'md')
-        and (caller<>'admin' or d.member_role<>'admin' or (
-          not private.account_has_other_workspace_data(wid,u.id,u.email)
-          and not exists(select 1 from public.organization_members org
-            join public.workspaces current_workspace on current_workspace.id=wid
-            where org.user_id=u.id and (org.role='owner' or org.organization_id<>current_workspace.organization_id))
-        )) end,
+        else can_manage and a.user_id is null and u.id<>actor and d.member_role not in ('owner','admin','md') end,
       r.name
     from private.staff_directory(wid) d join auth.users u on u.id=d.member_id
     join public.workspace_members m on m.workspace_id=wid and m.user_id=d.member_id
@@ -13938,6 +13923,7 @@ AS $function$
         when m.role='owner' then true
         when r.id is not null then feature_name=any(r.features)
         when feature_name='staff' and m.role<>'admin' then false
+        when (o.settings->>feature_name)='false' then false
         else coalesce((b.section_access->>feature_name)::boolean,(o.settings->>feature_name)::boolean,case
           when feature_name='listening' then m.role in ('admin','md')
             or exists(select from public.time_accounts a where a.workspace_id=wid and a.manager_id=actor and a.archived_at is null)
@@ -17696,7 +17682,8 @@ CREATE OR REPLACE FUNCTION public.member_move_destinations(wid uuid)
  SET search_path TO ''
 AS $function$
   select w.id,w.name from public.workspaces w where w.id<>wid and private.can_manage_member_lifecycle(wid)
-    and private.can_manage_member_lifecycle(w.id) order by w.name,w.id
+    and private.can_manage_member_lifecycle(w.id)
+    and not exists(select from private.workspace_demos d where d.workspace_id=w.id) order by w.name,w.id
 $function$
 ;
 
@@ -17892,7 +17879,7 @@ CREATE OR REPLACE FUNCTION public.move_workspace_member(wid uuid, member uuid, d
 AS $function$
 declare target public.workspace_members; org uuid;
 begin
-  if wid=destination or private.can_manage_member_lifecycle(wid) is not true
+  if wid=destination or exists(select from private.workspace_demos d where d.workspace_id=destination) or private.can_manage_member_lifecycle(wid) is not true
     or private.can_manage_member_lifecycle(destination) is not true then raise insufficient_privilege; end if;
   perform 1 from auth.users u where u.id=member for update;
   if not found then raise insufficient_privilege; end if;
@@ -17903,7 +17890,7 @@ begin
   if private.can_manage_member_lifecycle(destination) is not true then raise insufficient_privilege; end if;
   select m.* into strict target from public.workspace_members m where m.workspace_id=wid and m.user_id=member;
   if target.role='owner' or private.is_platform_admin_actor(member)
-    or (target.role in ('admin','md') and not private.is_platform_admin()) then raise insufficient_privilege; end if;
+    or private.can_manage_member_role(wid,auth.uid(),target.role) is not true then raise insufficient_privilege; end if;
   if exists(select 1 from public.workspace_members m where m.workspace_id=destination and m.user_id=member)
     then raise sqlstate 'PT409'; end if;
   select w.organization_id into strict org from public.workspaces w where w.id=destination for key share;
@@ -18816,7 +18803,6 @@ begin
   if exists(select 1 from auth.users u where u.id=actor and u.invited_at is not null
     and coalesce(u.encrypted_password,'')='') then raise sqlstate 'PT422' using message='Password setup is required'; end if;
   if not private.current_account_is_approved() then
-    if not private.is_platform_admin_actor(invitation.invited_by) then raise sqlstate 'PT403'; end if;
     update private.account_approvals a set approved_at=statement_timestamp(),approved_by=invitation.invited_by
       where a.user_id=actor and a.approved_at is null;
   end if;

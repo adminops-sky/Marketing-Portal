@@ -34,7 +34,7 @@ const roleDescriptions: Record<Role,string> = {
 // Admins cannot manage people in these roles, so they cannot change the roles either.
 const adminProtected:Role[] = ['admin','md']
 const manages: Partial<Record<Role,string>> = {
-  owner:'Every role', admin:'Department head and below', md:'Invites and removes staff',
+  owner:'Every role', admin:'Department head and below', md:'Invites and removes department heads and below',
 }
 
 // Read from the same rules that guard the actions, so this table cannot drift from what people can do.

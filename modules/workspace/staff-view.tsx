@@ -21,7 +21,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import type { ApplicationDatabase } from '@/lib/database'
 import { changeRecords } from './bulk-changes'
-import { sourceAdmins, type Role } from './contracts'
+import { managesRole, sourceAdmins, type Role } from './contracts'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { mayEditMember, MemberRecord } from './member-record'
 import { PresenceStatus } from './presence'
@@ -76,7 +76,7 @@ function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:
               || manager.department===invite.department_code)
             .map(manager=>({value:manager.id,label:[manager.name,manager.detail].filter(Boolean).join(' — ')}))
           const canEdit=invite.status==='pending' && ctx.sectionLevels.staff==='full' && (invite.member_role==='super_admin'?ctx.platformAdmin:
-            ctx.role==='owner' || !['admin','md'].includes(invite.member_role))
+            managesRole(ctx.role,invite.member_role as Role))
           return <tr key={invitationRowKey(invite)}>
             <th scope="row" className="wrap-anywhere"><div>{invite.display_name || invite.email}</div>{invite.display_name && <small>{invite.email}</small>}
               <small className="block md:hidden">{role} · {department}</small>
@@ -134,7 +134,7 @@ async function PortalAccess({ctx,member,crm}: { ctx: Context; member: string; cr
   const role = person.data.member_role
   const editor = <>
     <StaffRoleForm key={role+customRole?.role_id+person.data.department_code} workspace={wid} member={member} memberRole={role} customRole={customRole} customRoles={roles.data}
-      roles={ctx.builtinRoles.filter(({code,archived})=>code!=='owner' && (ctx.role==='owner' || !['admin','md'].includes(code)) && (!archived || (!customRole && code===role)))}
+      roles={ctx.builtinRoles.filter(({code,archived})=>code!=='owner' && managesRole(ctx.role,code) && (!archived || (!customRole && code===role)))}
       memberDepartment={person.data.department_code ?? ''} departments={departments.data} allowSuperAdmin={ctx.platformAdmin}/>
     {crm}
   </>
@@ -167,7 +167,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
   const path = '/w/'+wid+'/settings/team'
   const isOwner = ctx.role === 'owner'
   const canManage = ctx.sectionLevels.staff==='full'
-  const inviteRoles = ctx.builtinRoles.filter(({archived,code})=>!archived && code!=='owner')
+  const inviteRoles = ctx.builtinRoles.filter(({archived,code})=>!archived && code!=='owner' && managesRole(ctx.role,code))
   const department = typeof query.department === 'string' && /^[A-Z][A-Z0-9]{1,7}$/.test(query.department) ? query.department : ''
   const {q} = directoryFilters(query)
   const table = tableState(path,query,{sorts:['display_name','member_role'],sort:'-joined_at',filters:{q,department}})
@@ -290,10 +290,8 @@ async function StaffRows({ctx,table,listing,departments,listFilters,managers}:{
     const role = member.member_role as Role
     const customRole = customRoles.get(member.member_id)
     const platformMember = profiles.get(member.member_id)?.member_role==='super_admin' || (member.member_id===ctx.user && ctx.platformAdmin)
-    const canManageRow = canManage && (!platformMember || ctx.platformAdmin) && member.member_id !== ctx.user && (isOwner || !['owner','admin','md'].includes(role))
+    const canManageRow = canManage && (!platformMember || ctx.platformAdmin) && member.member_id !== ctx.user && managesRole(ctx.role,role)
     const canSeeDuties = platformMember ? ctx.platformAdmin : role==='admin'
-    const canRemove = canManage && member.member_id!==ctx.user && (ctx.platformAdmin ||
-      (!platformMember && (isOwner || (ctx.role==='admin' && role!=='owner'))))
     const canEdit = mayEditMember(ctx,member.member_id,platformMember ? 'super_admin' : role)
     const resetEmail = staffRecoveryRecipient(ctx.role, ctx.user, member.member_id, member)
     const crmAccess = crm?.roster?.get(member.member_id)
@@ -308,7 +306,7 @@ async function StaffRows({ctx,table,listing,departments,listFilters,managers}:{
     const level = customRole?.access_level ?? memberLevels.get(member.member_id)
     const roleName = customRole?.name ?? ctx.roleNames[role]
     return {
-      ...member,id:member.member_id,name,bulk:role!=='owner' && (canRemove || canEdit),supervisor:currentSupervisor,
+      ...member,id:member.member_id,name,bulk:role!=='owner' && (canManageRow || canEdit),supervisor:currentSupervisor,
       identity:<div className={styles.identity}>
         <ProfileAvatar initial={name} photoUrl={photoUrl} size={32}/>
         <div className={styles.identityText}>
@@ -345,12 +343,12 @@ async function StaffRows({ctx,table,listing,departments,listFilters,managers}:{
           {!!stats.monthly_hours && <meter min={0} max={stats.monthly_hours} value={stats.logged_seconds/3600} aria-label={'Hours logged by '+name+' in 30 days'}/>}
           <small>{stats.active_accounts} {stats.active_accounts === 1 ? 'client' : 'clients'}</small>
         </div> : '—',
-      actions:isOwner || canEdit || canRemove || canSeeDuties ? <StaffRowActions name={name} removalActions={canRemove && <MemberLifecycleControls
-          wid={wid} member={member.member_id} name={name} email={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? member.email : null} filters={listFilters}
+      actions:isOwner || canEdit || canManageRow || canSeeDuties ? <StaffRowActions name={name} removalActions={canManageRow && <MemberLifecycleControls
+          wid={wid} member={member.member_id} name={name} email={member.email} filters={listFilters}
           workspaceName={ctx.workspace.name} roleLabel={roleName} keepsPlatformAccess={platformMember} owner={role==='owner'} platformAdmin={ctx.platformAdmin} successors={role==='owner' && ctx.platformAdmin
             ? (ownerCandidates?.data ?? []).filter(person=>person.member_id!==member.member_id)
               .map(person=>({id:person.member_id,name:person.display_name || person.email || 'Workspace member'})) : undefined}
-          destinations={canManageRow && (ctx.platformAdmin || ctx.role==='admin') ? destinations.data ?? [] : []}/>}>
+          destinations={destinations.data ?? []}/>}>
           {isOwner && <Link className={buttonVariants({variant:'ghost',size:'sm'})} href={open('details')}
             aria-label={'Edit details for '+name}><Pencil aria-hidden="true"/> Edit details</Link>}
           {(canEdit || crmAccess) && <Link className={buttonVariants({variant:'ghost',size:'sm'})} href={open('access')}

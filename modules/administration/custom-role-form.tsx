@@ -118,13 +118,13 @@ export function BuiltinRolePermissions({workspace,role,policy}:{
     {workspaceFeatureKeys.map(feature=>{
       const configured=sections[feature]
       const restricted=feature==='staff' && role.code!=='admin'
-      return <SectionAccessRow key={feature} feature={feature} blocked={restricted || configured===false}
+      return <SectionAccessRow key={feature} feature={feature} blocked={restricted || configured===false} blockedLabel={role.code==='admin' ? 'View' : undefined}
         visibility={{
           name:feature,value:configured===true?'allow':configured===false?'block':'inherit',
           options:[
             {value:'inherit',label:'Use existing visibility'},
             ...(!restricted?[{value:'allow',label:'Allow where eligible'}]:[]),
-            {value:'block',label:'Block access'},
+            {value:'block',label:role.code==='admin' ? 'Limit to viewing' : 'Block access'},
           ],
           onValueChange:value=>setSections(current=>{
             const next={...current}

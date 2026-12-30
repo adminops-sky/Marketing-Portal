@@ -167,15 +167,9 @@ begin
   exception when foreign_key_violation then null; end;
   admin_code:=public.issue_staff_invitation(wid,'pending@fixture.test','member',null,'Pending staff','',admin_id,true);
   perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000008',true);
-  begin
-    perform public.redeem_workspace_invite(admin_code);
-    raise exception 'Delegated invitation bypassed the independent account approval gate';
-  exception when sqlstate 'PT403' then null; end;
-  perform set_config('request.jwt.claim.sub',admin_id::text,true);
-  perform public.approve_account('71000000-0000-4000-8000-000000000008');
-  perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000008',true);
-  if public.redeem_workspace_invite(admin_code) is distinct from wid then
-    raise exception 'Delegated invitation did not open the workspace after account approval'; end if;
+  if public.my_account_approval()<>'pending' then raise exception 'The invited account was approved before it joined'; end if;
+  if public.redeem_workspace_invite(admin_code) is distinct from wid then raise exception 'A valid invitation did not open the workspace'; end if;
+  if public.my_account_approval()<>'approved' then raise exception 'A valid invitation did not approve the account'; end if;
   if not exists(select 1 from public.projects where name='Historical project') then
     raise exception 'Delegated invitation did not reveal historical workspace data'; end if;
   perform set_config('request.jwt.claim.sub',admin_id::text,true);

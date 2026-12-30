@@ -4,9 +4,9 @@ import { DetailSheet } from './detail-sheet'
 import { RecordEditForm, RecordRemovalDialog } from './record-controls'
 import { deleteStaffAccount, moveStaffMember, removeStaffMember, transferAndRemoveStaff } from './staff-actions'
 
-export function MemberLifecycleControls({wid, member, name, email, filters, destinations, owner, successors, platformAdmin=false, workspaceName, roleLabel, keepsPlatformAccess}:{
+export function MemberLifecycleControls({wid, member, name, email, filters, destinations=[], owner, successors, platformAdmin=false, workspaceName, roleLabel, keepsPlatformAccess}:{
   wid:string; member:string; name:string; email:string|null; filters:string; owner?:boolean; platformAdmin?:boolean; workspaceName?:string; roleLabel?:string; keepsPlatformAccess?:boolean
-  destinations:{id:string;name:string}[]; successors?:{id:string;name:string}[]
+  destinations?:{id:string;name:string}[]; successors?:{id:string;name:string}[]
 }) {
   return <>
     {!owner && destinations.length > 0 && <DetailSheet title="Move member" label="Move member" description={name}>

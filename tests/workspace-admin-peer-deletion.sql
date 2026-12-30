@@ -25,28 +25,28 @@ declare
   peer uuid:='dd010000-0000-4000-8000-000000000002';
   protected uuid;
 begin
-  if not exists(select 1 from public.platform_user_accounts(wid)
-    where member_id=peer and deletable and not editable) then raise exception 'Peer Admin deletion is missing from Manage Users'; end if;
   if exists(select 1 from public.platform_user_accounts(wid)
-    where member_id in (auth.uid(),'dd010000-0000-4000-8000-000000000003','dd010000-0000-4000-8000-000000000004',
+    where member_id in (auth.uid(),peer,'dd010000-0000-4000-8000-000000000003','dd010000-0000-4000-8000-000000000004',
       'dd010000-0000-4000-8000-000000000005','dd010000-0000-4000-8000-000000000006') and deletable)
     then raise exception 'Manage Users exposed deletion for a protected account'; end if;
-  begin
-    perform public.delete_platform_user(wid,'dd010000-0000-4000-8000-000000000003','account-3@peer-delete.test');
-    raise exception 'Admin deleted a peer with another workspace';
-  exception when sqlstate 'PT403' then null; end;
-  foreach protected in array array[auth.uid(),'dd010000-0000-4000-8000-000000000004'::uuid,
+  foreach protected in array array[auth.uid(),peer,'dd010000-0000-4000-8000-000000000004'::uuid,
     'dd010000-0000-4000-8000-000000000005'::uuid,'dd010000-0000-4000-8000-000000000006'::uuid] loop
     begin
       perform public.delete_platform_user(wid,protected,'account-'||right(protected::text,1)||'@peer-delete.test');
       raise exception 'Admin deleted a protected account';
     exception when insufficient_privilege or sqlstate 'PT409' then null; end;
   end loop;
+  -- The Owner may, with the right email and only when nothing in another workspace would go too.
+  perform set_config('request.jwt.claim.sub','dd010000-0000-4000-8000-000000000006',true);
   begin
-    perform public.delete_platform_user(wid,peer,'wrong@peer-delete.test');
-    raise exception 'Admin deleted a peer using the wrong email';
+    perform public.delete_staff_account(wid,'dd010000-0000-4000-8000-000000000003','account-3@peer-delete.test');
+    raise exception 'Owner deleted an account with another workspace';
+  exception when sqlstate 'PT403' then null; end;
+  begin
+    perform public.delete_staff_account(wid,peer,'wrong@peer-delete.test');
+    raise exception 'Owner deleted an account using the wrong email';
   exception when check_violation then null; end;
-  perform public.delete_platform_user(wid,peer,'account-2@peer-delete.test');
+  perform public.delete_staff_account(wid,peer,'account-2@peer-delete.test');
 end $$;
 reset role;
 
@@ -54,7 +54,7 @@ do $$ begin
   if exists(select 1 from auth.users where id='dd010000-0000-4000-8000-000000000002')
     or (select count(*) from auth.users where id::text like 'dd010000-%')<>5
     or not exists(select 1 from private.user_events where event_code='account_deleted'
-      and actor_id='dd010000-0000-4000-8000-000000000001' and subject_id='dd010000-0000-4000-8000-000000000002')
+      and actor_id='dd010000-0000-4000-8000-000000000006' and subject_id='dd010000-0000-4000-8000-000000000002')
     then raise exception 'Peer deletion did not preserve and audit the expected records'; end if;
 end $$;
 rollback;

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { authenticated } from '@/lib/supabase'
+import { managesRole } from '@/modules/workspace/contracts'
 import { readPermissionGroups } from '@/modules/workspace/permission-group-data'
 import { platformNavigationRole, requireWorkspace } from '@/modules/workspace/session'
 import { staffManagerOptions } from '@/modules/workspace/staff-manager-options'
@@ -41,7 +42,7 @@ export default async function NewWorkspaceInvitation({searchParams}:{
         ctx.platformAdmin ? readPermissionGroups(ctx.db,selected.id) : null,
         staffManagerOptions(ctx,departmentRequest.then(result=>new Map(result.data?.map(row=>[row.code,row.name])))),
       ])
-      const roles=ctx.builtinRoles.filter(role=>!role.archived && role.code!=='owner')
+      const roles=ctx.builtinRoles.filter(role=>!role.archived && role.code!=='owner' && managesRole(ctx.role,role.code))
         .map(role=>({value:role.code,label:role.name}))
       if (groups?.status==='schema') {
         choicesError='Permission groups require the current database update before workspace invitations can be created.'

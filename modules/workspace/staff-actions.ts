@@ -254,7 +254,7 @@ export async function transferAndRemoveStaff(wid:string,member:string,listFilter
 
 export async function deleteStaffAccount(wid: string, member: string, listFilters: string, _previous: string, form: FormData) {
   const ctx = await requireWorkspace(wid)
-  if (ctx.sectionLevels[ctx.role==='md'?'team':'staff'] !== 'full' || !(ctx.platformAdmin || ctx.role==='admin' || ctx.role==='md') || !ctx.features.includes(ctx.role==='md'?'team':'staff')
+  if (ctx.sectionLevels.staff !== 'full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')
     || !z.uuid().safeParse(member).success || member === ctx.user) return 'You cannot delete this account.'
   const confirmation = z.string().trim().max(254).pipe(z.email()).safeParse(form.get('confirmation'))
   if (!confirmation.success) return 'Enter the account’s sign-in email to confirm deletion.'

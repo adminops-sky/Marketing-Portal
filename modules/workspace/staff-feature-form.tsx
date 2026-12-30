@@ -65,13 +65,14 @@ export function StaffFeatureForm({ workspace, member, staffRole, canSetLevels, r
       const actionAllowed = (target:typeof controls[number],op:typeof operations[number][0]) =>
         !(actionChanges[target.target+'.'+op] ?? target.blocked.includes(op))
       const allowedActions = controls.reduce((count,fn)=>count+operations.filter(([op])=>actionAllowed(fn,op)).length,0)
-      return <SectionAccessRow key={row.feature} feature={row.feature} blocked={blocked} readout={levels[row.access_level]}
+      return <SectionAccessRow key={row.feature} feature={row.feature} blocked={blocked} blockedLabel={staffRole ? 'View' : undefined} readout={levels[row.access_level]}
         visibility={{
           name:row.feature,value:choice,onValueChange:value=>setChoices(previous=>({...previous,[row.feature]:value as Choice})),
           options:[
             {value:'default',label:row.override===null ? (row.allowed ? 'Role default (allowed)' : 'Role default (blocked)') : 'Role default'},
             {value:'allow',label:'Allow access',disabled:row.feature==='staff' && !staffRole},
-            {value:'block',label:'Block access'},
+            // An Admin can always read a section, so a block leaves them viewing it.
+            {value:'block',label:staffRole ? 'Limit to viewing' : 'Block access'},
           ],
         }}
         level={canSetLevels ? {

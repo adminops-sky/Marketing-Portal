@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
-import { sourceAdmins, type Role } from './contracts'
+import { managesRole, sourceAdmins, type Role } from './contracts'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { workspaceViewName, workspaceViewPath } from './navigation'
 import { PresenceStatus } from './presence'
@@ -19,7 +19,7 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 /** Whether this person may change the role and permissions of that member. */
 export function mayEditMember(ctx:Context, member:string, role:string) {
   return ctx.features.includes('staff') && ctx.sectionLevels.staff==='full' && member!==ctx.user
-    && !['owner','super_admin'].includes(role) && (ctx.role==='owner' || (ctx.role==='admin' && !['admin','md'].includes(role)))
+    && !['owner','super_admin'].includes(role) && sourceAdmins.includes(ctx.role) && managesRole(ctx.role,role as Role)
 }
 
 export function RecordIdentity({ name, jobTitle, email, facts, avatar, own, status }: {

@@ -38,7 +38,7 @@ Super Admins, Admins, and Managing Directors can create workspaces, including a 
 
 ## Access, files and agents
 
-The workspace creator is the owner. Owners and admins open **Staff management** to send email invitations, track acceptance and update eligible roles and departments. Only owners can grant ownership. Staff accept the invitation with the matching verified Supabase email. The full name of the invitation becomes the display name of a new account. Under **Platform → Super Admins**, a Super Admin can reinvite or permanently delete accounts that are in no workspace.
+The workspace creator is the owner. Owners and admins open **Staff management** to send email invitations, track acceptance and update eligible roles and departments. Only an Owner or Super Admin adds, invites, removes or deletes an Admin or Managing Director. Admins do this for department heads and below, and Managing Directors invite and remove them. A valid invitation approves the new account. Somebody who registers without one waits for an administrator. Only owners can grant ownership. Staff accept the invitation with the matching verified Supabase email. The full name of the invitation becomes the display name of a new account. Under **Platform → Super Admins**, a Super Admin can reinvite or permanently delete accounts that are in no workspace.
 
 Sign in at `/login` or create an account at `/register`. A new account confirms its email first and then chooses a password. A workspace owner can open the workspace switcher, choose **Delete workspace**, and type its exact name to confirm permanent deletion.
 

@@ -1,4 +1,4 @@
-import { Suspense, type ComponentProps, type ReactNode } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { DataTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
 import { sortRows, tableState, type TableState } from '@/lib/table-state'
 import { workspaceViewPath } from './navigation'
@@ -21,7 +21,7 @@ import { directory } from './data'
 import { requireWorkspace } from './session'
 import { Submit } from '@/components/submit'
 import { createDepartment, updateDepartment } from './department-actions'
-import { roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
+import { managesRole, roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
 import { PresenceStatus } from './presence'
 import { ProfileAvatar } from './profile-avatar-image'
 import { workspaceAvatarPhotos } from './workspace-avatar-photos'
@@ -41,16 +41,15 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
   const wid = ctx.workspace.id
   const isAdmin = sourceAdmins.includes(ctx.role) && ctx.features.includes('staff')
   const canManageDepartments = ctx.sectionLevels[isAdmin?'staff':'team']==='full' && (isAdmin || (ctx.role==='md' && ctx.features.includes('team')))
-  const inviteRoles = ctx.builtinRoles.filter(({code,archived})=>!archived && code!=='owner' && (ctx.role!=='md'||code!=='admin'))
+  const inviteRoles = ctx.builtinRoles.filter(({code,archived})=>!archived && code!=='owner' && managesRole(ctx.role,code))
   const directoryRead = directory(ctx)
   const details = directoryRead.then(rows=>memberDetails(ctx,rows.map(member=>member.member_id)))
   const departmentRead = Promise.resolve(ctx.db.from('workspace_departments').select('code,name').eq('workspace_id',wid).order('name'))
-  const [members, membershipRows, departmentRows, assignments, destinations, managers, delegatedInvitations] = await Promise.all([
+  const [members, membershipRows, departmentRows, assignments, managers, delegatedInvitations] = await Promise.all([
     directoryRead,
     ctx.db.from('workspace_members').select('user_id,department_code').eq('workspace_id',wid),
     departmentRead,
     directoryRead.then(rows=>rows.length ? ctx.db.rpc('workspace_member_custom_roles',{wid,member_ids:rows.map(member=>member.member_id)}) : null),
-    ctx.role==='md' && canManageDepartments ? ctx.db.rpc('member_move_destinations',{wid}) : null,
     canManageDepartments && inviteRoles.length ? staffManagerOptions(ctx,departmentRead.then(({data})=>new Map(data?.map(d=>[d.code,d.name])))) : [],
     ['md','head','lead'].includes(ctx.role) ? staffInvitationHistory(ctx.db,wid) : null,
   ])
@@ -102,7 +101,7 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
       {members.length===200 && <p className="notice">This list shows up to 200 members.</p>}
       <Suspense key={table.href({page:String(table.page)})} fallback={<DataTable label="Members" table={table} columns={memberColumns({access:canManageDepartments})}/>}>
         <TeamRows ctx={ctx} q={q} roleFilter={roleFilter} table={table} members={members} details={details} customRoles={customRoles} isAdmin={isAdmin}
-          canManageDepartments={canManageDepartments} departments={departmentRows.data} departmentOf={departments} destinations={destinations?.data ?? []}/>
+          canManageDepartments={canManageDepartments} departments={departmentRows.data} departmentOf={departments}/>
       </Suspense>
     </TablePanel>
   </>
@@ -113,9 +112,9 @@ const memberDetails=(ctx:Context,ids:string[])=>Promise.all([memberProfiles(ctx,
 type CustomRole={role_id:string;name:string}
 type TeamRow=Member & {id:string;name:string;title:string|null;role:string;department:string;platform:boolean;you:boolean;profile:boolean;line:string;photo?:string;controls:ReactNode}
 
-async function TeamRows({ctx,q,roleFilter,table,members,details,customRoles,departmentOf,departments,destinations,canManageDepartments,isAdmin}:{
+async function TeamRows({ctx,q,roleFilter,table,members,details,customRoles,departmentOf,departments,canManageDepartments,isAdmin}:{
   ctx:Context;q:string;roleFilter:string;table:TableState;members:Member[];details:ReturnType<typeof memberDetails>;customRoles:Map<string,CustomRole>;departmentOf:Map<string,string|null>
-  departments:{code:string;name:string}[];destinations:ComponentProps<typeof MemberLifecycleControls>['destinations'];canManageDepartments:boolean;isAdmin:boolean
+  departments:{code:string;name:string}[];canManageDepartments:boolean;isAdmin:boolean
 }) {
   const wid=ctx.workspace.id
   const [profiles,lines]=await details
@@ -134,18 +133,18 @@ async function TeamRows({ctx,q,roleFilter,table,members,details,customRoles,depa
     && [member.email,member.name,member.title,member.role].some(value=>value?.toLowerCase().includes(needle))),table.sort,(row,key)=>row[key as 'name'|'role'|'department'])
   const {rows,page}=slicePage(found,table.page,table.size)
   const photos=await workspaceAvatarPhotos(ctx,rows.map(member=>member.id))
-  const editableRoles=ctx.builtinRoles.filter(({code})=>code!=='owner' && (ctx.role==='owner'||!['admin','md'].includes(code)))
+  const editableRoles=ctx.builtinRoles.filter(({code})=>code!=='owner' && managesRole(ctx.role,code))
   const controls=(member:typeof rows[number])=>{
     const {id,name,platform,you,member_role:role}=member
     const email=member.email ?? 'Email unavailable', department=departmentOf.get(id)
-    const protectedMember=you || platform || role==='owner' || (ctx.role!=='owner'&&['admin','md'].includes(role))
-    const canRemove=!you && (ctx.platformAdmin || (!platform && (ctx.role==='owner' || (role!=='owner' && (ctx.role==='admin' || role!=='admin')))))
+    const protectedMember=you || platform || role==='owner' || !managesRole(ctx.role,role as Role)
+    const canRemove=!you && (ctx.platformAdmin || !platform) && managesRole(ctx.role,role as Role)
     const canEditRole=isAdmin && ctx.sectionLevels.staff==='full' && !protectedMember && !customRoles.has(id)
     const canEditDepartment=!protectedMember && !roleHasNoDepartment(role)
     const resetEmail=isAdmin && ctx.sectionLevels.staff==='full' && !protectedMember ? staffRecoveryRecipient(ctx.role,ctx.user,id,member) : null
     if (!canEditRole && !canEditDepartment && !canRemove) return <small>{you?'Your account':'Protected role'}</small>
     return <StaffRowActions name={name} removalActions={canRemove && <MemberLifecycleControls wid={wid} member={id}
-      name={email} email={null} filters="view=team" destinations={protectedMember ? [] : destinations}/>}>
+      name={email} email={null} filters="view=team"/>}>
       {(canEditRole || canEditDepartment) && <DetailSheet key={role+':'+(department??'')} title="Edit member access" description={email}
         label="Edit access" accessibleLabel={'Edit access for '+email}>
         {canEditRole ? <StaffRoleForm workspace={wid} member={id} memberRole={role} memberDepartment={department ?? ''} departments={departments}

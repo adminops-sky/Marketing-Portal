@@ -8,12 +8,13 @@ import styles from './staff.module.css'
 
 type Control = Pick<ComponentProps<typeof FormSelect>, 'value' | 'name' | 'options' | 'onValueChange' | 'disabled'>
 
-export function SectionAccessRow({feature,visibility,level,readout,blocked,children}:{
+export function SectionAccessRow({feature,visibility,level,readout,blocked,blockedLabel='Blocked',children}:{
   feature:WorkspaceFeature
   visibility:Control
   level?:Control
   readout?:string
   blocked?:boolean
+  blockedLabel?:string
   children?:ReactNode
 }) {
   const {label,description}=workspaceFeatures[feature]
@@ -30,7 +31,7 @@ export function SectionAccessRow({feature,visibility,level,readout,blocked,child
         : <div className="field">
           <span>Access level</span>
           <span className={styles.permissionReadout}>{blocked && <LockKeyhole size={14} aria-hidden="true"/>}
-            {blocked ? 'Blocked' : readout}
+            {blocked ? blockedLabel : readout}
           </span>
           {level?.name && <input type="hidden" name={level.name} value={level.value}/>}
         </div>}

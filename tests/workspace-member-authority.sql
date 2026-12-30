@@ -28,10 +28,10 @@ begin
     foreach y in array array[1,3,5,7,9,10] loop
       begin
         perform public.remove_workspace_staff(wid,u[y]);
-        if x>=y or x=9 then raise exception 'Removal allowed for % -> %',x,y; end if;
+        if x>=y or x=9 or (x=5 and y=7) then raise exception 'Removal allowed for % -> %',x,y; end if;
         raise sqlstate 'PT499';
       exception when sqlstate 'PT499' then null;
-        when insufficient_privilege then if x<y and x<>9 then raise; end if;
+        when insufficient_privilege then if x<y and x<>9 and not (x=5 and y=7) then raise; end if;
       end;
     end loop;
   end loop;
@@ -40,7 +40,17 @@ begin
     perform public.create_workspace_invite(wid,'forbidden@fixture.test','member');
     raise exception 'Lead created invitation';
   exception when insufficient_privilege then null; end;
-  perform set_config('request.jwt.claim.sub',u[5]::text,true);
+  -- Only an Owner or Super Admin adds an Admin or Managing director.
+  foreach x in array array[5,7] loop
+    perform set_config('request.jwt.claim.sub',u[x]::text,true);
+    foreach code in array array['admin','md'] loop
+      begin
+        perform public.issue_staff_invitation(wid,'peer@fixture.test',code,null,'Peer','',null,false);
+        raise exception 'Person % invited somebody as %',x,code;
+      exception when insufficient_privilege then null; end;
+    end loop;
+  end loop;
+  perform set_config('request.jwt.claim.sub',u[3]::text,true);
   code:=public.issue_staff_invitation(wid,'admin@fixture.test','admin','QA','Admin','',u[5],true);
   if length(code) is distinct from 64 then raise exception 'Invalid legacy Admin email invitation'; end if;
   select expires_at into strict expiry from public.staff_invitation_lifecycle(wid)
@@ -54,13 +64,18 @@ begin
     perform public.create_workspace_invite(wid,'admin@fixture.test','member');
     raise exception 'MD replaced admin invite';
   exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub',u[3]::text,true);
   code:=public.issue_staff_invitation(wid,'md@fixture.test','md',null,'MD','',u[5],true);
   if length(code) is distinct from 64 then raise exception 'Invalid MD email'; end if;
   select expires_at into strict expiry from public.staff_invitation_lifecycle(wid) where email='md@fixture.test' and can_cancel;
   perform set_config('request.jwt.claim.sub',u[5]::text,true);
+  begin
+    perform public.cancel_staff_invitation(wid,'md@fixture.test',expiry);
+    raise exception 'Admin revoked the invitation of a Managing director';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub',u[3]::text,true);
   perform public.cancel_staff_invitation(wid,'md@fixture.test',expiry);
   if exists(select 1 from public.staff_invitation_lifecycle(wid) where email='md@fixture.test' and status='pending') then raise exception 'Revoked invite still usable'; end if;
-  perform set_config('request.jwt.claim.sub',u[5]::text,true);
   code:=public.issue_staff_invitation(wid,'admin@fixture.test','admin','QA','Admin','',u[5],false);
   perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000011',true);
   if public.redeem_workspace_invite(code) is distinct from wid then raise exception 'Admin could not join'; end if;
@@ -71,7 +86,7 @@ begin
     raise exception 'Invitation reused';
   exception when insufficient_privilege then null; end;
   foreach x in array array[1,3,5,7] loop
-    perform set_config('request.jwt.claim.sub',u[x]::text,true);
+    perform set_config('request.jwt.claim.sub',u[least(x,3)]::text,true);
     perform public.remove_workspace_staff(wid,u[x+1]);
   end loop;
   perform set_config('request.jwt.claim.sub',u[1]::text,true);
