@@ -433,7 +433,7 @@ AS $function$
     when 'campaign' then private.workspace_feature_write_for(wid,actor,'campaigns') and (
       private.is_platform_admin_actor(actor) or exists (
         select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=actor
-          and m.role in ('owner','admin','manager')
+          and m.role in ('owner','admin','head','manager')
       )
     )
     else false end
@@ -648,21 +648,17 @@ begin
   if member is null or member=(select auth.uid()) then raise insufficient_privilege; end if;
   select * into assigned_role from private.workspace_custom_roles r where r.workspace_id=wid and r.id=custom_role;
   if not found then raise foreign_key_violation; end if;
-  if assigned_role.access_level='view' or not ('time'=any(assigned_role.features)) then
-    perform pg_advisory_xact_lock(hashtextextended(member::text,5));
-  end if;
+  perform pg_advisory_xact_lock(hashtextextended(member::text,5));
   select m.role into target_role from public.workspace_members m where m.workspace_id=wid and m.user_id=member for update;
   if not found or target_role='owner' or (private.workspace_role(wid)='admin' and target_role in ('admin','md')) or private.is_platform_admin_actor(member)
     or private.current_account_is_approved() is not true or private.can_manage_workspace_feature(wid,'staff') is not true
     then raise insufficient_privilege; end if;
-  if assigned_role.access_level='view' or not ('time'=any(assigned_role.features)) then
-    perform private.stop_custom_role_timers(wid,array[member]);
-  end if;
-
   update public.workspace_members m set role=private.workspace_custom_base_role(assigned_role.access_level),
     access_level=assigned_role.access_level,
     custom_role_id=assigned_role.id,department_code=department where m.workspace_id=wid and m.user_id=member;
   delete from private.workspace_feature_overrides o where o.workspace_id=wid and o.user_id=member;
+  -- After the change, so that the people are told who may approve these hours now.
+  perform private.recheck_group_timers(wid,array[member]);
 end $function$
 ;
 
@@ -931,6 +927,17 @@ AS $function$
   select coalesce((select d.allowed and d.access_level<>'view' from public.workspace_members m
     cross join lateral private.section_decision(wid,member,'tasks') d
     where m.workspace_id=wid and m.user_id=member and m.role<>'viewer'),false)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.can_renew_invitation(invite private.workspace_invites)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select private.can_cancel_staff_invitation(invite) and (private.invitation_issuer_valid(invite)
+    or invite.permission_group_revisions='{}' or private.permission_group_manager(invite.workspace_id,auth.uid()))
 $function$
 ;
 
@@ -1232,7 +1239,8 @@ begin
       if tg_op='DELETE' or row_data->>'state'<>'stopped' then return null; end if;
       subject:=(row_data->>'user_id')::uuid;
       if tg_op='UPDATE' and old.review_status is distinct from new.review_status then
-        event_action:=new.review_status;
+        -- Whoever corrects returned hours sends them again.
+        event_action:=case when new.review_status='pending' and subject=auth.uid() then 'submitted' else new.review_status end;
       elsif tg_op='INSERT' or old.state is distinct from new.state then event_action:='submitted';
       else return null;
       end if;
@@ -1250,6 +1258,10 @@ begin
     when 'account' then
       subject:=(row_data->>'user_id')::uuid;
       if tg_op='UPDATE' and old.approved_at is not distinct from new.approved_at then return null; end if;
+      -- Accepting an open invitation approves the account, so there is nothing to decide.
+      if tg_op='INSERT' and exists(select 1 from auth.users u join private.workspace_invites i on i.email=lower(u.email)
+        where u.id=subject and i.consumed_at is null and i.cancelled_at is null and i.expires_at>statement_timestamp()
+          and private.invitation_issuer_valid(i)) then return null; end if;
       event_action:=case when row_data->>'approved_at' is null then 'requested' else 'approved' end;
     when 'workspace' then
       wid:=item;
@@ -1593,12 +1605,8 @@ begin
     and private.can_open_listening(wid) and private.workspace_role(wid) in ('owner','admin','manager','analyst')) is not true
     then raise insufficient_privilege; end if;
   if operation is null or operation not in ('add','edit','delete') then raise check_violation; end if;
-  if not private.is_platform_admin() and exists (
-    select 1 from private.workspace_member_section_levels l join public.workspace_members m using(workspace_id,user_id)
-    where l.workspace_id=wid and l.user_id=auth.uid() and m.role<>'owner' and m.custom_role_id is null
-      and ('workspace_signal_sentiments.'||case operation when 'add' then 'insert' when 'edit' then 'update' else 'delete' end)
-        =any(l.blocked_functions)
-  ) then raise insufficient_privilege; end if;
+  if private.member_action_blocked(wid,auth.uid(),'workspace_signal_sentiments.'||case operation when 'add' then 'insert' when 'edit' then 'update' else 'delete' end)
+    then raise insufficient_privilege; end if;
   if operation<>'delete' and (label is null or length(label) not between 1 and 60 or label ~ '[[:cntrl:]]'
     or lower(label) in ('unclassified','positive','negative','neutral','inquiry','sarcasm','noise','unclear'))
     then raise check_violation; end if;
@@ -1759,9 +1767,11 @@ CREATE OR REPLACE FUNCTION private.check_task_assignee()
  SET search_path TO ''
 AS $function$
 begin
-  if new.assignee is not null and (tg_op='INSERT' or new.assignee is distinct from old.assignee)
-    and not private.can_receive_task(new.workspace_id,new.assignee)
-    then raise check_violation using message='This person cannot work on tasks'; end if;
+  if new.assignee is not null and (tg_op='INSERT' or new.assignee is distinct from old.assignee) then
+    -- A role change in the same moment ends first, or the task would stay on a new Viewer.
+    perform 1 from public.workspace_members m where m.workspace_id=new.workspace_id and m.user_id=new.assignee for share;
+    if not private.can_receive_task(new.workspace_id,new.assignee) then raise check_violation using message='This person cannot work on tasks'; end if;
+  end if;
   return new;
 end $function$
 ;
@@ -1810,6 +1820,8 @@ begin
   if needs_lease and not private.has_collection_lease(wid,provider_name) then return; end if;
   update public.sync_runs set state='failed',finished_at=now()
     where workspace_id=wid and state='running' and started_at<now()-interval '3 minutes';
+  -- First, because the next statement drops the waiting runs of people who may no longer collect, and a one-time collection has no other date.
+  perform private.hand_over_collections(wid,null);
   update public.sync_runs r set state='failed',finished_at=now()
     where r.workspace_id=wid and r.state='queued' and (r.created_at<now()-interval '1 hour' or not exists (
       select 1 from public.sources s
@@ -2790,15 +2802,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION private.create_staff_email_invite(wid uuid, invite_email text, invite_role text, department text, invite_name text, invite_title text)
- RETURNS text
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
-  select private.issue_staff_invitation(wid,invite_email,invite_role,department,invite_name,invite_title,null,true)
-$function$
-;
-
 CREATE OR REPLACE FUNCTION private.crm_accept_handoff(w private.crm_change)
  RETURNS private.crm_change
  LANGUAGE plpgsql
@@ -3625,7 +3628,9 @@ begin
   select x into st from jsonb_array_elements(w.pipe->'stages') x where x->>'id'=goal;
   phase:=private.crm_phase(st);
   if goal='won' then raise check_violation using message='Close a deal as won to move the lead to this stage'; end if;
-  if st is null or (w.lead).review='pending' or not private.crm_requirements(w.rules,w.pipe,goal,w.answers) then
+  if (w.lead).review='pending' then
+    raise check_violation using message='This lead waits for its qualification review. It can move after the decision'; end if;
+  if st is null or not private.crm_requirements(w.rules,w.pipe,goal,w.answers) then
     raise check_violation using message='Check required stage fields or qualification'; end if;
   w.event:=w.event||jsonb_build_object('stage',st->>'name','from',(select x->>'name' from jsonb_array_elements(w.pipe->'stages') x where x->>'id'=(w.lead).stage));
   if phase='unqualified' then
@@ -5358,8 +5363,10 @@ begin
   select l into w.lead from public.crm_lead_records l where l.workspace_id=w.wid and l.id=lid and l.deleted_at is null for update;
   if not found or not private.crm_visible(w.viewer,w.actor,(w.lead).owner_id,private.team_name(w.wid,(w.lead).team_id)) then raise insufficient_privilege; end if;
   if (w.lead).pipeline is null then raise no_data_found; end if;
-  if op in ('approve','return') then
-    if not perms ? 'approve' or (w.lead).review is distinct from 'pending' or w.actor=(w.lead).submitted_by then raise insufficient_privilege; end if;
+  if op in ('approve','return') and (w.lead).review is distinct from 'pending' then raise insufficient_privilege; end if;
+  -- Whoever asked for the review may take it back like any other edit, but never approve it.
+  if op='approve' or (op='return' and w.actor is distinct from (w.lead).submitted_by) then
+    if not perms ? 'approve' or w.actor=(w.lead).submitted_by then raise insufficient_privilege; end if;
   elsif op in ('transfer','pipeline','accept') then
     if not perms ? 'assign' then raise insufficient_privilege; end if;
   elsif (perms ? 'edit' and (w.actor=(w.lead).owner_id or perms ? 'edit_team')) is not true then raise insufficient_privilege; end if;
@@ -5831,6 +5838,8 @@ begin
   update public.crm_lead_records set deleted_at=case when op='delete' then stamp end,
     deleted_by=case when op='delete' then actor_id end where workspace_id=wid and id=lid;
   insert into private.crm_recycle_log values(wid,lid,actor_id,op,stamp);
+  -- The rules may have changed in the meantime, and then a waiting request could not be approved. The lead stays in its team.
+  if op='restore' then perform private.crm_refresh_reviews(wid); end if;
   return jsonb_build_object('id',lid);
 end $function$
 ;
@@ -5846,6 +5855,7 @@ begin
     select r.* from private.crm_routes r join private.crm_assignment_reviews q using(workspace_id,lead_id)
       join private.crm_journeys j using(workspace_id,lead_id)
       where r.workspace_id=wid and (person is null or j.person_id=person)
+        and exists(select from public.crm_leads l where l.workspace_id=wid and l.id=r.lead_id)
   loop
     hit:=private.crm_match_rules(wid,pending.lead_id,pending.attribution);
     if hit<>pending.matches then
@@ -5942,7 +5952,8 @@ begin
     select c.workspace_id,'crm',c.kind,c.owner_id,c.lead_id,c.id,c.code,(c.due at time zone (private.crm_routing_config(c.workspace_id)->>'zone'))::date
     from claimed c order by c.due,c.id;
   for wid in select w.id from public.workspaces w where exists(select from public.crm_lead_records l
-    where l.workspace_id=w.id and l.connected is null and l.closed is null and l.deleted_at is null and not l.historical) loop
+    where l.workspace_id=w.id and l.connected is null and l.closed is null and l.deleted_at is null and not l.historical)
+    or exists(select from private.crm_assignment_reviews q where q.workspace_id=w.id) loop
     cfg:=private.crm_routing_config(wid); rules:=private.crm_rules(wid);
     insert into private.portal_notification_events(workspace_id,area,action,subject_id,resource_id,detail_code)
       select wid,'crm','assigned',l.owner_id,l.id,step.code
@@ -5959,6 +5970,28 @@ begin
       where q.workspace_id=wid and q.due<=stamp and q.due>stamp-interval '6 hours'
         and private.crm_inbox_eligible(wid,q.lead_id,nullif(cfg->>'backup','')::uuid,'approval')
       on conflict do nothing;
+    -- The named approver can no longer decide about these leads, so everybody who now can hears about each of them.
+    -- The notice is the memory, so they hear again when it is deleted after 30 days.
+    -- Whether somebody decides depends on the team, so that is asked once for each team and not for each lead.
+    with waiting as materialized (
+      select q.id,q.lead_id,l.team,l.owner_id from private.crm_assignment_reviews q join public.crm_leads l on l.workspace_id=wid and l.id=q.lead_id
+      where q.workspace_id=wid and cfg->>'primary'<>''
+    ), gone as materialized (
+      select d.team from (select distinct team from waiting) d where private.crm_deciders(wid,cfg,d.team)->>'primary'=''
+    ), able as materialized (
+      select m.user_id,v.v from public.workspace_members m cross join lateral private.crm_for_member(wid,m.user_id) v(v)
+      where m.workspace_id=wid and exists(select from gone) and v.v->'permissions' ?& array['approve','assign']
+    ), sees as materialized (
+      select s.team,s.owner_id,a.user_id from (select distinct w.team,w.owner_id from waiting w join gone using(team)) s cross join able a
+      where private.crm_visible(a.v,a.user_id,s.owner_id,s.team)
+    )
+    insert into private.portal_notification_events(workspace_id,area,action,subject_id,resource_id,crm_occurrence)
+      select wid,'crm','approval',u.user_id,u.lead_id,u.id from (
+        select w.id,w.lead_id,s.user_id from waiting w join sees s on s.team=w.team and s.owner_id is not distinct from w.owner_id
+        where not exists(select from private.portal_notification_events e where e.workspace_id=wid and e.resource_id=w.lead_id
+          and e.area='crm' and e.action='approval' and e.crm_occurrence=w.id
+          and (s.user_id=e.subject_id or (s.user_id=e.actor_id and e.subject_id::text<>cfg->>'primary'))) offset 0
+      ) u where private.crm_inbox_eligible(wid,u.lead_id,u.user_id,'approval');
   end loop;
 end $function$
 ;
@@ -6245,7 +6278,9 @@ begin
       'handoffs',count(*) filter(where handoff),'won',coalesce(sum(won),0)) from leads),
     'campaigns',coalesce((select jsonb_agg(entry order by bucket) from rows_out where section='campaign'),'[]'),
     'pipelines',coalesce((select jsonb_agg(entry order by bucket) from rows_out where section='pipeline'),'[]'),
-    'agents',coalesce((select jsonb_agg(a order by label) from agents a),'[]'),
+    'agents',coalesce((select jsonb_agg(a order by label) from agents a
+      -- A role that sees no leads sees no names either, like in crm_report.
+      where viewer->>'scope'<>'none'),'[]'),
     'meetings',(select jsonb_build_object(
       'scheduled',count(*) filter(where state='scheduled' and coalesce(ends,due)>now()),
       'unconfirmed',count(*) filter(where state='scheduled' and coalesce(ends,due)<=now()),
@@ -7006,7 +7041,12 @@ begin
     'mode','assigned',
     'teams',(select jsonb_agg(jsonb_build_object('id',id,'name',name,'parent',parent_id) order by name) from private.teams where workspace_id=wid),
     'roles',(select jsonb_agg(r order by builtin desc,name) from private.crm_catalog(wid) r),
-    'members',coalesce((select jsonb_agg(s order by name,id) from private.crm_staff(wid) s),'[]')
+    'members',coalesce((select jsonb_agg(to_jsonb(s)||jsonb_build_object('closed',
+        -- The section levels leave nothing of what this role shows.
+        case when c.code='crm_admin' then not (v->>'recycle')::boolean
+          when c.scope='none' then 'reports'=any(c.permissions) and not v->'permissions' ? 'reports' else v->>'scope'='none' end) order by s.name,s.id)
+      from private.crm_staff(wid) s left join private.crm_catalog(wid) c on c.code=s.code and not s.administrator
+        cross join lateral private.crm_for_member(wid,s.id) v),'[]')
   );
 end $function$
 ;
@@ -7461,7 +7501,8 @@ begin
       if before_data is null or lower(before_data->>'name')='general' then raise check_violation; end if;
       -- People, leads and teams below are kept by foreign keys. These still hold the name of the team.
       if exists(select from private.crm_targets where workspace_id=wid and team=before_data->>'name')
-        or exists(select from private.crm_assignment_reviews where workspace_id=wid and destination=before_data->>'name')
+        or exists(select from private.crm_assignment_reviews q join public.crm_leads l on l.workspace_id=wid and l.id=q.lead_id
+          where q.workspace_id=wid and q.destination=before_data->>'name')
         or exists(select from private.crm_routing_settings where workspace_id=wid and (config->>'fallback'=target::text or config->'rules' @> jsonb_build_array(jsonb_build_object('team',target)))) then raise foreign_key_violation; end if;
       delete from private.teams where workspace_id=wid and id=target;
     elsif target is null then
@@ -7878,8 +7919,8 @@ begin
   select * into account from auth.users u where u.id=member for update;
   if not found then raise insufficient_privilege; end if;
   if (wid is null and not exists(select 1 from private.platform_administrators a where a.user_id=member)
-      -- new: without a workspace and approved is enough
-      and (exists(select 1 from public.workspace_members m where m.user_id=member) or not private.account_is_approved(member)))
+      -- Without a workspace is enough. That is also how a request for an account is declined.
+      and exists(select 1 from public.workspace_members m where m.user_id=member))
     or (wid is not null and not exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=member))
     then raise insufficient_privilege; end if;
   for member_workspace in select m.workspace_id from public.workspace_members m where m.user_id=member order by m.workspace_id loop
@@ -8070,7 +8111,8 @@ CREATE OR REPLACE FUNCTION private.delete_workspace_custom_role(wid uuid, custom
 AS $function$
 begin
   perform private.authorize_workspace_custom_role_change(wid);
-  -- The composite foreign key blocks deletion while any member uses this role.
+  -- An administrator assignment is only a label. The composite foreign key blocks deletion while any member uses this role.
+  update private.workspace_admin_duties d set custom_role=null where d.workspace_id=wid and d.custom_role=delete_workspace_custom_role.custom_role;
   delete from private.workspace_custom_roles r where r.workspace_id=wid and r.id=custom_role;
   if not found then raise no_data_found; end if;
 end $function$
@@ -8084,12 +8126,12 @@ CREATE OR REPLACE FUNCTION private.delete_workspace_department(wid uuid, departm
 AS $function$
 declare label text;
 begin
-  if not private.can_manage_workspace_feature(wid,'staff') or private.personnel_role(wid) is distinct from 'owner' then
+  if private.can_manage_member_lifecycle(wid) is not true then
     raise insufficient_privilege;
   end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
   perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=auth.uid() for share;
-  if not private.can_manage_workspace_feature(wid,'staff') or private.personnel_role(wid) is distinct from 'owner' then
+  if private.can_manage_member_lifecycle(wid) is not true then
     raise insufficient_privilege;
   end if;
   select d.name into label from public.workspace_departments d where d.workspace_id=wid and d.code=department_code for update;
@@ -8465,6 +8507,10 @@ begin
       or (boss.role in ('head','manager','lead') and person.department_code<>boss.department_code
         and (boss.role<>'head'
           or (was<>case old.user_id when person.user_id then boss.department_code else person.department_code end) is not true)));
+  -- An open invitation into the department that this manager leaves. Everything else is checked when the person joins.
+  update private.workspace_invites i set reports_to=null
+  where i.workspace_id=wid and i.reports_to=old.user_id and i.department_code=was and i.consumed_at is null
+    and was<>to_jsonb(new)->>'department_code';
   if made_guard then delete from private.member_lifecycle_transactions where transaction_id=txid_current(); end if;
   return null;
 end $function$
@@ -8990,7 +9036,7 @@ begin
   if keeper is null then return; end if;
   -- A run that still waits in the old name would never start and would block its source. It is dropped, and the source is due again.
   update public.sources s set scheduled_by=keeper,next_collection_at=case when exists(select from public.sync_runs r
-    where r.source_id=s.id and r.scheduled and r.state='queued') then now() else s.next_collection_at end where s.id=any(orphans);
+    where r.source_id=s.id and r.scheduled and r.parent_signal_id is null and r.state='queued') then now() else s.next_collection_at end where s.id=any(orphans);
   update public.sync_runs set state='failed',finished_at=now() where source_id=any(orphans) and scheduled and state='queued';
 end $function$
 ;
@@ -9165,6 +9211,7 @@ CREATE OR REPLACE FUNCTION private.invitation_issuer_valid(invite private.worksp
 AS $function$
   select private.can_manage_member_role(invite.workspace_id,invite.invited_by,
     case when invite.grants_platform_admin then 'super_admin' else invite.member_role end)
+    and (invite.permission_group_revisions='{}' or private.permission_group_manager(invite.workspace_id,invite.invited_by))
 $function$
 ;
 
@@ -9788,7 +9835,7 @@ AS $function$
 declare actor_role text := private.management_advisor_role(wid);
 begin
   if next_enabled is not null then
-    if actor_role not in ('owner','admin') then raise insufficient_privilege; end if;
+    if actor_role not in ('owner','admin') or private.can_manage_workspace_feature(wid,'tasks') is not true then raise insufficient_privilege; end if;
     if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
     if next_enabled then
       insert into private.management_advisor_pilots(workspace_id) values(wid) on conflict do nothing;
@@ -10452,7 +10499,7 @@ CREATE OR REPLACE FUNCTION private.platform_pending_invitations(wid uuid, stage 
 AS $function$
   select i.invitation_id,w.id,w.name,i.email,case when i.grants_platform_admin then 'super_admin' else i.member_role end,
     i.first_issued_at,i.expires_at,s.onboarding,s.delivery,
-    private.invitation_issuer_valid(i),count(*) over()
+    private.can_renew_invitation(i),count(*) over()
   from private.workspace_invites i
   join public.workspaces w on w.id=i.workspace_id
   left join private.staff_invitation_deliveries d on d.invitation_id=i.invitation_id and d.version_digest=i.digest
@@ -10463,6 +10510,9 @@ AS $function$
   where private.current_account_is_approved() and private.oauth_client() is null
     and (wid is null or w.id=wid) and i.cancelled_at is null and i.consumed_at is null
     and private.can_cancel_staff_invitation(i)
+    -- An older invitation of somebody who is already in has nothing left to do.
+    and not exists(select from auth.users u where lower(u.email)=i.email and case when i.grants_platform_admin then private.is_platform_admin_actor(u.id)
+      else exists(select from public.workspace_members m where m.workspace_id=i.workspace_id and m.user_id=u.id) end)
     and (private.is_platform_admin() or (not i.grants_platform_admin and exists(
       select from public.workspace_members m where m.workspace_id=w.id and m.user_id=auth.uid() and m.role='admin')))
     and (stage='all' or stage=s.onboarding or (stage='failed' and s.delivery in ('failed','rate_limited')))
@@ -11831,13 +11881,7 @@ CREATE OR REPLACE FUNCTION private.report_draft_update_allowed(wid uuid, member 
  STABLE
  SET search_path TO ''
 AS $function$
-  select private.account_is_approved(member) and private.workspace_feature_write_for(wid,member,'reports') and (
-    private.is_platform_admin_actor(member) or not exists(
-      select 1 from private.workspace_member_section_levels s join public.workspace_members m using(workspace_id,user_id)
-      where s.workspace_id=wid and s.user_id=member and m.role<>'owner' and m.custom_role_id is null
-        and 'report_drafts.update'=any(s.blocked_functions)
-    )
-  )
+  select private.account_is_approved(member) and private.workspace_feature_write_for(wid,member,'reports') and not private.member_action_blocked(wid,member,'report_drafts.update')
 $function$
 ;
 
@@ -11898,7 +11942,8 @@ begin
     on m.workspace_id=g.workspace_id and m.user_id=g.user_id
   where g.user_id=actor and g.workspace_id=wid and g.oauth_client_id=client and g.resource_uri=resource
     and g.expires_at>now() and g.management_enabled and m.role in ('owner','admin')
-  for share of g,m;
+  -- Not the membership: a change to Viewer locks the open tasks first and the membership second, so both would wait for each other.
+  for share of g;
   if not found or not private.agent_management_allowed(wid,actor)
     or not private.workspace_feature_write_for(wid,actor,feature)
     or (feature='listening' and not private.is_listening_member(wid,actor)) then
@@ -12183,8 +12228,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
   select * into invite from private.workspace_invites i where i.workspace_id=wid and i.invitation_id=target for update;
   if not found or invite.cancelled_at is not null or invite.consumed_at is not null
-    or private.can_cancel_staff_invitation(invite) is not true or private.invitation_issuer_valid(invite) is not true
-    then raise insufficient_privilege; end if;
+    or private.can_renew_invitation(invite) is not true then raise insufficient_privilege; end if;
   if exists(select 1 from private.workspace_invites i
     where i.workspace_id=wid and i.email=invite.email and i.invitation_id<>target
       and i.cancelled_at is null and i.consumed_at is null and i.expires_at>now_at)
@@ -12197,6 +12241,7 @@ begin
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
   code:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-','');
   update private.workspace_invites set digest=sha256(convert_to(code,'UTF8')),
+    invited_by=case when private.invitation_issuer_valid(invite) then invite.invited_by else auth.uid() end,
     email_requested_at=now_at,expires_at=now_at+case when send_email then interval '1 hour' else interval '48 hours' end
     where invitation_id=target;
   return code;
@@ -12423,7 +12468,8 @@ begin
     select array_agg(a.user_id) into people from private.workspace_member_permission_groups a where a.workspace_id=wid and a.group_id=selected;
   end if;
   if archive then
-    if people is not null or exists(select from private.workspace_admin_groups where workspace_id=wid and group_id=selected) then raise foreign_key_violation; end if;
+    if people is not null then raise foreign_key_violation; end if;
+    delete from private.workspace_admin_groups where workspace_id=wid and group_id=selected;
     update private.permission_groups set archived_at=now(),updated_at=now(),revision=revision+1 where id=selected;
     operation:='archive';
   else
@@ -12511,6 +12557,8 @@ begin
   ) keys where coalesce((changes->>k)::boolean,true);
   update private.workspace_member_section_levels s set blocked_functions=blocked
     where s.workspace_id=wid and s.user_id=member and s.blocked_functions is distinct from blocked;
+  -- Whoever may no longer edit hours could not stop the own timer.
+  perform private.recheck_group_timers(wid,array[member]);
 end $function$
 ;
 
@@ -13116,7 +13164,7 @@ CREATE OR REPLACE FUNCTION private.set_staff_feature_access(wid uuid, member uui
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare actor uuid:=(select auth.uid()); stopped_at timestamptz;
+declare actor uuid:=(select auth.uid());
 begin
   if not private.can_edit_workspace_features(wid,member) then raise insufficient_privilege; end if;
   if jsonb_typeof(overrides) is distinct from 'object' then raise check_violation using message='Invalid feature settings'; end if;
@@ -13135,16 +13183,6 @@ begin
     order by m.user_id for update;
   if not private.can_edit_workspace_features(wid,member) then raise insufficient_privilege; end if;
   if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
-
-  -- Closing an existing timer avoids blocking this person from starting a
-  -- timer in an unrelated workspace after Time is revoked here.
-  if overrides->'time'='false'::jsonb then
-    stopped_at:=clock_timestamp();
-    update public.time_entries e set
-      elapsed_seconds=e.elapsed_seconds + coalesce(greatest(0,floor(extract(epoch from stopped_at-e.resumed_at)))::integer,0),
-      resumed_at=null,ended_at=greatest(stopped_at,e.started_at),state='stopped'
-    where e.workspace_id=wid and e.user_id=member and e.state in ('running','paused');
-  end if;
 
   if overrides='{}'::jsonb then
     delete from private.workspace_feature_overrides o where o.workspace_id=wid and o.user_id=member;
@@ -13390,7 +13428,7 @@ CREATE OR REPLACE FUNCTION private.staff_function_access(wid uuid, member uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select case when c.target in ('workspace_members','workspace_departments') and m.role='md' then 'team' else c.section end,
+  select case when c.target='workspace_members' and m.role='md' then 'team' else c.section end,
     c.target,c.label,array(select op from unnest(array['insert','update','delete']) op
       where c.target||'.'||op=any(s.blocked_functions))
   from private.workspace_action_catalog() c
@@ -13411,7 +13449,7 @@ AS $function$
     when d.status='queued' and d.attempts>0 then 'retrying'
     else d.status end,
     (i.cancelled_at is null and i.consumed_at is null
-      and private.can_cancel_staff_invitation(i) and private.invitation_issuer_valid(i)) is true
+      and private.can_renew_invitation(i)) is true
   from private.staff_invitation_lifecycle(wid) visible
   join private.workspace_invites i on i.invitation_id=visible.invitation_id
   left join private.staff_invitation_deliveries d on d.invitation_id=i.invitation_id and d.version_digest=i.digest
@@ -13600,11 +13638,14 @@ CREATE OR REPLACE FUNCTION private.stop_custom_role_timers(wid uuid, member_ids 
  LANGUAGE plpgsql
  SET search_path TO ''
 AS $function$
-declare stopped_at timestamptz:=clock_timestamp();
+declare stopped_at timestamptz:=clock_timestamp(); made_guard boolean;
 begin
+  -- Whoever may take the right away needs no right to edit hours for this, as in a removal.
+  insert into private.member_lifecycle_transactions(transaction_id,actor_id) values(txid_current(),auth.uid()) on conflict do nothing returning true into made_guard;
   update public.time_entries e set state='stopped',resumed_at=null,ended_at=greatest(stopped_at,e.started_at),
     elapsed_seconds=e.elapsed_seconds+coalesce(greatest(0,floor(extract(epoch from stopped_at-e.resumed_at)))::integer,0)
   where e.workspace_id=wid and e.user_id=any(member_ids) and e.state in ('running','paused');
+  if made_guard then delete from private.member_lifecycle_transactions where transaction_id=txid_current(); end if;
 end $function$
 ;
 
@@ -14172,6 +14213,9 @@ begin
   if revokes_timer then
     insert into private.member_lifecycle_transactions values(txid_current(),actor);
     perform private.stop_custom_role_timers(wid,array[member]);
+    -- Like after a removal: a client and a report name nobody who cannot do the work.
+    update public.time_accounts a set manager_id=null where a.workspace_id=wid and a.manager_id=member;
+    delete from private.report_review_assignments r where r.workspace_id=wid and r.reviewer=member and private.report_draft_update_allowed(wid,member) is not true;
     if requested_role='viewer' then
       update public.tasks t set assignee=null where t.workspace_id=wid and t.assignee=member and t.status not in ('approved','done','cancelled');
     end if;
@@ -14468,7 +14512,6 @@ CREATE OR REPLACE FUNCTION private.workspace_custom_roles(wid uuid)
 AS $function$
   select r.id,r.name,r.access_level,r.features,
     (select count(*) from public.workspace_members m where m.workspace_id=wid and m.custom_role_id=r.id)
-    + (select count(*) from private.workspace_admin_duties a where a.workspace_id=wid and a.custom_role=r.id)
   from private.workspace_custom_roles r
   where r.workspace_id=wid and private.workspace_role(wid) in ('owner','admin') and private.current_account_is_approved()
   order by lower(r.name),r.id
@@ -14631,8 +14674,7 @@ AS $function$
 begin
   if private.permission_group_manager(wid,auth.uid()) is not true then raise insufficient_privilege; end if;
   return query select g.id,g.name,g.purpose,g.revision,g.archived_at is not null,
-    (select count(*) from private.workspace_member_permission_groups a where a.workspace_id=wid and a.group_id=g.id)
-      + (select count(*) from private.workspace_admin_groups a where a.workspace_id=wid and a.group_id=g.id),
+    (select count(*) from private.workspace_member_permission_groups a where a.workspace_id=wid and a.group_id=g.id),
     exists(select 1 from private.workspace_member_permission_groups a where a.workspace_id=wid and a.group_id=g.id and a.user_id=member),
     (select jsonb_object_agg(p.feature,jsonb_build_object('level',p.access_level,'blocked',p.blocked_functions))
        from private.permission_group_permissions p where p.workspace_id=wid and p.group_id=g.id)
@@ -15064,7 +15106,9 @@ CREATE OR REPLACE FUNCTION public.can_administer_accounts()
 AS $function$
   select private.current_account_is_approved() and private.oauth_client() is null and
     (private.is_platform_admin() or exists(select 1 from public.workspace_members m
-      where m.user_id=auth.uid() and m.role in ('admin','md')))
+      where m.user_id=auth.uid() and m.role in ('owner','admin','md')
+        -- Everybody owns their own demo, so it gives nobody this right.
+        and not exists(select 1 from private.workspace_demos d where d.workspace_id=m.workspace_id)))
 $function$
 ;
 
@@ -15870,15 +15914,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.create_staff_email_invite(wid uuid, invite_email text, invite_role text, department text, invite_name text, invite_title text)
- RETURNS text
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
-  select private.create_staff_email_invite(wid,invite_email,invite_role,department,invite_name,invite_title)
-$function$
-;
-
 CREATE OR REPLACE FUNCTION public.create_workspace(workspace_name text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -15907,24 +15942,6 @@ begin
   insert into private.workspace_creators(workspace_id,user_id) values (wid,actor);
   return wid;
 end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.create_workspace_invite(wid uuid, invite_email text, invite_role text)
- RETURNS text
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
-  select public.create_workspace_person_invite(wid,invite_email,invite_role,null)
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.create_workspace_person_invite(wid uuid, invite_email text, invite_role text, department text, invite_name text DEFAULT ''::text, invite_title text DEFAULT ''::text)
- RETURNS text
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
-  select private.issue_staff_invitation(wid,invite_email,invite_role,department,invite_name,invite_title,null,false)
-$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.crm_ai(wid uuid, cmd jsonb)
@@ -16381,6 +16398,21 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.decline_account_request(member uuid, confirmation text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  perform private.platform_user_scope(null,true);
+  perform pg_advisory_xact_lock(hashtextextended('platform-account-management',0));
+  perform 1 from auth.users u where u.id=member for update;
+  if not exists(select from private.account_approvals a where a.user_id=member and a.approved_at is null) then raise insufficient_privilege; end if;
+  perform private.delete_platform_user(null,member,confirmation);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.delete_listening_source(wid uuid, sid uuid, confirmation text)
  RETURNS void
  LANGUAGE sql
@@ -16398,6 +16430,8 @@ CREATE OR REPLACE FUNCTION public.delete_my_account(confirmation text)
 AS $function$
 begin
   if public.can_administer_accounts() is not true then raise insufficient_privilege; end if;
+  -- Nobody can take over a demo, so it goes with its person.
+  perform private.remove_demo_workspace();
   insert into private.member_lifecycle_transactions values(txid_current(),auth.uid());
   perform public.delete_own_account(auth.uid(),confirmation);
   delete from private.member_lifecycle_transactions where transaction_id=txid_current();
@@ -17421,7 +17455,9 @@ AS $function$
 declare actor uuid:=(select auth.uid());
 begin
   if private.oauth_client() is not null or not private.account_is_approved(actor)
-    or not private.can_use_workspace_feature(wid,'integrations') then raise insufficient_privilege; end if;
+    or not private.can_use_workspace_feature(wid,'integrations')
+    -- An agent reads only for a member, so a Super Admin allows it only where they are one.
+    or not exists(select from public.workspace_members m where m.workspace_id=wid and m.user_id=actor) then raise insufficient_privilege; end if;
   if resource is null or resource !~ '^https?://[^/?#]+/api/mcp$' then raise check_violation; end if;
   if not private.consume_budget(actor,wid,'credential') then
     raise sqlstate 'PT429' using message='Connector authorization limit reached';
@@ -17468,11 +17504,13 @@ AS $function$
       and not exists(select 1 from public.sync_runs r where r.source_id=s.id and
         (r.state='running' and r.started_at>now()-interval '3 minutes' or r.state='queued' and r.created_at>now()-interval '1 hour'))
     union all
-    select r.workspace_id,s.provider,r.created_at,r.id,r.id
+    -- Without a target the scheduler first hands over the schedules of people who may no longer collect.
+    select r.workspace_id,s.provider,r.created_at,case when private.can_run_source_collection(r.workspace_id,r.requested_by) then r.id end,r.id
     from public.sync_runs r join public.sources s on s.id=r.source_id
     where (r.scheduled or r.approval_triggered) and r.state='queued' and r.created_at>now()-interval '1 hour'
       and s.eligibility='approved' and (not r.scheduled or s.scheduled_by=r.requested_by)
-      and private.can_run_source_collection(r.workspace_id,r.requested_by)
+      and (private.can_run_source_collection(r.workspace_id,r.requested_by)
+        or r.scheduled and r.parent_signal_id is null and exists(select from private.collection_keepers(r.workspace_id)))
       and private.has_collection_budget(r.workspace_id,s.provider,false)
       and private.has_monthly_collection_budget(r.workspace_id,r.time_account_id,false)
   ) w join private.workspace_provider_credentials c on c.workspace_id=w.workspace_id and c.provider=w.provider
@@ -18949,61 +18987,17 @@ begin
     if enrolled is null or invitation.grants_platform_admin or private.is_platform_admin_actor(actor)
       or private.permission_group_manager(invitation.workspace_id,invitation.invited_by) is not true then raise insufficient_privilege; end if;
     insert into private.workspace_member_permission_groups(workspace_id,user_id,group_id,assigned_by)
-      select invitation.workspace_id,actor,g.id,invitation.invited_by
-        from unnest(private.checked_group_ids(invitation.workspace_id,invitation.permission_group_revisions)) g(id);
+      select invitation.workspace_id,actor,g.id,invitation.invited_by from private.permission_groups g
+        where g.workspace_id=invitation.workspace_id and g.archived_at is null and invitation.permission_group_revisions ? g.id::text;
     insert into private.permission_group_audit values(invitation.workspace_id,invitation.invited_by,default,'enroll',actor,
-      jsonb_build_object('groups',invitation.permission_group_revisions,'invitation',invitation.invitation_id));
+      jsonb_build_object('groups',(select coalesce(jsonb_object_agg(g.id,g.revision),'{}') from private.workspace_member_permission_groups a
+        join private.permission_groups g on g.id=a.group_id where a.workspace_id=invitation.workspace_id and a.user_id=actor),'invitation',invitation.invitation_id));
   end if;
   update private.workspace_invites set consumed_at=statement_timestamp() where digest=invitation.digest;
   if owns_lifecycle_guard then
     delete from private.member_lifecycle_transactions where transaction_id=txid_current() and actor_id=actor;
   end if;
   return invitation.workspace_id;
-end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.redeem_workspace_invite_for_user(invite_code text)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare invite private.workspace_invites; actor uuid := auth.uid(); oid uuid;
-begin
-  if actor is null or invite_code !~ '^[a-f0-9]{64}$' then raise insufficient_privilege; end if;
-  select * into invite from private.workspace_invites
-    where digest=sha256(convert_to(invite_code,'UTF8')) and expires_at>now() and consumed_at is null for update;
-  if not found or not exists (select 1 from auth.users u where u.id=actor and
-    lower(u.email)=invite.email and u.email_confirmed_at is not null)
-    or not exists (select 1 from public.workspace_members m where m.workspace_id=invite.workspace_id and
-      m.user_id=invite.invited_by and (m.role='owner' or (m.role='admin' and invite.member_role<>'admin')))
-  then raise insufficient_privilege; end if;
-  select organization_id into oid from public.workspaces where id=invite.workspace_id;
-  insert into public.organization_members values(oid,actor,'member') on conflict do nothing;
-  insert into public.workspace_members values(invite.workspace_id,actor,invite.member_role) on conflict do nothing;
-  update private.workspace_invites set consumed_at=now() where digest=invite.digest;
-  return invite.workspace_id;
-end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.refresh_staff_invitation_email(invite_email text)
- RETURNS text
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare invite private.workspace_invites; code text;
-begin
-  select * into invite from private.workspace_invites i where i.email=lower(trim(invite_email))
-    and i.consumed_at is null and i.cancelled_at is null and i.expires_at>statement_timestamp()
-    and private.invitation_issuer_valid(i)
-  order by i.expires_at desc,i.digest limit 1 for update;
-  if not found or invite.email_requested_at>statement_timestamp()-interval '1 minute' then return null; end if;
-  code:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-','');
-  update private.workspace_invites i set digest=sha256(convert_to(code,'UTF8')),
-    email_requested_at=statement_timestamp(),expires_at=statement_timestamp()+interval '1 hour'
-    where i.digest=invite.digest;
-  return code;
 end $function$
 ;
 
@@ -19671,15 +19665,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.save_workspace_custom_role(wid uuid, custom_role uuid, role_name text, role_access text, allowed_features text[])
- RETURNS uuid
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
-  select private.save_workspace_custom_role(wid,custom_role,role_name,role_access,allowed_features)
-$function$
-;
-
 CREATE OR REPLACE FUNCTION public.save_workspace_custom_section_access(wid uuid, role_id uuid, role_name text, role_access text, allowed_features text[], levels jsonb, expected jsonb)
  RETURNS uuid
  LANGUAGE sql
@@ -19698,7 +19683,7 @@ AS $function$
 declare actor uuid:=auth.uid(); label text:=trim(department_name);
 begin
   perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=actor for share;
-  if private.personnel_role(wid) is distinct from 'owner' then raise insufficient_privilege; end if;
+  if private.can_manage_member_lifecycle(wid) is not true then raise insufficient_privilege; end if;
   if department_code is null or department_code !~ '^[A-Z][A-Z0-9]{1,7}$'
     or label is null or length(label) not between 1 and 60 or creating is null then raise check_violation; end if;
   if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
@@ -19802,7 +19787,7 @@ CREATE OR REPLACE FUNCTION public.set_collection_monthly_quota(wid uuid, aid uui
  SET search_path TO ''
 AS $function$
 begin
-  if not (private.can_use_workspace_feature(wid,'integrations') and (aid is null or private.can_use_workspace_feature(wid,'accounts'))) then raise insufficient_privilege; end if;
+  if not (private.can_manage_workspace_feature(wid,'integrations') and (aid is null or private.can_use_workspace_feature(wid,'accounts'))) then raise insufficient_privilege; end if;
   if coalesce(private.workspace_role(wid),'') not in ('owner','admin') then raise insufficient_privilege; end if;
   if quota is null or quota<0 then raise check_violation; end if;
   if not private.consume_budget(auth.uid(),wid,'credential') then raise sqlstate 'PT429'; end if;
@@ -19921,7 +19906,7 @@ CREATE OR REPLACE FUNCTION public.set_signal_ai_provider(wid uuid, provider_name
  SET search_path TO ''
 AS $function$
 begin
-  if not private.can_use_workspace_feature(wid,'integrations')
+  if not private.can_manage_workspace_feature(wid,'integrations')
     or coalesce(private.workspace_role(wid),'') not in ('owner','admin') then raise insufficient_privilege; end if;
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
   if provider_name in ('openai','anthropic') and not exists (
@@ -19989,15 +19974,6 @@ begin
   update public.sources set time_account_id=aid where workspace_id=wid and id=sid and provider in ('creatorcrawl','scrapecreators');
   if not found then raise no_data_found; end if;
 end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.set_staff_feature_access(wid uuid, member uuid, overrides jsonb)
- RETURNS void
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
-  select private.set_staff_feature_access(wid,member,overrides)
-$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.set_staff_supervisor(wid uuid, member uuid, supervisor uuid, previous uuid)
@@ -20226,16 +20202,6 @@ AS $function$
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.staff_feature_access(wid uuid, member uuid)
- RETURNS TABLE(feature text, allowed boolean, override boolean)
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
-  select * from private.staff_feature_access(wid,member)
-$function$
-;
-
 CREATE OR REPLACE FUNCTION public.staff_function_access(wid uuid, member uuid)
  RETURNS TABLE(section text, target text, label text, blocked text[])
  LANGUAGE sql
@@ -20314,16 +20280,6 @@ AS $function$
   join auth.users u on u.id=(select auth.uid())
   where invite_code ~ '^[a-f0-9]{64}$' and i.digest=sha256(convert_to(invite_code,'UTF8'))
     and private.workspace_invite_is_eligible(i)
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.staff_invitation_status(wid uuid)
- RETURNS TABLE(email text, display_name text, member_role text, department_code text, status text, updated_at timestamp with time zone, expires_at timestamp with time zone)
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
-  select * from private.staff_invitation_status(wid)
 $function$
 ;
 
@@ -21016,37 +20972,6 @@ CREATE OR REPLACE FUNCTION public.update_staff_access(wid uuid, member uuid, req
 AS $function$
   select private.update_staff_access(wid,member,requested_role,department)
 $function$
-;
-
-CREATE OR REPLACE FUNCTION public.update_workspace_member_role(wid uuid, member uuid, requested_role text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare target public.workspace_members;
-begin
-  if private.personnel_role(wid) is null then raise insufficient_privilege; end if;
-  select * into target from public.workspace_members where workspace_id=wid and user_id=member for update;
-  if not found then raise insufficient_privilege; end if;
-  perform public.update_workspace_person(wid,member,requested_role,target.department_code,target.display_name,target.job_title);
-end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.update_workspace_person(wid uuid, member uuid, requested_role text, department text, display_name text, job_title text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-begin
-  if requested_role='super_admin' or exists(select 1 from public.workspace_members m
-    where m.workspace_id=wid and m.user_id=member and m.custom_role_id is not null) then raise insufficient_privilege; end if;
-  perform private.update_staff_access(wid,member,requested_role,case when requested_role='md' then null else department end);
-  update public.workspace_members m set display_name=trim(coalesce(update_workspace_person.display_name,'')),
-    job_title=trim(coalesce(update_workspace_person.job_title,''))
-    where m.workspace_id=wid and m.user_id=member;
-end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.update_workspace_project(wid uuid, pid uuid, label text, brand_name text, details text)

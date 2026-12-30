@@ -3,7 +3,7 @@ do $$
 declare
   w uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); boss uuid:=gen_random_uuid();
   sara uuid:=gen_random_uuid(); ahmed uuid:=gen_random_uuid(); marketing uuid:=gen_random_uuid();
-  role_id uuid:=gen_random_uuid(); lead uuid; token uuid:=gen_random_uuid(); report jsonb; win jsonb;
+  role_id uuid:=gen_random_uuid(); lead uuid; token uuid:=gen_random_uuid(); report jsonb; win jsonb; shut boolean;
 begin
   if private.crm_response_minutes('2026-03-05 14:55+00','2026-03-08 07:30+00',private.crm_routing_config(w))
       is distinct from 35 then raise exception 'Working hours and weekend'; end if;
@@ -70,7 +70,7 @@ begin
     or report::text like '%Hidden%' or report::text like '%'||lead::text||'%' then raise exception 'former owner %',report; end if;
   perform set_config('request.jwt.claim.sub',marketing::text,true);
   report:=public.crm_reports(w);
-  if report::text ~ 'revenue|100000|Hidden|201000000000|@reports' then raise exception 'masked fields %',report; end if;
+  if report::text ~ 'revenue|100000|Hidden|201000000000|@reports|Sara|Ahmed' or report->'agents'<>'[]' then raise exception 'masked fields %',report; end if;
   begin perform public.crm_reports(w,'',true); raise exception 'export without permission';
     exception when insufficient_privilege then null; end;
   begin perform public.crm_reports(other); raise exception 'wrong workspace';
@@ -79,7 +79,25 @@ begin
   perform set_config('request.jwt.claim.sub',ahmed::text,true);
   if public.crm_reports(w)#>>'{totals,inquiries}'<>'0' then raise exception 'own report'; end if;
   reset role;
+  -- Somebody who sees only totals sees nothing when the CRM reports are closed.
+  perform set_config('request.jwt.claim.sub',boss::text,true);
+  if exists(select from jsonb_array_elements(public.crm_settings(w)->'members') m where (m->>'closed')::boolean) then raise exception 'Nothing is closed yet'; end if;
+  insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(w,marketing,'{"crm_reports":false}');
+  perform set_config('request.jwt.claim.sub',boss::text,true);
+  if (select string_agg(m->>'id',',') from jsonb_array_elements(public.crm_settings(w)->'members') m where (m->>'closed')::boolean) is distinct from marketing::text
+    then raise exception 'Closed totals %',public.crm_settings(w)->'members'; end if;
+  delete from private.workspace_feature_overrides where workspace_id=w;
+  perform set_config('request.jwt.claim.sub',ahmed::text,true);
   update public.crm_workspace_access set role_code='crm_admin' where workspace_id=w and user_id=ahmed;
+  -- A CRM Admin only deletes and restores leads, which needs the leads.
+  for shut in select * from (values(false),(true)) x(v) loop
+    if shut then insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(w,ahmed,'{"crm_leads":false}'); end if;
+    perform set_config('request.jwt.claim.sub',boss::text,true);
+    if (select (m->>'closed')::boolean from jsonb_array_elements(public.crm_settings(w)->'members') m where m->>'id'=ahmed::text) is distinct from shut
+      then raise exception 'A CRM Admin, leads closed: %',shut; end if;
+  end loop;
+  delete from private.workspace_feature_overrides where workspace_id=w;
+  perform set_config('request.jwt.claim.sub',ahmed::text,true);
   set local role authenticated;
   begin perform public.crm_reports(w); raise exception 'no reports';
     exception when insufficient_privilege then null; end;

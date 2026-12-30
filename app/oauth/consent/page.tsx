@@ -25,7 +25,8 @@ export default async function ConnectorConsent({
   const checked = await endUnusedConsents(db);
   const [details, workspaces] = await Promise.all([
     db.auth.oauth.getAuthorizationDetails(authorization.data),
-    db.from("workspaces").select("id,name").order("name").limit(100),
+    // An agent works only for a member, so a Super Admin does not choose among all workspaces here.
+    db.from("workspaces").select("id,name,workspace_members!inner()").eq("workspace_members.user_id",user).order("name").limit(100),
   ]);
   if (details.error || workspaces.error || !details.data)
     return <ConsentError />;

@@ -119,3 +119,32 @@ test('a dropped connection keeps the sign-in form, and signing out offline says 
     await page.waitForURL(url=>url.pathname==='/login')
   } finally {await browser.close()}
 })
+
+test('a refused new password leads back to signing in',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const page=await browser.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(new URL('/auth/reset-password?notice=password',origin).href)
+    await page.getByText(/If it is your current password, sign in with it\./).waitFor()
+    assert.equal(await page.getByRole('link',{name:'Back to sign in'}).getAttribute('href'),'/login')
+    assert.equal(await page.getByRole('link',{name:'Request a new reset link'}).getAttribute('href'),'/auth/forgot-password')
+  } finally {await browser.close()}
+})
+
+test('asking for a new confirmation link keeps the invitation',async()=>{
+  const browser=await chromium.launch({channel:'chromium'})
+  try {
+    const code='2'.repeat(64), page=await browser.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(new URL('/auth/confirm-email',origin).href)
+    assert.equal(await page.getByRole('link',{name:'Send a new link'}).getAttribute('href'),'/register')
+    await page.context().addCookies([{name:'jupiter-invite-callback',value:code,domain:origin.hostname,path:'/auth',httpOnly:true,sameSite:'Lax'}])
+    await page.reload()
+    assert.equal(await page.getByRole('link',{name:'Send a new link'}).getAttribute('href'),'/register?invite='+code)
+    assert.equal(await page.getByRole('link',{name:'Go to sign in'}).getAttribute('href'),'/login?invite='+code)
+    await page.goto(new URL('/login?notice=confirmation&invite='+code,origin).href)
+    await page.getByText('Choose “Create an account” to get a new one.').waitFor()
+    assert.equal(await page.getByRole('link',{name:'Create an account'}).getAttribute('href'),'/register?invite='+code)
+  } finally {await browser.close()}
+})

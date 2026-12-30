@@ -10,7 +10,9 @@ import { Pagination } from '@/components/pagination'
 import { defaultPageSize, pageNumber, pageSize } from '@/lib/page-size'
 import { authenticated } from '@/lib/supabase'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
+import { RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { hasPlatformAccess } from '@/modules/workspace/session'
+import { declineAccount } from './approval-actions'
 import { ApproveAccountForm } from './approve-account-form'
 import { PlatformHeader } from './platform-header'
 import styles from './platform.module.css'
@@ -74,10 +76,15 @@ export default async function PlatformPage({ searchParams }: {
             <strong><bdi>{request.email}</bdi></strong>
             <small>Requested <time dateTime={request.requested_at}>{formatPortalTime(request.requested_at)}</time></small>
           </div>
-          {request.email_confirmed ? assignments?.error
-            ? <small role="alert">Workspace assignments are unavailable.</small>
-            : <ApproveAccountForm member={request.user_id} email={request.email} workspaces={workspaceOptions.get(request.user_id) ?? []}/>
-            : <span className="badge">Email unconfirmed</span>}
+          <div className={styles.rowActions}>
+            {request.email_confirmed ? assignments?.error
+              ? <small role="alert">Workspace assignments are unavailable.</small>
+              : <ApproveAccountForm member={request.user_id} email={request.email} workspaces={workspaceOptions.get(request.user_id) ?? []}/>
+              : <span className="badge">Email unconfirmed</span>}
+            {platformAdmin && <RecordRemovalDialog label="Decline" accessibleLabel={'Decline '+request.email} size="sm" triggerVariant="ghost"
+              pendingLabel="Declining…" confirmation={request.email} action={declineAccount.bind(null,request.user_id)}
+              description={<>Delete the sign-in of <bdi className="wrap-anywhere">{request.email}</bdi>? An invitation that is still open for this address ends too. They can register again.</>}/>}
+          </div>
         </li>)}
       </ul> : <p className={styles.empty}>{approvalPage > 1 ? 'No requests on this page.'
         : platformAdmin ? 'No accounts are awaiting approval.' : 'No accounts in your managed workspaces are awaiting approval.'}</p>}

@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { connectionLost } from '@/lib/connection-lost'
 import type { PermissionGroup } from '@/lib/access-contracts'
 import { AssigneePicker, type AssigneeOption } from '@/modules/workspace/assignee-picker'
-import { canSupervise, digitalSections, roleHasNoDepartment, viewerTasks } from '@/modules/workspace/contracts'
+import { digitalSections, reportingManagers, roleHasNoDepartment, viewerTasks } from '@/modules/workspace/contracts'
 import { GroupChoices } from '@/modules/workspace/permission-group-controls'
 import { inviteFromPlatform } from '@/modules/workspace/staff-actions'
 import { FormSection } from '../../form-section'
@@ -27,8 +27,7 @@ export type WorkspaceInvitationChoices = {
 function AssignmentFields({choices}:{choices:WorkspaceInvitationChoices}) {
   const [role,setRole] = useState(choices.roles.find(option=>option.value==='member')?.value ?? choices.roles[0].value)
   const [department,setDepartment] = useState('')
-  const eligible = choices.managers.filter(manager=>canSupervise(manager.role,role) && (['owner','admin','md','super_admin'].includes(manager.role) ||
-    (choices.hasOwnerAuthority && manager.role==='head') || (manager.department ?? '')===department))
+  const eligible = reportingManagers(choices.managers,role,department,choices.hasOwnerAuthority)
   return <>
     <FormSelect label="Workspace role" name="requested_role" required value={role} options={choices.roles} onValueChange={next=>{
       setRole(next)

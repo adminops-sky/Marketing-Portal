@@ -91,10 +91,6 @@ begin
     raise exception 'A new Viewer missed the projects, or read tasks without a department or signals'; end if;
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   begin
-    perform public.create_workspace_invite(wid,'new-platform@fixture.test','member');
-    raise exception 'Legacy workspace Admin flow replaced a pending Super Admin invitation';
-  exception when insufficient_privilege then null; end;
-  begin
     perform public.issue_staff_invitation(wid,'new-platform@fixture.test','member',null,'Lower role','',null,false);
     raise exception 'Workspace Admin flow replaced a pending Super Admin invitation';
   exception when insufficient_privilege then null; end;

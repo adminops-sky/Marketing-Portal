@@ -11,7 +11,7 @@ import { FixedTable } from '@/components/data-table'
 import { dayText } from '@/lib/portal-time'
 import { saveAccess } from './actions'
 import type { Change, ChangeLog, Member, PhoneLog, Role, Settings, Snapshot } from './roles'
-import { crmStaffAccess, leadsSeen, scopes, teamTree } from './staff-access'
+import { closedText, crmStaffAccess, leadsSeen, scopes, teamTree } from './staff-access'
 import { Teams } from './teams'
 import styles from './settings.module.css'
 
@@ -21,14 +21,14 @@ const permissions = {
   assign: 'Assign leads', approve: 'Resolve conflicts', delete: 'Delete and restore leads',
   fields_view: 'View field values', fields_edit: 'Edit field values', fields_manage: 'Manage field builder',
   reports: 'View aggregate reports', revenue: 'View revenue totals', ai: 'Use AI assistant',
-  settings: 'Change settings', integrations: 'Manage integrations', ai_budget: 'Manage AI budgets',
+  settings: 'Change settings', ai_budget: 'Manage AI budgets',
 }
 type Permission = keyof typeof permissions
 const requires: Partial<Record<Permission, Permission>> = { create:'contacts', whatsapp:'contacts', fields_edit:'fields_view', edit_team:'edit' }
 const groups: [string, Permission[]][] = [
   ['Lead access', ['create','contacts','history','whatsapp','edit','edit_team','assign','approve','delete']],
   ['Profile fields', ['fields_view','fields_edit','fields_manage']],
-  ['Insights & administration', ['reports','revenue','ai','settings','integrations','ai_budget']],
+  ['Insights & administration', ['reports','revenue','ai','settings','ai_budget']],
 ]
 const recordPermissions = new Set<string>([...groups[0][1], 'fields_view', 'fields_edit'])
 type EditorProps = { data: Settings; save: (change: Change) => void }
@@ -56,7 +56,7 @@ function MemberForm({ data, save, member }: EditorProps & { member: Member }) {
         ...data.roles.map(r => ({value:r.code,label:r.name})),
       ]}/>
       <p>{member.administrator ? 'Sees all leads in this workspace as an administrator. The role only describes their daily work.'
-        : role ? leadsSeen(role,teams,data.teams)+'.' : 'Cannot open the CRM.'}</p>
+        : role ? (member.closed && code === member.code ? closedText : leadsSeen(role,teams,data.teams))+'.' : 'Cannot open the CRM.'}</p>
     </div>
     <fieldset>
       <legend>Teams</legend>
@@ -146,7 +146,7 @@ function Changes({ wid, data, log, changes }: { wid: string; data: Settings; log
     if (!value) return 'None'
     if (typeof value === 'string') return value
     if (value.parent !== undefined) return value.name + (value.parent ? ' under ' + value.parent : ', top level')
-    if (value.permissions) return [value.name, scopes[value.scope as Role['scope']], ...value.permissions.map(p => permissions[p as Permission] ?? 'Export records')].join(' · ')
+    if (value.permissions) return [value.name, scopes[value.scope as Role['scope']], ...value.permissions.map(p => permissions[p as Permission] ?? (p === 'integrations' ? 'Manage integrations' : 'Export records'))].join(' · ')
     return [
       ...value.role_code === undefined ? [] : [data.roles.find(r => r.code === (value.custom_role_id ?? value.role_code))?.name ?? 'No role'],
       ...value.teams ? [value.teams.join(', ') || 'No team'] : [],

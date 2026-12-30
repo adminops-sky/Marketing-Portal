@@ -381,12 +381,47 @@ do $$ declare a uuid:=pg_temp.id('a'); begin
   perform pg_temp.is((select private.team_name(a,team_id) from public.crm_lead_records where id=pg_temp.id('mover')),'West','the lead waits in the other team');
   perform pg_temp.ok(pg_temp.asked('mover') like '%west leader%','the leader of West is told');
   perform pg_temp.is(pg_temp.decide('west leader','mover','wes'),'saved','and decides');
+  -- A waiting lead that was deleted while a rule got another name can be decided as soon as it is back.
+  perform pg_temp.send('back','+201000000040','Service');
+  perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','delete','id',pg_temp.id('back'))))->>'refused',null,'the lead is deleted');
+  perform pg_temp.is(pg_temp.save_rules('{"rules":[{"name":"Services","active":true,"field":"interest","value":"Service","team":"West"}]}'),'saved','another name for the rule meanwhile');
+  perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','restore','id',pg_temp.id('back'),
+    'deletedAt',(select deleted_at from public.crm_lead_records where id=pg_temp.id('back')))))->>'refused',null,'and restored');
+  perform pg_temp.is((select destination from private.crm_assignment_reviews where lead_id=pg_temp.id('back')),'West','the request names the right team');
+  perform pg_temp.is(pg_temp.decide('west leader','back','wes'),'saved','and can be decided');
+  -- The request of a deleted lead keeps no team from being removed, and names another one when the lead comes back.
+  declare service jsonb:='{"name":"Services","active":true,"field":"interest","value":"Service","team":"West"}'; begin
+    insert into private.teams(workspace_id,name) values(a,'Shut');
+    perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('rules',jsonb_build_array(service,'{"name":"Closing","active":true,"field":"interest","value":"Closing","team":"Shut"}'::jsonb))),'saved','a team that closes soon');
+    perform pg_temp.send('closer','+201000000043','Test drive'); perform pg_temp.give('closer','ann'); delete from private.crm_assignment_reviews where lead_id=pg_temp.id('closer');
+    perform pg_temp.crm('boss',jsonb_build_object('kind','profile','id',pg_temp.id('closer'),'name','Closer','interest','Closing','phone','+201000000043'));
+    perform pg_temp.is((select destination from private.crm_assignment_reviews where lead_id=pg_temp.id('closer')),'Shut','the lead should move');
+    perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','delete','id',pg_temp.id('closer'))))->>'refused',null,'it is deleted');
+    perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('rules',jsonb_build_array(service))),'saved','the rule goes');
+    perform pg_temp.is((select destination from private.crm_assignment_reviews where lead_id=pg_temp.id('closer')),'Shut','the request still names the team');
+    perform pg_temp.is(pg_temp.ask('boss',format('public.crm_update(%L,%L,%L)',a,(select revision from private.crm_config where workspace_id=a),
+      jsonb_build_object('kind','team','id',private.team_id(a,'Shut'),'remove',true)))->>'refused',null,'the team goes');
+    perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','restore','id',pg_temp.id('closer'),
+      'deletedAt',(select deleted_at from public.crm_lead_records where id=pg_temp.id('closer')))))->>'refused',null,'the lead comes back');
+    perform pg_temp.is((select destination from private.crm_assignment_reviews where lead_id=pg_temp.id('closer')),'East','and its request names a team that exists');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
   -- A renamed rule moves nothing: this one was given to West by hand, and its owner left.
   perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('rules','[{"name":"Drive","active":true,"field":"interest","value":"Test drive","team":"East"}]'::jsonb)),'saved','a rule for East');
   perform pg_temp.send('stays','+201000000039','Test drive'); perform pg_temp.give('stays','wes'); delete from private.crm_assignment_reviews where lead_id=pg_temp.id('stays');
   perform pg_temp.act_as('nobody'); perform private.crm_open_review(a,pg_temp.id('stays'),'Owner left',null,'West',null,false);
+  perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','delete','id',pg_temp.id('stays'))))->>'refused',null,'deleted by mistake');
+  perform pg_temp.is(pg_temp.save_rules('{}'),'saved','the same rules');
+  perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','restore','id',pg_temp.id('stays'),
+    'deletedAt',(select deleted_at from public.crm_lead_records where id=pg_temp.id('stays')))))->>'refused',null,'and back');
+  perform pg_temp.is((select destination from private.crm_assignment_reviews where lead_id=pg_temp.id('stays')),'West','the request still names the team chosen by hand');
   perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('rules','[{"name":"Drives","active":true,"field":"interest","value":"Test drive","team":"East"}]'::jsonb)),'saved','another name for the rule');
   perform pg_temp.is((select private.team_name(a,team_id) from public.crm_lead_records where id=pg_temp.id('stays')),'West','the lead stays');
+  perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','delete','id',pg_temp.id('stays'))))->>'refused',null,'it is deleted');
+  perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('rules','[{"name":"Drive","active":true,"field":"interest","value":"Test drive","team":"East"}]'::jsonb)),'saved','the first name again');
+  perform pg_temp.is(pg_temp.ask('boss',format('public.crm_recycle(%L,%L)',a,jsonb_build_object('kind','restore','id',pg_temp.id('stays'),
+    'deletedAt',(select deleted_at from public.crm_lead_records where id=pg_temp.id('stays')))))->>'refused',null,'and comes back');
+  perform pg_temp.is((select private.team_name(a,team_id) from public.crm_lead_records where id=pg_temp.id('stays')),'West','it still stays');
   -- A Super Admin who is no member gets no notices, so everybody else is told.
   insert into people(name,id) values('platform',gen_random_uuid()); insert into auth.users(id,email,email_confirmed_at) values(pg_temp.id('platform'),'platform@leads.test',now());
   insert into private.platform_administrators(user_id) values(pg_temp.id('platform'));
@@ -395,9 +430,25 @@ do $$ declare a uuid:=pg_temp.id('a'); begin
   perform pg_temp.is(pg_temp.asked('east zero'),'boss,leader,manager','told when the approver is no member');
   delete from private.platform_administrators where user_id=pg_temp.id('platform');
   update private.crm_routing_settings set config=config||jsonb_build_object('primary',pg_temp.id('leader')) where workspace_id=a;
+  perform pg_temp.send('east five','+201000000041','Test drive');
+  perform pg_temp.is(pg_temp.asked('east five'),'leader','only the leader is told');
+  -- The boss sent this one back, so at first they need no notice about it.
+  perform pg_temp.send('east six','+201000000042','Test drive'); perform pg_temp.give('east six','ann'); delete from private.crm_assignment_reviews where lead_id=pg_temp.id('east six');
+  perform pg_temp.act_as('boss'); perform private.crm_open_review(a,pg_temp.id('east six'),'Owner left',null,'East',null,false);
   -- The setting still names somebody who lost the role.
   update public.crm_workspace_access set role_code='marketing' where user_id=pg_temp.id('leader');
   perform pg_temp.is(private.crm_routing_config(a)->>'primary',pg_temp.id('leader')::text,'the setting stays');
+  -- Also when every other lead was already reached.
+  begin
+    update public.crm_lead_records set connected=clock_timestamp() where workspace_id=a; perform pg_temp.job();
+    perform pg_temp.is(pg_temp.asked('east five'),'boss,leader,manager','told although everybody was reached');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  -- Whoever decides now hears about the lead that already waited, once.
+  perform pg_temp.job(); perform pg_temp.job();
+  perform pg_temp.is(pg_temp.asked('east five'),'boss,leader,manager','the others are told now');
+  perform pg_temp.is((select count(*) from private.portal_notification_events where resource_id=pg_temp.id('east five') and action='approval')::text,'3','once each');
+  perform pg_temp.is(pg_temp.asked('east six'),'boss,leader,manager','also whoever caused the request');
   perform pg_temp.send('east three','+201000000035','Test drive');
   perform pg_temp.is(pg_temp.asked('east three'),'boss,manager','told without the leader');
   perform pg_temp.is(pg_temp.decide('manager','east three','bob'),'saved','the manager decides');

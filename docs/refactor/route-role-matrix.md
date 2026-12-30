@@ -30,7 +30,7 @@ The symbols below describe intersections. A visible page never grants a mutation
 | Operator | Shorthand below for owner, admin, MD, head, manager and lead, from `taskOperators`. |
 | Listening writer | Listening editor or full with owner or admin, or DG department head, manager, lead or analyst. Additional per-action role constraints still apply. |
 
-Source anchors are `modules/workspace/{session,contracts,navigation,features,time-management}.ts`, `modules/google/server.ts`, `modules/notifications/topic-admin.ts`, and the SQL definitions for `workspace_role`, `member_section_level`, `workspace_feature_access`, `can_administer_accounts` and each operation. Account administration requires approved non-OAuth Super Admin or an Admin or MD membership. Test denial before a protected response or state change, including direct submission outside the UI.
+Source anchors are `modules/workspace/{session,contracts,navigation,features,time-management}.ts`, `modules/google/server.ts`, `modules/notifications/topic-admin.ts`, and the SQL definitions for `workspace_role`, `member_section_level`, `workspace_feature_access`, `can_administer_accounts` and each operation. Account administration requires approved non-OAuth Super Admin or an Owner, Admin or MD membership outside a demo workspace. Test denial before a protected response or state change, including direct submission outside the UI.
 
 ## Standalone pages
 
@@ -48,7 +48,7 @@ Paths follow the corresponding `app/**/page.tsx` file. The workspace prefix **W*
 | F01 | `/join` | Signed-out choices or authenticated redemption. Recipient, issuer, expiry and password checked again on redeem. A valid invitation approves the account. |
 | F01 | `/pending-approval` | Session status, continuation on approval, login on missing user. |
 | F01 | `/workspace-access` | Public schema or retry guidance. Workspace link returns through the workspace gate. |
-| F02 | `/platform` | Super Admin or actual workspace Admin. Directory scope and pending approval scope are separate. Require confirmed email and an authorized workspace for approval. |
+| F02 | `/platform` | Super Admin or actual workspace Admin. Directory scope and pending approval scope are separate. Require confirmed email and an authorized workspace for approval. Only a Super Admin declines a request. |
 | F02 | `/platform/users` | Global Super Admin directory. With workspace, require Staff and Super Admin or Admin. Full Staff for edit. Distinguish access removal, successor transfer, account deletion and invitation cleanup. |
 | F02 | `/platform/logs` | Super Admin or Admin. Filter, page, hide and restore only permitted events. Visibility changes must preserve audit history. |
 | F08 | W`/reports/[report]` | Reports and readable saved snapshot. Editor for draft review, owner or admin editor for reviewer assignment. |
@@ -71,21 +71,21 @@ The remaining page file is `app/w/[workspace]/(portal)/[[...view]]/page.tsx`. Al
 | F03 | root, `/overview` | Workspace | Operators get management sections, others personal sections. Range requests match viewer and enabled section. KPI toggle requires owner or admin and Tasks. Advice uses scoped evidence. |
 | F04 | `/portfolio` | Portfolio | Owner or admin with full Portfolio for connect, refresh, select and disconnect. Page-token setup requires full Integrations and Portfolio visibility. |
 | F05 | `/listening` | Listening | Current coverage and scoped analytics. Advice requires listening writer and budget. |
-| F05 | `/listening/signals`, `/signals` | Listening | Listening writer for review. Full listening owner, admin, DG manager or DG analyst for keywords and sentiments. Tasks permission separately required for conversion. |
-| F06 | `/listening/sources`, `/sources` | Listening | Register as listening writer limited to owner, admin, manager or analyst. Edit, approve, schedule and collect as owner or admin editor. Full for deletion and history removal. Check source rights and budgets. |
+| F05 | `/listening/signals`, `/signals` | Listening | Listening writer for review. Full listening owner, admin, DG head, DG manager or DG analyst for keywords and sentiments. Tasks permission separately required for conversion. |
+| F06 | `/listening/sources`, `/sources` | Listening | Register as listening writer limited to owner, admin, head, manager or analyst. Edit, approve, schedule and collect as owner or admin editor. Full for deletion and history removal. Check source rights and budgets. |
 | F07 | `/listening/competitors`, `/competitors` | Listening | Full writer with keyword roles for categories. Editor and eligible RPC for classification. Owner or admin for comment collection. |
 | F07 | `/listening/watch`, `/watch` | Listening | Read alerts in scope. Full owner or admin for dismissal. |
 | F08 | `/listening/reports`, `/reports` | Reports | Create with Reports editor and listening writer except lead. Owner or admin with full Reports for deletion. Saved snapshots and export have independent checks. |
 | F09 | `/listening/google`, `/googleReports` | Full Integrations owner or admin, or Accounts with Google reporting enabled | Read scoped mappings. Manager configuration requires full Integrations owner or admin. Preserve exact distinct totals and published tag history. |
 | F10 | `/operations` | Any of Tasks, Time, Accounts, Projects, Campaigns | Task chart and timer visibility checked separately. Range change for mission review requires Tasks. |
 | F10 | `/operations/projects`, `/projects` | Projects | Owner, admin, head or manager editor creates. Owner or admin editor updates, full deletes only eligible records. |
-| F10 | `/operations/campaigns`, `/campaigns` | Campaigns | Owner, admin or manager editor creates and changes. Meta import requires owner or admin editor plus Portfolio and Projects. |
+| F10 | `/operations/campaigns`, `/campaigns` | Campaigns | Owner, admin, head or manager editor creates and changes. Meta import requires owner or admin editor plus Portfolio and Projects. |
 | F11 | `/operations/tasks`, `/tasks` | Tasks and assignment scope | Editor except viewer creates for themselves. Operator editor assigns, and a CRM Manager or Team Leader within their CRM teams. Editor for authorized transition or reviewer. Whoever opens the task reads its comments and files. Full operator and confirmation for deletion. Protect project, campaign, signal, account, lead, deal and assignee scope. |
 | F12 | `/operations/time`, `/time` | Time | Personal rows for member, analyst and viewer. Operators may request visible and review. `time_reviewed_by` decides whose hours are in the review. Task report requires Tasks. See timer rules below. |
 | F13 | `/operations/accounts`, `/accounts` | Accounts | Owner, admin or MD editor saves and assigns accounts. Full to delete. Full owner for groups. Others receive allowed options only. |
 | F14 | `/team` | Team | Scope directory by reporting group. MD full Team can administer eligible reports. Owner or admin staff actions still require Staff. |
 | F14 | `/settings/team` | Staff and owner or admin | Full for invitations, permissions, role and supervisor changes. Transfer, deletion, move, resend and cancellation recheck target policy. |
-| F14 | `/settings/team/departments` | Owner and Staff | Owner department creation, editing and deletion with reference checks. The department DG cannot be deleted. |
+| F14 | `/settings/team/departments` | Staff and owner or admin | Full for creation, editing and deletion with reference checks. The department DG cannot be deleted. |
 | F14 | `/settings/roles` | Owner policy | Custom roles and editable built-ins. Super Admin only for built-in permission changes. No deletion of assigned roles. |
 | F15 | `/profile` | Workspace | Own profile and photo changes. A member ID requests a scoped read-only team profile. |
 | F16 | `/assets` | Assets | Owner, admin, head, manager or lead with editor for upload or replacement and full for deletion. Validate format, revision, size and budget. |

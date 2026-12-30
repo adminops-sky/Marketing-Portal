@@ -26,7 +26,8 @@ export type Viewer = Role & { teams: readonly string[]; administrator?: boolean;
 /** Money of several people together, the same rule as in the report. The amount of one deal stays for everyone who may edit it, because a win needs one. */
 export const seesSums = (viewer: Pick<Viewer,'scope'|'permissions'>) => viewer.scope === 'assigned' || viewer.permissions.includes('revenue')
 export type Team = { id: string; name: string; parent: string | null }
-export type Member = { administrator?: boolean; id: string; name: string; code: string | null; teams: string[] }
+/** `closed`: the section levels leave nothing of what the CRM role shows. */
+export type Member = { administrator?: boolean; id: string; name: string; code: string | null; teams: string[]; closed?: boolean | null }
 export type Snapshot = {
   name?: string; scope?: string; permissions?: string[]
   role_code?: string | null; custom_role_id?: string; teams?: string[]; parent?: string | null

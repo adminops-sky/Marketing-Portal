@@ -94,4 +94,51 @@ do $$ declare target uuid; first text; r record; begin
   perform pg_temp.is(pg_temp.ask('owner',format('public.rotate_staff_setup_invitation(%L,%L)',pg_temp.w(),target))->>'refused',null,'two values');
   perform pg_temp.is((select round(extract(epoch from expires_at-now())/3600) from private.workspace_invites where invitation_id=target)::text,'1','which means an hour');
 end $$;
+-- A built-in role keeps what somebody set for this person alone, and a custom role clears it. The forms say both.
+do $$ declare kept text:=format('(select jsonb_build_array(a.override,a.level_override) from public.staff_section_access(%L,%L) a where a.feature=''campaigns'')',pg_temp.w(),pg_temp.id('member')); begin
+  perform pg_temp.is(pg_temp.ask('owner',format('public.save_staff_section_access(%L,%L,''{"campaigns":true}'',''{"campaigns":"view"}'')',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'the Owner sets an exception');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''analyst'',null)',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'another built-in role');
+  perform pg_temp.is(pg_temp.ask('owner',kept)::text,'[true, "view"]','the exception after it');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.assign_workspace_custom_role(%L,%L,''b4300000-0000-4000-8000-000000000001'',null)',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'a custom role');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''member'',null)',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'and back to a built-in one');
+  perform pg_temp.is(pg_temp.ask('owner',kept)::text,'[null, null]','the exception after a custom role');
+end $$;
+-- An administrator assignment is a label: it counts nobody and keeps no role or group alive.
+do $$ declare made uuid; grp uuid; begin
+  made:=(pg_temp.ask('owner',format('public.save_workspace_custom_section_access(%L,null,''Coordinator'',''editor'',array[''tasks''],''{}'',null)',pg_temp.w()))#>>'{}')::uuid;
+  grp:=(pg_temp.ask('owner',format('public.save_permission_group(%L,null,null,''Reviewers'','''',''{"tasks":{"level":"view","blocked":[]}}'',false)',pg_temp.w()))#>>'{}')::uuid;
+  -- The person is a Super Admin, whom the Owner cannot see in the list.
+  perform pg_temp.is(pg_temp.ask('super',format('public.save_workspace_admin_assignment(%L,%L,%L,%L,''{"role":null,"groups":{}}'')',pg_temp.w(),pg_temp.id('super'),made,jsonb_build_object(grp,1)))->>'refused',null,'a label for a Super Admin');
+  perform pg_temp.is(pg_temp.ask('owner',format('(select member_count from public.workspace_custom_roles(%L) where role_id=%L)',pg_temp.w(),made))::text,'0','members of the role');
+  perform pg_temp.is(pg_temp.ask('owner',format('(select member_count from public.workspace_permission_groups(%L,null) where id=%L)',pg_temp.w(),grp))::text,'0','members of the group');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.save_permission_group(%L,%L,1,'''','''',''{}'',true)',pg_temp.w(),grp))->>'refused',null,'the Owner archives the group');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_workspace_custom_role(%L,%L)',pg_temp.w(),made))->>'refused',null,'the Owner deletes the role');
+  perform pg_temp.is(pg_temp.ask('super',format('(select duties from public.workspace_admin_assignments(%L) where member_id=%L)',pg_temp.w(),pg_temp.id('super')))::text,'{"role": null, "groups": {}}','the label is gone');
+  -- A role that somebody really has still stays.
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_workspace_custom_role(%L,''b4300000-0000-4000-8000-000000000001'')',pg_temp.w()))->>'refused','23503','a role with a member');
+end $$;
+-- An Admin who only views a section changes no setting of it, also not past the page.
+do $$ declare r record; step text; begin
+  foreach step in array array['view','full'] loop
+    if step='view' then insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(pg_temp.w(),pg_temp.id('admin'),'{"integrations":"view","tasks":"view"}');
+    else delete from private.workspace_member_section_levels where user_id=pg_temp.id('admin'); end if;
+    for r in select * from (values('public.set_signal_ai_provider(%L,''gemini'')','the AI provider'),('public.set_collection_monthly_quota(%L,null,100)','the monthly limit'),
+      ('public.management_advisor_pilot(%L,true)','the KPI evidence')) x(call,label) loop
+      perform pg_temp.is(pg_temp.ask('admin',format(r.call,pg_temp.w()))->>'refused',case step when 'view' then '42501' end,'an Admin with '||step||' changes '||r.label);
+    end loop;
+    perform pg_temp.is(pg_temp.ask('admin',format('public.signal_ai_provider(%L)',pg_temp.w()))#>>'{}','gemini','an Admin with '||step||' reads the AI provider');
+  end loop;
+end $$;
+-- A block in a permission group counts for sentiments and report drafts like a block for one person.
+do $$ declare grp uuid; begin
+  grp:=(pg_temp.ask('owner',format('public.save_permission_group(%L,null,null,''No labels'','''',%L,false)',pg_temp.w(),
+    '{"listening":{"level":"full","blocked":["workspace_signal_sentiments.insert"]},"reports":{"level":"full","blocked":["report_drafts.update"]}}'))#>>'{}')::uuid;
+  perform pg_temp.is(pg_temp.ask('admin',format('public.change_signal_sentiment(%L,''add'',null,null,''Proud'')',pg_temp.w()))->>'refused',null,'an Admin adds a sentiment');
+  perform pg_temp.is(private.report_draft_update_allowed(pg_temp.w(),pg_temp.id('admin'))::text,'true','and changes report drafts');
+  perform pg_temp.is(pg_temp.ask('owner',format('(select count(*) from public.member_permission_groups(%L,%L,%L,''{}'',true))',pg_temp.w(),pg_temp.id('admin'),jsonb_build_object(grp,1)))->>'refused',null,'the Admin joins the group');
+  perform pg_temp.is(pg_temp.ask('admin',format('public.change_signal_sentiment(%L,''add'',null,null,''Angry'')',pg_temp.w()))->>'refused','42501','a sentiment then');
+  perform pg_temp.is(private.report_draft_update_allowed(pg_temp.w(),pg_temp.id('admin'))::text,'false','and report drafts then');
+end $$;
+select pg_temp.is((select string_agg(p.proname,',' order by p.proname) from pg_proc p where p.pronamespace='public'::regnamespace
+  and p.proname in ('set_staff_feature_access','staff_feature_access','save_workspace_custom_role','update_workspace_member_role','update_workspace_person')),null,'functions that no page used');
 rollback;

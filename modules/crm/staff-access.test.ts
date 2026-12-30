@@ -20,6 +20,7 @@ const settings:Settings={
     {id:'boss',name:'Boss',code:'sales_manager',teams:['East']},
     {id:'none',name:'No access',code:null,teams:[]},
     {id:'editor',name:'Editor',code:'crm_admin',teams:[]},
+    {id:'shut',name:'Shut',code:'sales_agent',teams:['East'],closed:true},
   ],
 }
 
@@ -54,6 +55,7 @@ test('staff shows operational duties separately from administrative access',()=>
   assert.equal(roster.get('none')?.role,'No CRM access')
   assert.equal(roster.get('none')?.sees,'')
   assert.equal(roster.has('absent'),false)
+  assert.match(roster.get('shut')?.sees ?? '',/^No leads or totals now/)
 })
 
 test('CRM role editors cannot change their own role or administrator duties',()=>{

@@ -211,4 +211,10 @@ async function checks() {
   await overlap(third.accept(), third.accept(), { errorCode: '42501' })
   assert.equal(third.memberships(), '1|1')
   console.log('PASS concurrent redemption produces a single new membership')
+
+  const viewer = as(owner) + `select public.update_staff_access(${wid},${analyst},'viewer',null)`
+  const give = as(platform) + `insert into public.tasks(workspace_id,title,created_by,assignee) values(${wid},'Race task',${platform},${analyst})`
+  await overlap(viewer, give, { errorCode: '23514' })
+  assert.equal(sql(`select count(*) from public.tasks where workspace_id=${wid} and title='Race task'`), '0')
+  console.log('PASS a new task waits for a role change and is refused for the new Viewer')
 }

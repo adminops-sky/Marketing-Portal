@@ -8,7 +8,7 @@ import { eachRecord, type BulkResult, type BulkRow } from '@/lib/bulk'
 import { removeObsoleteObjects } from '@/modules/integrations/asset-files'
 import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import { signalSentiment } from '@/modules/listening/signal-sentiment'
-import { campaignManagers, readOnlyRoles, reviews, sourceAdmins, taskOperators, type Role } from './contracts'
+import { managers, readOnlyRoles, reviews, sourceAdmins, taskOperators, type Role } from './contracts'
 import { clientStatuses, type ClientStatus } from './clients'
 import { taskStatusInput } from './inputs'
 import type { WorkspaceFeature } from './features'
@@ -31,7 +31,7 @@ async function counted(db:Database,wid:string,run:()=>ReturnType<Change['run']>)
 const isAdmin=(role:Role)=>sourceAdmins.includes(role)
 const renamed='The name changed. Refresh the list and review it first.'
 const optionalId=z.union([z.uuid(),z.literal('')])
-const campaign=(operation:'start'|'stop'):Change=>({feature:'campaigns',level:'editor',allowed:role=>campaignManagers.includes(role),
+const campaign=(operation:'start'|'stop'):Change=>({feature:'campaigns',level:'editor',allowed:role=>managers.includes(role),
   run:async(db,wid,{id:cid})=>{
     const result=await db.rpc('change_campaign',{wid,cid,operation,label:'',goal:'',first_day:null,last_day:null})
     return result.data===false ? {data:null,error:{code:'state'}} : result

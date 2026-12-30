@@ -87,6 +87,7 @@ const notices: Record<string, string> = {
   taskDeleted: "Task deleted.",
   taskChanged: "The task was not saved. Someone finished it or gave it to another person in the meantime. Refresh the page to see it.",
   taskDenied: "The task was not added. You can no longer choose this person, client, post or lead. Refresh the page and try again.",
+  actionBlocked: "You are not allowed to do this. Ask an Owner to check your permissions.",
   taskReviewed: "Task review saved.",
   taskChanges: "Changes requested. The assignee can see your feedback.",
   staffSupervisor: "Choose a supervisor from this workspace.",
@@ -136,7 +137,6 @@ const notices: Record<string, string> = {
   state: "This action is unavailable at the record’s current stage. Refresh the page and check its status.",
   reference: "The selected item is unavailable. Choose an item from this workspace and project.",
   server: "We couldn’t confirm that your change was saved. Refresh the page and check the record before retrying.",
-  signOutFailed: "We couldn’t sign you out. Your session may still be active. Try signing out again.",
   workspace: "Could not create the workspace. Try again.",
   name: "Enter a workspace name of up to 100 characters.",
 };

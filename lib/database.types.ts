@@ -1073,10 +1073,6 @@ export type Database = {
         Args: { body: string; eid: string; wid: string }
         Returns: undefined
       }
-      create_staff_email_invite: {
-        Args: { wid: string; invite_email: string; invite_role: string; department: string; invite_name: string; invite_title: string }
-        Returns: string
-      }
       staff_directory: {
         Args: { wid: string }
         Returns: {
@@ -1087,18 +1083,6 @@ export type Database = {
           display_name: string
           job_title: string
           avatar_revision: string | null
-        }[]
-      }
-      staff_invitation_status: {
-        Args: { wid: string }
-        Returns: {
-          email: string
-          display_name: string
-          member_role: string
-          department_code: string | null
-          status: 'pending' | 'accepted'
-          updated_at: string
-          expires_at: string | null
         }[]
       }
       update_staff_access: {
@@ -1258,21 +1242,6 @@ export type Database = {
         Args: { workspace_name: string }
         Returns: string
       }
-      create_workspace_invite: {
-        Args: { invite_email: string; invite_role: string; wid: string }
-        Returns: string
-      }
-      create_workspace_person_invite: {
-        Args: {
-          department: string
-          invite_email: string
-          invite_name?: string
-          invite_role: string
-          invite_title?: string
-          wid: string
-        }
-        Returns: string
-      }
       delete_workspace: { Args: { wid: string; confirmation: string }; Returns: undefined }
       delete_own_time_entry: {
         Args: { eid: string; wid: string }
@@ -1426,10 +1395,6 @@ export type Database = {
         Returns: string
       }
       redeem_workspace_invite: {
-        Args: { invite_code: string }
-        Returns: string
-      }
-      redeem_workspace_invite_for_user: {
         Args: { invite_code: string }
         Returns: string
       }
@@ -1600,34 +1565,11 @@ export type Database = {
         Args: { command: string; entry_note: string; tid: string; wid: string }
         Returns: undefined
       }
-      update_workspace_member_role: {
-        Args: { member: string; requested_role: string; wid: string }
-        Returns: undefined
-      }
-      update_workspace_person: {
-        Args: {
-          department: string
-          display_name: string
-          job_title: string
-          member: string
-          requested_role: string
-          wid: string
-        }
-        Returns: undefined
-      }
       worker_collection_provider_key: {
         Args: { provider_name: string; wid: string }
         Returns: string
       }
       worker_scrapecreators_key: { Args: { wid: string }; Returns: string }
-      set_staff_feature_access: {
-        Args: { wid: string; member: string; overrides: Json }
-        Returns: undefined
-      }
-      staff_feature_access: {
-        Args: { wid: string; member: string }
-        Returns: { feature: string; allowed: boolean; override: boolean | null }[]
-      }
       workspace_feature_access: {
         Args: { wid: string }
         Returns: { feature: string; allowed: boolean }[]

@@ -27,11 +27,11 @@ declare
 begin
   perform set_config('request.jwt.claim.sub',target::text,true);
   begin
-    perform public.create_workspace_invite(wid,'blocked@fixture.test','member');
+    perform public.issue_staff_invitation(wid,'blocked@fixture.test','member',null,'','',null,false);
     raise exception 'View-only admin issued an invitation';
   exception when insufficient_privilege then null; end;
   begin
-    perform public.update_workspace_member_role(wid,'81000000-0000-4000-8000-000000000004','member');
+    perform public.update_staff_access(wid,'81000000-0000-4000-8000-000000000004','member',null);
     raise exception 'View-only admin changed a role via Team';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
@@ -53,7 +53,7 @@ begin
     raise exception 'Unapproved user promoted';
   exception when insufficient_privilege then null; end;
   begin
-    perform public.update_workspace_member_role(wid,owner_id,'member');
+    perform public.update_staff_access(wid,owner_id,'member',null);
     raise exception 'The only Owner was demoted through Team';
   exception when sqlstate 'PT412' then null; end;
   perform public.update_staff_access(wid,target,'super_admin',null);

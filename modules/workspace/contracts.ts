@@ -18,7 +18,6 @@ export const workspaceRoles = ['owner', 'admin', 'md', 'head', 'manager', 'lead'
 export type Role = typeof workspaceRoles[number]
 export type BuiltinRoleOption = { code: Role; name: string; archived: boolean }
 export const managers: Role[] = ['owner', 'admin', 'head', 'manager']
-export const campaignManagers: Role[] = ['owner','admin','manager']
 export const taskManagers: Role[] = [...managers, 'lead']
 export const taskOperators: Role[] = [...taskManagers, 'md']
 /** Everyone except Viewers adds tasks, at least for themselves. Whom they may give one to, the database says (`task_assignees`). */
@@ -50,6 +49,10 @@ export function canSupervise(supervisor: string, report: string) {
   return report!=='super_admin' && rank>=0 && rank<=workspaceRoles.indexOf('lead')
     && (below<0 || rank<below || (rank===below && sourceAdmins.includes(supervisor as Role)))
 }
+/** Who can stand in “Reports to” for a role in a department. Mirrors private.reporting_department_allowed too: only an Owner chooses a head of another department. */
+export const reportingManagers = <T extends { role: string; department?: string | null }>(people: T[], role: string, department: string | null, owner: boolean) =>
+  people.filter(person=>canSupervise(person.role,role) && (roleHasNoDepartment(person.role)
+    || (owner && person.role==='head') || (person.department || '')===(department || '')))
 export const listeningRoles: Role[] = [...managers, 'analyst']
 export const reportExportRoles: Role[] = [...listeningRoles, 'md']
 export const readOnlyRoles: Role[] = ['viewer','md']
@@ -72,13 +75,17 @@ export const digitalSections = (role: string, departments: { code: string; name:
   return digital ? digital.name+' also opens Market Intelligence, its reports and Company Portfolio, unless the role or the person has other settings.' : ''
 }
 
-/** What to know before somebody changes from one role to another. Empty when nothing is lost or handed over. */
+/** Shown when one built-in role replaces another. A custom role clears the exceptions and says so, and an Owner has every section. */
+export const exceptionsStay = (role: string, from: string) => role!==from && role!=='owner' && [role,from].every(code=>workspaceRoles.includes(code as Role))
+  ? 'Exceptions that were set for this person alone stay with the new role. Check them under “Section access” on their Access page.' : ''
+/** What to know before somebody changes from one role to another. Empty when nothing is lost, handed over or left open. */
 export const roleChangeWarning = (role: string, from: string) => role===from ? '' : [
   role==='owner' && 'An Owner can do everything in this workspace, also change the role of other Owners or remove them.',
-  ['viewer','md'].includes(role) && 'A running timer of this person stops.',
+  ['viewer','md'].includes(role) && 'A running timer of this person stops, and clients they manage need a new account manager.',
   role==='viewer' && 'Their open tasks become unassigned.',
-  ['owner','admin','super_admin'].includes(from) && !['owner','admin','super_admin'].includes(role)
-    && 'They lose the CRM, and their open leads wait for a new owner. To keep it, give them a CRM role after saving.',
+  ['owner','admin','super_admin'].includes(from) ? !['owner','admin','super_admin'].includes(role)
+    && 'They lose the CRM, and their open leads wait for a new owner. To keep it, give them a CRM role after saving.'
+    : ['viewer','md'].includes(role) && 'If they have a CRM role, it stays and they can still work in the CRM. Change it under “CRM role and teams” on their Access page.',
 ].filter(Boolean).join(' ')
 
 export function roleHasNoDepartment(role: string | undefined) {
@@ -88,3 +95,6 @@ export function roleHasNoDepartment(role: string | undefined) {
 export function isPersonalTaskRole(role: Role) {
   return role === 'member' || role === 'analyst'
 }
+
+/** The words of private.guard_member_function: somebody took this one action away from the person, alone or through a permission group. */
+export const actionBlocked = (error: { message: string } | null) => !!error?.message.startsWith('This action is blocked')

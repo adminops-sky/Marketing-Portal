@@ -21,7 +21,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import type { ApplicationDatabase } from '@/lib/database'
 import { changeRecords } from './bulk-changes'
-import { canSupervise, managesRole, sourceAdmins, type Role } from './contracts'
+import { managesRole, reportingManagers, sourceAdmins, type Role } from './contracts'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { mayEditMember, MemberRecord } from './member-record'
 import { PresenceStatus } from './presence'
@@ -70,8 +70,7 @@ function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:
           const role = invite.member_role==='super_admin'?'Super Admin':roleNames[invite.member_role as Role]
           const department = invite.department_code ? departmentNames.get(invite.department_code) ?? invite.department_code : 'Unassigned'
           const accepted = invite.status === 'accepted'
-          const options=managers.filter(manager=>canSupervise(manager.role,invite.member_role) && (['owner','admin','md','super_admin'].includes(manager.role)
-              || (ctx.role==='owner' && manager.role==='head') || manager.department===invite.department_code))
+          const options=reportingManagers(managers,invite.member_role,invite.department_code,ctx.role==='owner')
             .map(manager=>({value:manager.id,label:[manager.name,manager.detail].filter(Boolean).join(' — ')}))
           const canEdit=invite.status==='pending' && ctx.sectionLevels.staff==='full' && (invite.member_role==='super_admin'?ctx.platformAdmin:
             managesRole(ctx.role,invite.member_role as Role))
@@ -211,7 +210,7 @@ export async function StaffManagement({ ctx, query = {} }: { ctx: Context; query
       action={<div className="flex flex-wrap gap-2">
         <Link href={workspaceViewPath(wid,'roles')} className={buttonVariants({variant:'outline',size:'lg'})}>Workspace roles</Link>
         <Link href={workspaceViewPath(wid,'departments')+back.slice(path.length)}
-          className={buttonVariants({variant:'outline',size:'lg'})}><Building2 aria-hidden="true"/>{isOwner ? 'Manage departments' : 'Departments'}</Link>
+          className={buttonVariants({variant:'outline',size:'lg'})}><Building2 aria-hidden="true"/>{canManage ? 'Manage departments' : 'Departments'}</Link>
         {crm.pages.includes('crmTeams') && <Link href={workspaceViewPath(wid,'crmTeams')}
           className={buttonVariants({variant:'outline',size:'lg'})}><Network aria-hidden="true"/>Teams</Link>}
         {canManage && (inviteRoles.length > 0 || ctx.platformAdmin) && <StaffInviteDialog

@@ -1101,6 +1101,7 @@ test('CRM workspace role builder previews permissions and saves an aggregate rol
   await page.getByLabel('Role name',{exact:true}).fill('Campaign analyst')
   assert.ok(await page.getByLabel('View aggregate reports').isChecked())
   assert.equal(await page.getByLabel('Export records').count(),0)
+  assert.equal(await page.getByLabel('Manage integrations').count(),0)
   for (const width of [1440,390,320]) {
     await page.setViewportSize({width,height:960})
     await page.evaluate(() => document.fonts.ready)

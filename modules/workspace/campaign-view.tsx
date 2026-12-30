@@ -19,7 +19,7 @@ import { classifyWorkRecord } from '@/modules/listening/work-classification-acti
 import { classificationProviderNames } from '@/modules/listening/work-classification'
 import { changeRecords } from './bulk-changes'
 import { changeCampaign, importCampaignsFromMeta } from './campaign-actions'
-import { campaignManagers, sourceAdmins } from './contracts'
+import { managers, sourceAdmins } from './contracts'
 import { clientChoices } from './client-data'
 import { askedClient, campaigns, campaignSorts, projectNames, projects, type Campaign, type Project } from './data'
 import { DetailSheet } from './detail-sheet'
@@ -53,7 +53,7 @@ function CampaignDates({starts_on:start,ends_on:end}:Campaign) {
 export async function Campaigns({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
   const {q,status}=directoryFilters(query,labels)
   const client=askedClient(query)
-  const canManage=ctx.sectionLevels.campaigns!=='view' && campaignManagers.includes(ctx.role)
+  const canManage=ctx.sectionLevels.campaigns!=='view' && managers.includes(ctx.role)
   const wid = ctx.workspace.id
   const table=tableState(workspaceViewPath(wid,'campaigns'),query,{sorts:campaignSorts,sort:'-starts_on',filters:{q,status,client}})
   const listing=campaigns(ctx,table,q,status,client)

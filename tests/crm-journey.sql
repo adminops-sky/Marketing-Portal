@@ -73,7 +73,20 @@ begin
   begin
     perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','move','stage','low-budget','id',first_id));
     raise exception 'pending review closed';
-  exception when check_violation then null; end;
+  exception when check_violation then
+    if sqlerrm not like '%waits for its qualification review%' then raise exception 'A waiting lead says: %',sqlerrm; end if; end;
+  -- The sender cannot approve the own request, takes it back once, and asks again.
+  begin
+    perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','approve','id',first_id));
+    raise exception 'own approval';
+  exception when insufficient_privilege then null; end;
+  perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','return','id',first_id,'reason','Withdrawn by the sender'));
+  if public.crm_record(a,first_id,'read')->>'review' is distinct from 'returned' then raise exception 'not withdrawn'; end if;
+  begin
+    perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','return','id',first_id,'reason','Again'));
+    raise exception 'withdrawn twice';
+  exception when insufficient_privilege then null; end;
+  perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','qualify','id',first_id));
   perform set_config('request.jwt.claim.sub',peer::text,true);
   result:=public.crm_record(a,second_id,'read');
   if result#>>'{fields,language}' is distinct from 'Arabic' or result->'fields' ? 'budget'

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { keywordRulesSchema, signalTopicName } from './classify'
+import { canSetLabels } from './signal-access'
 
 const phraseSchema = z.string().trim().min(1).max(80).regex(/^[^,،\r\n]+$/)
 const keywordChangeSchema = z.discriminatedUnion('operation',[
@@ -17,9 +18,9 @@ export type KeywordChange = z.infer<typeof keywordChangeSchema>
 type KeywordResult = {saved:string[]} | {error:string;latest?:string[]}
 
 async function requireClassificationEditor(wid:string) {
-  const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening', 'full')
-  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
-  return db
+  const ctx = await requireWorkspaceFeature(wid, 'listening', 'full')
+  if (!canSetLabels(ctx)) notFound()
+  return ctx.db
 }
 
 export async function changeSignalTopicKeyword(

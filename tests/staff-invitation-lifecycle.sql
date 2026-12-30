@@ -180,19 +180,38 @@ do $$ begin
     or (select raw_user_meta_data->>'display_name' from auth.users where id='81000000-0000-4000-8000-000000000012')<>'Hana Samy' then raise exception 'An email address is a name'; end if;
 end $$;
 
--- Only a Super Admin deletes an account without a workspace, and never one that is in use or waits for approval.
+-- Whoever has an open invitation needs no decision, so only the other person is announced.
+insert into private.workspace_invites(digest,workspace_id,email,member_role,invited_by,expires_at)
+  values(sha256(convert_to('open invitation','UTF8')),'83000000-0000-4000-8000-000000000001','invited.now@fixture.test','member','81000000-0000-4000-8000-000000000001',now()+interval '1 day');
+insert into auth.users(id,email,email_confirmed_at) values('81000000-0000-4000-8000-000000000013','invited.now@fixture.test',now());
+do $$ begin
+  if exists(select 1 from private.portal_notification_events where area='account' and action='requested' and subject_id='81000000-0000-4000-8000-000000000013')
+    or not exists(select 1 from private.portal_notification_events where area='account' and action='requested' and subject_id='81000000-0000-4000-8000-000000000008')
+    then raise exception 'The wrong people are announced as waiting'; end if;
+end $$;
+
+-- Only a Super Admin deletes an account without a workspace, and never one that is in use. Declining a request does the same.
 set local role authenticated;
 create function pg_temp.refused(person text,email text) returns boolean language plpgsql as $$
 begin
   perform public.delete_platform_user(null,('81000000-0000-4000-8000-00000000000'||person)::uuid,email);
   return false;
 exception when insufficient_privilege or check_violation then return true; end $$;
+create function pg_temp.not_declined(person text,email text) returns boolean language plpgsql as $$
+begin
+  perform public.decline_account_request(('81000000-0000-4000-8000-0000000000'||person)::uuid,email);
+  return false;
+exception when insufficient_privilege then return true; end $$;
 do $$ begin
   perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000004',true);
-  if not pg_temp.refused('9','left@fixture.test') then raise exception 'A team lead deleted an account'; end if;
+  if not pg_temp.refused('9','left@fixture.test') or not pg_temp.not_declined('08','waiting@fixture.test') then raise exception 'A team lead deleted an account'; end if;
   perform set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
   if not pg_temp.refused('7','named@fixture.test') then raise exception 'An account with a workspace was deleted from this list'; end if;
-  if not pg_temp.refused('8','waiting@fixture.test') then raise exception 'An account that waits for approval was deleted from this list'; end if;
+  -- An old page can show somebody who was approved in the meantime. A Super Admin always was.
+  if not pg_temp.not_declined('09','left@fixture.test') then raise exception 'An approved account was declined'; end if;
+  if pg_temp.not_declined('13','invited.now@fixture.test') or pg_temp.not_declined('08','waiting@fixture.test') then raise exception 'A request was not declined'; end if;
+  if exists(select 1 from public.pending_account_approvals(0,100) where email in ('waiting@fixture.test','invited.now@fixture.test'))
+    then raise exception 'A declined request is still listed'; end if;
   if not pg_temp.refused('9','other@fixture.test') then raise exception 'The email address was not checked'; end if;
   if not exists(select 1 from public.platform_recoverable_accounts() where email='left@fixture.test') then raise exception 'The account is not in the list'; end if;
   perform public.delete_platform_user(null,'81000000-0000-4000-8000-000000000009','left@fixture.test');

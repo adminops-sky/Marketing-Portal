@@ -93,7 +93,7 @@ export function Assistant({wid,state,viewer,leads,lead,term='',total}:Base & {vi
   const {policy}=state
   const can=(p:string)=>viewer.permissions.includes(p)
   const tools=featureKeys.filter(f=>policy.features.includes(f) && (
-    f==='manager'||f==='campaign'?can('reports') && policy.reports:
+    f==='manager'||f==='campaign'?can('reports') && policy.reports && (f==='campaign' || viewer.scope!=='none'):
     f==='search'?viewer.scope!=='none':
     viewer.scope!=='none' && can('contacts') && (f!=='draft'||can('whatsapp')) && (f!=='qualification'||policy.criteria)))
   const [feature,choose]=useState<Feature>(lead && tools.includes('qualification')?'qualification':tools[0])

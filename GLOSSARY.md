@@ -13,7 +13,7 @@ A business that the workspace's company does work for. A workspace can have many
 _Avoid_: Client account, customer, brand
 
 **Account manager**:
-The one person who looks after a client. They can change its details, and it must be someone who can work on clients.
+The one person who looks after a client. They can change its details, and it must be someone who can work on clients. A client has none again when that person leaves or becomes a Viewer or Managing director.
 _Avoid_: Client owner, account director
 
 **Client health**:

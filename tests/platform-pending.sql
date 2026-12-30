@@ -78,4 +78,25 @@ do $$ begin
  if not exists(select from private.workspace_invites where cancelled_at is not null and email='new@delivery-fixture.test'
    and cancelled_by='e1000000-0000-4000-8000-000000000001') then raise exception 'Cancellation actor lost'; end if;
 end $$;
+-- An old invitation of somebody who is already in is not listed. The offer to become a Super Admin is.
+insert into private.workspace_invites(digest,workspace_id,invited_by,email,member_role,expires_at,grants_platform_admin)
+ select sha256(x.code::bytea),'e3000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001',x.who||'@delivery-fixture.test','member',now()+x.lasts,x.platform
+ from (values('old','member',interval '-1 day',false),('offer','member',interval '1 day',true),('waiting','waiting',interval '-1 day',false)) x(code,who,lasts,platform);
+do $$ declare wid uuid:='e3000000-0000-4000-8000-000000000001'; listed text; batch jsonb;
+begin
+ perform set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+ select string_agg(email||' '||member_role,', ' order by email,member_role) into listed from public.platform_pending_invitations(wid,'all','',1);
+ if listed is distinct from 'member@delivery-fixture.test super_admin, waiting@delivery-fixture.test member' then raise exception 'Listed: %',listed; end if;
+ -- One batch deletes up to 60 of a workspace in a minute, as the message on screen says.
+ insert into private.workspace_invites(digest,workspace_id,invited_by,email,member_role,expires_at)
+  select sha256(('many'||n)::bytea),wid,'e1000000-0000-4000-8000-000000000001','many'||n||'@delivery-fixture.test','member',now()+interval '1 day' from generate_series(1,61) n;
+ delete from private.api_rate_buckets where workspace_id=wid;
+ select jsonb_agg(jsonb_build_object('wid',workspace_id,'target',invitation_id,'expiry',expires_at)) into batch
+  from private.workspace_invites where email like 'many%@delivery-fixture.test';
+ begin
+   perform public.cancel_pending_invitations(batch);
+   raise exception '61 invitations were deleted at once';
+ exception when sqlstate 'PT429' then null; end;
+ if public.cancel_pending_invitations(batch-0) is distinct from 60 then raise exception '60 invitations could not be deleted'; end if;
+end $$;
 rollback;

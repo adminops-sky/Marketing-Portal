@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { clientStatuses, limitRange, type ClientChange, type ClientLimits } from './clients'
+import { actionBlocked } from './contracts'
 import { requireWorkspaceFeature } from './session'
 import { accountGroupCode } from './time-management'
 
@@ -37,7 +38,7 @@ function refusal(error:Refused,created:boolean) {
   switch (error.code) {
     case 'PT409': return created ? 'This deal already has a client.' : 'Someone else changed this client. Reload to see it.'
     case 'PT429': return tooMany
-    case '42501': return error.message.startsWith('This action is blocked') ? 'You are not allowed to do this part of the change. Ask an owner to check your permissions.'
+    case '42501': return actionBlocked(error) ? 'You are not allowed to do this part of the change. Ask an owner to check your permissions.'
       : 'You can no longer change this client. Reload to check your access.'
     case '23505': return 'Another client already uses this name.'
     case '23503': case 'P0002': return 'The group, a team or the account manager was removed. Reload to see the current ones.'

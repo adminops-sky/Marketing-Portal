@@ -45,7 +45,7 @@ begin
   if not exists(select from public.workspace_admin_assignments(wid) where member_id=boss
       and duties->>'role'=custom::text and duties->'groups'=selection)
     or not exists(select from public.workspace_feature_access(wid) where feature='tasks' and allowed and access_level='full')
-    or not exists(select from public.workspace_custom_roles(wid) where role_id=custom and member_count=1)
+    or not exists(select from public.workspace_custom_roles(wid) where role_id=custom and member_count=0)
     or public.is_platform_admin() then raise exception 'Admin duties changed authority or failed to save'; end if;
   begin
     perform public.save_workspace_admin_assignment(wid,boss,null,'{}',empty_duties);
@@ -71,14 +71,10 @@ begin
     perform public.workspace_admin_assignments(other);
     raise exception 'Admin crossed workspace boundary';
   exception when insufficient_privilege then null; end;
-  begin
-    perform public.save_permission_group(wid,reviewers,1,'','','{}',true);
-    raise exception 'Assigned group archived';
-  exception when foreign_key_violation then null; end;
   perform set_config('request.jwt.claim.sub',operator::text,true);
   perform public.save_workspace_admin_assignment(wid,operator,'lead',selection,empty_duties);
   if not exists(select from public.workspace_admin_assignments(wid) where member_id=operator and duties->>'role'='lead')
-    or not exists(select from public.workspace_permission_groups(wid,null) where id=reviewers and member_count=2)
+    or not exists(select from public.workspace_permission_groups(wid,null) where id=reviewers and member_count=0)
     or exists(select from public.workspace_members where workspace_id=wid and user_id=operator)
     or not public.is_platform_admin() then raise exception 'Super Admin identity or assignments changed'; end if;
   begin

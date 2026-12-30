@@ -18,8 +18,26 @@ const row=(page,n)=>page.locator('#recoverable').getByRole('listitem').filter({h
 test('an invitation from the team page needs the full name and shows it, and a new link lasts as long as the first',async t=>{
   const page=await signIn(t,4,{company:2}), name='Invited person '+randomUUID().slice(0,8), email=randomUUID().slice(0,8)+'@invited.test'
   await page.goto(base+'/team')
-  await page.getByText('Invite teammate').click()
+  await page.getByLabel('Workspace content').getByText('Invite teammate').click()
   const form=page.locator('form').filter({has:page.getByLabel('Invitee email')})
+  // Only managers the database accepts: those of Digital for somebody in Digital, and for nobody else.
+  const digitalManagers=async()=>{
+    await form.getByRole('button',{name:'Show reporting managers'}).click()
+    await page.getByRole('option',{name:'No manager',exact:true}).waitFor()
+    const names=await page.getByRole('option').allTextContents()
+    await page.keyboard.press('Escape')
+    await page.getByRole('option').first().waitFor({state:'detached'})
+    return names.filter(text=>/· Digital/.test(text)).length
+  }
+  const department=async option=>{
+    await form.getByRole('combobox',{name:'Department'}).click()
+    await page.getByRole('option',{name:option}).click()
+  }
+  assert.equal(await digitalManagers(),0,'no department chosen yet')
+  await department(/^Creative/)
+  assert.equal(await digitalManagers(),0,'another department')
+  await department(/^Digital/)
+  assert.ok(await digitalManagers()>0,'the same department')
   await form.getByLabel('Invitee email').fill(email)
   await form.getByRole('button',{name:'Create invitation'}).click()
   assert.ok(await form.getByLabel('Full name').evaluate(input=>!input.validity.valid),'the name is required')
@@ -28,7 +46,7 @@ test('an invitation from the team page needs the full name and shows it, and a n
   await form.getByLabel('Private setup link').waitFor()
   assert.deepEqual((await platform.rpc('staff_invitation_lifecycle',{wid})).filter(invite=>invite.email===email).map(invite=>invite.display_name),[name])
   // "New link" replaces that one and lasts as long.
-  const mine=page.getByRole('region',{name:'Your invitations'}).getByRole('listitem').filter({hasText:email})
+  const mine=page.getByRole('region',{name:'Recent invitations'}).getByRole('listitem').filter({hasText:email})
   await mine.getByRole('button',{name:'New link for '+email}).click()
   await mine.getByText('Share it privately. It works once, for 48 hours.',{exact:true}).waitFor()
   const [{expires_at}]=(await platform.rpc('staff_invitation_lifecycle',{wid})).filter(invite=>invite.email===email)
@@ -104,12 +122,14 @@ test('the platform form says what a Viewer loses, and hours of somebody who left
   const change=async name=>{ await role.click(); await page.getByRole('option',{name,exact:true}).click() }
   await page.goto('/platform/users?workspace='+wid+'&edit='+person(9))
   await role.waitFor()
-  assert.equal(await page.getByText('A running timer of this person stops.').count(),0,'nothing changed yet')
+  assert.equal(await page.getByText(/^A running timer of this person stops/).count(),0,'nothing changed yet')
   await change('Viewer')
-  await page.getByText('A running timer of this person stops. Their open tasks become unassigned.',{exact:true}).waitFor()
+  const timer='A running timer of this person stops, and clients they manage need a new account manager.'
+  const crm=' If they have a CRM role, it stays and they can still work in the CRM. Change it under “CRM role and teams” on their Access page.'
+  await page.getByText(timer+' Their open tasks become unassigned.'+crm,{exact:true}).waitFor()
   await page.getByText(/^A Viewer reads only the tasks of their department/).waitFor()
   await change('Managing director')
-  await page.getByText('A running timer of this person stops.',{exact:true}).waitFor()
+  await page.getByText(timer+crm,{exact:true}).waitFor()
 
   const [{task_id}]=await (await demoApi(4,2)).rows('time_entries?select=task_id&state=eq.stopped&task_id=not.is.null&limit=1&user_id=eq.'+person(9))
   const md=await signIn(t,4,{company:2}), hours=md.getByRole('region',{name:'Time entries',exact:true})
@@ -224,8 +244,10 @@ test('the forms say what Digital opens and when "Reports to" ends',async t=>{
   await page.getByRole('combobox',{name:'Department'}).click()
   await page.getByRole('option',{name:/^Creative/}).click()
   await page.getByText(reporting).waitFor()
+  assert.equal(await page.getByText(/^Exceptions that were set for this person/).count(),0,'the role is still the same')
   await page.getByRole('combobox',{name:'Workspace role'}).click()
   await page.getByRole('option',{name:'Member',exact:true}).click()
+  await page.getByText(/^Exceptions that were set for this person/).waitFor()
   await page.getByText(digital).waitFor({state:'detached'})
   const md=await signIn(t,4,{company:2})
   await md.goto(base+'/team?q='+demoPerson(7,2))
@@ -253,6 +275,7 @@ test('a custom role says whose work it opens, in the role and where somebody get
   await page.goto(base+'/settings/team?access='+person(7))
   await pick('Workspace role',new RegExp('^'+name))
   await page.getByText(/Works like: Manager\. Sees, gives and approves/).waitFor()
+  assert.equal(await page.getByText(/^Exceptions that were set for this person/).count(),0,'a custom role clears them')
 })
 
 test('the page of one person says what the role takes away from them',async t=>{
@@ -266,6 +289,7 @@ test('the page of one person says what the role takes away from them',async t=>{
   await limit('admin',{campaigns:false})
 
   await page.goto(base+'/settings/team?access='+person(7))
+  await page.getByText(/A group replaces the level from the role for its sections, so it can also lower it/).waitFor()
   await section.getByText('The role or a permission group blocks this section.',{exact:true}).waitFor()
   await section.getByText('Blocked',{exact:true}).waitFor()
   assert.equal(await section.getByRole('combobox',{name:'Campaigns access level'}).count(),0,'no level for a blocked section')
@@ -298,4 +322,68 @@ test('an Owner continues a social account whose person no longer manages account
   assert.equal(await page.getByRole('button',{name:'Pause',exact:true}).count(),0)
   await page.getByRole('button',{name:'Refresh',exact:true}).click()
   await page.getByText('Queued for the next scheduled run').first().waitFor()
+})
+
+test('a Super Admin declines a request for an account',async t=>{
+  const page=await signIn(t,'platform'), mail='pending@portal.example.test'
+  const approvals=page.getByRole('region',{name:'Account approvals',exact:true}), request=approvals.getByRole('listitem').filter({hasText:mail})
+  await page.goto('/platform')
+  await request.getByRole('button',{name:'Decline '+mail}).click()
+  const ask=page.getByRole('alertdialog')
+  await ask.getByText(/They can register again\.$/).waitFor()
+  await ask.getByRole('button',{name:'Decline'}).click()
+  await request.waitFor({state:'detached'})
+  await page.reload()
+  await approvals.waitFor()
+  assert.equal(await request.count(),0)
+})
+
+test('an Admin without Full access to Market Intelligence reads why the AI provider cannot be changed',async t=>{
+  const owner=await demoApi(1,2), set=levels=>owner.rpc('save_staff_section_access',{member:person(3),overrides:{},levels})
+  t.after(()=>set({}))
+  await set({listening:'view'})
+  const page=await signIn(t,3,{company:2}), sheet=page.getByRole('dialog',{name:'AI setup'})
+  await page.goto(base+'/settings/integrations?setup=ai')
+  await sheet.getByText(/^Changing the provider needs Full access to Market Intelligence/).waitFor()
+  assert.ok(await sheet.getByRole('button',{name:'Set provider'}).isDisabled())
+})
+
+test('a Department head manages campaigns and the topics and labels',async t=>{
+  const head=await demoApi(5,2), page=await signIn(t,5,{company:2}), name='Head campaign '+randomUUID().slice(0,8), category='Offers '+randomUUID().slice(0,8)
+  await head.insert('campaigns',{project_id:demoId('project',2,1),name})
+  await page.goto(base+'/operations/campaigns?q='+encodeURIComponent(name))
+  await page.getByRole('button',{name:'Add campaign',exact:true}).waitFor()
+  await page.getByRole('button',{name:'Edit campaign '+name,exact:true}).waitFor()
+  await page.getByRole('button',{name:'Start campaign',exact:true}).click()
+  await page.getByText('Campaign started in Marketing Portal.',{exact:true}).waitFor()
+  await page.goto(base+'/listening/competitors')
+  await page.getByRole('button',{name:'Topics and labels',exact:true}).click()
+  await page.getByRole('dialog',{name:'Topics and labels'}).getByRole('button',{name:'Add category',exact:true}).click()
+  const form=page.getByRole('dialog',{name:'Add category'})
+  await form.getByLabel('Category name').fill(category)
+  await form.getByLabel('When to use this category').fill('Discounts')
+  await form.getByRole('button',{name:'Add category',exact:true}).click()
+  await page.getByText('Category saved.',{exact:true}).waitFor()
+  await head.rpc('change_competitor_category',{operation:'delete',original_name:category,expected_description:'Discounts',category_name:'',category_description:''})
+})
+
+test('an Admin adds, renames and deletes a department, and the Managing director has no form for it',async t=>{
+  const admin=await signIn(t,2,{company:2}), name='Studio '+randomUUID().slice(0,8), code='Q'+randomUUID().slice(0,6).toUpperCase(), form=admin.getByRole('dialog')
+  await admin.goto(base+'/settings/team/departments')
+  await admin.getByRole('button',{name:'Add department',exact:true}).click()
+  await form.getByLabel('Department name').fill(name)
+  await form.getByLabel('Department code').fill(code)
+  await form.getByRole('button',{name:'Add department',exact:true}).click()
+  await admin.getByText('Department added.',{exact:true}).waitFor()
+  await admin.getByRole('button',{name:'Edit department '+name,exact:true}).click()
+  await form.getByLabel('Department name').fill(name+' B')
+  await form.getByRole('button',{name:'Save changes',exact:true}).click()
+  await admin.getByText('Department updated.',{exact:true}).waitFor()
+  await admin.getByRole('button',{name:'Delete department '+name+' B',exact:true}).click()
+  await admin.getByRole('alertdialog').getByRole('button',{name:'Delete department',exact:true}).click()
+  await admin.getByText('Department deleted.',{exact:true}).waitFor()
+  const md=await signIn(t,4,{company:2})
+  await md.goto(base+'/team')
+  await md.getByLabel('Workspace content').getByText('Invite teammate').waitFor()
+  assert.equal(await md.getByText('Create department').count(),0)
 })

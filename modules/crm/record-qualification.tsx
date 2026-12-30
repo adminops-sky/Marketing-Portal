@@ -39,6 +39,8 @@ export function Qualification({desk,lead,viewer,user,save,wid}:{desk:Desk;lead:L
             <RecordField label="Reason for return" name="reason" required/><RecordActions submit="Return to agent"/>
           </RecordForm>
         </>}
+        {edit && lead.submitted_by===user && <Button variant="outline"
+          onClick={()=>save({kind:'return',id:lead.id,reason:'Withdrawn by the sender'})}>Withdraw request</Button>}
       </> : edit && <>
         {method==='ai' ? <>
           {can('ai') && <RecordLink className="underline" href={'/w/'+wid+'/crm/assistant?lead='+lead.id}>Review qualification with AI</RecordLink>}

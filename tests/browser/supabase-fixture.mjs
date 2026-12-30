@@ -322,11 +322,14 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       return json(response,[...consents].map(id=>({client:{id,name:'Fixture agent',uri:'',logo_uri:''},scopes:['openid'],granted_at:day+'T10:00:00Z'})))
     }
     if (route==='/auth/v1/logout') {
+      // Signing out must not end the sessions on other devices.
+      if (url.searchParams.get('scope')!=='local') return json(response,{code:'unexpected_failure',message:'This would sign out every device'},500)
       for (const [address,viewer] of devices) if (viewer===authorized.user.id) devices.delete(address)
       return response.writeHead(204).end()
     }
     if (route==='/rest/v1/workspaces') {
-      if (authorized.user.email===platformEmail && url.searchParams.get('select')==='id,name' && !url.searchParams.has('id'))
+      if (authorized.user.email===platformEmail && ['id,name','id,name,workspace_members!inner()'].includes(url.searchParams.get('select')) && !url.searchParams.has('id')
+        && url.searchParams.get('workspace_members.user_id')!=='eq.'+authorized.user.id)
         return pageRows(response,url,Array.from({length:101},(_,i)=>({
           id:numbered('c7300000',i+1),name:'Team '+String(i+1).padStart(3,'0'),
         })))

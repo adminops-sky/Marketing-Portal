@@ -113,14 +113,59 @@ do $$ declare role_id uuid; code text; how text; begin
     raise sqlstate 'PT499';
   exception when sqlstate 'PT499' then null; end;
   begin
-    role_id:=(pg_temp.ask('owner',format('public.save_workspace_custom_role(%L,null,''Coordinator'',''full'',array[''tasks''])',pg_temp.w()))#>>'{}')::uuid;
+    role_id:=(pg_temp.ask('owner',format('public.save_workspace_custom_section_access(%L,null,''Coordinator'',''full'',array[''tasks''],''{}'',null)',pg_temp.w()))#>>'{}')::uuid;
     perform pg_temp.is(pg_temp.ask('owner',format('public.assign_workspace_custom_role(%L,%L,%L,''DG'')',pg_temp.w(),pg_temp.id('lead'),role_id))->>'refused',null,'a custom role that works like a manager');
     perform pg_temp.is(pg_temp.boss('member'),'lead','"Reports to" with it');
-    perform pg_temp.is(pg_temp.ask('owner',format('public.save_workspace_custom_role(%L,%L,''Coordinator'',''editor'',array[''tasks''])',pg_temp.w(),role_id))->>'refused',null,'the role now works like a member');
+    perform pg_temp.is(pg_temp.ask('owner',format('public.save_workspace_custom_section_access(%1$L,%2$L,''Coordinator'',''editor'',array[''tasks''],''{}'',public.read_workspace_custom_role_editor(%1$L,%2$L))',pg_temp.w(),role_id))->>'refused',null,'the role now works like a member');
     perform pg_temp.is(pg_temp.boss('member'),'nobody','"Reports to" after that');
     raise sqlstate 'PT499';
   exception when sqlstate 'PT499' then null; end;
 end $$;
+
+-- Open invitations: an inviter who may no longer invite, a changed group, and a head who moved. Every try is undone.
+do $$ declare r record; code text; target uuid; grp text; entries text:='{"time":{"level":"editor","blocked":[]}}'; begin
+  insert into people(name,id) values('invited',gen_random_uuid());
+  insert into auth.users(id,email,email_confirmed_at,encrypted_password) values(pg_temp.id('invited'),'invited@team.test',now(),'x');
+  -- Whoever may invite for that role renews it and becomes the inviter.
+  for r in select * from (values('public.update_staff_access(%L,%L,''member'',''DG'')','a demotion'),('public.remove_workspace_staff(%L,%L)','a removal')) x(call,label) loop begin
+    code:=pg_temp.ask('admin two',format('public.issue_staff_invitation(%L,''invited@team.test'',''member'',''DG'',''Invited'','''',null,false)',pg_temp.w()))#>>'{}';
+    select invitation_id into strict target from private.workspace_invites where email='invited@team.test';
+    perform pg_temp.is(pg_temp.ask('owner',format(r.call,pg_temp.w(),pg_temp.id('admin two')))->>'refused',null,r.label);
+    perform pg_temp.is(pg_temp.ask('invited',format('public.redeem_workspace_invite(%L)',code))->>'refused','42501','the old link after '||r.label);
+    perform pg_temp.is(pg_temp.ask('md',format('(select can_resend from public.staff_invitation_delivery_lifecycle(%L) where invitation_id=%L)',pg_temp.w(),target))::text,'true','the Team list after '||r.label);
+    perform pg_temp.is(pg_temp.ask('super',format('(select can_resend from public.platform_pending_invitations(%L,''all'','''',1) where invitation_id=%L)',pg_temp.w(),target))::text,'true','the Platform list after '||r.label);
+    code:=pg_temp.ask('md',format('public.rotate_staff_setup_invitation(%L,%L,false)',pg_temp.w(),target))#>>'{}';
+    perform pg_temp.is((select p.name from private.workspace_invites i join people p on p.id=i.invited_by where i.invitation_id=target),'md','the inviter after '||r.label);
+    perform pg_temp.is(pg_temp.ask('invited',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'the new link after '||r.label);
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end; end loop;
+  -- A group applies as it is now, and an archived one no longer counts. Only somebody who gives groups takes such an invitation over.
+  for r in select * from (values('edited',false,'1'),('archived',true,'0')) x(label,archive,want) loop begin
+    grp:=pg_temp.ask('owner',format('public.save_permission_group(%L,null,null,''Editors'',''Own time'',%L,false)',pg_temp.w(),entries))#>>'{}';
+    code:=pg_temp.ask('admin two',format('public.issue_group_invitation(%L,''invited@team.test'',''member'',''DG'',''Invited'','''',null,false,%L)',pg_temp.w(),jsonb_build_object(grp,1)))#>>'{}';
+    select invitation_id into strict target from private.workspace_invites where email='invited@team.test';
+    perform pg_temp.is(pg_temp.ask('owner',format('public.save_permission_group(%L,%L,1,''Editors'',''Renamed'',%L,%L)',pg_temp.w(),grp,entries,r.archive))->>'refused',null,'the group is '||r.label);
+    perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''md'',null)',pg_temp.w(),pg_temp.id('admin two')))->>'refused',null,'the inviter becomes a Managing director');
+    perform pg_temp.is(pg_temp.ask('md',format('(select can_resend from public.staff_invitation_delivery_lifecycle(%L) where invitation_id=%L)',pg_temp.w(),target))::text,'false','a Managing director is not offered it');
+    perform pg_temp.is(pg_temp.ask('md',format('public.rotate_staff_setup_invitation(%L,%L,false)',pg_temp.w(),target))->>'refused','42501','and cannot renew it');
+    code:=pg_temp.ask('owner',format('public.rotate_staff_setup_invitation(%L,%L,false)',pg_temp.w(),target))#>>'{}';
+    perform pg_temp.is(pg_temp.ask('invited',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'the invited person joins, group '||r.label);
+    perform pg_temp.is((select count(*) from private.workspace_member_permission_groups where user_id=pg_temp.id('invited'))::text,r.want,'groups when it was '||r.label);
+    perform pg_temp.is((select h.detail->'groups' from private.permission_group_audit h where h.operation='enroll' and h.target=pg_temp.id('invited'))::text,
+      case when r.archive then '{}' else jsonb_build_object(grp,2)::text end,'the history when it was '||r.label);
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end; end loop;
+  -- Whoever is invited into the department that a head leaves does not follow them. A head of another department, chosen on purpose, stays.
+  for r in select * from (values('DG','nobody'),('CR','head')) x(dept,want) loop begin
+    code:=pg_temp.ask('owner',format('public.issue_staff_invitation(%L,''invited@team.test'',''member'',%L,''Invited'','''',%L,false)',pg_temp.w(),r.dept,pg_temp.id('head')))#>>'{}';
+    perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''head'',''AM'')',pg_temp.w(),pg_temp.id('head')))->>'refused',null,'the head moves');
+    perform pg_temp.is(pg_temp.ask('invited',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'the person invited into '||r.dept||' joins');
+    perform pg_temp.is(pg_temp.boss('invited'),r.want,'"Reports to" of the person invited into '||r.dept);
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end; end loop;
+  perform pg_temp.is((select count(*) from private.member_lifecycle_transactions)::text,'0','nothing is left behind');
+  raise sqlstate 'PT499';
+exception when sqlstate 'PT499' then null; end $$;
 
 -- Digital opens three sections by its code, whatever its name is, so it cannot be deleted.
 do $$ declare sees text:=format('(select jsonb_agg(f.feature order by f.feature) from public.workspace_feature_access(%L) f where f.allowed and f.feature in (''listening'',''portfolio'',''reports''))',pg_temp.w()); begin
@@ -134,6 +179,25 @@ do $$ declare sees text:=format('(select jsonb_agg(f.feature order by f.feature)
     raise sqlstate 'PT499';
   exception when sqlstate 'PT499' then null; end;
   update public.workspace_departments set name='Digital' where workspace_id=pg_temp.w() and code='DG';
+end $$;
+
+-- Departments belong to the Owner and to Admins with Full access to Staff.
+do $$ declare r record; call text; begin
+  perform pg_temp.is(pg_temp.ask('owner',format('public.save_workspace_department(%L,''QA'',''Quality'',true)',pg_temp.w()))->>'refused',null,'the Owner adds a department');
+  for r in select * from (values('owner',null),('super',null),('admin',null),('md','42501'),('head','42501'),('member','42501')) x(who,want) loop
+    foreach call in array array['public.save_workspace_department(%L,''QB'',''Other'',true)','public.save_workspace_department(%L,''QA'',''Assurance'',false)','public.delete_workspace_department(%L,''QA'',''Quality'')'] loop begin
+      perform pg_temp.is(pg_temp.ask(r.who,format(call,pg_temp.w()))->>'refused',r.want,r.who||': '||call);
+      raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end; end loop;
+  end loop;
+  begin
+    insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(pg_temp.w(),pg_temp.id('admin'),'{"staff":"view"}');
+    perform pg_temp.is(pg_temp.ask('admin',format('public.save_workspace_department(%L,''QB'',''Other'',true)',pg_temp.w()))->>'refused','42501','an Admin who only reads Staff');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  perform pg_temp.is(has_any_column_privilege('authenticated','public.workspace_departments','insert')::text,'false','nobody adds one past the function');
+  perform pg_temp.is(pg_temp.ask('owner',format('(select section from public.staff_function_access(%L,%L) where target=''workspace_departments'')',pg_temp.w(),pg_temp.id('md')))#>>'{}','staff','no switch for departments under Team');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_workspace_department(%L,''QA'',''Quality'')',pg_temp.w()))->>'refused',null,'the Owner deletes it');
 end $$;
 
 -- 1. Approving. Every try is undone.
@@ -175,6 +239,22 @@ do $$ declare r record; begin
     perform pg_temp.is((select string_agg(initcap(p.name),',' order by p.name) from private.time_approvers(pg_temp.w(),pg_temp.id('free member')) a join people p on p.id=a),'Admin,Admin Two,Owner','told when the nearest is blocked');
     raise sqlstate 'PT499';
   exception when sqlstate 'PT499' then null; end;
+end $$;
+
+-- Returned hours that the author sends again are told like new ones. A correction by the reviewer is told to the author.
+do $$ declare r record; entry uuid:=(select id from public.time_entries where note='member'); work_day date:=(now() at time zone 'Africa/Cairo')::date-3; seen bigint; begin
+  for r in select * from (values
+    ('member','public.log_account_cairo_time(%1$L,null,''member'',''meeting'',%3$L,''10:00'',''11:00'',%2$L,null)','submitted head, submitted lead, submitted new md, submitted super'),
+    ('lead','public.correct_reviewed_time_entry(%1$L,%2$L,''member'',''meeting'',%3$L,''10:00'',''11:00'',''Wrong day'')','pending member')) x(who,call,want) loop
+    begin
+      perform pg_temp.is(pg_temp.ask('lead',format('public.review_time_entry(%L,%L,''returned'',null,''Which client?'')',pg_temp.w(),entry))->>'refused',null,'the lead returns the hours');
+      seen:=(select max(id) from private.portal_notification_events);
+      perform pg_temp.is(pg_temp.ask(r.who,format(r.call,pg_temp.w(),entry,work_day))->>'refused',null,'a correction by the '||r.who);
+      perform pg_temp.is((select string_agg(e.action||' '||p.name,', ' order by p.name) from private.portal_notification_events e
+        join private.portal_notification_recipients x on x.event_id=e.id join people p on p.id=x.user_id where e.id>seen and e.area='time' and e.resource_id=entry),r.want,'told about the correction by the '||r.who);
+      raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end;
+  end loop;
 end $$;
 
 -- 3. "Reports to" without a department gives the same rights as a department, and it does not cross one.
@@ -246,6 +326,9 @@ end $$;
 -- 5. A Viewer or Managing director has no running timer, and a Viewer no open task. Finished work keeps its person.
 insert into public.time_entries(workspace_id,user_id,started_at,resumed_at,state,elapsed_seconds,note) select pg_temp.w(),pg_temp.id(n),now()-interval '10 minutes',now()-interval '10 minutes','running',0,'timer of '||n from unnest(array['member','new md','artist']) n;
 insert into public.tasks(workspace_id,title,created_by,assignee,status) select pg_temp.w(),'finished by member',pg_temp.id('owner'),pg_temp.id('member'),'done' union all select pg_temp.w(),'task of new md',pg_temp.id('owner'),pg_temp.id('new md'),'doing';
+insert into public.time_accounts(workspace_id,name,account_group,manager_id) select pg_temp.w(),'client of '||n,'ext',pg_temp.id(n) from unnest(array['member','new md','artist']) n;
+insert into public.reports(workspace_id,created_by,title,period_start,period_end,snapshot) select pg_temp.w(),pg_temp.id('owner'),'report of '||n,current_date-1,current_date,'{}' from unnest(array['member','new md']) n;
+insert into private.report_review_assignments(report_id,workspace_id,reviewer) select id,workspace_id,pg_temp.id(replace(title,'report of ','')) from public.reports where workspace_id=pg_temp.w() and title like 'report of %';
 do $$ begin
   perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''viewer'',''DG'')',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'the member becomes a Viewer');
   perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''md'',null)',pg_temp.w(),pg_temp.id('new md')))->>'refused',null,'the head becomes a Managing director');
@@ -254,19 +337,52 @@ do $$ begin
     'timer of artist running false, timer of member stopped true, timer of new md stopped true','the timers');
   perform pg_temp.is((select string_agg(title||':'||coalesce((select name from people where id=assignee),'nobody'),', ' order by title) from public.tasks where title in ('task of member','finished by member','task of new md','task of artist')),
     'finished by member:member, task of artist:artist, task of member:nobody, task of new md:new md','the tasks');
+  perform pg_temp.is((select string_agg(a.name||':'||coalesce(p.name,'nobody'),', ' order by a.name) from public.time_accounts a left join people p on p.id=a.manager_id where a.workspace_id=pg_temp.w() and a.name like 'client of %'),
+    'client of artist:artist, client of member:nobody, client of new md:nobody','the account managers');
+  perform pg_temp.is((select string_agg(p.name,',') from private.report_review_assignments a join people p on p.id=a.reviewer where a.workspace_id=pg_temp.w()),'new md','a Managing director still reviews reports, a Viewer does not');
   -- The hours of the stopped timer go to the people who may approve them now.
   perform pg_temp.is((select string_agg(initcap(p.name),',' order by p.name) from private.portal_notification_recipients x join people p on p.id=x.user_id
     where x.event_id=(select max(e.id) from private.portal_notification_events e where e.workspace_id=pg_temp.w() and e.area='time' and e.action='submitted' and e.subject_id=pg_temp.id('member'))),
     'Admin,Admin Two,Super','told about the stopped timer, but not the Owner who stopped it');
 end $$;
 -- An Admin who may only read tasks and hours can still change the role of a busy person.
-insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(pg_temp.w(),pg_temp.id('admin'),'{"tasks":"view","time":"view"}');
+insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(pg_temp.w(),pg_temp.id('admin'),'{"tasks":"view","time":"view","accounts":"view"}');
 insert into public.time_entries(workspace_id,user_id,started_at,resumed_at,state,elapsed_seconds,note) values(pg_temp.w(),pg_temp.id('free helper'),now()-interval '5 minutes',now()-interval '5 minutes','running',0,'timer of free helper');
+insert into public.time_accounts(workspace_id,name,account_group,manager_id) values(pg_temp.w(),'client of free helper','ext',pg_temp.id('free helper'));
 do $$ begin
   perform pg_temp.is(pg_temp.ask('admin',format('public.update_staff_access(%L,%L,''viewer'',null)',pg_temp.w(),pg_temp.id('free helper')))->>'refused',null,'an Admin who only reads makes a Viewer');
   perform pg_temp.is((select state from public.time_entries where note='timer of free helper')||(select count(*) from public.tasks where assignee=pg_temp.id('free helper') and status='review'),'stopped0','the timer and the tasks');
+  perform pg_temp.is((select count(*) from public.time_accounts where manager_id=pg_temp.id('free helper'))::text,'0','the client');
   perform pg_temp.is((select count(*) from private.member_lifecycle_transactions)::text,'0','nothing is left behind');
 end $$;
+-- Somebody who may no longer edit hours could not stop the own timer, so it stops with the change. The Admin here only reads hours.
+do $$ declare r record; begin
+  perform set_config('request.jwt.claim.sub',pg_temp.id('owner')::text,true);
+  insert into public.time_entries(workspace_id,user_id,started_at,resumed_at,state,elapsed_seconds,note)
+    select pg_temp.w(),pg_temp.id(n),now()-interval '5 minutes',now()-interval '5 minutes','running',0,'timer of '||n from unnest(array['free manager','risen helper','mover','far helper']) n;
+  for r in select * from (values('insert','{}','running'),('update','{}','stopped'),('insert','{"time":false}','stopped')) x(action,sections,want) loop begin
+    perform pg_temp.is(pg_temp.ask('admin',format('public.save_staff_function_access(%L,%L,%L,''{}'',%L)',pg_temp.w(),pg_temp.id('free manager'),r.sections,jsonb_build_object('time_entries.'||r.action,true)))->>'refused',null,'the Admin blocks '||r.action||' '||r.sections);
+    perform pg_temp.is((select state from public.time_entries where note='timer of free manager'),r.want,'the timer after the block of '||r.action||' '||r.sections);
+    perform pg_temp.is((select count(*) from private.member_lifecycle_transactions)::text,'0','nothing is left behind');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end; end loop;
+end $$;
+-- A custom role stops the timer after the change, so only people who may approve these hours now are told. The level of the Time section counts too.
+do $$ declare r record; saved text; begin
+  for r in select * from (values
+    ('risen helper','view','{}','stopped','Admin Two,Owner,Super'),
+    ('mover','editor','{"time":"view"}','stopped','Admin Two,Owner,Super'),
+    ('far helper','editor','{}','running',null)) x(who,level,sections,want,told) loop
+    saved:=pg_temp.ask('owner',format('public.save_workspace_custom_section_access(%L,null,%L,%L,array[''tasks'',''time''],%L,null)',pg_temp.w(),'Role of '||r.who,r.level,r.sections))#>>'{}';
+    perform pg_temp.is(pg_temp.ask('admin',format('public.assign_workspace_custom_role(%L,%L,%L,''CR'')',pg_temp.w(),pg_temp.id(r.who),saved))->>'refused',null,'the Admin gives a custom role to the '||r.who);
+    perform pg_temp.is((select state from public.time_entries where note='timer of '||r.who),r.want,'the timer of the '||r.who);
+    perform pg_temp.is((select string_agg(initcap(p.name),',' order by p.name) from private.portal_notification_events e
+      join private.portal_notification_recipients x on x.event_id=e.id join people p on p.id=x.user_id
+      where e.area='time' and e.action='submitted' and e.resource_id=(select id from public.time_entries where note='timer of '||r.who)),r.told,'told about the timer of the '||r.who);
+  end loop;
+  perform pg_temp.is((select count(*) from private.member_lifecycle_transactions)::text,'0','nothing is left behind');
+end $$;
+
 -- An Owner who left stays an Owner for an Admin: only another Owner approves these hours.
 do $$ begin
   update public.workspace_members set role='owner' where user_id=pg_temp.id('admin two');
@@ -279,5 +395,18 @@ insert into private.platform_administrators(user_id) values(pg_temp.id('artist')
 do $$ begin
   perform pg_temp.is(pg_temp.ask('super',format('public.remove_workspace_staff(%L,%L)',pg_temp.w(),pg_temp.id('artist')))->>'refused',null,'a Super Admin leaves the workspace');
   perform pg_temp.is(pg_temp.ask('artist',format('public.review_time_entry(%L,%L,''approved'',5,'''')',pg_temp.w(),(select id from public.time_entries where note='artist')))->>'refused','42501','and approves the own hours');
+end $$;
+-- A Department head manages campaigns like the managers below them, also with "Classify with AI".
+do $$ declare campaign uuid; r record; begin
+  perform set_config('request.jwt.claim.sub',pg_temp.id('owner')::text,true);
+  insert into public.projects(id,workspace_id,name) values('af300000-0000-4000-8000-000000000001',pg_temp.w(),'Launch');
+  insert into public.campaigns(workspace_id,project_id,name) values(pg_temp.w(),'af300000-0000-4000-8000-000000000001','Autumn') returning id into campaign;
+  for r in select * from (values('owner',null),('admin',null),('head',null),('manager',null),('lead','42501'),('md','42501')) x(who,want) loop
+    begin
+      perform pg_temp.is(pg_temp.ask(r.who,format('public.begin_ai_category_classification(%L,''campaign'',%L)',pg_temp.w(),campaign))->>'refused',r.want,r.who||' classifies a campaign');
+      perform pg_temp.is(pg_temp.ask(r.who,format('public.change_campaign(%L,%L,''start'','''','''',null,null)',pg_temp.w(),campaign))->>'refused',r.want,r.who||' starts a campaign');
+      raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end;
+  end loop;
 end $$;
 rollback;

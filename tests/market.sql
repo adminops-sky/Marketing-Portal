@@ -527,6 +527,37 @@ do $$ declare a uuid:=pg_temp.id('a'); leaver uuid:=gen_random_uuid(); r text; p
       raise sqlstate 'PT499';
     exception when sqlstate 'PT499' then null; end;
   end loop;
+  -- A one-time collection that already waits has no next date, so its source is not due. It goes on all the same, also when another run starts first.
+  declare waiting uuid; due text:='select coalesce(target_id::text,''again'') from public.hosted_collection_workspaces()'; begin
+  foreach r in array array['by itself','after another run'] loop
+    begin
+      update public.sources set scheduled_by=leaver,next_collection_at=null,schedule_mode='once',schedule_minutes=null where id=page;
+      insert into public.sync_runs(workspace_id,project_id,source_id,requested_by,scheduled,state,created_at)
+        select a,project_id,id,leaver,true,'queued',now()-interval '1 minute' from public.sources where id=page returning id into waiting;
+      perform pg_temp.is(pg_temp.reads('server',due),waiting::text,'it waits, '||r);
+      perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''member'',null)',a,leaver))->>'refused',null,'demoted, '||r);
+      if r='after another run' then
+        perform pg_temp.is(pg_temp.reads('server',format('select run_id from public.claim_listening_page(%L,''scrapecreators'',%L)',a,gen_random_uuid())),'','another run takes its turn');
+      end if;
+      perform pg_temp.is(pg_temp.reads('server',due),'again','the scheduler still looks, one time, '||r);
+      perform pg_temp.is(pg_temp.ask('server',format('public.enqueue_due_collections(%L)',a))#>>'{}','1','a run, one time, '||r);
+      perform pg_temp.is((select p.name from public.sources s join people p on p.id=s.scheduled_by where s.id=page),'owner','whose it is, one time, '||r);
+      perform pg_temp.is((select string_agg(state,',' order by created_at) from public.sync_runs where source_id=page),'failed,queued','one new run, '||r);
+      perform pg_temp.is((select next_collection_at::text from public.sources where id=page),null,'and no second date, '||r);
+      raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end;
+  end loop; end;
+  -- A waiting run for comments alone does not collect its page again.
+  begin
+    update public.sources set scheduled_by=leaver,next_collection_at=null,schedule_mode='once',schedule_minutes=null where id=page;
+    insert into public.sync_runs(workspace_id,project_id,source_id,parent_signal_id,requested_by,scheduled,state,created_at)
+      select a,s.project_id,s.id,(select p.id from public.signals p where p.source_id=s.id limit 1),leaver,true,'queued',now()-interval '1 minute' from public.sources s where s.id=page;
+    perform pg_temp.is((select count(*)::text from public.sync_runs where source_id=page and parent_signal_id is not null),'1','a run for comments waits');
+    perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''member'',null)',a,leaver))->>'refused',null,'demoted, comments');
+    perform pg_temp.is(pg_temp.reads('server',format('select run_id from public.claim_listening_page(%L,''scrapecreators'',%L)',a,gen_random_uuid())),'','another run takes its turn, comments');
+    perform pg_temp.is((select p.name||coalesce(' '||s.next_collection_at::text,' never') from public.sources s join people p on p.id=s.scheduled_by where s.id=page),'owner never','no second collection');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
   -- Nobody may collect: it stands still, and goes on as soon as somebody may. Only then a removal switches it off.
   begin
     update public.workspace_members set role='member' where workspace_id=a and user_id in (leaver,pg_temp.id('teammate'));

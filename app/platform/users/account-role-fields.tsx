@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { FormSelect } from '@/components/ui/filter-select'
-import { digitalSections, reportingChange, roleChangeWarning, roleHasNoDepartment, viewerTasks } from '@/modules/workspace/contracts'
+import { digitalSections, exceptionsStay, reportingChange, roleChangeWarning, roleHasNoDepartment, viewerTasks } from '@/modules/workspace/contracts'
 import styles from '../platform.module.css'
 
 export function AccountRoleFields({ options, departments, initialRole, initialDepartment }: {
@@ -28,5 +28,6 @@ export function AccountRoleFields({ options, departments, initialRole, initialDe
     {digitalSections(role,departments) && <small className={styles.wide}>{digitalSections(role,departments)}</small>}
     {roleChangeWarning(role,initialRole) && <p className={'notice warning '+styles.wide}>{roleChangeWarning(role,initialRole)}</p>}
     {(role!==initialRole || department!==savedDepartment) && <small className={styles.wide}>{reportingChange}</small>}
+    {exceptionsStay(role,initialRole) && <small className={styles.wide}>{exceptionsStay(role,initialRole)}</small>}
   </>
 }

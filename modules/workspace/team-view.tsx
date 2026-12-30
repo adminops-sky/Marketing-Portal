@@ -11,16 +11,15 @@ import { FormSelect } from '@/components/ui/filter-select'
 import Link from 'next/link'
 import { UserPlus } from 'lucide-react'
 import { z } from 'zod'
-import { Empty, Field } from '@/components/fields'
+import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { InviteForm } from '@/components/invite-form'
 import { buttonVariants } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import { directory } from './data'
 import { requireWorkspace } from './session'
 import { Submit } from '@/components/submit'
-import { createDepartment, updateDepartment } from './department-actions'
+import { updateDepartment } from './department-actions'
 import { digitalSections, managesRole, reportingChange, roleHasNoDepartment, sourceAdmins, workspaceRoles, type Role } from './contracts'
 import { PresenceStatus } from './presence'
 import { ProfileAvatar } from './profile-avatar-image'
@@ -72,24 +71,16 @@ export async function Team({ ctx, query }: { ctx:Context; query:Record<string,st
         Staff details and departments
       </Link>}/>
     {recentInvitations.length>0 && <section className="panel" aria-labelledby="team-invitations">
-      <div className="panel-header"><h2 id="team-invitations">Your invitations</h2></div>
+      <div className="panel-header"><h2 id="team-invitations">Recent invitations</h2></div>
       <ul className="divide-y px-4">{recentInvitations.map(invite=>
         <li key={invitationRowKey(invite)} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <span><bdi>{invite.email}</bdi> <small className="capitalize">{invite.status}</small></span>
           <InvitationCancelControl invite={invite} from="team"/>
         </li>)}</ul>
     </section>}
-    {ctx.sectionLevels.team==='full' && ctx.role==='md' && <details className="panel create-panel">
-      <summary>Create department</summary>
-      <form className="form-grid" action={createDepartment.bind(null,ctx.workspace.id)}>
-        <Field label="Department name"><Input name="name" maxLength={60} required/></Field>
-        <Field label="Department code"><Input name="code" pattern="[A-Za-z][A-Za-z0-9]{1,7}" maxLength={8} required/></Field>
-        <div className="form-actions"><Submit>Create department</Submit></div>
-      </form>
-    </details>}
     {canManageDepartments && inviteRoles.length > 0 && <details className="panel create-panel">
       <summary><UserPlus size={18}/> Invite teammate</summary>
-      <InviteForm departments={departmentRows.data} workspace={ctx.workspace.id} roles={inviteRoles} managers={managers ?? []}/>
+      <InviteForm departments={departmentRows.data} workspace={ctx.workspace.id} roles={inviteRoles} managers={managers ?? []} owner={ctx.role==='owner'}/>
     </details>}
     <TablePanel fill id="team-members" label="Workspace member directory">
       <TableFilters label="Member directory" table={table}>

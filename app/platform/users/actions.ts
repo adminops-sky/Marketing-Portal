@@ -71,7 +71,7 @@ export async function removePlatformUser(wid:string|null, member:string, _previo
   const confirmation=signInEmail.safeParse(form.get('confirmation'))
   if (!confirmation.success || !z.uuid().safeParse(member).success) return 'Enter the account’s current sign-in email.'
   const {data,error}=await db.rpc('delete_platform_user',{wid,member,confirmation:confirmation.data})
-  if (error?.code==='PT409') return 'Transfer workspace ownership or check whether the account has a protected role before deleting it.'
+  if (error?.code==='PT409') return 'Transfer workspace ownership or check whether the account has a protected role before deleting it. If they own only a demo workspace, delete that first.'
   if (error?.code==='23514') return 'Enter the account’s current sign-in email.'
   if (error || !data) return (error && errors[error.code]) ?? 'The account could not be deleted. Try again.'
   return destination(wid,await deletePhotos(member,data) ? 'staffAccountDeleted' : 'staffAccountDeletedCleanup')

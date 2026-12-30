@@ -124,7 +124,7 @@ begin
   if exists(select 1 from public.platform_user_accounts(null) where member_id=pg_temp.fixture_id('super1') and deletable)
     or exists(select 1 from public.platform_user_accounts(foreign_wid) where member_id=pg_temp.fixture_id('foreign_owner') and deletable)
     then raise exception 'Self or last workspace owner deletion was enabled'; end if;
-  custom:=public.save_workspace_custom_role(wid,null,'Fixture custom role','view',array['tasks']);
+  custom:=public.save_workspace_custom_section_access(wid,null,'Fixture custom role','view',array['tasks'],'{}',null);
   perform public.assign_workspace_custom_role(wid,pg_temp.fixture_id('member2'),custom,null);
   perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('member2')::text,true);
   if (select array_agg(feature) from public.workspace_feature_access(wid) where allowed)

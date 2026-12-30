@@ -75,7 +75,7 @@ export function inviteCreationError(code:string|undefined) {
   switch (code) {
     case '42501': return 'Your current access does not allow this invitation or replacing the pending invitation.'
     case 'PT409': return 'This role was archived. Choose another role.'
-    case '23505': return 'That email already belongs to a workspace member.'
+    case '23505': return 'That email already belongs to a member of this workspace or a Super Admin.'
     case 'PT429': return 'Too many invitations. Wait a minute and try again.'
     case '23503': return 'Choose an eligible manager and department from this workspace.'
     case '23514': return 'Check the invitation fields and the workspace’s pending invitation limit.'

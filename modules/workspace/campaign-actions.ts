@@ -7,14 +7,14 @@ import { z } from 'zod'
 import { listMetaCampaigns, metaAdAccountId, MetaGraphError, metaUserToken } from '@/modules/meta/graph'
 import { metaGraphVersion } from '@/modules/meta/oauth'
 import { metaDatabase } from '@/modules/meta/server'
-import { campaignManagers, sourceAdmins } from './contracts'
+import { managers, sourceAdmins } from './contracts'
 import { campaignDetails } from './inputs'
 import { workspaceViewPath } from './navigation'
 import { requireWorkspaceFeature } from './session'
 
 export async function changeCampaign(wid:string,cid:string,filters:Record<string,string>,form:FormData) {
   const {db,role} = await requireWorkspaceFeature(wid,'campaigns','editor')
-  if (!campaignManagers.includes(role)) notFound()
+  if (!managers.includes(role)) notFound()
   const path = workspaceViewPath(wid,'campaigns')
   const finish = (notice:string): never => redirect(path+'?'+new URLSearchParams({...filters,notice})+'#campaign-'+cid)
   const step = z.enum(['edit','start','stop']).safeParse(form.get('operation'))

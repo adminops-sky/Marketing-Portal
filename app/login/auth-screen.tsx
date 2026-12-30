@@ -12,7 +12,7 @@ import { NoticeToast } from './notice-toast'
 import styles from './login.module.css'
 
 const problems: Record<string, string> = {
-  confirmation: 'This confirmation link is invalid or has expired. Ask your administrator for help confirming the account.',
+  confirmation: 'This confirmation link is invalid or has expired. Choose “Create an account” to get a new one.',
   'session-ended': 'Your session has ended. Sign in to continue.',
 }
 const results: Record<string, string> = {

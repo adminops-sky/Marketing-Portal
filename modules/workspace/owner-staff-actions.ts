@@ -18,8 +18,8 @@ function departmentUpdatePath(wid:string, rosterQuery:string, notice:string) {
 }
 
 export async function saveOwnerDepartment(wid: string, creating: boolean, rosterQuery:string, _:string, form: FormData):Promise<string> {
-  const { db, role, features } = await requireWorkspace(wid)
-  if (role!=='owner' || !features.includes('staff')) return 'Only a workspace owner can manage departments.'
+  const { db, role, sectionLevels } = await requireWorkspace(wid)
+  if ((role!=='owner' && role!=='admin') || sectionLevels.staff!=='full') return 'Changing departments requires full Staff access.'
   const input = departmentFields.safeParse(Object.fromEntries(form))
   if (!input.success) return 'Enter a name and a code of 2–8 letters or numbers that starts with a letter.'
   const {error} = await db.rpc('save_workspace_department',{
@@ -40,11 +40,12 @@ export async function saveOwnerDepartment(wid: string, creating: boolean, roster
 }
 
 export async function deleteDepartment(wid: string, code: string, rosterQuery:string, _: string, form: FormData) {
-  const { db, role, features } = await requireWorkspace(wid)
-  if (role !== 'owner' || !features.includes('staff')) return 'Only a workspace owner can delete departments.'
+  const { db, role, sectionLevels } = await requireWorkspace(wid)
+  if ((role!=='owner' && role!=='admin') || sectionLevels.staff!=='full') return 'Changing departments requires full Staff access.'
   const confirmation = form.get('confirmation')
   if (typeof confirmation !== 'string' || !/^[A-Z][A-Z0-9]{1,7}$/.test(code)) return 'Choose a department to delete.'
   const { error } = await db.rpc('delete_workspace_department', { wid, department_code: code, confirmation })
+  if (error?.code === '42501') return 'Your account no longer has permission to manage departments.'
   if (error?.code === '23503') return 'Reassign members and wait for pending invitations to expire before deleting this department.'
   if (error?.code === '23514') return 'The department name changed. Reload the page and try again.'
   if (error?.code === 'PT409') return 'This department opens sections for its people, so it cannot be deleted. You can rename it.'

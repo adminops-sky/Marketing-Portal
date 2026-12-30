@@ -483,4 +483,10 @@ test('an agent whose access ended gets the consent page again, and one with a wo
   await admin.getByRole('alertdialog').getByRole('button',{name:'Revoke',exact:true}).click()
   await admin.getByText('No authorized agents for your account.').waitFor()
   assert.deepEqual(await remembered(),[])
+
+  // A Super Admin opens 101 workspaces here, but an agent works only for a member. So the list names the one they belong to.
+  await admin.goto(consent(connected))
+  await admin.getByRole('combobox',{name:'Workspace',exact:true}).click()
+  await admin.getByRole('option').first().waitFor()
+  assert.deepEqual(await admin.getByRole('option').allInnerTexts(),['Search fixture workspace'])
 })

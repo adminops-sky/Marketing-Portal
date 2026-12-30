@@ -80,4 +80,22 @@ do $$ begin
     or not exists(select from public.workspaces where id='a4444444-4444-4444-8444-444444444444')
     then raise exception 'Unexpected deletion result'; end if;
 end $$;
+-- The own demo does not stop somebody from deleting their account, and goes with it.
+set local role authenticated;
+select set_config('test.demo',public.create_demo_workspace()::text,true);
+do $$ begin
+  begin
+    perform public.delete_my_account('wrong@example.test');
+    raise exception 'Wrong email accepted';
+  exception when check_violation then null; end;
+  if public.my_demo_workspace() is null then raise exception 'The demo went although the account stayed'; end if;
+  perform public.delete_my_account('creator@example.test');
+end $$;
+reset role;
+do $$ begin
+  if exists(select 1 from auth.users where id='a1111111-1111-4111-8111-111111111111')
+    or exists(select 1 from public.workspaces where id=current_setting('test.demo')::uuid)
+    or not exists(select 1 from public.workspaces where id='a4444444-4444-4444-8444-444444444444')
+    then raise exception 'The account and its demo were not deleted together'; end if;
+end $$;
 rollback;

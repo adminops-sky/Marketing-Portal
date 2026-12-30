@@ -31,7 +31,7 @@ export async function ownerStaffWorkload(ctx: Context, members: string[]) {
 
 export async function DepartmentManager({ctx,query}:{ctx:Context;query:Record<string,string|string[]|undefined>}) {
   if (!['owner','admin'].includes(ctx.role) || !ctx.features.includes('staff')) notFound()
-  const editable = ctx.role==='owner'
+  const editable = ctx.sectionLevels.staff==='full'
   const wid = ctx.workspace.id
   const rosterQuery = staffListQuery(query)
   const rosterPath = workspaceViewPath(wid,'staff')+(rosterQuery ? '?'+rosterQuery : '')

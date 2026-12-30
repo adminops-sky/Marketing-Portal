@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { cloudinaryConfig } from '@/modules/integrations/cloudinary'
 import { removeObsoleteObjects } from '@/modules/integrations/asset-files'
 import { onlyChanged } from './clients'
-import { addsTasks, priorities, taskOperators } from './contracts'
+import { actionBlocked, addsTasks, priorities, taskOperators } from './contracts'
 import { taskChange, taskInput } from './inputs'
 import { workspaceViewPath } from './navigation'
 import { requireWorkspaceFeature } from './session'
@@ -17,8 +17,8 @@ const taskErrors: Partial<Record<string, string>> = {
   'PT429':'rate', 'PT409':'state', 'P0002':'reference', 'PGRST202':'migration', 'PGRST204':'migration', '42703':'migration',
 }
 
-function finishTaskChange(wid: string, error: { code: string } | null, notice: string) {
-  if (error) return taskErrors[error.code] ?? 'server'
+function finishTaskChange(wid: string, error: { code: string; message: string } | null, notice: string) {
+  if (error) return actionBlocked(error) ? 'actionBlocked' : taskErrors[error.code] ?? 'server'
   revalidatePath('/w/' + wid, 'layout')
   return notice
 }
@@ -45,7 +45,7 @@ export async function createTask(wid: string, form: FormData) {
     task.signal_id && listeningWrite ? db.from('signals').select('review_status,sentiment').eq('workspace_id',wid).eq('id',task.signal_id).maybeSingle() : null,
   ])
   // The rules of the database for a new task: 23514 is a person who cannot work on tasks, 42501 a person, client, post or lead that is out of reach by now.
-  const notice = error?.code==='23514' ? 'assignee' : error?.code==='42501' ? 'taskDenied' : finishTaskChange(wid, error, 'saved')
+  const notice = error?.code==='23514' ? 'assignee' : error?.code==='42501' && !actionBlocked(error) ? 'taskDenied' : finishTaskChange(wid, error, 'saved')
   if (error || !task.signal_id || !post) return notice
   // The task is saved, whatever happens now. Somebody works on the post from here on, so it no longer waits for a review.
   const failure = post.error ?? (post.data?.review_status==='pending'
@@ -62,7 +62,7 @@ export async function changeTask(wid: string, task: string, was: object, form: F
   // The database keeps a time only with a date, so the two go together.
   const { error } = await db.rpc('change_task',{ wid, task, change:'due_on' in change || 'due_time' in change ? {...change,due_on,due_time} : change })
   // 42501 is somebody whose task was given to another person while the form was open.
-  return error?.code==='PT409' || error?.code==='42501' ? 'taskChanged' : finishTaskChange(wid, error, 'saved')
+  return error?.code==='PT409' || (error?.code==='42501' && !actionBlocked(error)) ? 'taskChanged' : finishTaskChange(wid, error, 'saved')
 }
 
 export async function assignTask(wid: string, task: string, form: FormData) {

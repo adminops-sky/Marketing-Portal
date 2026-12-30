@@ -35,6 +35,23 @@ insert into private.crm_roles(workspace_id,name,scope,permissions) values(pg_tem
 insert into tests.crm_access(workspace_id,user_id,role_code,teams) select pg_temp.w(),id,crm,teams from people where crm is not null and crm<>'wide';
 insert into public.crm_workspace_access(workspace_id,user_id,role_code,custom_role_id) select pg_temp.w(),p.id,'custom',r.id from private.crm_roles r,people p where r.workspace_id=pg_temp.w() and r.name='Wide' and p.crm='wide';
 
+-- An Owner creates workspaces and deletes the own account, as an Admin does. The own demo gives nobody that right.
+do $$ begin
+  perform pg_temp.is((select string_agg(who||' '||pg_temp.ask(who,'public.can_administer_accounts()')::text,',' order by n)
+    from unnest(array['super','owner','admin','md','manager']) with ordinality x(who,n)),'super true,owner true,admin true,md true,manager false','who administers accounts');
+  begin
+    perform pg_temp.is(pg_temp.ask('admin','public.create_demo_workspace()')->>'refused',null,'a demo of the Admin');
+    perform pg_temp.is(pg_temp.make('owner','admin','member'),'saved','a Member afterwards');
+    perform pg_temp.is(pg_temp.ask('admin','public.can_administer_accounts()')::text,'false','the Owner of nothing but a demo');
+    perform pg_temp.is(pg_temp.ask('owner','public.delete_my_account(''owner@owners.test'')')->>'refused','PT409','the only Owner stays');
+    perform pg_temp.is(pg_temp.make('owner','md','owner'),'saved','a second Owner');
+    perform pg_temp.is(pg_temp.ask('owner','public.delete_my_account(''owner@owners.test'')')->>'refused',null,'an Owner deletes the own account');
+    perform pg_temp.is((select count(*)::text from auth.users where id=pg_temp.id('owner')),'0','the account of that Owner');
+    perform pg_temp.is(pg_temp.ask('md','public.create_workspace(''Made by an Owner'')')->>'refused',null,'an Owner creates a workspace');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+end $$;
+
 -- 2. Who sets whose target. Every try is undone.
 create function pg_temp.aim(who text,subject text) returns text language sql as $$ select coalesce(pg_temp.ask(who,format('public.crm_targets(%L,%L)',pg_temp.w(),
   jsonb_build_object('kind','save','period','month','measure','calls','amount',5)||case when subject in ('East','West') then jsonb_build_object('team',subject) else jsonb_build_object('owner',pg_temp.id(subject)) end))->>'refused','saved') $$;

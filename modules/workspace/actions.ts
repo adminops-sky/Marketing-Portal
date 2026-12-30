@@ -6,7 +6,7 @@ import { collectionPlatforms, validateReference } from '@/modules/listening/scra
 import { listQuery } from '@/modules/listening/signal-labels'
 import { collectQueuedPage } from '@/modules/listening/web-collection'
 import { serviceDatabase } from '@/lib/supabase'
-import { campaignManagers, listeningPurposes, listeningRoles, managers, sourceAdmins } from './contracts'
+import { actionBlocked, listeningPurposes, listeningRoles, managers, sourceAdmins } from './contracts'
 import { campaignInput, projectInput, reportInput, taskStatusInput } from './inputs'
 import { requireWorkspace, requireWorkspaceFeature } from './session'
 import { canOpenWorkspaceView, workspaceViewPath, type WorkspaceView } from './navigation'
@@ -71,7 +71,7 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
   const budget = await db.rpc('take_workspace_budget',{wid,operation_name:'mutation'})
   if (budget.error) return fail('server')
   if (!budget.data) return fail('rate')
-  let error: { code: string } | null
+  let error: { code: string; message: string } | null
   let collectionRun: string | null = null
   const pauseSchedule = fields.intent==='pause' || fields.cadence==='off'
   switch (command) {
@@ -81,7 +81,7 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
       break
     }
     case 'campaign': {
-      allowed(campaignManagers)
+      allowed(managers)
       ;({ error } = await db.from('campaigns').insert({ workspace_id: wid, ...value(campaignInput, fields) }))
       break
     }
@@ -144,8 +144,8 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
     if (error.code === '23505') return fail('duplicate')
     if (error.code === 'PT429') return fail('rate')
     if (error.code === '55000') return fail('provider')
-    // The role was checked above, so what is left is the client of the project.
-    if (error.code === '42501') return fail(command==='source' ? 'sourceClient' : 'permission')
+    // The role was checked above, so what is left is a block for this person or the client of the project.
+    if (error.code === '42501') return fail(actionBlocked(error) ? 'actionBlocked' : command==='source' ? 'sourceClient' : 'permission')
     if (error.code === '23514') return fail(command==='source-schedule' ? 'scheduleInvalid' : 'state')
     if (error.code === '23P01') return fail('overlap')
     if (error.code === '23503') return fail('reference')

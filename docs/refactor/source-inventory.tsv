@@ -56,7 +56,7 @@ app/oauth/consent/loading.tsx	UI	EntrySkeleton as default	-	-
 app/oauth/consent/page.tsx	page	ConnectorConsent	-	-
 app/page.tsx	page	Home	-	-
 app/pending-approval/page.tsx	page	metadata, PendingApproval	-	-
-app/platform/approval-actions.ts	server actions	approveAccount	-	approve_workspace_account
+app/platform/approval-actions.ts	server actions	approveAccount, declineAccount	-	approve_workspace_account, decline_account_request
 app/platform/approve-account-form.tsx	UI	ApproveAccountForm	-	-
 app/platform/layout.tsx	UI	PlatformLayout	-	-
 app/platform/logs/actions.ts	server actions	removeUserLogs, restoreUserLog	-	set_platform_user_log_visibility
@@ -282,7 +282,7 @@ modules/workspace/delete-account-form.tsx	UI	DeleteAccountForm	-	-
 modules/workspace/delete-account-view.tsx	UI	DeleteAccountView	-	-
 modules/workspace/delete-action.ts	server actions	deleteWorkspace	-	delete_workspace
 modules/workspace/delete-form.tsx	UI	DeleteWorkspaceForm	-	-
-modules/workspace/department-actions.ts	server actions	updateDepartment, createDepartment	-	set_member_department
+modules/workspace/department-actions.ts	server actions	updateDepartment	-	set_member_department
 modules/workspace/detail-sheet.tsx	UI	DetailSheet	-	-
 modules/workspace/duration-fields.tsx	UI	DurationFields	-	-
 modules/workspace/duration-filter.ts	source	-	-	-

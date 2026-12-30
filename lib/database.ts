@@ -73,7 +73,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       | 'read_agent_workspace' | 'assign_workspace_task' | 'set_member_department' | 'log_cairo_time'
       | 'start_time_entry' | 'review_time_entry' | 'save_time_account' | 'start_account_time_entry'
       | 'log_account_cairo_time' | 'time_insights'
-      | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'create_staff_email_invite' | 'review_source' | 'workspace_feature_access'>
+      | 'set_collection_monthly_quota' | 'set_source_time_account' | 'update_staff_access' | 'review_source' | 'workspace_feature_access'>
       & CollectionFunctions & import('./portal-admin-types').PortalAdminFunctions & import('./access-contracts').AccessFunctions & import('../modules/meta/social-contracts').SocialFunctions & {
       process_crm_automation: {Args:Record<never,never>;Returns:number}
       crm_automation: {Args:{wid:string;cmd:Record<string,unknown>};Returns:import('../modules/crm/automation-form').AutomationState}
@@ -178,9 +178,9 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         member_id:string;email:string;display_name:string;workspace_id:string|null;workspace_name:string|null;
         previous_role:string|null;removed_at:string|null;has_workspace:boolean
       }[]}
+      decline_account_request: {Args:{member:string;confirmation:string};Returns:undefined}
       revoke_platform_administrator: {Args:{member:string;confirmation:string};Returns:undefined}
       remove_workspace_access: {Args:{wid:string;member:string;successor:string|null};Returns:undefined}
-      refresh_staff_invitation_email: {Args:{invite_email:string};Returns:string|null}
       staff_invitation_recipient: {Args:{invite_code:string};Returns:Json}
       staff_invitation_link_status: {Args:{invite_code:string};Returns:string|null}
       portal_entry_workspace: { Args: Record<PropertyKey,never>; Returns:string|null }
@@ -190,8 +190,8 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Returns:{member_id:string;display_name:string;member_role:string;department_code:string|null}[] }
       staff_reporting_lines: { Args:{wid:string;members:string[]};
         Returns:{member_id:string;reports_to:string|null;supervisor_name:string|null}[] }
-      staff_invitation_details: { Args:{wid:string}; Returns:(Functions['staff_invitation_status']['Returns'][number]
-        & {reports_to:string|null;supervisor_name:string|null})[] }
+      staff_invitation_details: { Args:{wid:string}; Returns:{email:string;display_name:string;member_role:string;department_code:string|null;
+        status:string;updated_at:string;expires_at:string|null;reports_to:string|null;supervisor_name:string|null}[] }
       set_invitation_supervisor: { Args:{wid:string;invite_email:string;expected_expiry:string;supervisor:string|null}; Returns:undefined }
       saved_report_review: { Args:{wid:string;rid:string}; Returns:Json }
       assign_saved_report_reviewer: { Args:{wid:string;rid:string;reviewer:string|null}; Returns:undefined }
@@ -382,10 +382,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Args: { wid: string; member_ids: string[] }
         Returns: { member_id: string; role_id: string; name: string; access_level: 'view' | 'editor' | 'full' }[]
       }
-      save_workspace_custom_role: {
-        Args: { wid: string; custom_role: string | null; role_name: string; role_access: 'view' | 'editor' | 'full'; allowed_features: string[] }
-        Returns: string
-      }
       delete_workspace_custom_role: { Args: { wid: string; custom_role: string }; Returns: undefined }
       assign_workspace_custom_role: {
         Args: { wid: string; member: string; custom_role: string; department: string | null }
@@ -469,7 +465,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         Returns: undefined
       }
       update_staff_access: NullableArgument<Functions['update_staff_access'], 'department'>
-      create_staff_email_invite: NullableArgument<Functions['create_staff_email_invite'], 'department'>
       set_collection_monthly_quota: NullableArgument<Functions['set_collection_monthly_quota'], 'aid'>
       set_source_time_account: NullableArgument<Functions['set_source_time_account'], 'aid'>
       save_time_account: NullableArgument<Functions['save_time_account'], 'account'>

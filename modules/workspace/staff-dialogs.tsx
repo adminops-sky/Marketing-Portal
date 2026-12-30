@@ -14,7 +14,7 @@ import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { customRoleKinds, type CustomRole } from '@/modules/administration/custom-role-permissions'
-import { canSupervise, digitalSections, reportingChange, roleChangeWarning, roleHasNoDepartment, viewerTasks, type BuiltinRoleOption } from './contracts'
+import { digitalSections, exceptionsStay, reportingChange, reportingManagers, roleChangeWarning, roleHasNoDepartment, viewerTasks, type BuiltinRoleOption } from './contracts'
 import { AssigneePicker, type AssigneeOption } from './assignee-picker'
 import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
 
@@ -82,8 +82,7 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   const [role, setRole] = useState<string>(defaultRole)
   const [department, setDepartment] = useState('')
   const choices = allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles
-  const eligibleManagers = managers.filter(manager=>canSupervise(manager.role,role) && (['owner','admin','md','super_admin'].includes(manager.role)
-    || (owner && manager.role==='head') || (manager.department ?? '')===department))
+  const eligibleManagers = reportingManagers(managers,role,department,owner)
 
   function startAnotherInvite() {
     setEmail('')
@@ -145,6 +144,7 @@ export function StaffRoleForm({ workspace, member, memberRole, customRole, custo
       {role==='super_admin' && <p className="notice warning col-span-full">Super Admin grants full access to every workspace and platform settings.</p>}
       {roleChangeWarning(role,current) && <p className="notice warning col-span-full">{roleChangeWarning(role,current)}</p>}
       {changed && <small className="col-span-full">{reportingChange}</small>}
+      {exceptionsStay(role,current) && <small className="col-span-full">{exceptionsStay(role,current)}</small>}
       {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
       <div className="form-actions">
         <Submit disabled={!changed}>Save role</Submit>

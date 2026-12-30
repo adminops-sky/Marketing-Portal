@@ -19,10 +19,13 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
   </AuthLayout>
 
   const message = query.notice === 'rate' ? 'Too many attempts. Wait a few minutes and reopen the link from your email.'
-    : query.notice === 'password' ? 'Choose a different password that meets your account’s password requirements.'
+    : query.notice === 'password' ? 'Your account did not accept this password, and the link works only once. If it is your current password, sign in with it. Otherwise request a new link and choose a different one.'
       : query.notice === 'failed' ? 'The password could not be updated. Request a new link and try again.'
         : 'This password reset link is incomplete, expired, or already used.'
   return <RecoveryRedirect><AuthLayout title="Reset your password" description={message}>
-    <p className={styles.links}><Link className="quiet-link" href="/auth/forgot-password">Request a new reset link</Link></p>
+    <div className={styles.links}>
+      <Link className="quiet-link" href="/auth/forgot-password">Request a new reset link</Link>
+      <Link className="quiet-link" href="/login">Back to sign in</Link>
+    </div>
   </AuthLayout></RecoveryRedirect>
 }

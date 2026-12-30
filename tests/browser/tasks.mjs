@@ -290,3 +290,28 @@ test('the pages of a task fit a phone',async t=>{
     await fits(page,address)
   }
 })
+
+test('who may not add or change tasks reads why, and not that somebody else was faster',async t=>{
+  const name=unique('Blocked task'), blocked='You are not allowed to do this. Ask an Owner to check your permissions.', page=await signIn(t,12)
+  const form=drawer(page,'Add task'), edit=drawer(page,'Edit task'), add=form.getByRole('button',{name:'Add task',exact:true})
+  const block=changes=>owner.rpc('save_staff_function_access',{member:person(12),overrides:{},levels:{},changes})
+  t.after(()=>block({'tasks.insert':false,'tasks.update':false}))
+  await page.goto(tasks)
+  await page.getByRole('button',{name:'Add task',exact:true}).first().click()
+  await form.getByLabel('Task title').fill(name)
+  await block({'tasks.insert':true})
+  await add.click()
+  await form.getByText(blocked,{exact:true}).waitFor()
+  await block({'tasks.insert':false})
+  await add.click()
+  await form.getByText('Task added',{exact:true}).waitFor()
+
+  const [{id}]=await owner.rows('tasks?select=id&title=eq.'+encodeURIComponent(name))
+  await page.goto(open(id))
+  await page.getByRole('button',{name:'Edit task',exact:true}).click()
+  await edit.getByLabel('Task title').fill(name+' changed')
+  await block({'tasks.update':true})
+  await edit.getByRole('button',{name:'Save task',exact:true}).click()
+  await edit.getByText(blocked,{exact:true}).waitFor()
+  assert.equal((await saved(name)).status,'todo','nothing was saved')
+})

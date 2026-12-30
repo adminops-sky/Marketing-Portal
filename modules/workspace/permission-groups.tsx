@@ -43,7 +43,7 @@ async function PermissionGroupCatalog({ctx,member,roles}:{ctx:Context;member?:st
     if (!active.length) return <section className="panel">
       <div className="panel-header flex-wrap gap-3">
         <div><h2>Permission groups</h2>
-          <p>Create groups to add duties without changing the member’s primary role.</p>
+          <p>A group sets the level of its sections for the people in it. That can be more or less than their role gives.</p>
         </div>
         <Link className="quiet-link" href={workspaceViewPath(wid,'roles')+'#permission-groups'}>Set up permission groups</Link>
       </div>

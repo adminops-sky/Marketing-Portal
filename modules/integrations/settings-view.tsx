@@ -199,6 +199,8 @@ async function IntegrationDetails({
 }: IntegrationSettingsProps) {
   const admin = ctx.sectionLevels.integrations === "full" && sourceAdmins.includes(ctx.role);
   const wid = ctx.workspace.id;
+  // The database keeps the provider next to the keyword rules, which belong to Market Intelligence.
+  const setsProvider = ctx.sectionLevels.listening === "full";
   const hasMeta = admin && ctx.features.includes("portfolio") && ctx.sectionLevels.portfolio==="full";
   const [settings, grants, limits, monthly, meta, classifier, apps, social] =
     await Promise.all([
@@ -523,12 +525,14 @@ async function IntegrationDetails({
                     className={styles.classificationHelp}
                     id="classification-help"
                   >
-                    Save a provider key below to enable it here.
+                    {setsProvider ? "Save a provider key below to enable it here."
+                      : "Changing the provider needs Full access to Market Intelligence. Ask an Owner to check your permissions."}
                   </p>
                   <FormSelect
                     label="Active provider"
                     name="provider"
                     defaultValue={activeAI}
+                    disabled={!setsProvider}
                     aria-describedby="classification-help"
                     options={[
                       { value: "off", label: "Keyword rules only" },
@@ -544,7 +548,7 @@ async function IntegrationDetails({
                       }),
                     ]}
                   />
-                  <Submit secondary>Set provider</Submit>
+                  <Submit secondary disabled={!setsProvider}>Set provider</Submit>
                 </form>
                 {activeAI !== "off" && ctx.listeningWrite && (
                   <div className={styles.aiRun}>

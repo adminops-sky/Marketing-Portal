@@ -83,4 +83,44 @@ begin
   if exists(select public.connected_agents()) then raise exception 'An agent still counts as connected after its 90 days'; end if;
   reset role;
 end $$;
+-- A Super Admin opens every workspace in the portal, but an agent works only for a member of it.
+do $$
+declare
+  elsewhere uuid := gen_random_uuid();
+  chief uuid := gen_random_uuid();
+  wid uuid := gen_random_uuid();
+  resource text := 'https://fixture.test/api/mcp';
+  client text := 'fixture-client';
+begin
+  perform set_config('request.jwt.claim.sub','',true);
+  insert into auth.users(id,email,email_confirmed_at) values(chief,'chief@mcp.fixture.test',now());
+  insert into private.platform_administrators(user_id) values(chief);
+  insert into public.organizations(id,name) values(wid,'Agent fixture');
+  insert into public.workspaces(id,organization_id,name) values(wid,wid,'Without a member'),(elsewhere,wid,'Another one');
+  insert into public.workspace_members(workspace_id,user_id,role) values(elsewhere,chief,'member');
+  perform set_config('request.jwt.claim.sub',chief::text,true);
+  set local role authenticated;
+  if not exists(select from public.workspaces where id=wid) then raise exception 'A Super Admin should open every workspace'; end if;
+  begin
+    perform public.grant_agent_workspace_access(wid,client,resource,false);
+    raise exception 'An agent was allowed for a workspace without membership';
+  exception when insufficient_privilege then null; end;
+  reset role;
+  perform set_config('request.jwt.claim.sub','',true);
+  insert into public.workspace_members(workspace_id,user_id,role) values(wid,chief,'member');
+  perform set_config('request.jwt.claim.sub',chief::text,true);
+  set local role authenticated;
+  perform public.grant_agent_workspace_access(wid,client,resource,false);
+  perform set_config('request.jwt.claims',jsonb_build_object('client_id',client,'aud',resource)::text,true);
+  if public.read_agent_workspace(resource,null,'workspaces')#>>'{0,name}' is distinct from 'Without a member'
+    then raise exception 'The agent of a member has no workspace'; end if;
+  perform set_config('request.jwt.claims','{}',true);
+  reset role;
+end $$;
+-- One connection cannot wait for itself, so this looks at the text: an agent holds its own connection and not the membership.
+-- A change to Viewer takes the open tasks first and the membership second.
+do $$ begin
+  if pg_get_functiondef('private.require_agent_management(text,uuid,text)'::regprocedure) !~ 'for share of g;'
+    then raise exception 'An agent locks the membership again'; end if;
+end $$;
 rollback;

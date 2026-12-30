@@ -29,13 +29,13 @@ export function GroupEditor({wid,group}:{wid:string;group?:PermissionGroup}) {
   const target = group ? {id:group.id,revision:group.revision} : null
   return <div className="flex flex-wrap items-center gap-2">
     <DetailSheet title={group?'Edit permission group':'Create permission group'}
-      description="Group blocks take priority. The strongest group level applies within role and individual limits."
+      description="The level you choose replaces the one from the role, so it can also take access away. With several groups the highest level counts, and a block always wins. A level set for one person wins over the group, and no group goes beyond the limits of the role."
       label={group?'Edit':'Create group'} accessibleLabel={group?'Edit '+group.name:undefined} triggerSize={group?'sm':'lg'}>
       <GroupForm {...{wid,group,target}}/>
     </DetailSheet>
     {group && (!group.member_count ? <RecordRemovalDialog size="sm" label="Archive" pendingLabel="Archiving…"
       accessibleLabel={'Archive '+group.name} action={saveGroup.bind(null,wid,target,true)}
-      description={<>Archive <bdi>{group.name}</bdi>? It will be unavailable for new assignments. Pending invitations using this group will need to be reissued.</>}/>
+      description={<>Archive <bdi>{group.name}</bdi>? It will be unavailable for new assignments. Whoever has an open invitation with this group can still join, but without the group.</>}/>
       : <small className="text-muted-foreground">Unassign members to archive</small>)}
   </div>
 }
@@ -78,7 +78,7 @@ export function GroupChoices({groups,onSelect}:{groups:PermissionGroup[];onSelec
   if (!groups.length) return null
   return <fieldset className="col-span-full grid gap-2">
     <legend className="font-medium">Permission groups</legend>
-    <p className="text-sm text-muted-foreground">Select any combination. Blocks take priority. Groups cannot grant ownership, workspace deletion, staff administration or access to integration credentials.</p>
+    <p className="text-sm text-muted-foreground">Select any combination. A group replaces the level from the role for its sections, so it can also lower it. For an Admin it only blocks single actions. Blocks take priority. Groups cannot grant ownership, workspace deletion, staff administration or access to integration credentials.</p>
     {groups.map(group=><label key={group.id} className="flex min-w-0 items-center gap-2 text-sm">
       <input type="checkbox" name="group" value={group.id+'/'+group.revision} checked={selection.includes(group.id)}
         onChange={e=>{

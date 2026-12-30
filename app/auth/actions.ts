@@ -65,8 +65,9 @@ export async function openInvitation(_state: AuthState, form: FormData): Promise
 
 export async function signOut() {
   const db = await database()
-  const { error } = await db.auth.signOut()
-  if (error) redirect('/?notice=signOutFailed')
+  // Only this device. Its session is gone from the browser even when the service does not answer.
+  const { error } = await db.auth.signOut({ scope: 'local' })
+  if (error) console.error('The session could not be ended on the server', { code: error.code })
   redirect('/login?notice=signed-out')
 }
 
@@ -98,7 +99,7 @@ export async function createWorkspace(
 ): Promise<{ fieldError?: string; error?: string }> {
   const { db } = await authenticated()
   const { data: allowed } = await db.rpc('can_administer_accounts')
-  if (!allowed) return { error:'Only a Super Admin, Admin or MD can create a workspace.' }
+  if (!allowed) return { error:'Only a Super Admin, Owner, Admin or Managing director can create a workspace.' }
   const name = workspaceName.safeParse(form.get('name'))
   if (!name.success) return { fieldError:'Enter a workspace name of up to 100 characters.' }
   const { data, error } = await db.rpc('create_workspace', { workspace_name: name.data })

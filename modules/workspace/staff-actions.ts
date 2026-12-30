@@ -264,7 +264,7 @@ export async function deleteStaffAccount(wid: string, member: string, listFilter
   const { data, error } = await ctx.db.rpc('delete_staff_account', { wid, member, confirmation: confirmation.data })
   if (error?.code === '42501') return 'Your role cannot delete this account.'
   if (error?.code === 'PT403') return 'A Super Admin must delete accounts with access or records in another workspace.'
-  if (error?.code === 'PT409') return 'This account has a protected owner or Super Admin role.'
+  if (error?.code === 'PT409') return 'This person owns a workspace or is a Super Admin. If it is only a demo workspace, a Super Admin can delete that first.'
   if (error?.code === '23514') return 'Enter the account’s current sign-in email to confirm deletion.'
   if (error?.code === 'PT429') return 'Too many changes. Try again in a minute.'
   if (error?.code === 'PGRST202') return 'Update the database to delete staff accounts.'
@@ -377,7 +377,7 @@ export async function cancelPendingInvitations(requested:{wid:string;target:stri
   const {db}=await authenticated()
   // Each cancellation runs the same permission and version checks in a single transaction.
   const {data,error}=await db.rpc('cancel_pending_invitations',{requested:parsed.data})
-  if (error?.code==='PT429') return 'Wait a few minutes before trying again.'
+  if (error?.code==='PT429') return 'Up to 60 invitations of one workspace can be deleted in a minute. Nothing was deleted. Select fewer, or wait a minute.'
   if (error?.code==='PT409' || error?.code==='PT410') return 'An invitation changed. Nothing was deleted. Refresh the list.'
   if (error?.code==='42501') return 'You no longer have access to every selected invitation. Nothing was deleted.'
   if (error || data!==parsed.data.length) return 'Could not confirm deletion. Refresh the list before trying again.'

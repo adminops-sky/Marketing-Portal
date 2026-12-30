@@ -33,7 +33,7 @@ export default async function ForgotPassword({ searchParams }: { searchParams: P
       fields={[{ id:'recovery-email', name:'email', label:'Email', kind:'email' }]}
       done={<Alert role="status"><MailCheck aria-hidden="true"/>
         <AlertTitle>Check your email</AlertTitle>
-        <AlertDescription>If that address has an account, a reset link is on its way. It can take a few minutes, so check your spam folder too.</AlertDescription>
+        <AlertDescription>If that address has an account, a reset link is on its way. It can take a few minutes, so check your spam folder too. Wait a minute before you ask for another one.</AlertDescription>
       </Alert>}/>
     <p className={styles.links}><Link className="quiet-link" href={authPagePath('/login', authContinuation(query.invite, query.authorization_id))}>Back to sign in</Link></p>
   </AuthLayout>

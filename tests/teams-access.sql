@@ -165,6 +165,10 @@ begin
   insert into private.workspace_feature_overrides(workspace_id,user_id,settings,updated_by) values(a,rep,'{"crm_leads":false}',boss);
   perform pg_temp.as_user(rep);
   if public.crm_context(a)->>'scope'<>'none' then raise exception 'Personal block'; end if;
+  perform pg_temp.as_user(boss);
+  if (select string_agg(m->>'id',',') from jsonb_array_elements(public.crm_settings(a)->'members') m where (m->>'closed')::boolean) is distinct from rep::text
+    then raise exception 'The access page does not say who is blocked %',public.crm_settings(a)->'members'; end if;
+  perform pg_temp.as_user(rep);
   delete from private.workspace_feature_overrides where workspace_id=a;
   insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(a,rep,'{"crm_leads":"view"}');
   if public.crm_context(a)->'permissions' ? 'edit' then raise exception 'Personal level'; end if;

@@ -8,7 +8,7 @@ The CRM has its own sidebar section. The active workspace still determines acces
 2. Choose **New lead**, enter the contact, source and interest, and check the owner, group and pipeline. The record opens after creation.
 3. Log a call outcome and schedule a follow-up. **Call** opens the device dialer and **Open WhatsApp** hands off to the agent’s app. Opening a link records no successful contact. Enter the actual outcome separately.
 4. Check **Follow-ups** and **Calendar**. Schedule a meeting from a record, mark attendance and enter the required feedback under **Meetings**. A scheduled task can remain actionable after closing the inquiry.
-5. On **Leads**, choose **Board**, then drag a card or use **Move to** and **Move**. Complete required fields and use **Progress** to qualify, submit for review, hand off or record a sale according to the pipeline.
+5. On **Leads**, choose **Board**, then drag a card or use **Move to** and **Move**. Complete required fields and use **Progress** to qualify, submit for review, hand off or record a sale according to the pipeline. Whoever asked for a review can take it back with **Withdraw request**.
 6. Review **Customers**, open the timeline and start a new inquiry for the same person. Check **Report** for inquiry totals and permitted revenue by pipeline and currency.
 
 ## Page map
@@ -29,8 +29,8 @@ Today shows the leads a role can see: a person's own, a team's or the whole work
 Phase 03 supersedes the explicit-grant requirement for approved Super Admins and workspace Admins in the earlier guides. They retain administrative access when assigned an operational role and groups. A workspace owner has the same CRM access as an Admin. The independent CRM Admin role manages configuration without automatic sales record access.
 
 - Use **CRM settings → Teams** to build the team list. Use **CRM access**, or the **Access** page of a person in Staff management, to give a CRM role and teams. Use **CRM roles** to build a custom role.
-- The section levels of a person, role or permission group include CRM leads, CRM reports and CRM settings. They limit a CRM role and never add to it.
-- Use **Workspace settings → Workspace roles → Administrator assignments** for portal roles and permission groups. Assigning duties cannot grant platform administrator status. Workspace Admins manage their own workspace. Platform-only operations remain restricted.
+- The section levels of a person, role or permission group include CRM leads, CRM reports and CRM settings. They limit a CRM role and never add to it. When they close everything a role shows, **CRM access** says so under the role.
+- Use **Workspace settings → Workspace roles → Administrator assignments** for portal roles and permission groups. Assigning duties cannot grant platform administrator status. A duty does not keep a custom role or group from being deleted or archived, and disappears with it. Workspace Admins manage their own workspace. Platform-only operations remain restricted.
 - Use **Change history** for CRM changes. Refresh before retrying a stale configuration edit.
 
 ## Pilot limits and verification

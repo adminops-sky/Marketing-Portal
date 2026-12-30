@@ -20,16 +20,3 @@ export async function updateDepartment(wid: string, form: FormData) {
   if (error) redirect(path+'server')
   redirect(path+'saved')
 }
-
-export async function createDepartment(wid: string, form: FormData) {
-  const { db, role, features, sectionLevels } = await requireWorkspace(wid)
-  const path = '/w/'+wid+'/team?notice='
-  if (sectionLevels[role==='md'?'team':'staff']!=='full' || role!=='md' || !features.includes('team')) redirect(path+'permission')
-  const input = z.object({
-    code:z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,7}$/),
-    name:z.string().trim().min(1).max(60),
-  }).safeParse(Object.fromEntries(form))
-  if (!input.success) redirect(path+'invalid')
-  const { error } = await db.from('workspace_departments').insert({workspace_id:wid,...input.data})
-  redirect(path+(error ? error.code==='23505' ? 'duplicate' : 'server' : 'saved'))
-}

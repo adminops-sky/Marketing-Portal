@@ -37,7 +37,7 @@ begin
   end loop;
   perform set_config('request.jwt.claim.sub',u[9]::text,true);
   begin
-    perform public.create_workspace_invite(wid,'forbidden@fixture.test','member');
+    perform public.issue_staff_invitation(wid,'forbidden@fixture.test','member',null,'','',null,false);
     raise exception 'Lead created invitation';
   exception when insufficient_privilege then null; end;
   -- Only an Owner or Super Admin adds an Admin or Managing director.
@@ -61,7 +61,7 @@ begin
     raise exception 'MD revoked admin invite';
   exception when insufficient_privilege then null; end;
   begin
-    perform public.create_workspace_invite(wid,'admin@fixture.test','member');
+    perform public.issue_staff_invitation(wid,'admin@fixture.test','member',null,'','',null,false);
     raise exception 'MD replaced admin invite';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claim.sub',u[3]::text,true);

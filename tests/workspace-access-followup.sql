@@ -201,18 +201,17 @@ begin
     raise exception 'Stale revision accepted';
   exception when sqlstate 'PT409' then null; end;
   perform set_config('request.jwt.claim.sub',pg_temp.access_id('stale')::text,true);
-  begin
-    perform public.redeem_workspace_invite(stale);
-    raise exception 'Stale invitation accepted';
-  exception when sqlstate 'PT409' then null; end;
-  if exists(select 1 from public.workspace_feature_access(wid)) then raise exception 'Failed invitation partially redeemed'; end if;
+  -- The invited person gets the group as it is now, like its current members.
+  perform public.redeem_workspace_invite(stale);
+  if not exists(select 1 from public.workspace_feature_access(wid) where feature='time' and access_level='editor' and allowed)
+    then raise exception 'The edited group was lost'; end if;
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   perform public.save_permission_group(wid,deny_id,1,'','','{}',true);
   begin
     perform public.member_permission_groups(wid,employee,jsonb_build_object(deny_id,2),'{}',true);
     raise exception 'Archived assignment accepted';
   exception when sqlstate 'PT409' then null; end;
-  custom:=public.save_workspace_custom_role(wid,null,'Restricted custom','view',array['tasks']);
+  custom:=public.save_workspace_custom_section_access(wid,null,'Restricted custom','view',array['tasks'],'{}',null);
   perform public.assign_workspace_custom_role(wid,employee,custom,null);
   perform set_config('request.jwt.claim.sub',employee::text,true);
   if not exists(select 1 from public.workspace_reporting_lines(wid,array[employee])

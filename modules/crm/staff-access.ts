@@ -32,6 +32,8 @@ export function leadsSeen(role: Role, own: readonly string[], teams: readonly Te
   return seen.length ? 'Leads of '+new Intl.ListFormat('en-GB').format(seen.map(team => team.name))+', and their own' : 'Only their own leads until you choose a team'
 }
 
+export const closedText = 'No leads or totals now, because their workspace role, a permission group or a section level closes that part of the CRM'
+
 type Access = {member:Member;role:string;sees:string}
 
 export function crmStaffAccess(data: Settings, user: string) {
@@ -44,7 +46,7 @@ export function crmStaffAccess(data: Settings, user: string) {
     access.set(member.id,{
       member,
       role:role ? role.name : member.administrator ? 'Administrator' : 'No CRM access',
-      sees:member.administrator ? scopes.workspace : role ? leadsSeen(role,member.teams,data.teams) : '',
+      sees:member.administrator ? scopes.workspace : !role ? '' : member.closed ? closedText : leadsSeen(role,member.teams,data.teams),
     })
   }
   return access
