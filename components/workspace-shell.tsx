@@ -9,14 +9,12 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import {
   Sparkles, Inbox, MessagesSquare, Radio, Settings, Share2, Target, Telescope, Workflow,
   FileUp, GitBranch, ListFilterPlus, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
-  Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, LogOut, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
+  Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
   ClipboardCheck, Handshake, FileChartColumn, Shield, Network, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, Store, type LucideIcon,
 } from 'lucide-react'
-import { toast } from 'sonner'
-import { signOut } from '@/app/auth/actions'
+import { AccountMenuActions } from '@/components/account-menu-actions'
 import { Brand } from '@/components/brand'
 import { LinkPending, PendingLink } from '@/components/pending-link'
-import { ThemePreference } from '@/components/theme-preference'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { buttonVariants } from '@/components/ui/button'
 import {
@@ -27,7 +25,6 @@ import {
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar'
 import { useScrollMenu } from '@/hooks/use-scroll-menu'
-import { connectionLost } from '@/lib/connection-lost'
 import { roleLabels, type Role } from '@/modules/workspace/contracts'
 import { PresenceChoice, PresenceNote, PresenceProvider } from '@/modules/workspace/presence'
 import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
@@ -245,9 +242,7 @@ function AccountMenu({ path, email, displayName, avatarRevision, roleName, canMa
         {platformAdmin && <DropdownMenuLink className="menu-item" render={<Link href="/platform" onClick={()=>setOpenMobile(false)}/> }><ShieldAlert size={17}/> Platform administration</DropdownMenuLink>}
         <DropdownMenuSeparator className="menu-divider"/>
         <PresenceChoice/>
-        <ThemePreference/>
-        <DropdownMenuSeparator className="menu-divider"/>
-        <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut().catch(error=>toast.error(connectionLost(error)))}><LogOut size={17}/> Sign out</DropdownMenuItem>
+        <AccountMenuActions/>
       </DropdownMenuContent>
     </DropdownMenu>
   </div>

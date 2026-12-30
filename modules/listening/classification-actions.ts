@@ -16,11 +16,16 @@ const keywordChangeSchema = z.discriminatedUnion('operation',[
 export type KeywordChange = z.infer<typeof keywordChangeSchema>
 type KeywordResult = {saved:string[]} | {error:string;latest?:string[]}
 
+async function requireClassificationEditor(wid:string) {
+  const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening', 'full')
+  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+  return db
+}
+
 export async function changeSignalTopicKeyword(
   wid:string, topic:string, expected:string[], change:KeywordChange,
 ):Promise<KeywordResult> {
-  const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening', 'full')
-  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+  const db = await requireClassificationEditor(wid)
 
   const snapshot = z.array(z.string().min(1).max(80)).max(24).safeParse(expected)
   const command = keywordChangeSchema.safeParse(change)
@@ -60,8 +65,7 @@ export async function changeSignalTopicKeyword(
 }
 
 export async function addSignalTopic(wid:string,name:string) {
-  const {db,role,listeningWrite} = await requireWorkspaceFeature(wid,'listening','full')
-  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+  const db = await requireClassificationEditor(wid)
   const input = signalTopicName.safeParse(name.trim().replace(/ +/g,' ').toLowerCase())
   if (!input.success) return {error:'Enter a topic name of up to 60 characters without commas or line breaks.'}
   const {data,error} = await db.rpc('add_signal_topic',{wid,topic_name:input.data})
@@ -84,8 +88,7 @@ const refusal = (code:string,own:Record<string,string>) => own[code] ?? refusals
 
 export async function changeCompetitorCategory(wid:string, operation:'add'|'edit'|'delete',
   originalName:string, expectedDescription:string, _state:string, form:FormData) {
-  const { db, role, listeningWrite } = await requireWorkspaceFeature(wid, 'listening', 'full')
-  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+  const db = await requireClassificationEditor(wid)
 
   const { error } = await db.rpc('change_competitor_category', {
     wid, operation, original_name: originalName, expected_description: expectedDescription,
@@ -102,8 +105,7 @@ export async function changeCompetitorCategory(wid:string, operation:'add'|'edit
 
 export async function changeSignalSentiment(wid:string, operation:'add'|'edit'|'delete',
   code:string, expectedName:string, _state:string, form:FormData) {
-  const {db,role,listeningWrite} = await requireWorkspaceFeature(wid,'listening','full')
-  if (!listeningWrite || !['owner','admin','manager','analyst'].includes(role)) notFound()
+  const db = await requireClassificationEditor(wid)
   const {error} = await db.rpc('change_signal_sentiment',{
     wid,operation,sentiment_code:code,expected_name:expectedName,sentiment_name:String(form.get('name')??'').trim(),
   })

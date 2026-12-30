@@ -1,15 +1,13 @@
-import { getGoogleConfig, googleSyncSecret, safelyEqual } from '@/modules/google/oauth'
+import { getGoogleConfig, googleSyncSecret } from '@/modules/google/oauth'
 import { googleRouteHeaders as headers } from '@/modules/google/oauth-route'
 import { runGoogleSync } from '@/modules/google/sync'
+import { checkJobAuthorization } from '../../job-authorization'
 
 export const maxDuration = 60
 
 export async function POST(request:Request) {
-  const secret = googleSyncSecret()
-  if (!secret) return new Response(null,{status:404,headers})
-  if (!safelyEqual(request.headers.get('authorization') ?? '', 'Bearer '+secret)) {
-    return new Response(null,{status:401,headers})
-  }
+  const rejection = checkJobAuthorization(request, googleSyncSecret(), headers)
+  if (rejection) return rejection
   const config = getGoogleConfig()
   if (!config) return new Response(null,{status:503,headers})
   try {

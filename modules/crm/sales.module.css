@@ -200,7 +200,9 @@ details > .pair {padding:1rem .875rem 0}
 .leadWho { grid-area:who; align-self:start; display:flex; flex-wrap:wrap; align-items:center; gap:0 .3rem; min-width:0; padding-inline-start:2.05rem; }
 .leadWho,.leadTitle > button { font-size:.76rem; color:var(--muted-text); }
 :is(.leadTitle,.leadWho) > button { display:inline-flex; align-items:center; gap:.3rem; min-width:24px; min-height:24px; }
-:is(.leadTitle,.leadWho) > button:hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
+:is(.leadTitle,.leadWho) > button:hover,
+.leadMeta li > button:not([data-slot]):hover,
+.leadMeta .tags:is(button):hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
 .leadWho svg { flex:none; }
 /* Room for six buttons. WhatsApp and Delete together make seven. An open menu adds hidden elements beside its button, so count only buttons. */
 .leadMain:has(> .leadActions > :nth-child(7 of button)) { --buttons:17rem; }
@@ -237,7 +239,6 @@ details > .pair {padding:1rem .875rem 0}
 .leadMeta li > [data-risk=high] svg { color:var(--destructive); }
 .leadMeta svg { flex:none; }
 .leadMeta li > button:not([data-slot]) { display:inline-flex; align-items:center; gap:.3rem; min-height:24px; }
-.leadMeta li > button:not([data-slot]):hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
 .zone { margin-inline-start:auto; }
 .listTools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .check { display:inline-flex; align-items:center; gap:.5rem; }
@@ -273,7 +274,6 @@ details > .pair {padding:1rem .875rem 0}
 @container (max-width:22rem) {
   .leadMain { grid-template:"name" "who" "phone" "due" "stage" "actions" / minmax(0,1fr); }
   .leadMain:has(> [data-pick]) { grid-template:"pick name" ". who" "phone phone" "due due" "stage stage" "actions actions" / auto minmax(0,1fr); }
-  .leadActions { flex-wrap:wrap; }
 }
 .phase { min-height:1.9rem; padding:.55rem .375rem 0; font-size:.75rem; font-weight:600; color:var(--muted-text); }
 .board h3 { padding-block:.35rem .6rem; }
@@ -281,7 +281,6 @@ details > .pair {padding:1rem .875rem 0}
 /* Rating and tags in a row, and the list that changes them. */
 .rating,.rating strong,.leadMeta .tags { display:inline-flex; align-items:center; gap:.35rem; }
 .leadMeta .tags { flex-wrap:wrap; min-height:24px; text-align:start; }
-.leadMeta .tags:is(button):hover { color:var(--text); text-decoration:underline; text-underline-offset:3px; }
 .tagMenu { width:min(18rem,calc(100vw - 2rem)); font-size:.84rem; }
 .tagList { max-height:min(14rem,40dvh); overflow:auto; overscroll-behavior:contain; }
 .tagList li { display:block; }

@@ -1,7 +1,7 @@
 import { serviceDatabase } from '@/lib/supabase'
 import { deliverMetaConversions } from '@/modules/crm/meta-worker'
 import { retryLeadForms } from '@/modules/crm/social-ingest'
-import { safelyEqual } from '@/modules/google/oauth'
+import { checkJobAuthorization } from '../job-authorization'
 import { deliverNotificationChannels } from '@/modules/notifications/channel-worker'
 import { deliverySecret } from '@/modules/notifications/delivery-config'
 import { deliverQueuedInvitations } from '@/modules/workspace/staff-delivery-worker'
@@ -10,11 +10,8 @@ export const maxDuration = 60
 const headers = {'Cache-Control':'private, no-store'}
 
 export async function POST(request: Request) {
-  const secret = deliverySecret()
-  if (!secret) return new Response(null,{status:404,headers})
-  if (!safelyEqual(request.headers.get('authorization') ?? '', 'Bearer '+secret)) {
-    return new Response(null,{status:401,headers})
-  }
+  const rejection = checkJobAuthorization(request, deliverySecret(), headers)
+  if (rejection) return rejection
   const db = serviceDatabase()
   if (!db) return new Response(null,{status:503,headers})
   try {

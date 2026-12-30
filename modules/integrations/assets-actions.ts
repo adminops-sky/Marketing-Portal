@@ -28,13 +28,17 @@ function failureNotice(code: string | undefined) {
   return 'upload'
 }
 
-export async function storeAsset(workspace: string, client: string | null, form: FormData) {
-  const {db,role} = await requireWorkspaceFeature(workspace,'assets','editor')
-  if (!taskManagers.includes(role) || !clientId.safeParse(client).success) notFound()
+async function prepareUpload(workspace: string, client: string | null, form: FormData) {
   if (!cloudinaryConfig()) return complete(workspace,client,'upload')
   const input = await readUpload(form)
   if (!input) return complete(workspace,client,'file')
-  const { content, format, name } = input
+  return input
+}
+
+export async function storeAsset(workspace: string, client: string | null, form: FormData) {
+  const {db,role} = await requireWorkspaceFeature(workspace,'assets','editor')
+  if (!taskManagers.includes(role) || !clientId.safeParse(client).success) notFound()
+  const { content, format, name } = await prepareUpload(workspace,client,form)
   const file = {wid:workspace,asset_name:name,asset_format:format,asset_bytes:content.length}
   if (!client) {
     const budget = await db.rpc('take_workspace_budget',{wid:workspace,operation_name:'upload'})
@@ -60,10 +64,7 @@ export async function storeAsset(workspace: string, client: string | null, form:
 export async function replaceAsset(workspace: string, client: string | null, asset: string, revision: string, form: FormData) {
   const {db,role} = await requireWorkspaceFeature(workspace,'assets','editor')
   if (!taskManagers.includes(role) || !clientId.safeParse(client).success || !z.uuid().safeParse(asset).success || !z.uuid().safeParse(revision).success) notFound()
-  if (!cloudinaryConfig()) return complete(workspace,client,'upload')
-  const input = await readUpload(form)
-  if (!input) return complete(workspace,client,'file')
-  const { content, format, name } = input
+  const { content, format, name } = await prepareUpload(workspace,client,form)
   const args = {wid:workspace,asset,expected_revision:revision}
   const {data:staged,error} = await db.rpc('reserve_workspace_asset_replacement',{
     ...args,asset_name:name,asset_format:format,asset_bytes:content.length,

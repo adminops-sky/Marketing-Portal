@@ -10,26 +10,29 @@ import { checkAuthForm, type AuthState } from '@/lib/auth-forms'
 import { authLimited, authUnavailable, signInErrorState, signUpErrorState } from '@/lib/signup'
 import { workspaceName } from '@/modules/workspace/inputs'
 
-export async function signIn(_state: AuthState, form: FormData): Promise<AuthState> {
-  const { data, state } = checkAuthForm('signIn', form)
-  if (state) return state
+async function prepareAuthForm<Name extends 'signIn' | 'signUp'>(name: Name, form: FormData) {
+  const { data, state } = checkAuthForm(name, form)
+  if (state) return { state }
   const continuation = authContinuation(form.get('invite'), form.get('authorization_id'))
   const { email } = data
   const budget = await passwordBudget(email)
-  if (budget!=='allowed') return { ...(budget==='limited' ? authLimited : authUnavailable), email }
+  if (budget!=='allowed') return { state: { ...(budget==='limited' ? authLimited : authUnavailable), email } }
+  return { data, continuation }
+}
+
+export async function signIn(_state: AuthState, form: FormData): Promise<AuthState> {
+  const { data, state, continuation } = await prepareAuthForm('signIn', form)
+  if (state) return state
   const db = await database()
   const { error } = await db.auth.signInWithPassword(data)
-  if (error) return { ...signInErrorState(error), email }
+  if (error) return { ...signInErrorState(error), email: data.email }
   redirect(afterAuthPath(continuation))
 }
 
 export async function signUp(_state: AuthState, form: FormData): Promise<AuthState> {
-  const { data, state } = checkAuthForm('signUp', form)
+  const { data, state, continuation } = await prepareAuthForm('signUp', form)
   if (state) return state
-  const continuation = authContinuation(form.get('invite'), form.get('authorization_id'))
   const { email } = data
-  const budget = await passwordBudget(email)
-  if (budget!=='allowed') return { ...(budget==='limited' ? authLimited : authUnavailable), email }
   const app = canonicalAppOrigin()
   if (!app) return { ...authUnavailable, email }
   const db = await database()

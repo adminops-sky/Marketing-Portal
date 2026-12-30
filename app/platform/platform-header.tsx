@@ -1,17 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { Box, Building2, ChevronDown, KeyRound, List, LogOut, ShieldCheck } from 'lucide-react'
-import { toast } from 'sonner'
-import { signOut } from '@/app/auth/actions'
+import { Box, Building2, ChevronDown, KeyRound, List, ShieldCheck } from 'lucide-react'
+import { AccountMenuActions } from '@/components/account-menu-actions'
 import { Brand } from '@/components/brand'
 import { PendingLink } from '@/components/pending-link'
-import { ThemePreference } from '@/components/theme-preference'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuLink, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Toaster } from '@/components/ui/sonner'
-import { connectionLost } from '@/lib/connection-lost'
 import { NotificationCenter } from '@/modules/notifications/notification-center'
 import { SearchPalette } from '@/modules/search/search-palette'
 import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
@@ -46,10 +43,7 @@ export function PlatformHeader({viewer,email,name,photo,superAdmin,current,works
             <DropdownMenuLink className="menu-item" render={<Link href="/settings/demo?from=platform"/>}>
               <Box size={17} aria-hidden="true"/>Demo workspace</DropdownMenuLink>
             <DropdownMenuSeparator className="menu-divider"/>
-            <ThemePreference/>
-            <DropdownMenuSeparator className="menu-divider"/>
-            <DropdownMenuItem className="menu-item menu-signout" onClick={()=>void signOut().catch(error=>toast.error(connectionLost(error)))}>
-              <LogOut size={17} aria-hidden="true"/>Sign out</DropdownMenuItem>
+            <AccountMenuActions/>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
