@@ -807,8 +807,11 @@ test('the shared table sorts on the server, keeps keyboard focus and shows its l
   await page.goto(path+'?page=2')
   const heading=page.getByRole('columnheader',{name:'Campaign',exact:true})
   assert.equal(await page.getByRole('columnheader',{name:'Schedule'}).getAttribute('aria-sort'),'descending')
+  // Before React is ready the link loads a whole new page, which starts without focus.
+  await page.waitForFunction(()=>Object.keys(document.querySelector('a[data-keep=sort-name]') ?? {}).some(key=>key.startsWith('__reactProps')))
   await heading.getByRole('link').press('Enter')
   await page.waitForURL(url=>url.search==='?sort=name')
+  await page.waitForFunction(()=>document.activeElement?.dataset.keep==='sort-name')
   await heading.getByRole('link').press('Enter')
   await page.waitForURL(url=>url.search==='?sort=-name')
   await page.getByRole('row').nth(1).getByText('Launch 20',{exact:true}).waitFor()
@@ -835,6 +838,26 @@ test('the shared table sorts on the server, keeps keyboard focus and shows its l
   await page.waitForURL(url=>url.search==='?sort=-name')
   await page.getByText('Launch 20',{exact:true}).waitFor()
   assert.equal(await search.inputValue(),'')
+})
+
+test('a second sort before the first rows arrive still gets the keyboard focus back',async t=>{
+  const page=await signIn(t,platformEmail)
+  const link=page.getByRole('columnheader',{name:'Campaign',exact:true}).getByRole('link'), firstRow=page.getByRole('row').nth(1)
+  const focused=()=>page.waitForFunction(()=>document.activeElement?.dataset.keep==='sort-name')
+  await page.goto('/w/'+largeWorkspace+'/operations/campaigns?q=slow')
+  await page.waitForFunction(()=>Object.keys(document.querySelector('a[data-keep=sort-name]') ?? {}).some(key=>key.startsWith('__reactProps')))
+  // The answer to the second press waits until the rows of the first are there.
+  const firstRows=Promise.withResolvers()
+  await page.route(url=>url.searchParams.get('sort')==='-name',async route=>{ await firstRows.promise; await route.continue() })
+  await link.press('Enter')
+  await page.waitForURL(url=>url.searchParams.get('sort')==='name')
+  await link.press('Enter')
+  await firstRow.getByText('Launch 1',{exact:true}).waitFor()
+  await focused()
+  firstRows.resolve()
+  await page.waitForURL(url=>url.searchParams.get('sort')==='-name')
+  await firstRow.getByText('Launch 20',{exact:true}).waitFor()
+  await focused()
 })
 
 test('only the rows of the shared table scroll on a desktop, and only the page scrolls on a phone',async t=>{
