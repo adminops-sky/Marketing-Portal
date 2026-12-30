@@ -14,7 +14,7 @@ import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { customRoleAccessLabels, type CustomRole } from '@/modules/administration/custom-role-permissions'
-import { canSupervise, roleHasNoDepartment, type BuiltinRoleOption } from './contracts'
+import { canSupervise, roleChangeWarning, roleHasNoDepartment, viewerTasks, type BuiltinRoleOption } from './contracts'
 import { AssigneePicker, type AssigneeOption } from './assignee-picker'
 import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
 
@@ -61,6 +61,7 @@ function StaffAccessFields({ role, roles, customRoles = [], departments, departm
     {!withoutDepartment && <FormSelect label="Department" name="department" value={department} required={role==='head'}
       onValueChange={changeDepartment}
       options={[{value:'',label:'Unassigned',disabled:role==='head'}, ...departments.map(option=>({value:option.code,label:option.name,detail:option.code}))]}/>}
+    {role==='viewer' && <small className="col-span-full">{viewerTasks}</small>}
     {customRole && <small className="col-span-full">
       Assigning {customRole.name} replaces this member’s section permissions, individual exceptions and access level.
     </small>}
@@ -140,6 +141,7 @@ export function StaffRoleForm({ workspace, member, memberRole, customRole, custo
       <StaffAccessFields role={role} roles={allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles} customRoles={customRoles} department={department} departments={departments}
         changeRole={setRole} changeDepartment={setDepartment}/>
       {role==='super_admin' && <p className="notice warning col-span-full">Super Admin grants full access to every workspace and platform settings.</p>}
+      {role!==current && roleChangeWarning(role) && <p className="notice warning col-span-full">{roleChangeWarning(role)}</p>}
       {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
       <div className="form-actions">
         <Submit disabled={!changed}>Save role</Submit>

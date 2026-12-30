@@ -10,6 +10,7 @@ import { PageHeading } from '@/components/page-heading'
 import { buttonVariants } from '@/components/ui/button'
 import { workspaceViewName, workspaceViewPath } from './navigation'
 import { type requireWorkspace } from './session'
+import { canViewTeamTime } from './time-management'
 import { loadMissionControl } from './mission-control-data'
 import styles from './operations.module.css'
 
@@ -25,7 +26,7 @@ export function Operations({ctx,query}: {ctx:Context;query:PeriodQuery}) {
     { view: 'accounts', name: 'Clients', description: 'Health, contract and people of each client', icon: BriefcaseBusiness, query: '' },
     { view: 'projects', name: 'Projects', description: 'Project work and deadlines', icon: FolderKanban, query: '' },
     { view: 'campaigns', name: 'Campaigns', description: 'Planned and active campaigns', icon: Megaphone, query: '' },
-    ...(['owner', 'md', 'head'].includes(ctx.role)
+    ...(canViewTeamTime(ctx.role)
       ? [{ view: 'time' as const, name: 'Fortnight review',
         description: ctx.sectionLevels.time === 'view' ? 'Pending time from both weeks' : 'Approve time from both weeks',
         icon: CalendarCheck, query: '?scope=review&period=2w&status=pending' }]

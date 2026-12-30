@@ -176,9 +176,9 @@ test('a task about a lead starts on the lead, and says "Private lead" to who may
   await facts(page).getByText(dealName,{exact:true}).waitFor()
   // Who knows the name reads that others can read the comments.
   await page.getByText(/^Everyone who can open this task reads this\./).waitFor()
-  // Person 9 does the work, person 11 is a Viewer, person 4 the MD: each reads the task, and none of them gets the name or a number that belongs to it.
+  // Person 9 does the work and person 4 is the MD: both read the task, and neither gets the name or a number that belongs to it.
   const find='?q='+encodeURIComponent(name)
-  for (const n of [9,11,4]) {
+  for (const n of [9,4]) {
     const reader=await signIn(t,n)
     await reader.goto(open(id))
     await title(reader,name)
@@ -197,7 +197,7 @@ test('a task about a lead starts on the lead, and says "Private lead" to who may
 })
 
 test('people talk about a task on the task, with files, and a Viewer only reads',async t=>{
-  const name=unique('Print the flyers'), words=unique('The second page\nis missing'), id=await add(name,{assignee:person(7)}), page=await signIn(t,7)
+  const name=unique('Print the flyers'), words=unique('The second page\nis missing'), id=await add(name,{assignee:person(12)}), page=await signIn(t,12)
   await page.goto(open(id))
   const comments=page.getByRole('region',{name:'Comments',exact:true}), files=page.getByRole('region',{name:'Files',exact:true}), box=comments.getByLabel('Add a comment')
   await comments.getByText('No comments yet.',{exact:true}).waitFor()
@@ -211,13 +211,14 @@ test('people talk about a task on the task, with files, and a Viewer only reads'
   await files.locator('input[type=file]').setInputFiles({name:'Flyer.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF\n')})
   const file=await files.getByRole('link',{name:'Flyer.pdf'}).getAttribute('href'), status=async who=>(await who.request.get(file,{maxRedirects:0})).status()
   assert.equal(await status(page),302)
+  // Person 11 is a Viewer in the department of person 12.
   const viewer=await signIn(t,11), panel=viewer.getByRole('region',{name:'Comments',exact:true})
   await viewer.goto(open(id))
   await panel.getByRole('listitem').getByText(words).waitFor()
   assert.equal(await panel.getByRole('textbox').count()+await panel.getByRole('button').count()+await viewer.locator('input[type=file]').count(),0)
   assert.equal(await status(viewer),302)
-  // Person 12 cannot open the task, so neither its file.
-  const stranger=await signIn(t,12)
+  // Person 7 leads another department and cannot open the task, so neither its file.
+  const stranger=await signIn(t,7)
   await stranger.goto(open(id))
   await title(stranger,'Page unavailable')
   assert.equal(await status(stranger),404)

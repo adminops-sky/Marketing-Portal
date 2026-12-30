@@ -10,13 +10,10 @@ const kinds: Filters['kind'][] = ['all', 'task', 'meeting']
 const statuses: Filters['status'][] = ['all', 'pending', 'approved', 'returned']
 const periods: Filters['period'][] = ['all', 'today', 'week', 'last', '2w', '30']
 
-test('management roles default to shared time while review remains role-restricted', () => {
+test('management roles default to shared time and may open their review queue', () => {
   for (const role of ['owner', 'md', 'head', 'admin', 'manager', 'lead']) {
     assert.equal(timeFilters({}, role).scope, 'visible')
-    const canReview = ['owner', 'md', 'head'].includes(role)
-    for (const scope of scopes) {
-      assert.equal(timeFilters({scope}, role).scope, scope === 'review' && !canReview ? 'visible' : scope)
-    }
+    for (const scope of scopes) assert.equal(timeFilters({scope}, role).scope, scope)
     assert.equal(timeFilters({scope: 'unknown'}, role).scope, 'visible')
     assert.equal(timeFilters({scope: ['review']}, role).scope, 'visible')
   }

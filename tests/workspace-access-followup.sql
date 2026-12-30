@@ -44,7 +44,7 @@ begin
     perform set_config('request.jwt.claim.sub',pg_temp.access_id(actor)::text,true);
     capabilities:=public.workspace_time_capabilities(wid);
     if (capabilities->>'start')::boolean is distinct from (actor not in ('md','viewer','platform'))
-      or (capabilities->>'review')::boolean is distinct from (actor in ('owner','md','head','platform'))
+      or (capabilities->>'review')::boolean is distinct from (actor not in ('member','analyst','viewer'))
       then raise exception 'Wrong time authority % %',actor,capabilities; end if;
     if actor in ('viewer','platform','md') then
       begin

@@ -4,9 +4,9 @@ create temp table people(name text primary key,id uuid default gen_random_uuid()
 create temp table known(name text primary key,id uuid default gen_random_uuid());
 -- "South" is below "West". The boss leads West, so also South. The leader leads South. "Sam" is a designer in South without a CRM role. The head and the lead of Digital sit in South too.
 insert into people(name,role,dept,teams,crm) values('owner','owner',null,'{}',null),('admin','admin',null,'{}',null),('md','md',null,'{}',null),('super',null,null,'{}',null),
-  ('head','head','DG','{South}',null),('other head','head','CR','{}',null),('lead','lead','DG','{South}',null),('member','member','DG','{}',null),('analyst','analyst','DG','{}',null),('viewer','viewer',null,'{}',null),
+  ('head','head','DG','{South}',null),('other head','head','CR','{}',null),('lead','lead','DG','{South}',null),('member','member','DG','{}',null),('analyst','analyst','DG','{}',null),('viewer','viewer','SM','{}',null),
   ('stranger','member',null,'{}',null),('boss','member',null,'{West}','sales_manager'),('boss two','member',null,'{West}','sales_manager'),('leader','member',null,'{South}','team_leader'),
-  ('rep','member',null,'{South}','sales_agent'),('west rep','member',null,'{West}','sales_agent'),('east rep','member',null,'{East}','sales_agent'),('sam','member',null,'{South}',null),
+  ('rep','member','SM','{South}','sales_agent'),('west rep','member',null,'{West}','sales_agent'),('east rep','member',null,'{East}','sales_agent'),('sam','member',null,'{South}',null),
   ('chief','admin',null,'{South}',null),('viewing boss','viewer',null,'{West}','sales_manager'),('only looks','member','DG','{}',null),('outsider','owner',null,'{}',null);
 insert into known(name) values('a'),('b'),('acme'),('far'),('work'),('free work'),('far work'),('campaign'),('ada'),('bob'),('villa'),('flat'),('gone');
 grant select on people,known to authenticated,anon,service_role;
@@ -63,7 +63,7 @@ do $$ declare a uuid:=pg_temp.id('a'); b uuid:=pg_temp.id('b'); r record; begin
   insert into private.platform_administrators(user_id) values(pg_temp.id('super'));
   insert into public.organizations(id,name) values(a,'Tasks');
   insert into public.workspaces(id,organization_id,name) values(a,a,'One'),(b,a,'Two');
-  insert into public.workspace_departments(workspace_id,code,name) values(a,'DG','Digital'),(a,'CR','Creative') on conflict do nothing;
+  insert into public.workspace_departments(workspace_id,code,name) values(a,'DG','Digital'),(a,'CR','Creative'),(a,'SM','Sales') on conflict do nothing;
   insert into public.workspace_members(workspace_id,user_id,role,display_name,department_code) select case name when 'outsider' then b else a end,id,role,name,dept from people where role is not null;
   update public.workspace_members set access_level='view' where user_id=pg_temp.id('only looks');
   insert into private.teams(workspace_id,name) values(a,'West'),(a,'East');
@@ -122,10 +122,11 @@ do $$ declare r record; begin
     perform pg_temp.is(pg_temp.adds(r.who,concat_ws(' ',r.who,'about',r.lead,r.deal),r.who,jsonb_strip_nulls(jsonb_build_object('lead_id',r.lead,'deal_id',r.deal))),r.want,concat_ws(' ',r.who,'links',r.lead,r.deal)); end loop;
   perform pg_temp.is(pg_temp.names('rep','rep about ada villa'),jsonb_build_object('lead',pg_temp.id('ada'),'name','Ada Buyer','deal','Villa deal')::text,'the rep reads the names');
   perform pg_temp.is(pg_temp.names('boss','rep about ada villa'),pg_temp.names('rep','rep about ada villa'),'and so does the boss');
-  -- Viewer and MD read every task, but no lead.
+  -- A Viewer reads the tasks of the own department and an MD every task, but no lead.
   foreach r.who in array array['viewer','md'] loop
     perform pg_temp.ok(pg_temp.reads(r.who,'select title from public.tasks') like '%rep about ada villa%',r.who||' reads the task');
     perform pg_temp.is(pg_temp.ask(r.who,format('public.task_leads(%L,array[%L]::uuid[])',pg_temp.id('a'),pg_temp.task('rep about ada villa')))::text,jsonb_build_object(pg_temp.task('rep about ada villa'),null)::text,r.who||' learns that there is a lead, not whose'); end loop;
+  perform pg_temp.ok(pg_temp.reads('viewer','select title from public.tasks') not like '%leader about%','a viewer reads no task of another department');
   -- Somebody who may not read the task learns nothing, not even that it has a lead.
   foreach r.who in array array['member','east rep','stranger','signed out'] loop
     perform pg_temp.ok(pg_temp.ask(r.who,format('public.task_leads(%L,array[%L]::uuid[])',pg_temp.id('a'),pg_temp.task('rep about ada villa')))::text in ('{}','{"refused": "42501"}'),r.who||' learns nothing'); end loop;
@@ -136,7 +137,7 @@ do $$ declare r record; begin
   -- A role without contact details reads the interest, and a role that may not see money reads no deal.
   insert into private.crm_roles(workspace_id,name,scope,permissions) values(pg_temp.id('a'),'Reader','workspace','{history}');
   insert into tests.crm_access(workspace_id,user_id,role_code,teams,custom_role_id) select pg_temp.id('a'),pg_temp.id('stranger'),'custom','{East}',id from private.crm_roles where workspace_id=pg_temp.id('a') and name='Reader';
-  update public.workspace_members set role='viewer' where user_id=pg_temp.id('stranger');
+  update public.workspace_members set role='viewer',department_code='SM' where user_id=pg_temp.id('stranger');
   perform pg_temp.is(pg_temp.names('stranger','rep about ada villa'),jsonb_build_object('lead',pg_temp.id('ada'),'name','Villa','deal',null)::text,'no name and no deal without these rights');
   -- A deleted lead is private for everyone until it is restored.
   update public.crm_lead_records set deleted_at=now(),deleted_by=pg_temp.id('owner') where id=pg_temp.id('ada');

@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { connectionLost } from '@/lib/connection-lost'
 import type { PermissionGroup } from '@/lib/access-contracts'
 import { AssigneePicker, type AssigneeOption } from '@/modules/workspace/assignee-picker'
-import { roleHasNoDepartment } from '@/modules/workspace/contracts'
+import { roleHasNoDepartment, viewerTasks } from '@/modules/workspace/contracts'
 import { GroupChoices } from '@/modules/workspace/permission-group-controls'
 import { inviteFromPlatform } from '@/modules/workspace/staff-actions'
 import { FormSection } from '../../form-section'
@@ -41,6 +41,7 @@ function AssignmentFields({choices}:{choices:WorkspaceInvitationChoices}) {
         {value:'',label:'Unassigned',disabled:role==='head'},
         ...choices.departments.map(item=>({value:item.code,label:item.name})),
       ]}/>}
+    {role==='viewer' && <small>{viewerTasks}</small>}
     <AssigneePicker key={role+':'+department} label="Reports to" name="supervisor" options={eligible}
       emptyLabel="No manager" placeholder="Search reporting managers" triggerLabel="Show reporting managers"/>
     <GroupChoices groups={choices.groups}/>

@@ -56,16 +56,16 @@ function choice<T extends string>(
     : fallback;
 }
 
+/** They read the hours of others and have a review queue. Whose hours are in it, the database says (`time_reviewed_by`). */
 export const canViewTeamTime = (role: string) =>
   ["owner", "admin", "md", "head", "manager", "lead"].includes(role);
-export const canReviewTeamTime = (role: string) => ["head", "owner", "md"].includes(role);
 
 export function timeFilters(query: TimeQuery, role: string) {
   const canView = canViewTeamTime(role);
   const page = z.coerce.number().int().min(1).max(100000).safeParse(query.page);
   return {
     scope: canView
-      ? choice<keyof typeof scopes>(scopes, canReviewTeamTime(role) || query.scope !== "review" ? query.scope : undefined, "visible")
+      ? choice<keyof typeof scopes>(scopes, query.scope, "visible")
       : ("mine" as const),
     period: choice<keyof typeof periods>(periods, query.period, "all"),
     kind: choice<"all" | keyof typeof kinds>({ all: "All", ...kinds }, query.kind, "all"),

@@ -155,13 +155,24 @@ do $$ declare a uuid:=pg_temp.id('a'); acme uuid:=pg_temp.id('acme'); day date:=
     '3660','the time list has the same hours');
   perform pg_temp.is((select c->>'seconds' from jsonb_array_elements(pg_temp.ask('owner',format('public.client_list(%L)',a))->'clients') c where c->>'id'=acme::text),'3660','so does the list of clients');
 
-  -- Somebody who left, or whose account is stopped, is in none of the three.
+  -- Somebody whose account is stopped is in none of the three.
   update private.account_approvals set approved_at=null where user_id=pg_temp.id('stranger');
   perform pg_temp.is(concat_ws(' ',pg_temp.page('owner')->>'logged',
     pg_temp.ask('owner',format('public.time_insights(%L,''30'',''visible'',''all'',''all'',1,null,null,null,%L)',a,acme))#>>'{summary,seconds}',
     (select c->>'seconds' from jsonb_array_elements(pg_temp.ask('owner',format('public.client_list(%L)',a))->'clients') c where c->>'id'=acme::text)),
     '3600 3600 3600','page, time list and list of clients without a stopped account');
   update private.account_approvals set approved_at=now() where user_id=pg_temp.id('stranger');
+  -- Somebody who left keeps the hours in all three.
+  begin
+    perform pg_temp.ask('owner',format('public.remove_workspace_staff(%L,%L)',a,pg_temp.id('stranger')));
+    perform pg_temp.is(concat_ws(' ',pg_temp.page('owner')->>'logged',
+      pg_temp.ask('owner',format('public.time_insights(%L,''30'',''visible'',''all'',''all'',1,null,null,null,%L)',a,acme))#>>'{summary,seconds}',
+      (select c->>'seconds' from jsonb_array_elements(pg_temp.ask('owner',format('public.client_list(%L)',a))->'clients') c where c->>'id'=acme::text)),
+      '3660 3660 3660','page, time list and list of clients with somebody who left');
+    perform pg_temp.is((select c->>'seconds' from jsonb_array_elements(pg_temp.ask('owner',format('public.command_center_range_analytics(%L,%L,%L)',a,day-29,day))->'accounts') c where c->>'id'=acme::text),
+      '3660','and so does the Overview');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
 
   -- Time that someone logged keeps the name of the client readable, but not its Google reports.
   insert into public.google_report_settings(workspace_id,enabled) values(a,true) on conflict(workspace_id) do update set enabled=true;

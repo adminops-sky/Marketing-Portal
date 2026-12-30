@@ -88,3 +88,26 @@ test('a Super Admin deletes accounts without a workspace, one by one or several 
   const admin=await signIn(t,2,{company:2})
   assert.equal((await admin.goto('/platform/users')).status(),404)
 })
+
+test('the platform form says what a Viewer loses, and hours of somebody who left say "Former member" to the Managing director too',async t=>{
+  const page=await signIn(t,'platform'), role=page.getByRole('combobox',{name:'Workspace role'})
+  const change=async name=>{ await role.click(); await page.getByRole('option',{name,exact:true}).click() }
+  await page.goto('/platform/users?workspace='+wid+'&edit='+person(9))
+  await role.waitFor()
+  assert.equal(await page.getByText('A running timer of this person stops.').count(),0,'nothing changed yet')
+  await change('Viewer')
+  await page.getByText('A running timer of this person stops. Their open tasks become unassigned.',{exact:true}).waitFor()
+  await page.getByText(/^A Viewer reads only the tasks of their department/).waitFor()
+  await change('Managing director')
+  await page.getByText('A running timer of this person stops.',{exact:true}).waitFor()
+
+  const [{task_id}]=await (await demoApi(4,2)).rows('time_entries?select=task_id&state=eq.stopped&task_id=not.is.null&limit=1&user_id=eq.'+person(9))
+  const md=await signIn(t,4,{company:2}), hours=md.getByRole('region',{name:'Time entries',exact:true})
+  await md.goto(base+'/operations/tasks?task='+task_id)
+  await hours.getByRole('table').waitFor()
+  assert.equal(await hours.getByText(/^(Former|Workspace) member$/).count(),0,'everybody has a name')
+  await platform.rpc('remove_workspace_access',{wid,member:person(9),successor:null})
+  await md.reload()
+  await hours.getByText('Former member',{exact:true}).first().waitFor()
+  assert.equal(await hours.getByText('Workspace member',{exact:true}).count(),0)
+})

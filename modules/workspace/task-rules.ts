@@ -8,7 +8,7 @@ type Viewer = { user:string; role:Role; department:string|null }
 export function taskPeople<M extends Member>({user,role,department}:Viewer, members:M[], answer?:readonly string[]|null, leadsTeam=false) {
   const byRole = (member:Member) => canAssignTaskTo(role,department,member.member_role as Role,member.department_code,member.member_id===user)
   const offered = members.filter(member => answer ? answer.includes(member.member_id) : member.member_id===user || byRole(member))
-  // Led only through a CRM team. For a leader it holds themselves too, as in private.crm_team_people, and also people who may not work on tasks any more: their work can still be taken back.
+  // Led only through a CRM team or "Reports to". For a leader it holds themselves too, as in private.crm_team_people, and also people who may not work on tasks any more: their work can still be taken back.
   // shortcut: a Team lead and above gets no button for such a person outside their department, until the database names the people of a CRM team.
   const team:ReadonlySet<string> = new Set((leadsTeam ? members.filter(member => ['member','analyst','viewer'].includes(member.member_role))
     : offered.filter(member => member.member_id!==user && !byRole(member))).map(member => member.member_id))

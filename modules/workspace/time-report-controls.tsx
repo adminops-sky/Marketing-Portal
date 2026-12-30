@@ -9,7 +9,7 @@ import { durationQueryParams } from './duration-filter'
 import { LoggedTime } from './logged-time-value'
 import { loggedUnit } from './logged-time'
 import { DurationFields } from './duration-fields'
-import { canViewTeamTime, canReviewTeamTime, kinds, periods, reviewStates, scopes, timeFilters, type TimeQuery } from './time-management'
+import { canViewTeamTime, kinds, periods, reviewStates, scopes, timeFilters, type TimeQuery } from './time-management'
 import type { ClientChoice } from './client-data'
 import { durationReportParams } from './duration-reports'
 import { ClientFilter } from './work-views'
@@ -39,7 +39,7 @@ export function TimeReportControls({ table, role, query, clients }: { table:Tabl
   const filters = timeFilters(query,role)
   return <TableFilters label="Filter time" table={table}>
     {canViewTeamTime(role) && <FormSelect label="Entry scope" name="scope" defaultValue={filters.scope}
-      options={Object.entries(scopes).filter(([value])=>value!=='review' || canReviewTeamTime(role)).map(([value,label])=>({
+      options={Object.entries(scopes).map(([value,label])=>({
         value,label:value==='visible' && ['owner','admin','md'].includes(role) ? 'Workspace' : label,
       }))}/>}
     {clients && <ClientFilter clients={clients} value={filters.client}/>}

@@ -25,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { changeRecords } from './bulk-changes'
 import { closedTasks, isPersonalTaskRole, managers, priorities, sourceAdmins, taskStates } from './contracts'
 import { DirectorySelect } from './directory-select'
+import { memberProfiles } from './member-profiles'
 import { clientChoices, type ClientChoice } from './client-data'
 import { askedClient, projectDirectory, projectById, projectSorts, type Project, type Task } from './data'
 import { TaskBoard } from './task-board'
@@ -166,6 +167,7 @@ export async function Tasks({ctx,query}: {ctx:Context;query:DirectoryQuery}) {
     <PageHeading title={mine?'My tasks':'Tasks'} description={mine ? 'See your assignments, progress and review feedback.' :
       ctx.role==='md' ? 'Track each department and review work assigned to department heads.' :
       companyScope ? 'Track assignments and progress across this workspace.' :
+      ctx.role==='viewer' ? ctx.department ? 'Follow the tasks of your department.' : 'You see tasks when an administrator gives you a department.' :
       isPersonalTaskRole(ctx.role) ? 'Follow the work of your sales team, give tasks and review them.' :
       'Track your department’s work and review tasks assigned to your team.'}
       action={<div className={styles.actions}>
@@ -325,7 +327,7 @@ async function TaskRows({work,ctx,filtered}: {work:TaskWorkspace; filtered:boole
   const rows = taskRows({...work,table},ctx,listing,!board)
   const failure = durationError ? <p className="notice warning" role="alert">{durationError}</p> : error && <LoadFailure what="Tasks" error={error} from="Tasks"/>
   const empty = <Empty title={filtered ? 'No matching tasks' : 'No tasks yet'}>{filtered ? 'Change or clear the filters.'
-    : mine ? work.canCreate ? 'New assignments appear here. Use Add task for your own work.' : 'New assignments will appear here.' : work.canCreate ? 'Use Add task to plan the first one.' : 'Tasks for this workspace will appear here.'}</Empty>
+    : mine ? work.canCreate ? 'New assignments appear here. Use Add task for your own work.' : 'New assignments will appear here.' : work.canCreate ? 'Use Add task to plan the first one.' : 'Tasks that you may see will appear here.'}</Empty>
   if (board) return failure || (!rows.length ? <section className="panel">{empty}</section> : <>
     <TaskBoard moveAction={move} tasks={rows.map(({id,title,status,href,links,assignee,review,removal,source,due,risk,loggedTime,priority,moves})=>
       ({id,title,status,href,links,assignee,review,removal,source,due,risk,loggedTime,priority,moves}))}/>
@@ -436,6 +438,9 @@ async function TaskTime({work,ctx,task}:{work:TaskWorkspace;ctx:Context;task:str
   // The database shows each person the entries they may read: their own, or also those of the people they review.
   const {data,error,count} = await ctx.db.from('time_entries').select('id,user_id,note,ended_at,elapsed_seconds,review_status,entry_kind',{count:'exact'})
     .eq('workspace_id',work.wid).eq('task_id',task).eq('state','stopped').order('ended_at',{ascending:false}).order('id').limit(entriesShown)
+  // Whoever reads the hours of the whole workspace also finds those of people who left. The profiles hold only current members.
+  const names = data && (sourceAdmins.includes(ctx.role) || ctx.role==='md')
+    ? await memberProfiles(ctx,data.flatMap(({user_id})=>work.membersById.has(user_id) ? [] : [user_id])).catch(()=>null) : null
   return <section className="panel" aria-labelledby="task-time">
     <header className="panel-header"><div><h2 id="task-time">Time entries</h2>
       {!!count && count>entriesShown && <p>The latest {entriesShown} of {count}.</p>}</div></header>
@@ -446,7 +451,8 @@ async function TaskTime({work,ctx,task}:{work:TaskWorkspace;ctx:Context;task:str
         <tbody>{data.map(entry=><tr key={entry.id}>
           <th scope="row"><bdi>{entry.note || (entry.entry_kind==='meeting' ? 'Meeting' : 'Task work')}</bdi>
             {entry.ended_at && <small><time dateTime={entry.ended_at}>{formatPortalTime(entry.ended_at)}</time></small>}</th>
-          <td>{displayPerson(work,entry.user_id)}</td>
+          <td>{names && !names.has(entry.user_id) && !work.membersById.has(entry.user_id) ? 'Former member'
+            : names?.get(entry.user_id)?.display_name || displayPerson(work,entry.user_id)}</td>
           <td><LoggedTime seconds={entry.elapsed_seconds} unit={work.display}/></td>
           <td><span className={'badge '+(entry.review_status==='approved' ? 'badge-green' : '')}>{reviewStates[entry.review_status as keyof typeof reviewStates] ?? entry.review_status}</span></td>
         </tr>)}</tbody>

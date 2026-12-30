@@ -95,9 +95,9 @@ begin
     raise exception 'Staff details accepted a new nonmanager as Reports to';
   exception when foreign_key_violation then null; end;
   perform set_config('request.jwt.claim.sub',direct_user::text,true);
-  if public.portal_entry_workspace() is distinct from wid or not exists(select 1 from public.tasks where title='Historical task')
-    or exists(select 1 from public.signals where content='Historical signal') then
-    raise exception 'Direct staff provisioning missed historical tasks or bypassed Listening policy'; end if;
+  if public.portal_entry_workspace() is distinct from wid or not exists(select 1 from public.projects where name='Historical project')
+    or exists(select 1 from public.tasks where title='Historical task') or exists(select 1 from public.signals where content='Historical signal') then
+    raise exception 'A new Viewer missed the projects, or read tasks without a department or signals'; end if;
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   begin
     perform public.create_workspace_invite(wid,'new-platform@fixture.test','member');

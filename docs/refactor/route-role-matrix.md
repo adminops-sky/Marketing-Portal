@@ -21,10 +21,10 @@ The symbols below describe intersections. A visible page never grants a mutation
 | Admin | Scoped platform directory for actual Admin memberships. Full Staff is separately required for staff management operations. Admins manage department heads and below. Only an Owner or Super Admin manages Admins and Managing directors. |
 | MD | Managing director, executive reporting, Team management where enabled, head review. Invites and removes department heads and below, and does not delete or move them. MD alone does not open Platform. |
 | Head | Assigned department and reporting scope. Manager, lead, analyst and member task review subject to relationship. Can request team time review. |
-| Manager | Departmental lead, analyst and member task scope. Team time visibility differs from time review. |
-| Lead | Departmental member or analyst assignment and review. Team time visibility differs from time review. |
+| Manager | Departmental lead, analyst and member task scope. Approves the hours of the people who report to them, except across departments. |
+| Lead | Departmental member or analyst assignment and review. Approves the hours of the people who report to them, except across departments. |
 | Analyst, member | Personal task view, tasks for themselves and own time. A CRM Manager or Team Leader with this role also assigns and reviews for people below them in their CRM teams. Analyst can have additional listening rights. |
-| Viewer | Read-only within allowed sections and row scope. No task or timer edits. |
+| Viewer | Read-only within allowed sections and row scope. Reads the tasks of the own department. No task or timer edits. |
 | Custom or renamed role | Apply effective built-in role, feature grants, section levels and operation overrides. Preserve custom label. Re-evaluate after role assignment, archive or revocation. |
 | View, editor, full | View is the minimum to open an enabled section. Editor includes full for minimum-level checks. Full has additional configuration or destructive rights only where the action and SQL allow them. |
 | Operator | Shorthand below for owner, admin, MD, head, manager and lead, from `taskOperators`. |
@@ -81,7 +81,7 @@ The remaining page file is `app/w/[workspace]/(portal)/[[...view]]/page.tsx`. Al
 | F10 | `/operations/projects`, `/projects` | Projects | Owner, admin, head or manager editor creates. Owner or admin editor updates, full deletes only eligible records. |
 | F10 | `/operations/campaigns`, `/campaigns` | Campaigns | Owner, admin or manager editor creates and changes. Meta import requires owner or admin editor plus Portfolio and Projects. |
 | F11 | `/operations/tasks`, `/tasks` | Tasks and assignment scope | Editor except viewer creates for themselves. Operator editor assigns, and a CRM Manager or Team Leader within their CRM teams. Editor for authorized transition or reviewer. Whoever opens the task reads its comments and files. Full operator and confirmation for deletion. Protect project, campaign, signal, account, lead, deal and assignee scope. |
-| F12 | `/operations/time`, `/time` | Time | Personal rows for member, analyst and viewer. Operators may request visible, owner, MD and head may request review. Task report requires Tasks. See timer rules below. |
+| F12 | `/operations/time`, `/time` | Time | Personal rows for member, analyst and viewer. Operators may request visible and review. `time_reviewed_by` decides whose hours are in the review. Task report requires Tasks. See timer rules below. |
 | F13 | `/operations/accounts`, `/accounts` | Accounts | Owner, admin or MD editor saves and assigns accounts. Full to delete. Full owner for groups. Others receive allowed options only. |
 | F14 | `/team` | Team | Scope directory by reporting group. MD full Team can administer eligible reports. Owner or admin staff actions still require Staff. |
 | F14 | `/settings/team` | Staff and owner or admin | Full for invitations, permissions, role and supervisor changes. Transfer, deletion, move, resend and cancellation recheck target policy. |

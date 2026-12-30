@@ -34,7 +34,7 @@ import { durationReportParams, loadDurationReport, timeTable } from './duration-
 import { TaskTimeReport } from './task-time-report';
 import { TimeExport, TimeReportControls, TimeSummary } from './time-report-controls';
 import { Pagination } from "@/components/pagination";
-import { accountOptions, clientTimePages, kinds, reviewStates, timeDashboard, timeFilters, canReviewTeamTime, timeCapabilities, type AccountOptions, type TimeEntry, type TimeQuery } from "./time-management";
+import { accountOptions, clientTimePages, kinds, reviewStates, timeDashboard, timeFilters, canViewTeamTime, timeCapabilities, type AccountOptions, type TimeEntry, type TimeQuery } from "./time-management";
 import { compactDuration } from "./duration-filter";
 import { workspaceViewPath } from "./navigation";
 import { DetailSheet } from "./detail-sheet";
@@ -339,7 +339,7 @@ export async function TimeTracker({
 }) {
   const wid = ctx.workspace.id;
   const eligible = ctx.sectionLevels.time !== "view" && !!ctx.membershipRole && !["md","viewer"].includes(ctx.membershipRole);
-  const canReview = canReviewTeamTime(ctx.role);
+  const canReview = canViewTeamTime(ctx.role);
   const path = workspaceViewPath(wid, "time");
   if (query.report==='tasks' && ctx.features.includes('tasks')) return <TaskTimeReport ctx={ctx} query={query}/>;
   const {client} = timeFilters(query,ctx.role);

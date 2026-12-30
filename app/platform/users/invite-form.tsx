@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Submit } from '@/components/submit'
 import { useFormAction } from '@/hooks/use-form-action'
-import { roleLabels } from '@/modules/workspace/contracts'
+import { roleLabels, viewerTasks } from '@/modules/workspace/contracts'
 import { inviteFromPlatform } from '@/modules/workspace/staff-actions'
 
 type Workspace = {id:string;name:string}
@@ -35,6 +35,7 @@ export function PlatformInviteForm({workspaces,account}:{
       options={[{value:'super_admin',label:'Super Admin'},...(['admin','md','manager','lead','member','analyst','viewer'] as const)
         .map(value=>({value,label:roleLabels[value]}))]}/> : <p>This invitation grants platform-wide Super Admin access after acceptance.</p>}
     {account && role==='super_admin' && <p>This role grants platform-wide access after acceptance.</p>}
+    {account && role==='viewer' && <small>{viewerTasks}</small>}
     <FormSelect label="Delivery" name="delivery" value={delivery} onValueChange={setDelivery} options={[
       {value:'email',label:'Send setup email'},
       {value:'code',label:'Copy a private setup link'},

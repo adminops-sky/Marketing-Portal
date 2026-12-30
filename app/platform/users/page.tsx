@@ -146,7 +146,7 @@ export default async function PlatformUsers({searchParams}:{
           {!person?.custom_role_name && roleOptions.length>0 && <AccountRoleFields
             options={roleOptions} departments={departmentRows}
             initialRole={person?.member_role ?? (roleOptions.some(option=>option.value==='member')?'member':roleOptions[0].value)}
-            initialDepartment={person?.department_code ?? ''}/>}
+            initialDepartment={person?.department_code ?? ''} editing={!!person}/>}
           {creating && <AssigneePicker label="Reports to" name="supervisor" options={managers ?? []} disabled={managers===null} emptyLabel="No manager"
             placeholder="Search managers" triggerLabel="Show reporting managers"
             description={managers===null?'Manager choices are temporarily unavailable. You can set the reporting line in Staff management.':undefined}/>}

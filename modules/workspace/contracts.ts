@@ -59,6 +59,13 @@ export const sourceAdmins: Role[] = ['owner', 'admin']
 /** Mirrors private.can_manage_member_role: only an Owner or Super Admin handles Admins and Managing directors. */
 export const managesRole = (actor: Role, target: Role) => actor==='owner' || !['owner','admin','md'].includes(target)
 
+/** Shown wherever somebody gives the Viewer role. */
+export const viewerTasks = 'A Viewer reads only the tasks of their department. Without one they read none.'
+
+/** What somebody loses who changes to this role. Empty for a role that keeps its own work. */
+export const roleChangeWarning = (role: string) => role==='viewer' ? 'A running timer of this person stops. Their open tasks become unassigned.'
+  : role==='md' ? 'A running timer of this person stops.' : ''
+
 export function roleHasNoDepartment(role: string | undefined) {
   return role === 'admin' || role === 'md' || role === 'super_admin'
 }

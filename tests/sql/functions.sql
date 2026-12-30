@@ -748,6 +748,7 @@ AS $function$
         actor.role in ('owner','admin') or candidate.user_id=actor.user_id or
         (private.lower_task_role(actor.role,candidate.role) and
           (actor.role='md' or (actor.department_code is not null and actor.department_code=candidate.department_code)))
+        or candidate.user_id in (select private.line_reports(wid,actor.user_id))
       )))
   ) or exists(select from private.crm_team_people(wid) c where c.user_id=assignee_id))
 $function$
@@ -952,7 +953,9 @@ CREATE OR REPLACE FUNCTION private.can_review_time(wid uuid, author uuid)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
-AS $function$ select author in (select private.reviewed_time_authors(wid)) $function$
+AS $function$
+  select author is not null and private.can_use_workspace_feature(wid,'time') and exists(select from private.time_reviewed_by(wid,(select auth.uid()),author))
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.can_run_source_collection(wid uuid, actor uuid)
@@ -979,8 +982,8 @@ AS $function$
     select 1 from public.workspace_members actor
     left join public.workspace_members candidate on candidate.workspace_id=actor.workspace_id and candidate.user_id=assignee_id
     where actor.workspace_id=wid and actor.user_id=(select auth.uid()) and (
-      actor.role in ('owner','admin','md','viewer')
-      or actor.user_id in (assignee_id,creator_id)
+      actor.role in ('owner','admin','md')
+      or case when actor.role='viewer' then actor.department_code=candidate.department_code else actor.user_id in (assignee_id,creator_id) end
       or (actor.role in ('head','manager','lead') and
         (assignee_id is null or (actor.department_code is not null and actor.department_code=candidate.department_code
           and private.lower_task_role(actor.role,candidate.role))))
@@ -1200,19 +1203,13 @@ begin
       and private.account_is_approved(m.user_id)
       and (feature is null or private.workspace_feature_for(new.workspace_id,m.user_id,feature))
       and case
-        when new.area='time' then new.action='submitted' and coalesce(new.detail_code,'') not in ('target','shortfall') and exists(
-          select 1 from public.workspace_members author
-          where author.workspace_id=m.workspace_id and author.user_id=new.subject_id
-            and ((m.role in ('owner','md') and author.role='head')
-              or (m.role='head' and m.department_code=author.department_code and author.role in ('member','analyst','lead','manager')))
-        )
+        when new.area='time' then new.action='submitted' and coalesce(new.detail_code,'') not in ('target','shortfall') and m.user_id in (select private.time_approvers(new.workspace_id,new.subject_id))
         when new.area in ('workspace','invitation','staff','permissions') then m.role in ('owner','admin')
         when new.area='task' and new.detail_code='review' then exists(
           select from private.workspace_staff_settings s join public.workspace_members a
             on a.workspace_id=s.workspace_id and a.user_id=s.user_id
           where s.workspace_id=new.workspace_id and s.user_id=new.subject_id and s.reports_to=m.user_id
-            and private.lower_task_role(m.role,a.role)
-            and (m.role in ('owner','admin','md') or m.department_code=a.department_code))
+            and ((m.role in ('owner','admin','md') and private.lower_task_role(m.role,a.role)) or a.user_id in (select private.line_reports(new.workspace_id,m.user_id))))
         when new.area in ('account','task') or (new.area='report' and new.action='assigned') then false
         when new.area='integration' and new.detail_code in ('google_failed','google_recovered','social_failed','social_expiring') then m.role in ('owner','admin')
         else true
@@ -2128,7 +2125,7 @@ AS $function$
       'canEdit',me.edits and (me.every or a.manager_id is not distinct from auth.uid()),'canManage',me.edits and me.every)
     ||case when me.every then jsonb_build_object('people',coalesce(crew.n,0),
       'seconds',(select coalesce(sum(e.elapsed_seconds),0) from public.time_entries e where e.workspace_id=wid and e.account_id=a.id
-        and e.user_id in (select private.workspace_reporting_members(wid))
+        and e.user_id in (select private.workspace_reporting_members(wid) union all select f.user_id from private.former_members(wid) f)
         and e.state='stopped' and e.started_at>=((now() at time zone 'Africa/Cairo')::date-29)::timestamp at time zone 'Africa/Cairo')) else '{}' end
   from me join public.time_accounts a on a.workspace_id=wid and (only_client is null or a.id=only_client)
       and a.id in (select c.client_id from private.my_clients() c where c.workspace_id=wid)
@@ -2223,7 +2220,7 @@ begin
       select distinct t.project_id from visible t
     ), tracked as materialized (
       select e.user_id,e.elapsed_seconds,e.account_id,e.task_id from public.time_entries e
-      join roster r on r.id=e.user_id where has_time and e.workspace_id=wid and e.state='stopped'
+      join (select id from roster union all select f.user_id from private.former_members(wid) f where actor_role in ('owner','admin','md')) r on r.id=e.user_id where has_time and e.workspace_id=wid and e.state='stopped'
         and e.started_at >= (case when period_unit='week' then date_trunc('month',today::timestamp)
           else period_start end at time zone 'Africa/Cairo')
         and e.started_at < period_end at time zone 'Africa/Cairo'
@@ -8356,6 +8353,10 @@ begin
     return;
   end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
+  if requested_role in ('viewer','md') then perform pg_advisory_xact_lock(hashtextextended(member::text,5)); end if;
+  if requested_role='viewer' then
+    perform 1 from public.tasks t where t.workspace_id=wid and t.assignee=member and t.status not in ('approved','done','cancelled') order by t.id for update;
+  end if;
   perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id in (actor,member) order by m.user_id for update;
   caller:=private.platform_user_scope(wid,true);
   select m.* into target from public.workspace_members m where m.workspace_id=wid and m.user_id=member;
@@ -8767,6 +8768,18 @@ begin
     where workspace_id=t.workspace_id and lead_id=t.lead_id and state='scheduled') where workspace_id=t.workspace_id and id=t.lead_id;
   return null;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.former_members(wid uuid)
+ RETURNS TABLE(user_id uuid, display_name text, member_role text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select r.user_id,coalesce(nullif(left(u.raw_user_meta_data->>'display_name',80),''),u.email::text)||' (former member)',r.member_role
+  from private.workspace_member_removals r join auth.users u on u.id=r.user_id
+  where r.workspace_id=wid and not exists(select from public.workspace_members m where m.workspace_id=wid and m.user_id=r.user_id)
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.found_lead(wid uuid, lead uuid)
@@ -9327,7 +9340,7 @@ AS $function$
   boss as materialized (
     select m.user_id from late a join public.workspace_members m on m.workspace_id=wid and m.user_id=a.reports_to
     where private.account_is_approved(m.user_id) and private.workspace_feature_for(wid,m.user_id,'tasks') and (m.role in ('owner','admin','md') or private.is_platform_admin_actor(m.user_id)
-      or (m.role in ('head','manager','lead') and private.lower_task_role(m.role,a.role) and m.department_code is not distinct from a.department_code)))
+      or person in (select private.line_reports(wid,m.user_id))))
   select user_id from boss union select m.user_id from late a join public.workspace_members m on m.workspace_id=wid and m.role in ('owner','admin') and m.user_id<>person
     where a.role<>'owner' and private.account_is_approved(m.user_id) and not exists(select from boss)
 $function$
@@ -9355,6 +9368,25 @@ begin
   end if;
   return new;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.line_reports(wid uuid, boss uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with recursive line(id,department,rank) as (
+    select b.user_id,b.department_code,b.role from public.workspace_members b
+      where b.workspace_id=wid and b.user_id=boss and b.role in ('head','manager','lead')
+    union
+    select t.user_id,coalesce(t.department_code,l.department),l.rank from line l
+      join private.workspace_staff_settings s on s.workspace_id=wid and s.reports_to=l.id
+      join public.workspace_members t on t.workspace_id=wid and t.user_id=s.user_id
+      where private.lower_task_role(l.rank,t.role) and (t.department_code is null or l.department is null or t.department_code=l.department)
+  )
+  select id from line where id<>boss
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.link_client(wid uuid, kind text, record uuid, client uuid)
@@ -10119,6 +10151,8 @@ begin
   if event.area='task' then
     return (event.action='removed' and event.subject_id=actor) is true or exists(
       select from public.tasks t where t.workspace_id=event.workspace_id and t.id=event.resource_id
+        and (role_name<>'viewer' or exists(select from public.workspace_members v join public.workspace_members m on m.workspace_id=v.workspace_id
+          and m.department_code=v.department_code where v.workspace_id=t.workspace_id and v.user_id=actor and m.user_id=t.assignee))
         and (actor in (t.assignee,t.created_by) or platform
           or (event.detail_code in ('review','late') and exists(select from private.workspace_staff_settings s where s.workspace_id=t.workspace_id and s.user_id=t.assignee and s.reports_to=actor))
           or (event.detail_code='comment' and exists(select from private.task_comments c where c.workspace_id=t.workspace_id and c.task_id=t.id and c.author_id=actor)) or (role_name in ('owner','admin','md') and exists(
@@ -10127,12 +10161,7 @@ begin
   end if;
   if event.area='time' then
     if event.action='submitted' and coalesce(event.detail_code,'') not in ('target','shortfall') then
-      return actor<>event.subject_id and exists(
-        select from public.workspace_members m left join public.workspace_members r
-          on r.workspace_id=m.workspace_id and r.user_id=actor
-        where m.workspace_id=event.workspace_id and m.user_id=event.subject_id and (platform
-          or (r.role in ('owner','md') and m.role='head')
-          or (r.role='head' and r.department_code=m.department_code and m.role in ('member','analyst','lead','manager'))));
+      return exists(select from private.time_reviewed_by(event.workspace_id,actor,event.subject_id));
     end if;
     return event.subject_id=actor;
   end if;
@@ -12073,11 +12102,7 @@ CREATE OR REPLACE FUNCTION private.reviewed_time_authors(wid uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select a.user_id from public.workspace_members a
-  left join public.workspace_members r on r.workspace_id=a.workspace_id and r.user_id=(select auth.uid())
-  where a.workspace_id=wid and a.user_id<>(select auth.uid()) and private.can_use_workspace_feature(wid,'time')
-    and ((select private.is_platform_admin()) or (r.role in ('owner','md') and a.role='head')
-      or (r.role='head' and r.department_code=a.department_code and a.role in ('member','analyst','lead','manager')))
+  select author from private.time_reviewed_by(wid,(select auth.uid())) author where private.can_use_workspace_feature(wid,'time')
 $function$
 ;
 
@@ -13119,11 +13144,13 @@ CREATE OR REPLACE FUNCTION private.shared_time_authors(wid uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select author from private.workspace_reporting_members(wid) author
-  where private.current_account_is_approved() and private.can_use_workspace_feature(wid,'time')
-    and (private.is_platform_admin() or exists(
-      select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=(select auth.uid())
-        and m.role in ('owner','admin','md','head','manager','lead')))
+  with me as materialized (select private.is_platform_admin() platform,
+    (select m.role from public.workspace_members m where m.workspace_id=wid and m.user_id=(select auth.uid())) as role
+    where private.current_account_is_approved() and private.oauth_client() is null and private.can_use_workspace_feature(wid,'time'))
+  select author from me cross join lateral private.workspace_reporting_members(wid) author
+    where me.platform or me.role in ('owner','admin','md','head','manager','lead')
+  union all
+  select f.user_id from me cross join lateral private.former_members(wid) f where me.platform or me.role in ('owner','admin','md')
 $function$
 ;
 
@@ -13833,6 +13860,26 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.time_approvers(wid uuid, person uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with candidates as materialized (
+    select m.user_id,m.role in ('owner','admin') as top,
+      m.user_id=s.reports_to or (m.role in ('owner','md') and a.role='head') or (m.role='head' and m.department_code=a.department_code) as near
+    from public.workspace_members a left join private.workspace_staff_settings s on s.workspace_id=wid and s.user_id=person
+    join public.workspace_members m on m.workspace_id=wid and (m.user_id=s.reports_to or m.role in ('owner','admin','md','head'))
+    where a.workspace_id=wid and a.user_id=person
+  ), approvers as materialized (
+    select * from candidates c where private.account_is_approved(c.user_id) and private.workspace_feature_write_for(wid,c.user_id,'time')
+      and not private.member_action_blocked(wid,c.user_id,'time_entries.update') and exists(select from private.time_reviewed_by(wid,c.user_id,person))
+  )
+  select user_id from approvers where near or (top and not exists(select from approvers where near))
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.time_duration_window(period_code text)
  RETURNS TABLE(first_day date, last_day date)
  LANGUAGE sql
@@ -13855,17 +13902,40 @@ CREATE OR REPLACE FUNCTION private.time_report_members(wid uuid, scope_code text
  SET search_path TO ''
 AS $function$
   with shared as materialized (select private.shared_time_authors(wid) id),
-    reviewed as materialized (select private.reviewed_time_authors(wid) id)
-  select m.user_id,m.department_code,m.role,nullif(m.display_name,''),m.user_id in (select id from reviewed)
-  from public.workspace_members m
-  where m.workspace_id=wid and private.current_account_is_approved() and private.account_is_approved(m.user_id)
-    and private.can_use_workspace_feature(wid,'time')
+    reviewed as materialized (select private.reviewed_time_authors(wid) id),
+    people as (select m.user_id,m.department_code,m.role,nullif(m.display_name,'') as display_name
+        from public.workspace_members m where m.workspace_id=wid and private.account_is_approved(m.user_id)
+      union all select f.user_id,null,'former',f.display_name from private.former_members(wid) f)
+  select m.user_id,m.department_code,m.role,m.display_name,m.user_id in (select id from reviewed)
+  from people m
+  where private.current_account_is_approved() and private.can_use_workspace_feature(wid,'time')
     and ((scope_code='mine' and m.user_id=(select auth.uid()))
       or (scope_code='review' and m.user_id in (select id from reviewed))
       or (scope_code='direct' and m.user_id in (select id from shared)
         and exists(select 1 from private.workspace_staff_settings s where s.workspace_id=wid
           and s.user_id=m.user_id and s.reports_to=(select auth.uid())))
       or (scope_code='visible' and (m.user_id=(select auth.uid()) or m.user_id in (select id from shared))))
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.time_reviewed_by(wid uuid, reviewer uuid, person uuid DEFAULT NULL::uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with me as materialized (select private.is_platform_admin_actor(reviewer) platform,
+    (select m.role from public.workspace_members m where m.workspace_id=wid and m.user_id=reviewer) as role,
+    (select m.department_code from public.workspace_members m where m.workspace_id=wid and m.user_id=reviewer) as department)
+  select a.user_id from me join public.workspace_members a on a.workspace_id=wid and a.user_id<>reviewer
+    and (person is null or a.user_id=person) and (me.platform or private.account_is_approved(a.user_id))
+  where (me.platform or me.role='owner' or (me.role='admin' and a.role<>'owner') or (me.role='md' and a.role='head')
+    or (me.role='head' and me.department=a.department_code and private.lower_task_role(me.role,a.role))
+    or a.user_id in (select private.line_reports(wid,reviewer)))
+  union all
+  select f.user_id from me cross join lateral private.former_members(wid) f
+    where f.user_id<>reviewer and (person is null or f.user_id=person)
+      and (me.platform or me.role='owner' or (me.role='admin' and f.member_role<>'owner'))
 $function$
 ;
 
@@ -14015,10 +14085,11 @@ begin
     raise check_violation using message='Invalid role or department';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
-  revokes_timer:=requested_role in ('viewer','md') and exists (
-    select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=member and m.custom_role_id is not null
-  );
+  revokes_timer:=requested_role in ('viewer','md');
   if revokes_timer then perform pg_advisory_xact_lock(hashtextextended(member::text,5)); end if;
+  if requested_role='viewer' then
+    perform 1 from public.tasks t where t.workspace_id=wid and t.assignee=member and t.status not in ('approved','done','cancelled') order by t.id for update;
+  end if;
   perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id in (actor,member)
     order by m.user_id for update;
   caller_role:=private.personnel_role(wid);
@@ -14030,10 +14101,17 @@ begin
     raise insufficient_privilege;
   end if;
   if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
-  if revokes_timer then perform private.stop_custom_role_timers(wid,array[member]); end if;
   update public.workspace_members m set role=requested_role,department_code=department,custom_role_id=null,
     access_level=case when m.custom_role_id is null then m.access_level when requested_role='viewer' then 'view' else 'full' end
   where m.workspace_id=wid and m.user_id=member;
+  if revokes_timer then
+    insert into private.member_lifecycle_transactions values(txid_current(),actor);
+    perform private.stop_custom_role_timers(wid,array[member]);
+    if requested_role='viewer' then
+      update public.tasks t set assignee=null where t.workspace_id=wid and t.assignee=member and t.status not in ('approved','done','cancelled');
+    end if;
+    delete from private.member_lifecycle_transactions where transaction_id=txid_current();
+  end if;
 end $function$
 ;
 
@@ -14594,11 +14672,8 @@ AS $function$
   where m.workspace_id=wid and (select private.oauth_client()) is null
     and (select private.current_account_is_approved()) and private.account_is_approved(m.user_id)
     and ((select private.is_platform_admin()) or a.user_id=m.user_id or a.role in ('owner','admin','md')
-      or (a.role in ('head','manager','lead') and private.lower_task_role(a.role,m.role)
-        and (a.department_code=m.department_code or
-          (a.department_code is null and m.department_code is null and exists(
-            select 1 from private.workspace_staff_settings s where s.workspace_id=wid
-            and s.user_id=m.user_id and s.reports_to=a.user_id)))))
+      or (a.role in ('head','manager','lead') and private.lower_task_role(a.role,m.role) and a.department_code=m.department_code)
+      or m.user_id in (select private.line_reports(wid,(select auth.uid()))))
 $function$
 ;
 
@@ -14668,7 +14743,7 @@ AS $function$
     'update',writable and edits and coalesce(role not in ('viewer','md'),false),
     'remove',writable and removes and coalesce(role not in ('viewer','md'),false),
     'note',writable and notes and (private.is_platform_admin() or role<>'viewer'),
-    'review',writable and edits and (private.is_platform_admin() or role in ('owner','md','head')))
+    'review',writable and edits and (private.is_platform_admin() or role in ('owner','admin','md','head','manager','lead')))
   from actor
 $function$
 ;
@@ -15697,7 +15772,7 @@ begin
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
   if starts=date_trunc('second',original.started_at) then starts:=original.started_at; end if;
   if ends=date_trunc('second',original.ended_at) then ends:=original.ended_at; end if;
-  select exists(select 1 from public.time_entries e where e.user_id=original.user_id and e.id<>eid
+  select exists(select 1 from public.time_entries e where e.workspace_id=wid and e.user_id=original.user_id and e.id<>eid
     and e.state='stopped' and e.started_at<ends and e.ended_at>starts) into overlap_found;
   update public.time_entries set note=trim(coalesce(entry_note,'')),entry_kind=kind,edited=true,
     started_at=starts,ended_at=ends,
@@ -20485,7 +20560,8 @@ AS $function$
     join public.tasks t on t.workspace_id=wid and t.id=e.task_id
     cross join bounds b
     where e.state='stopped' and e.entry_kind='task'
-      and (r.user_id=(select auth.uid()) or (select private.workspace_role(wid)) in ('owner','admin','md')
+      and (r.user_id=(select auth.uid()) or ((select private.workspace_role(wid)) in ('owner','admin')
+      or (select m.role from public.workspace_members m where m.workspace_id=wid and m.user_id=(select auth.uid()))='md') or r.can_review
         or r.user_id in (select private.team_roster_members(wid)))
       and (b.first_day is null or e.started_at>=b.first_day::timestamp at time zone 'Africa/Cairo')
       and e.started_at<(b.last_day+1)::timestamp at time zone 'Africa/Cairo'
@@ -20739,7 +20815,7 @@ AS $function$
       'meetingSeconds',meeting_seconds,'ratedSeconds',rated_seconds,'weightedStars',weighted_stars
     ) as stats from aggregates
   ), selected_people as materialized (
-    select * from roster where person_id is null or user_id=person_id
+    select * from roster where (person_id is null or user_id=person_id) and (role<>'former' or user_id in (select user_id from eligible))
   ), department_people as (
     select department_code,count(*) as people,max(email) filter(where role='head') as head
     from selected_people where department_code is not null group by department_code
@@ -20753,7 +20829,7 @@ AS $function$
     'contributors',(select count(*) from aggregates where level=0),
     'fromDate',(select first_day from bounds),
     'toDate',(select last_day from bounds),
-    'peopleCount',(select count(*) from selected_people where role not in ('viewer','md')),
+    'peopleCount',(select count(*) from selected_people where role not in ('viewer','md','former')),
     'people',coalesce((select jsonb_agg(jsonb_build_object('id',s.user_id,'name',s.email,'department',s.department_code,
       'stats',coalesce(m.stats,'{}'::jsonb),'canReview',s.can_review) order by s.email,s.user_id)
       from (select * from selected_people order by email,user_id limit 200) s
@@ -20849,7 +20925,8 @@ AS $function$
     select * from private.time_duration_window(period_code) where private.valid_duration_bounds(min_seconds,max_seconds,exclusive_max)
   ), roster as (
     select user_id,display_name,can_review from private.time_report_members(wid,scope_code)
-    where user_id=(select auth.uid()) or (select private.workspace_role(wid)) in ('owner','admin','md')
+    where user_id=(select auth.uid()) or ((select private.workspace_role(wid)) in ('owner','admin')
+      or (select m.role from public.workspace_members m where m.workspace_id=wid and m.user_id=(select auth.uid()))='md') or can_review
       or user_id in (select private.team_roster_members(wid))
   ), visible as materialized (
     select e.id,e.user_id,e.started_at,e.elapsed_seconds,e.review_status,r.display_name,r.can_review
@@ -21059,7 +21136,8 @@ begin
   return query
   with people as materialized (
     select p.* from private.time_report_members(wid,'visible') p
-    where p.user_id=(select auth.uid()) or (select private.workspace_role(wid)) in ('owner','admin','md')
+    where p.user_id=(select auth.uid()) or ((select private.workspace_role(wid)) in ('owner','admin')
+      or (select m.role from public.workspace_members m where m.workspace_id=wid and m.user_id=(select auth.uid()))='md')
       or p.user_id in (select private.reporting_descendants(wid,(select auth.uid())))
   ),
   logged as (
@@ -21087,6 +21165,7 @@ begin
     private.can_plan_hours(wid,p.user_id)
   from people p join totals s using(user_id) join auth.users u on u.id=p.user_id
   left join private.weekly_hour_targets t on t.workspace_id=wid and t.user_id=p.user_id and t.week_start=start_day
+  where p.role<>'former' or s.actual>0
   order by 2,1;
 end $function$
 ;

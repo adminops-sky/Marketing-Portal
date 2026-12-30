@@ -240,15 +240,20 @@ test('a post becomes a task: filled in and saved once, with the link only for wh
   await assignee.getByRole('heading',{level:1,name:title}).waitFor()
   assert.equal(await assignee.getByRole('complementary',{name:'Task details'}).getByRole('link',{name:open}).getAttribute('href'),bad.url)
 
-  const viewer=await signIn(t,11)
-  await viewer.goto(list)
-  await viewer.getByRole('link',{name:title,exact:true}).click()
-  await viewer.getByRole('heading',{level:1,name:title}).waitFor()
+  // The team lead reads the task of the department without working for the client. The Viewer is in another department.
+  const lead=await signIn(t,7)
+  await lead.goto(list)
+  await lead.getByRole('link',{name:title,exact:true}).click()
+  await lead.getByRole('heading',{level:1,name:title}).waitFor()
   for (const address of [list,tasks+'?task='+made[0].id]) {
-    const html=await (await viewer.request.get(address)).text()
+    const html=await (await lead.request.get(address)).text()
     assert.ok(html.includes(title),address)
     for (const hidden of [open,bad.url,name,text]) assert.ok(!html.includes(hidden),hidden+' at '+address)
   }
+  const viewer=await signIn(t,11)
+  await viewer.goto(list)
+  await viewer.getByText('Follow the tasks of your department.').waitFor()
+  assert.equal(await viewer.getByRole('link',{name:title,exact:true}).count(),0)
 })
 
 test('a business found by its ads becomes a lead once, and only some people may search',async t=>{

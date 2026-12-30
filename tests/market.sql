@@ -212,7 +212,7 @@ do $$ declare w uuid:=pg_temp.id('a'); who text; mine uuid:=(select id from publ
   owners:=(select id from public.tasks where assignee=pg_temp.id('teammate')); heads:=(select id from public.tasks where assignee=pg_temp.id('head') and signal_id=mine);
   perform pg_temp.same(pg_temp.ask('teammate',format('public.task_links(%L,array[%L,%L]::uuid[])',w,owners,heads)),jsonb_build_object(owners,'https://www.facebook.com/x/posts/1'),'the assignee gets the link without Market Intelligence, for their own task');
   foreach who in array array['viewer','other head','no client','rep','outsider'] loop perform pg_temp.is(pg_temp.ask(who,format('public.task_links(%L,array[%L,%L]::uuid[])',w,owners,heads))::text,'{}','no link for '||who); end loop;
-  perform pg_temp.ok(pg_temp.reads('viewer','select title from public.tasks') ~ 'Answer a complaint','although a viewer reads the task');
+  perform pg_temp.ok(pg_temp.reads('md','select title from public.tasks') ~ 'Answer a complaint','although more people read the task');
   insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(w,pg_temp.id('teammate'),'{"tasks":false}');
   perform pg_temp.is(pg_temp.ask('teammate',format('public.task_links(%L,array[%L]::uuid[])',w,owners))::text,'{}','nor for an assignee whose tasks are closed');
   delete from private.workspace_feature_overrides where user_id=pg_temp.id('teammate');

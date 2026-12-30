@@ -9,7 +9,7 @@ import { Submit } from './submit'
 import { useFormAction } from '@/hooks/use-form-action'
 import { inviteStaff } from '@/modules/workspace/staff-actions'
 import { AssigneePicker, type AssigneeOption } from '@/modules/workspace/assignee-picker'
-import { roleHasNoDepartment, type BuiltinRoleOption } from '@/modules/workspace/contracts'
+import { roleHasNoDepartment, viewerTasks, type BuiltinRoleOption } from '@/modules/workspace/contracts'
 
 export function InviteForm({workspace,roles,managers,departments}:{workspace:string;departments:{code:string;name:string}[];roles:BuiltinRoleOption[];managers:(AssigneeOption & {role:string})[]}) {
   const [state,action] = useFormAction(inviteStaff.bind(null,workspace),{})
@@ -23,6 +23,7 @@ export function InviteForm({workspace,roles,managers,departments}:{workspace:str
       options={roles.map(({code,name})=>({value:code,label:name}))}/>
     {!roleHasNoDepartment(role) && <FormSelect label="Department" name="department" required={role==='head'}
       options={[{value:'',label:'Unassigned',disabled:role==='head'},...departments.map(({code,name})=>({value:code,label:name}))]}/>}
+    {role==='viewer' && <small className="col-span-full">{viewerTasks}</small>}
     <div className="col-span-full"><AssigneePicker key={role} label="Reports to" name="supervisor"
       options={role==='md'?managers.filter(manager=>['owner','admin'].includes(manager.role)):managers} emptyLabel="No manager"
       placeholder="Search managers" triggerLabel="Show reporting managers"/></div>

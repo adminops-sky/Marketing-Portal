@@ -50,7 +50,7 @@ export async function loadTaskWorkspace(ctx:Context, query:TimeQuery) {
   const board = query.layout==='board'
   const person = mine ? undefined : z.uuid().safeParse(query.person).data
   const canCreate = addsTasks(ctx)
-  const companyScope = ['owner','admin','md','viewer'].includes(ctx.role)
+  const companyScope = ['owner','admin','md'].includes(ctx.role)
   const hasProjects = ctx.features.includes('projects')
   const hasAccounts = ctx.features.includes('accounts')
   const selectedValue = z.uuid().safeParse(query.task)

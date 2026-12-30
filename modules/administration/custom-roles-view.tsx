@@ -28,7 +28,7 @@ const roleDescriptions: Record<Role,string> = {
   lead: 'Coordinates team assignments and reviews work from members and analysts.',
   member: 'Works on assigned tasks and logs their own time.',
   analyst: 'Works on assigned tasks and reviews market signals when permitted.',
-  viewer: 'Reads permitted workspace sections without making changes.',
+  viewer: 'Reads permitted workspace sections and the tasks of their department without making changes.',
 }
 
 // Admins cannot manage people in these roles, so they cannot change the roles either.
@@ -43,7 +43,8 @@ function RoleHierarchy({roles}:{roles:BuiltinRoleOption[]}) {
   const list=(codes:Role[])=>codes.length ? codes.map(name).join(', ') : '—'
   return <section className="panel" aria-labelledby="role-hierarchy">
     <header className="panel-header"><div><h2 id="role-hierarchy">Role hierarchy</h2>
-      <p>Highest role first. Heads, managers and leads assign work inside their own department.
+      <p>Highest role first. Heads, managers and leads assign work inside their own department,
+        and to the people who report to them when one of the two has no department.
         CRM Managers, CRM Team Leaders, and your own CRM roles that see only the leads of their teams and may assign leads, also give tasks to the people below them in their CRM teams.</p></div></header>
     <FixedTable label="Role hierarchy">
       <thead><tr><th scope="col">Role</th><th scope="col">Assigns tasks to</th>

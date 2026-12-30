@@ -108,7 +108,7 @@ begin
   perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('analyst')::text,true);
   if exists(select 1 from public.tasks where workspace_id=wid) then raise exception 'Analyst saw unrelated tasks'; end if;
   perform set_config('request.jwt.claim.sub',pg_temp.fixture_id('viewer')::text,true);
-  if (select count(*) from public.tasks where workspace_id=wid)<>2 then raise exception 'Viewer lost workspace read access'; end if;
+  if (select array_agg(title) from public.tasks where workspace_id=wid) is distinct from array['Creative task'] then raise exception 'Viewer did not read exactly the tasks of the own department'; end if;
   begin
     perform public.move_task(wid,(select id from public.tasks where workspace_id=wid limit 1),'review');
     raise exception 'Viewer moved a task';
