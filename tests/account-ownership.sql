@@ -15,13 +15,7 @@ insert into public.workspace_members(workspace_id,user_id,role) values
 
 set local role authenticated;
 do $$ declare wid uuid:='93000000-0000-4000-8000-000000000001'; begin
-  perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
-  begin
-    perform public.prepare_platform_user_creation(wid,'member',null);
-    raise exception 'A workspace Admin could create an account with a password they chose';
-  exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
-  perform public.prepare_platform_user_creation(wid,'member',null);
   begin
     perform public.take_password_budget(wid,1000000);
     raise exception 'A signed-in account could spend the password budget';

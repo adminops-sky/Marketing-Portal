@@ -53,13 +53,9 @@ begin
     raise exception 'Unapproved user promoted';
   exception when insufficient_privilege then null; end;
   begin
-    perform public.update_staff_access(wid,target,'owner',null);
-    raise exception 'Direct owner promotion bypassed transfer';
-  exception when insufficient_privilege then null; end;
-  begin
     perform public.update_workspace_member_role(wid,owner_id,'member');
-    raise exception 'Owner demoted through Team';
-  exception when insufficient_privilege then null; end;
+    raise exception 'The only Owner was demoted through Team';
+  exception when sqlstate 'PT412' then null; end;
   perform public.update_staff_access(wid,target,'super_admin',null);
   if not exists(select 1 from public.workspace_member_profiles(wid,array[target]) where member_role='super_admin')
     then raise exception 'Profile does not show granted role'; end if;

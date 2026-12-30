@@ -62,8 +62,6 @@ const notices: Record<string, string> = {
   platformWorkspaceAccessRemoved: "Workspace access removed.",
   staffAccountDeleted: "Staff account permanently deleted.",
   staffAccountDeletedCleanup: "Staff account deleted. The profile photo could not be removed from storage.",
-  platformAccountCreated: "Account created.",
-  platformAccountPending: "Account created. Approve it from Account approvals on the platform.",
   platformAccountUpdated: "Account details saved.",
   collectionQueued:
     "Collection queued. Check Collection history for the outcome.",
@@ -163,7 +161,6 @@ export function Notice({ code }: { code?: string }) {
           "departmentDeleted",
           "staffAccountDeleted",
           "invitationAccountRemoved",
-          "platformAccountCreated",
           "platformAccountUpdated",
           "platformWorkspaceAccessRemoved",
           "assigned",

@@ -100,7 +100,6 @@ Never commit real secrets. Only `NEXT_PUBLIC_*` variables are exposed to the bro
 
 | Variable | Where to get it | Format / Notes |
 | --- | --- | --- |
-| `INITIAL_PASSWORD_DEV_ONLY` | Choose a temporary dev password | Only works against local/loopback Supabase. **Leave unset in production.** |
 | `PORTAL_LOCAL_PASSWORD` | Optional | Changes the sign-in password of the test environment below. Default `local-test-password`. |
 
 #### Run the test environment on http://localhost:3226

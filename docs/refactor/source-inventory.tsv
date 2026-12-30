@@ -65,7 +65,7 @@ app/platform/logs/page.tsx	page	metadata, PlatformLogsPage	-	platform_user_log_p
 app/platform/page.tsx	page	metadata, PlatformPage	-	pending_account_approvals, pending_account_workspace_options
 app/platform/platform.module.css	style	-	-	-
 app/platform/users/account-role-fields.tsx	UI	AccountRoleFields	-	-
-app/platform/users/actions.ts	server actions	createPlatformUser, savePlatformUser, removePlatformWorkspaceMember, removePlatformUser, removeUnfinishedInvitationAccount, revokeSuperAdmin	-	prepare_platform_user_creation, finish_workspace_user_creation, cancel_platform_user_creation, edit_platform_user, remove_workspace_access, delete_platform_user, remove_unfinished_invitation_account, revoke_platform_administrator
+app/platform/users/actions.ts	server actions	savePlatformUser, removePlatformWorkspaceMember, removePlatformUser, removeUnfinishedInvitationAccount, revokeSuperAdmin	-	edit_platform_user, remove_workspace_access, delete_platform_user, remove_unfinished_invitation_account, revoke_platform_administrator
 app/platform/users/invite-form.tsx	UI	PlatformInviteForm	-	-
 app/platform/users/page.tsx	page	metadata, PlatformUsers	-	platform_user_accounts, platform_invitation_workspaces, platform_recoverable_accounts, platform_unfinished_invitation_accounts
 app/register/loading.tsx	UI	default	-	-

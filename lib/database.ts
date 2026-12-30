@@ -186,8 +186,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       portal_entry_workspace: { Args: Record<PropertyKey,never>; Returns:string|null }
       issue_staff_invitation: { Args:{wid:string;invite_email:string;invite_role:string;department:string|null;
         invite_name:string;invite_title:string;supervisor:string|null;send_email:boolean}; Returns:string }
-      finish_workspace_user_creation: { Args:{wid:string;member:string;ticket:string;requested_role:string;
-        department:string|null;supervisor:string|null}; Returns:undefined }
       staff_manager_choices: { Args:{wid:string};
         Returns:{member_id:string;display_name:string;member_role:string;department_code:string|null}[] }
       staff_reporting_lines: { Args:{wid:string;members:string[]};
@@ -262,13 +260,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         department_code: string | null; created_at: string; approval_pending: boolean; editable: boolean; deletable: boolean;
         custom_role_name: string | null
       }[] }
-      prepare_platform_user_creation: {
-        Args: { wid: string | null; requested_role: string; department: string | null }; Returns: undefined
-      }
-      finish_platform_user_creation: {
-        Args: { wid: string | null; member: string; ticket: string; requested_role: string; department: string | null }; Returns: undefined
-      }
-      cancel_platform_user_creation: { Args: { member: string; ticket: string }; Returns: boolean }
       edit_platform_user: { Args: {
         wid: string | null; member: string; member_name: string; title: string; requested_role: string | null; department: string | null
       }; Returns: undefined }
@@ -358,7 +349,6 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       set_signal_keyword_rules: { Args: { wid: string; new_rules: import('./database.types').Json }; Returns: undefined }
       read_agent_signal_topics: { Args: { resource: string; wid: string }; Returns: import('./database.types').Json }
       signal_ai_provider: { Args: { wid:string }; Returns: string }
-      set_workspace_access_level: { Args: { wid: string; member: string; requested_level: string }; Returns: undefined }
       workspace_builtin_roles: {
         Args: { wid: string }
         Returns: { role_code: string; name: string; archived: boolean }[]

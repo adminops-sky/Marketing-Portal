@@ -1024,27 +1024,6 @@ CREATE OR REPLACE FUNCTION private.can_view_shared_time(wid uuid, author uuid)
 AS $function$ select author in (select private.shared_time_authors(wid)) $function$
 ;
 
-CREATE OR REPLACE FUNCTION private.cancel_platform_user_creation(member uuid, ticket uuid)
- RETURNS boolean
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare actor uuid:=(select auth.uid());
-begin
-  if not private.current_account_is_approved() or private.oauth_client() is not null or ticket is null then
-    raise insufficient_privilege; end if;
-  perform 1 from auth.users u where u.id=member and u.raw_app_meta_data#>>'{portal_account_creation,actor}'=actor::text
-    and u.raw_app_meta_data#>>'{portal_account_creation,ticket}'=ticket::text for update;
-  if not found then return false; end if;
-  perform 1 from private.account_approvals a where a.user_id=member and a.approved_at is null for update;
-  if not found or exists(select 1 from public.workspace_members m where m.user_id=member)
-    or exists(select 1 from private.platform_administrators a where a.user_id=member) then return false; end if;
-  delete from auth.users u where u.id=member;
-  return true;
-end $function$
-;
-
 CREATE OR REPLACE FUNCTION private.cancel_staff_invitation(wid uuid, invite_email text, expected_expiry timestamp with time zone)
  RETURNS void
  LANGUAGE plpgsql
@@ -1688,7 +1667,7 @@ begin
   if exists (
     select 1 from public.workspace_members m join public.workspace_members leader on leader.workspace_id=m.workspace_id
     where m.workspace_id=new.workspace_id and m.user_id=new.user_id and m.role='md'
-      and leader.user_id=new.reports_to and leader.role not in ('owner','admin')
+      and leader.user_id=new.reports_to and leader.role not in ('owner','admin') and not private.is_platform_admin_actor(leader.user_id)
   ) then raise check_violation using message='The managing director may report to an owner or admin'; end if;
   return new;
 end $function$
@@ -1931,6 +1910,18 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.clear_replaced_crm_role()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  delete from public.crm_workspace_access g where g.user_id=new.user_id and private.crm_is_admin(g.workspace_id,g.user_id);
+  return null;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION private.clear_staff_supervisor()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1976,14 +1967,15 @@ AS $function$
 begin
   if tg_table_name='platform_administrators' then
     delete from private.workspace_admin_duties where user_id=old.user_id;
-    delete from private.crm_admin_duties where user_id=old.user_id;
+    delete from private.crm_admin_duties where user_id=old.user_id and not private.crm_is_admin(workspace_id,user_id);
     delete from private.team_members t where t.user_id=old.user_id and not exists(select from public.workspace_members m
       where m.workspace_id=t.workspace_id and m.user_id=t.user_id);
+    perform private.crm_release_member(l.workspace_id,old.user_id) from (select distinct workspace_id from public.crm_lead_records where owner_id=old.user_id) l;
   elsif not exists(select from private.platform_administrators where user_id=old.user_id) then
     if old.role='admin' then
       delete from private.workspace_admin_duties where workspace_id=old.workspace_id and user_id=old.user_id;
     end if;
-    delete from private.crm_admin_duties where workspace_id=old.workspace_id and user_id=old.user_id;
+    delete from private.crm_admin_duties where workspace_id=old.workspace_id and user_id=old.user_id and not private.crm_is_admin(old.workspace_id,old.user_id);
     if new.workspace_id is distinct from old.workspace_id then
       delete from private.team_members where workspace_id=old.workspace_id and user_id=old.user_id;
     end if;
@@ -7258,21 +7250,26 @@ declare
   every boolean:=v->>'scope'='workspace'; totals boolean:=v->>'scope'='none'; cfg jsonb:=private.crm_routing_config(wid);
   zone_name text:=coalesce(cfg->>'zone','Africa/Cairo'); today date:=(now() at time zone zone_name)::date;
   day_text text:=coalesce(cmd->>'on',(cmd->>'month')||'-01'); period_arg text:=coalesce(cmd->>'period',case when op='save' or cmd ? 'month' then 'month' end);
-  start_arg date; owner_arg uuid; team_arg text; people jsonb; groups jsonb;
+  start_arg date; owner_arg uuid; team_arg text; people jsonb; groups jsonb; settable jsonb; team_targets jsonb;
 begin
   -- A role that sees totals only reads the targets of teams.
   if v is null or (totals and (op='data' and perms ? 'reports') is not true) then raise insufficient_privilege; end if;
   -- People and groups this viewer can set targets for.
-  select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',case when name like '%@%' then 'Agent '||left(id::text,6) else name end) order by name),'[]')
-    into people from private.crm_staff(wid) where not totals and (code is not null or administrator)
+  select coalesce(jsonb_agg(person order by name),'[]'),
+    coalesce(jsonb_agg(person order by name) filter(where manage and (v ? 'administrator' or (id<>actor
+      and case when every then not administrator and not exists(select from private.crm_catalog(wid) c where c.code=staff.code and c.scope='workspace' and 'assign'=any(c.permissions))
+        else id in (select below.user_id from private.crm_team_people(wid) below) end))),'[]')
+    into people,settable from (select s.*,jsonb_build_object('id',s.id,'name',case when s.name like '%@%' then 'Agent '||left(s.id::text,6) else s.name end) person
+      from private.crm_staff(wid) s) staff where not totals and (code is not null or administrator)
       and (every or id=actor or (v->>'scope'='team' and array(select jsonb_array_elements_text(v->'teams')) && teams));
   select coalesce(jsonb_agg(t order by t),'[]') into groups from (select unnest(teams) t from private.crm_staff(wid)
     union select 'General') x where every or v->'teams' ? t;
+  team_targets:=case when manage and (every or v->>'code'='sales_manager') then groups else '[]' end;
   if op in ('save','delete') and not manage then raise insufficient_privilege; end if;
   if op in ('save','delete') and not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
   if op='delete' then
     delete from private.crm_targets where workspace_id=wid and id=(cmd->>'id')::uuid
-      and (every or groups ? team or people @> jsonb_build_array(jsonb_build_object('id',owner)));
+      and (v ? 'administrator' or team_targets ? team or settable @> jsonb_build_array(jsonb_build_object('id',owner)));
     if not found then raise insufficient_privilege; end if;
     return '{}';
   end if;
@@ -7280,7 +7277,7 @@ begin
   start_arg:=date_trunc(period_arg,coalesce(day_text::date,today)::timestamp)::date;
   if op='save' then
     owner_arg:=nullif(cmd->>'owner','')::uuid; team_arg:=nullif(cmd->>'team','');
-    if (case when owner_arg is not null then people @> jsonb_build_array(jsonb_build_object('id',owner_arg)) else groups ? team_arg end
+    if (case when owner_arg is not null then settable @> jsonb_build_array(jsonb_build_object('id',owner_arg)) else team_targets ? team_arg end
       and (cmd->>'measure'<>'revenue' or perms ? 'revenue')) is not true then raise insufficient_privilege; end if;
     insert into private.crm_targets(workspace_id,period,starts_on,measure,owner,team,amount,currency,note)
       values(wid,period_arg,start_arg,cmd->>'measure',owner_arg,team_arg,(cmd->>'amount')::numeric,
@@ -7290,8 +7287,8 @@ begin
     return '{}';
   elsif op is distinct from 'data' then raise check_violation; end if;
   -- Without a period: every target that runs today.
-  return jsonb_build_object('period',period_arg,'start',start_arg,'zone',zone_name,'canManage',manage,
-    'revenue',perms ? 'revenue','people',people,'groups',groups,
+  return jsonb_build_object('period',period_arg,'start',start_arg,'zone',zone_name,'canManage',settable<>'[]' or team_targets<>'[]','own',settable @> jsonb_build_array(jsonb_build_object('id',actor)),
+    'revenue',perms ? 'revenue','people',settable,'groups',team_targets,
     'rows',coalesce((
       with mine as materialized (
         select t.*,tstzrange(starts_on::timestamp at time zone zone_name,ends_on::timestamp at time zone zone_name,'[)') span,
@@ -7312,7 +7309,8 @@ begin
         select d.closed_by,l.team,'won',d.id::text,d.closed_at,d.currency,d.amount from reach r join private.crm_deals d on d.workspace_id=wid and d.stage='won' and r.span @> d.closed_at
           join public.crm_leads l on l.workspace_id=wid and l.id=d.lead_id
       )
-      select jsonb_agg(jsonb_build_object('id',t.id,'owner',t.owner,'team',t.team,'mine',t.owner=actor,'period',t.period,'start',t.starts_on,
+      select jsonb_agg(jsonb_build_object('id',t.id,'owner',t.owner,'team',t.team,'mine',t.owner=actor,'manage',manage
+        and coalesce(v ? 'administrator' or team_targets ? t.team or settable @> jsonb_build_array(jsonb_build_object('id',t.owner)),false),'period',t.period,'start',t.starts_on,
         'name',coalesce(t.team,(select x->>'name' from jsonb_array_elements(people) x where x->>'id'=t.owner::text),'Former member'),
         'measure',t.measure,'amount',t.amount,'currency',t.currency,'note',t.note,'actual',r.actual,'other',r.other,'left',w.days,
         'elapsed',case when w.total=0 then (today>=t.ends_on)::int else round(1-w.days::numeric/w.total,3) end)
@@ -8592,55 +8590,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION private.finish_platform_user_creation(wid uuid, member uuid, ticket uuid, requested_role text, department text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare actor uuid:=(select auth.uid()); caller text; account auth.users%rowtype; org uuid;
-begin
-  perform private.platform_user_scope(wid,true);
-  if wid is null then perform pg_advisory_xact_lock(hashtextextended('platform-account-management',0)); end if;
-
-  select * into account from auth.users u where u.id=member for update;
-  if not found or ticket is null or account.email_confirmed_at is null or
-    account.raw_app_meta_data->'portal_account_creation' is distinct from jsonb_build_object(
-      'actor',actor,'ticket',ticket,'workspace',wid,'role',requested_role,'department',department)
-    then raise insufficient_privilege; end if;
-
-  if wid is not null then
-    perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
-    perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=actor for share;
-  end if;
-  perform 1 from private.platform_administrators a where a.user_id=actor for share;
-  caller:=private.platform_user_scope(wid,true);
-  perform private.platform_user_role(wid,caller,requested_role,department);
-
-  -- A lost response may be retried with the same Auth record and ticket.
-  if (wid is null and exists(select 1 from private.platform_administrators a where a.user_id=member))
-    or (wid is not null and exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=member))
-    then return; end if;
-  if exists(select 1 from public.workspace_members m where m.user_id=member)
-    or exists(select 1 from private.platform_administrators a where a.user_id=member) then raise sqlstate 'PT409'; end if;
-
-  if private.is_platform_admin() then
-    update private.account_approvals a set approved_at=statement_timestamp(),approved_by=actor
-    where a.user_id=member and a.approved_at is null;
-  end if;
-  if wid is null then
-    insert into private.platform_administrators(user_id) values(member);
-  else
-    select w.organization_id into strict org from public.workspaces w where w.id=wid for key share;
-    insert into public.organization_members(organization_id,user_id,role) values(org,member,'member')
-      on conflict(organization_id,user_id) do nothing;
-    insert into public.workspace_members(workspace_id,user_id,role,department_code,display_name,job_title)
-    values(wid,member,requested_role,department,coalesce(left(account.raw_user_meta_data->>'display_name',80),''),
-      coalesce(left(account.raw_user_meta_data->>'job_title',100),''));
-  end if;
-end $function$
-;
-
 CREATE OR REPLACE FUNCTION private.finish_staff_invitation_delivery(delivery uuid, result text)
  RETURNS void
  LANGUAGE plpgsql
@@ -8686,24 +8635,6 @@ begin
     file_format=upload.file_format,byte_size=upload.byte_size where a.workspace_id=wid and a.id=asset;
   delete from private.workspace_asset_uploads where id=upload.id;
   return current_revision;
-end $function$
-;
-
-CREATE OR REPLACE FUNCTION private.finish_workspace_user_creation(wid uuid, member uuid, ticket uuid, requested_role text, department text, supervisor uuid)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-begin
-  if not private.eligible_staff_supervisor(wid,supervisor,requested_role) or supervisor=member then raise foreign_key_violation; end if;
-  perform private.finish_platform_user_creation(wid,member,ticket,requested_role,department);
-  if supervisor is not null then
-    perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=supervisor for share;
-    if not private.eligible_staff_supervisor(wid,supervisor,requested_role) then raise foreign_key_violation; end if;
-    insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) values(wid,member,supervisor)
-      on conflict(workspace_id,user_id) do nothing;
-  end if;
 end $function$
 ;
 
@@ -11122,23 +11053,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION private.prepare_platform_user_creation(wid uuid, requested_role text, department text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare
-  actor uuid:=(select auth.uid());
-  caller text:=private.platform_user_scope(wid,true);
-begin
-  if not private.is_platform_admin() then raise insufficient_privilege; end if;
-  perform private.platform_user_role(wid,caller,requested_role,department);
-  if not private.consume_budget(actor,coalesce(wid,'00000000-0000-0000-0000-000000000000'::uuid),'credential')
-    then raise sqlstate 'PT429'; end if;
-end $function$
-;
-
 CREATE OR REPLACE FUNCTION private.presence_beat(wid uuid, idle integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -11677,8 +11591,10 @@ begin
       select w.organization_id into strict org from public.workspaces w where w.id=wid;
       insert into public.organization_members(organization_id,user_id,role) values(org,successor,'owner')
         on conflict(organization_id,user_id) do update set role='owner';
-      update public.workspace_members m set role='owner',custom_role_id=null,access_level='full'
+      update public.workspace_members m set role='owner',custom_role_id=null,access_level='full',department_code=null
         where m.workspace_id=wid and m.user_id=successor;
+      update private.workspace_staff_settings s set reports_to=null where s.workspace_id=wid and s.user_id=successor
+        and not private.eligible_staff_supervisor(wid,s.reports_to,'owner');
     end if;
     if not exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id<>member and m.role='owner'
       and private.account_is_approved(m.user_id)) then raise sqlstate 'PT412'; end if;
@@ -11746,6 +11662,7 @@ begin
   update private.workspace_invites i set expires_at=removed_at where i.workspace_id=wid and i.consumed_at is null
     and i.expires_at>removed_at and (i.invited_by=member or i.email=(select lower(u.email) from auth.users u where u.id=member));
   delete from public.workspace_members where workspace_id=wid and user_id=member;
+  delete from private.workspace_creators where workspace_id=wid and user_id=member;
   delete from private.member_lifecycle_transactions where transaction_id=txid_current();
 
   select w.organization_id into organization from public.workspaces w where w.id=wid;
@@ -11753,7 +11670,8 @@ begin
     where w.organization_id=organization and m.user_id=member) then
     -- Workspace removal never transfers organization ownership.
     delete from public.organization_members where organization_id=organization and user_id=member
-      and role<>'owner';
+      and (role<>'owner' or exists(select from public.organization_members o where o.organization_id=organization and o.role='owner'
+        and o.user_id<>member and private.account_is_approved(o.user_id)));
   end if;
 end $function$
 ;
@@ -13129,7 +13047,7 @@ begin
   select m.role into strict report_role from public.workspace_members m where m.workspace_id=wid and m.user_id=member;
   if supervisor is not null and exists(select 1 from private.reporting_descendants(wid,member) where id=supervisor)
     then raise sqlstate 'PT409'; end if;
-  if report_role='md' and exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=supervisor and m.role not in ('owner','admin'))
+  if report_role='md' and exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=supervisor and m.role not in ('owner','admin') and not private.is_platform_admin_actor(m.user_id))
     then raise check_violation; end if;
   if not private.eligible_staff_supervisor(wid,supervisor,report_role) then raise foreign_key_violation; end if;
   if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
@@ -14060,7 +13978,7 @@ declare
   target public.workspace_members;
   revokes_timer boolean;
 begin
-  if coalesce(caller_role,'') not in ('owner','admin') or member=actor or requested_role='owner'
+  if coalesce(caller_role,'') not in ('owner','admin') or member=actor or (requested_role='owner' and caller_role<>'owner')
     or private.current_account_is_approved() is not true or private.can_manage_workspace_feature(wid,'staff') is not true
     then raise insufficient_privilege; end if;
   if requested_role='super_admin' then
@@ -14080,8 +13998,8 @@ begin
       values('account','platform_access_granted',actor,member,wid);
     return;
   end if;
-  if requested_role is null or requested_role not in ('admin','md','head','manager','lead','member','analyst','viewer')
-    or (requested_role='head' and department is null) or (requested_role='md' and department is not null) then
+  if requested_role is null or requested_role not in ('owner','admin','md','head','manager','lead','member','analyst','viewer')
+    or (requested_role='head' and department is null) or (requested_role in ('owner','md') and department is not null) then
     raise check_violation using message='Invalid role or department';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
@@ -14094,16 +14012,35 @@ begin
     order by m.user_id for update;
   caller_role:=private.personnel_role(wid);
   select * into target from public.workspace_members m where m.workspace_id=wid and m.user_id=member;
-  if coalesce(caller_role,'') not in ('owner','admin') or target.user_id is null or target.role='owner'
+  if coalesce(caller_role,'') not in ('owner','admin') or target.user_id is null
     or private.can_manage_workspace_feature(wid,'staff') is not true or private.is_platform_admin_actor(member)
     
-    or (caller_role='admin' and (requested_role in ('admin','md') or target.role in ('owner','admin','md'))) then
+    or (caller_role='admin' and (requested_role in ('owner','admin','md') or target.role in ('owner','admin','md'))) then
     raise insufficient_privilege;
   end if;
+  -- Somebody who cannot sign in yet could not act as the Owner.
+  if requested_role='owner' and (private.account_is_approved(member) is not true or not exists(select from auth.users u where u.id=member
+    and u.email_confirmed_at is not null and (u.invited_at is null or coalesce(u.encrypted_password,'')<>''))) then raise sqlstate 'PT403'; end if;
+  if target.role='owner' and requested_role<>'owner' and not exists(select from public.workspace_members m where m.workspace_id=wid
+    and m.role='owner' and m.user_id<>member and private.account_is_approved(m.user_id)) then raise sqlstate 'PT412'; end if;
   if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
   update public.workspace_members m set role=requested_role,department_code=department,custom_role_id=null,
-    access_level=case when m.custom_role_id is null then m.access_level when requested_role='viewer' then 'view' else 'full' end
+    access_level=case when requested_role<>'viewer' then 'full' when m.custom_role_id is null then m.access_level else 'view' end
   where m.workspace_id=wid and m.user_id=member;
+  -- The organization follows, because an account that owns one cannot be deleted. An Owner reports to nobody below.
+  if requested_role='owner' then
+    insert into public.organization_members(organization_id,user_id,role) select w.organization_id,member,'owner' from public.workspaces w where w.id=wid
+      on conflict(organization_id,user_id) do update set role='owner';
+    update private.workspace_staff_settings s set reports_to=null where s.workspace_id=wid and s.user_id=member
+      and not private.eligible_staff_supervisor(wid,s.reports_to,'owner');
+  elsif target.role='owner' then
+    -- Whoever created the workspace could otherwise still delete it as an Admin.
+    delete from private.workspace_creators c where c.workspace_id=wid and c.user_id=member;
+    update public.organization_members o set role='member' from public.workspaces w
+      where w.id=wid and o.organization_id=w.organization_id and o.user_id=member and o.role='owner'
+        and not exists(select from public.workspace_members m join public.workspaces x on x.id=m.workspace_id
+          where x.organization_id=w.organization_id and m.user_id=member and m.role='owner');
+  end if;
   if revokes_timer then
     insert into private.member_lifecycle_transactions values(txid_current(),actor);
     perform private.stop_custom_role_timers(wid,array[member]);
@@ -15033,13 +14970,6 @@ begin
   end loop;
   return jsonb_array_length(requested);
 end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.cancel_platform_user_creation(member uuid, ticket uuid)
- RETURNS boolean
- LANGUAGE sql
- SET search_path TO ''
-AS $function$ select private.cancel_platform_user_creation(member,ticket) $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.cancel_staff_invitation(wid uuid, invite_email text, expected_expiry timestamp with time zone)
@@ -16364,7 +16294,7 @@ begin
   end loop;
   perform 1 from public.workspace_members m where m.user_id=member order by m.workspace_id for update;
   if exists(select 1 from public.workspace_members m where m.user_id=member and m.role='owner' and not exists (
-    select 1 from public.workspace_members other where other.workspace_id=m.workspace_id and other.role='owner' and other.user_id<>member
+    select 1 from public.workspace_members other where other.workspace_id=m.workspace_id and other.role='owner' and other.user_id<>member and private.account_is_approved(other.user_id)
   )) then raise sqlstate 'PT409' using message='Transfer ownership before deleting this account'; end if;
 
   insert into public.organization_members(organization_id,user_id,role)
@@ -16827,13 +16757,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.finish_platform_user_creation(wid uuid, member uuid, ticket uuid, requested_role text, department text)
- RETURNS void
- LANGUAGE sql
- SET search_path TO ''
-AS $function$ select private.finish_platform_user_creation(wid,member,ticket,requested_role,department) $function$
-;
-
 CREATE OR REPLACE FUNCTION public.finish_rate_limited_collection_page(rid uuid, charged integer, retry_seconds integer)
  RETURNS integer
  LANGUAGE plpgsql
@@ -16919,15 +16842,6 @@ CREATE OR REPLACE FUNCTION public.finish_workspace_asset_replacement(wid uuid, a
  SET search_path TO ''
 AS $function$
   select private.finish_workspace_asset_replacement(wid,asset,staged,expected_revision,uploaded)
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.finish_workspace_user_creation(wid uuid, member uuid, ticket uuid, requested_role text, department text, supervisor uuid)
- RETURNS void
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
-  select private.finish_workspace_user_creation(wid,member,ticket,requested_role,department,supervisor)
 $function$
 ;
 
@@ -17972,7 +17886,7 @@ begin
   insert into public.organization_members(organization_id,user_id,role) values(org,member,'member') on conflict do nothing;
   insert into private.member_lifecycle_transactions values(txid_current(),auth.uid());
   insert into public.workspace_members(workspace_id,user_id,role,access_level,display_name,job_title)
-    values(destination,member,'member','view',target.display_name,target.job_title);
+    values(destination,member,'member','full',target.display_name,target.job_title);
   delete from private.member_lifecycle_transactions where transaction_id=txid_current();
   perform private.remove_workspace_staff(wid,member);
 end $function$
@@ -18466,13 +18380,6 @@ AS $function$
     'display_name',public.current_account_display_name()
   ) from public.workspaces w where w.id=wid and (select auth.uid()) is not null
 $function$
-;
-
-CREATE OR REPLACE FUNCTION public.prepare_platform_user_creation(wid uuid, requested_role text, department text)
- RETURNS void
- LANGUAGE sql
- SET search_path TO ''
-AS $function$ select private.prepare_platform_user_creation(wid,requested_role,department) $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.presence_beat(wid uuid, idle integer)
@@ -20007,40 +19914,6 @@ begin
     on conflict(workspace_id,user_id,week_start) do update
       set hours=excluded.hours,working_days=excluded.working_days,assigned_by=excluded.assigned_by
       where (t.hours,t.working_days) is distinct from (excluded.hours,excluded.working_days);
-end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.set_workspace_access_level(wid uuid, member uuid, requested_level text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare actor uuid:=(select auth.uid()); stopped_at timestamptz;
-begin
-  if not private.can_manage_workspace_feature(wid,'staff') or private.workspace_role(wid) is distinct from 'owner'
-    or member is null or member=actor then raise insufficient_privilege; end if;
-  if requested_level is null or requested_level not in ('view','editor','full') then raise check_violation; end if;
-
-  perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
-  if requested_level='view' then
-    perform pg_advisory_xact_lock(hashtextextended(member::text,5));
-  end if;
-  perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id in (actor,member)
-    order by m.user_id for update;
-  if private.workspace_role(wid) is distinct from 'owner' then raise insufficient_privilege; end if;
-  if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
-  update public.workspace_members m set access_level=requested_level
-    where m.workspace_id=wid and m.user_id=member and m.role<>'owner';
-  if not found then raise insufficient_privilege; end if;
-
-  if requested_level='view' then
-    stopped_at:=clock_timestamp();
-    update public.time_entries e set
-      elapsed_seconds=e.elapsed_seconds + coalesce(greatest(0,floor(extract(epoch from stopped_at-e.resumed_at)))::integer,0),
-      resumed_at=null,ended_at=greatest(stopped_at,e.started_at),state='stopped'
-    where e.workspace_id=wid and e.user_id=member and e.state in ('running','paused');
-  end if;
 end $function$
 ;
 

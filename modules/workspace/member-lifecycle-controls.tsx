@@ -11,7 +11,7 @@ export function MemberLifecycleControls({wid, member, name, email, filters, dest
   return <>
     {!owner && destinations.length > 0 && <DetailSheet title="Move member" label="Move member" description={name}>
       <RecordEditForm kind="account" submitLabel="Move member" action={moveStaffMember.bind(null,wid,member,filters)}>
-        <p>This person will leave this workspace and join the destination as a Member with View access. Their tasks here will become unassigned and their open leads will wait for a new owner.</p>
+        <p>This person will leave this workspace and join the destination as a Member. Their tasks here will become unassigned and their open leads will wait for a new owner.</p>
         <FormSelect label="Destination workspace" name="destination" required options={[
           {value:'',label:'Select a workspace'},...destinations.map(item=>({value:item.id,label:item.name})),
         ]}/>

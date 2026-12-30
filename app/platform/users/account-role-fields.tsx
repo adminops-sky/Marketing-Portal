@@ -5,12 +5,11 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { roleChangeWarning, roleHasNoDepartment, viewerTasks } from '@/modules/workspace/contracts'
 import styles from '../platform.module.css'
 
-export function AccountRoleFields({ options, departments, initialRole, initialDepartment, editing }: {
+export function AccountRoleFields({ options, departments, initialRole, initialDepartment }: {
   options: { value: string; label: string }[]
   departments: { code: string; name: string }[]
   initialRole: string
   initialDepartment: string
-  editing: boolean
 }) {
   const [role, setRole] = useState(initialRole)
   const [department, setDepartment] = useState(roleHasNoDepartment(initialRole) ? '' : initialDepartment)
@@ -25,6 +24,6 @@ export function AccountRoleFields({ options, departments, initialRole, initialDe
         ...departments.map(item => ({ value:item.code, label:item.name })),
       ]}/>}
     {role==='viewer' && <small className={styles.wide}>{viewerTasks}</small>}
-    {editing && role!==initialRole && roleChangeWarning(role) && <p className={'notice warning '+styles.wide}>{roleChangeWarning(role)}</p>}
+    {roleChangeWarning(role,initialRole) && <p className={'notice warning '+styles.wide}>{roleChangeWarning(role,initialRole)}</p>}
   </>
 }

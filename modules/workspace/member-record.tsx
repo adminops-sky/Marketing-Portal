@@ -19,7 +19,7 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 /** Whether this person may change the role and permissions of that member. */
 export function mayEditMember(ctx:Context, member:string, role:string) {
   return ctx.features.includes('staff') && ctx.sectionLevels.staff==='full' && member!==ctx.user
-    && !['owner','super_admin'].includes(role) && sourceAdmins.includes(ctx.role) && managesRole(ctx.role,role as Role)
+    && role!=='super_admin' && sourceAdmins.includes(ctx.role) && managesRole(ctx.role,role as Role)
 }
 
 export function RecordIdentity({ name, jobTitle, email, facts, avatar, own, status }: {

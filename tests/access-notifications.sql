@@ -30,10 +30,8 @@ insert into private.workspace_staff_settings(workspace_id,user_id,reports_to) va
 update public.workspace_members set role='member' where user_id='71000000-0000-4000-8000-000000000007';
 insert into private.workspace_member_section_levels(workspace_id,user_id,levels,blocked_functions) values
  ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000007','{}',array['report_drafts.update']);
-update auth.users set raw_app_meta_data='{"portal_account_creation":{
-  "actor":"71000000-0000-4000-8000-000000000001","ticket":"76000000-0000-4000-8000-000000000001",
-  "workspace":"73000000-0000-4000-8000-000000000001","role":"viewer","department":null}}'
-where id='71000000-0000-4000-8000-000000000006';
+insert into public.workspace_members(workspace_id,user_id,role) values
+ ('73000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000006','viewer');
 insert into public.projects(id,workspace_id,name) values
  ('74000000-0000-4000-8000-000000000001','73000000-0000-4000-8000-000000000001','Historical project');
 insert into public.tasks(id,workspace_id,project_id,title,created_by) values
@@ -54,14 +52,6 @@ insert into public.report_drafts(id,report_id,requested_by,oauth_client_id,reque
 
 set local role authenticated;
 set local request.jwt.claim.sub='71000000-0000-4000-8000-000000000001';
-do $$
-begin
-  begin
-    perform public.prepare_platform_user_creation(null,'super_admin',null);
-    raise exception 'Direct Super Admin creation was allowed';
-  exception when insufficient_privilege then null; end;
-end $$;
-
 do $$
 declare
   wid uuid:='73000000-0000-4000-8000-000000000001';
@@ -89,7 +79,6 @@ begin
   perform public.save_owner_staff_details(wid,admin_id,'Admin','Updated job title',reviewer,100);
   if not exists(select 1 from public.staff_reporting_lines(wid,array[admin_id]) where reports_to=reviewer) then
     raise exception 'Staff details did not preserve the existing historical reporting line'; end if;
-  perform public.finish_workspace_user_creation(wid,direct_user,'76000000-0000-4000-8000-000000000001','viewer',null,admin_id);
   begin
     perform public.save_owner_staff_details(wid,direct_user,'Viewer','',reviewer,null);
     raise exception 'Staff details accepted a new nonmanager as Reports to';

@@ -1,12 +1,10 @@
 'use server'
 
-import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { eachRecord, type BulkResult, type BulkRow } from '@/lib/bulk'
-import { supabaseConfig } from '@/lib/config'
-import { authenticated, serviceDatabase } from '@/lib/supabase'
+import { authenticated } from '@/lib/supabase'
 import { deleteProfilePhoto } from '@/modules/integrations/cloudinary-avatar'
 import { roleHasNoDepartment, workspaceRoles } from '@/modules/workspace/contracts'
 import { hasPlatformAccess } from '@/modules/workspace/session'
@@ -19,8 +17,6 @@ const profile = z.object({
   department:z.preprocess(value=>value || null,z.string().regex(/^[A-Z][A-Z0-9]{1,7}$/).nullable()),
 })
 const signInEmail = z.string().trim().toLowerCase().pipe(z.email().max(254))
-const creation = profile.extend({email:signInEmail,password:z.string().max(128),
-  supervisor:z.preprocess(value=>value || null,z.uuid().nullable())})
 const errors:Record<string,string> = {
   '42501':'Your account cannot perform this action.',
   '23514':'Check the values and try again.',
@@ -39,56 +35,6 @@ function destination(wid: string | null, notice: string): never {
   const params = new URLSearchParams({notice})
   if (wid) params.set('workspace',wid)
   redirect('/platform/users?'+params)
-}
-
-export async function createPlatformUser(wid:string|null,_previous:string, form:FormData) {
-  if (!wid) return 'Invite Super Admins from Staff management in an existing workspace.'
-  const { db, user }=await authenticated()
-  const input=creation.safeParse(Object.fromEntries(form))
-  if (!input.success) return 'Enter a valid name, sign-in email and password of at least 8 characters.'
-  const { name, title, email, supervisor } = input.data
-  const endpoint=supabaseConfig()?.url
-  const localPassword=process.env.NODE_ENV==='development' && endpoint
-    && ['localhost','127.0.0.1','[::1]'].includes(new URL(endpoint).hostname) ? process.env.INITIAL_PASSWORD_DEV_ONLY : undefined
-  const credential=z.string().min(8).max(128).safeParse(input.data.password || localPassword)
-  if (!credential.success) return 'Enter an initial password of at least eight characters.'
-  const password=credential.data
-  const requested_role=input.data.role
-  if (!requested_role) return 'Choose a workspace role.'
-  const department=input.data.department
-  if (department && roleHasNoDepartment(requested_role)) return 'This role cannot have a department.'
-  if (requested_role==='head' && !department) return 'Choose a department for the department head.'
-  const service=serviceDatabase()
-  if (!service) return 'Account creation is unavailable. Contact your administrator.'
-  const authorization=await db.rpc('prepare_platform_user_creation',{wid,requested_role,department})
-  if (authorization.error) return errors[authorization.error.code] ?? 'Account creation is temporarily unavailable.'
-
-  const ticket=randomUUID()
-  const id=randomUUID()
-  const created=await service.auth.admin.createUser({
-    id, email, password, email_confirm:true,
-    user_metadata:{display_name:name,job_title:title},
-    app_metadata:{portal_account_creation:{actor:user,ticket,workspace:wid,role:requested_role,department}},
-  })
-  if (created.error) {
-    if (['email_exists','user_already_exists'].includes(created.error.code ?? '')) return 'That sign-in email already has an account. Invite the user through Staff management to add an existing account.'
-    if (created.error.code==='weak_password') return 'Choose a stronger password. Follow the portal’s password requirements.'
-    if (created.error.status===429) return 'Too many account requests. Wait a minute, then try again.'
-    if (created.error.status && created.error.status<500) return 'Supabase Auth rejected the account. Check the email and password.'
-  }
-
-  const member=created.data.user?.id ?? id
-  const args={wid,member,ticket,requested_role,department,supervisor}
-  let completion=await db.rpc('finish_workspace_user_creation',args)
-  if (completion.error && (completion.status===0 || completion.status>=500)) {
-    completion=await db.rpc('finish_workspace_user_creation',args)
-  }
-  if (completion.error) {
-    const cleanup=await db.rpc('cancel_platform_user_creation',{member,ticket})
-    if (cleanup.error) console.error('Platform account provisioning cleanup failed',{code:cleanup.error.code})
-    return errors[completion.error.code] ?? 'Account creation could not be completed. Check the user list before retrying.'
-  }
-  return destination(wid,await hasPlatformAccess() ? 'platformAccountCreated' : 'platformAccountPending')
 }
 
 export async function savePlatformUser(wid:string|null, member:string, _previous:string, form:FormData) {

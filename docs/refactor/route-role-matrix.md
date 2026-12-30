@@ -17,7 +17,7 @@ The symbols below describe intersections. A visible page never grants a mutation
 | Approved | `authenticated()` in `lib/supabase.ts` checks approval before loading workspace or platform data. User metadata is presentation only. |
 | Workspace | Approved actor, valid workspace, readable workspace row, and membership or explicit Super Admin capability. A foreign ID must not confer access. |
 | Super Admin | Platform capability via `is_platform_admin`. Uses effective owner policy in workspace views. Keep the platform label and check the actual platform flag for platform-only changes. No ordinary role promotion from a display label. |
-| Owner | Workspace authority, department administration, role management and protected transfer rules. Ownership alone does not open platform administration. |
+| Owner | Workspace authority, department administration, role management, making another member an Owner, and changing an Owner while another approved one stays. Ownership alone does not open platform administration. |
 | Admin | Scoped platform directory for actual Admin memberships. Full Staff is separately required for staff management operations. Admins manage department heads and below. Only an Owner or Super Admin manages Admins and Managing directors. |
 | MD | Managing director, executive reporting, Team management where enabled, head review. Invites and removes department heads and below, and does not delete or move them. MD alone does not open Platform. |
 | Head | Assigned department and reporting scope. Manager, lead, analyst and member task review subject to relationship. Can request team time review. |
@@ -49,7 +49,7 @@ Paths follow the corresponding `app/**/page.tsx` file. The workspace prefix **W*
 | F01 | `/pending-approval` | Session status, continuation on approval, login on missing user. |
 | F01 | `/workspace-access` | Public schema or retry guidance. Workspace link returns through the workspace gate. |
 | F02 | `/platform` | Super Admin or actual workspace Admin. Directory scope and pending approval scope are separate. Require confirmed email and an authorized workspace for approval. |
-| F02 | `/platform/users` | Global Super Admin directory. With workspace, require Staff and Super Admin or Admin. Full Staff for create or edit. Distinguish access removal, successor transfer, account deletion and invitation cleanup. |
+| F02 | `/platform/users` | Global Super Admin directory. With workspace, require Staff and Super Admin or Admin. Full Staff for edit. Distinguish access removal, successor transfer, account deletion and invitation cleanup. |
 | F02 | `/platform/logs` | Super Admin or Admin. Filter, page, hide and restore only permitted events. Visibility changes must preserve audit history. |
 | F08 | W`/reports/[report]` | Reports and readable saved snapshot. Editor for draft review, owner or admin editor for reviewer assignment. |
 | F14 | W`/admin` | Workspace shortcut to accounts, Team or Staff depending on panel and MD role. Destination rechecks access. |

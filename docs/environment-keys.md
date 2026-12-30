@@ -72,7 +72,6 @@ Use the workspace UUID after `/w/` as `wid`. Keep optional JSON arrays blank or 
 
 | Name | Where to get it and what to enter |
 |---|---|
-| `INITIAL_PASSWORD_DEV_ONLY` | Choose a unique temporary test password for direct local account creation. Only supported in development with a loopback Supabase endpoint. Leave unset on hosted systems. |
 | `DEMO_PASSWORD` | Choose an isolated local demo password of 8–128 characters, distinct from the fixture password. Used by the [demo preview](demo-accounts.md) for an existing local operator. |
 | `JUPITER_MCP_WORKSPACE` | This checkout has no runtime reader for this name. If an external client requires it, check its contract and use the selected workspace UUID from the portal URL. Otherwise leave it unset. |
 | `JUPITER_MCP_TOKEN` | This checkout has no runtime reader for this name. Leave unset unless a separate client requires it. Connect that client through the portal OAuth consent flow for the selected workspace. Keep any issued access token in the client’s secret store. |

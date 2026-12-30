@@ -10,11 +10,8 @@ import { Pagination } from '@/components/pagination'
 import { buttonVariants } from '@/components/ui/button'
 import { pageNumber, pageSize, sizeParam } from '@/lib/page-size'
 import { formatPortalTime } from '@/lib/portal-time'
-import { supabaseConfig } from '@/lib/config'
 import { authenticated } from '@/lib/supabase'
 import type { ApplicationDatabase } from '@/lib/database'
-import { AssigneePicker } from '@/modules/workspace/assignee-picker'
-import { staffManagerOptions } from '@/modules/workspace/staff-manager-options'
 import { RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { directoryPage } from '@/modules/workspace/data'
 import { hasPlatformAccess, requireWorkspace } from '@/modules/workspace/session'
@@ -29,7 +26,7 @@ import { FormSection } from '../form-section'
 import { AccountRoleFields } from './account-role-fields'
 import { PlatformInviteForm } from './invite-form'
 import { PlatformHeader } from '../platform-header'
-import { createPlatformUser, deleteAccountsWithoutWorkspace, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser,
+import { deleteAccountsWithoutWorkspace, removePlatformUser, revokeSuperAdmin, removePlatformWorkspaceMember, savePlatformUser,
   removeUnfinishedInvitationAccount } from './actions'
 import styles from '../platform.module.css'
 
@@ -37,7 +34,7 @@ export const metadata={title:'Manage users'}
 type UserRow=ApplicationDatabase['public']['Functions']['platform_user_accounts']['Returns'][number]
 
 export default async function PlatformUsers({searchParams}:{
-  searchParams:Promise<{workspace?:string|string[];edit?:string|string[];create?:string;page?:string;recover?:string;size?:string;notice?:string}>
+  searchParams:Promise<{workspace?:string|string[];edit?:string|string[];page?:string;recover?:string;size?:string;notice?:string}>
 }) {
   const query=await searchParams
   const workspace=z.uuid().safeParse(query.workspace).data
@@ -52,9 +49,6 @@ export default async function PlatformUsers({searchParams}:{
   const size=pageSize(query.size)
   const editing=z.uuid().safeParse(query.edit).data
   if (query.edit!==undefined && (!editing || !canManage)) notFound()
-  const creating=query.create==='1'
-  // The creator chooses the first password, so workspace Admins send an invitation instead.
-  if (creating && (!ctx || !superAdmin)) notFound()
   const recoveryPage=pageNumber(query.recover)
   const [list,target,departments,invitationWorkspaces,pending,recoverable,unfinished]=await Promise.all([
     db.rpc('platform_user_accounts',{wid},{count:'exact'}).order('created_at',{ascending:false}).order('member_id')
@@ -89,10 +83,7 @@ export default async function PlatformUsers({searchParams}:{
   const availableRoles=ctx?.builtinRoles.filter(option=>option.code!=='owner' && (superAdmin || !['admin','md'].includes(option.code))) ?? []
   const departmentRows=departments?.data ?? []
   const departmentNames=new Map(departmentRows.map(item=>[item.code,item.name]))
-  const endpoint=supabaseConfig()?.url
-  const localPasswordConfigured=process.env.NODE_ENV==='development' && !!process.env.INITIAL_PASSWORD_DEV_ONLY && !!endpoint
-    && ['localhost','127.0.0.1','[::1]'].includes(new URL(endpoint).hostname)
-  const [[actualRoles,ownerCandidates],managers]=await Promise.all([owners(),ctx && creating ? staffManagerOptions(ctx,departmentNames) : []])
+  const [actualRoles,ownerCandidates]=await owners()
   const person=target?.data
   const canPromote=superAdmin && !!ctx && !!person && !person.approval_pending
   const roleOptions:{value:string;label:string}[]=availableRoles.filter(option=>!option.archived || option.code===person?.member_role)
@@ -112,10 +103,10 @@ export default async function PlatformUsers({searchParams}:{
     <div className={styles.heading}>
       <div>
         <h1><bdi>{title}</bdi></h1>
-        <p>{ctx ? superAdmin ? 'Create accounts and manage staff details in this workspace.' : 'Manage staff details in this workspace. Invite new people from Staff management.' : 'Manage accounts that can administer all workspaces.'}</p>
+        <p>{ctx ? superAdmin ? 'Invite people and manage staff details in this workspace.' : 'Manage staff details in this workspace. Invite new people from Staff management.' : 'Manage accounts that can administer all workspaces.'}</p>
       </div>
-      {canManage && !creating && !editing && (ctx
-        ? superAdmin ? <Link href={path({create:'1'})} className={buttonVariants()}><Plus aria-hidden="true"/>Create user</Link>
+      {canManage && !editing && (ctx
+        ? superAdmin ? <Link href={'/platform/invitations/new?workspace='+ctx.workspace.id} className={buttonVariants()}><Plus aria-hidden="true"/>Invite user</Link>
           : <Link href={'/w/'+ctx.workspace.id+'/settings/team'} className={buttonVariants()}>Open Staff management</Link>
         : <DetailSheet primary title="Invite Super Admin" label={<><Plus aria-hidden="true"/>Invite Super Admin</>}
           description="Choose the workspace the recipient will open after accepting.">
@@ -123,34 +114,25 @@ export default async function PlatformUsers({searchParams}:{
         </DetailSheet>)}
     </div>
     <Notice code={query.notice}/>
-    {(creating || person) && <section className={styles.directory} aria-labelledby="account-form-heading">
+    {person && <section className={styles.directory} aria-labelledby="account-form-heading">
       <header className={styles.directoryHeader}>
-        <h2 id="account-form-heading">{person?'Edit account':'Create user'}</h2>
+        <h2 id="account-form-heading">Edit account</h2>
         <Link href={path(here)} className={buttonVariants({variant:'ghost'})}>Cancel</Link>
       </header>
       <div className={styles.userEditor}>
-        <RecordEditForm kind="account" submitLabel={person?'Save changes':'Create account'}
-          action={person ? savePlatformUser.bind(null,wid,person.member_id) : createPlatformUser.bind(null,wid)}>
+        <RecordEditForm kind="account" submitLabel="Save changes"
+          action={savePlatformUser.bind(null,wid,person.member_id)}>
           <FormSection title="Person" about="The name colleagues see in the portal.">
-            <Field label="Display name"><Input name="name" autoComplete="off" required maxLength={80} defaultValue={person?.display_name}/></Field>
-            <Field label="Job title"><Input name="title" autoComplete="off" maxLength={100} defaultValue={person?.job_title}/></Field>
-            {person?.email && <Field label="Sign-in email"><Input value={person.email} readOnly type="email"/></Field>}
+            <Field label="Display name"><Input name="name" autoComplete="off" required maxLength={80} defaultValue={person.display_name}/></Field>
+            <Field label="Job title"><Input name="title" autoComplete="off" maxLength={100} defaultValue={person.job_title}/></Field>
+            {person.email && <Field label="Sign-in email"><Input value={person.email} readOnly type="email"/></Field>}
           </FormSection>
-          {creating && <FormSection title="Sign-in" about="Share the password privately. The person can change it after signing in.">
-            <Field label="Sign-in email"><Input name="email" autoComplete="off" type="email" required maxLength={254}/></Field>
-            <Field label="Initial password"><Input name="password" autoComplete="new-password" type="password" required={!localPasswordConfigured} minLength={8} maxLength={128}
-              aria-describedby="initial-password-help"/></Field>
-            <p className={styles.wide+' '+styles.formHelp} id="initial-password-help">{localPasswordConfigured?'Leave the password blank to use the configured local test password.':'Use at least 8 characters for the password.'}</p>
-          </FormSection>}
-          {ctx && <FormSection title="Access" about={creating ? 'What they may open, and who they report to.' : 'What they may open.'}>
-          {!person?.custom_role_name && roleOptions.length>0 && <AccountRoleFields
+          {ctx && <FormSection title="Access" about="What they may open.">
+          {!person.custom_role_name && roleOptions.length>0 && <AccountRoleFields
             options={roleOptions} departments={departmentRows}
-            initialRole={person?.member_role ?? (roleOptions.some(option=>option.value==='member')?'member':roleOptions[0].value)}
-            initialDepartment={person?.department_code ?? ''} editing={!!person}/>}
-          {creating && <AssigneePicker label="Reports to" name="supervisor" options={managers ?? []} disabled={managers===null} emptyLabel="No manager"
-            placeholder="Search managers" triggerLabel="Show reporting managers"
-            description={managers===null?'Manager choices are temporarily unavailable. You can set the reporting line in Staff management.':undefined}/>}
-          {person?.custom_role_name && <p className={styles.formHelp}>This account uses the <bdi>{person.custom_role_name}</bdi> custom role. Manage its role in Staff management.</p>}
+            initialRole={person.member_role}
+            initialDepartment={person.department_code ?? ''}/>}
+          {person.custom_role_name && <p className={styles.formHelp}>This account uses the <bdi>{person.custom_role_name}</bdi> custom role. Manage its role in Staff management.</p>}
           </FormSection>}
         </RecordEditForm>
       </div>
@@ -191,7 +173,7 @@ export default async function PlatformUsers({searchParams}:{
                   {scopedRemoval}
                   {deletable && !ctx && <RecordRemovalDialog label="Revoke Super Admin" accessibleLabel={'Revoke Super Admin for '+name}
                     size="sm" triggerVariant="ghost" pendingLabel="Revoking…" confirmationEmail={deletable} action={revokeSuperAdmin.bind(null,row.member_id)}
-                    description={<><bdi>{name}</bdi> will lose platform-wide access. They’ll become a Member in each workspace. Ownership and sign-in stay intact.</>}/>}
+                    description={<><bdi>{name}</bdi> will lose platform-wide access. They’ll become a Member in each workspace, without the CRM, and their open leads wait for a new owner. Ownership and sign-in stay intact.</>}/>}
                   {deletable && <RecordRemovalDialog label="Delete account" accessibleLabel={(ctx?'Delete':'Permanently delete')+' account for '+name}
                     size="sm" pendingLabel="Deleting…" confirmationEmail={deletable} action={removePlatformUser.bind(null,wid,row.member_id)}
                     description={ctx

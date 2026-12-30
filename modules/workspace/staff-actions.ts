@@ -166,7 +166,7 @@ export async function sendStaffPasswordReset(wid: string, member: string, expect
 export async function updateMemberRole(wid: string, _previous: StaffAccessState, form: FormData): Promise<StaffAccessState> {
   const ctx = await requireWorkspace(wid)
   if (ctx.sectionLevels.staff!=='full' || !sourceAdmins.includes(ctx.role) || !ctx.features.includes('staff')) return { error: 'This change requires workspace admin access.' }
-  const input = z.object({ member: z.uuid(), requested_role: z.union([inviteInput.shape.requested_role,z.uuid()]), department }).safeParse(Object.fromEntries(form))
+  const input = z.object({ member: z.uuid(), requested_role: z.union([z.enum(workspaceRoles),z.literal('super_admin'),z.uuid()]), department }).safeParse(Object.fromEntries(form))
   if (!input.success) return { error: 'Select a valid role and department.' }
   const { member, requested_role, department: selectedDepartment } = input.data
   if (requested_role === 'super_admin' && (!ctx.platformAdmin || member===ctx.user)) return { error:'Only another Super Admin can grant platform access.' }
@@ -178,7 +178,9 @@ export async function updateMemberRole(wid: string, _previous: StaffAccessState,
     ? await ctx.db.rpc('assign_workspace_custom_role',{ wid,member,custom_role:customRole.data,department:selectedDepartment })
     : await ctx.db.rpc('update_staff_access',{ wid,member,requested_role,department:selectedDepartment })
   if (error?.code === '42501') return { error: 'Your role cannot make this change.' }
+  if (error?.code === 'PT403') return { error: 'This person has not finished setting up their account, so they cannot be an Owner yet.' }
   if (error?.code === 'PT409') return { error: 'This role was archived. Choose another role.' }
+  if (error?.code === 'PT412') return { error: 'A workspace needs an Owner. Make somebody else an Owner first.' }
   if (error?.code === 'PT429') return { error: 'Too many access changes. Wait a minute and try again.' }
   if (error && ['23503','23514'].includes(error.code)) return { error: customRole.success
     ? 'Select a role and department from this workspace.' : 'Select a department from this workspace.' }
@@ -232,7 +234,7 @@ export async function removeStaffMember(wid: string, member: string, listFilters
   const { error } = await ctx.db.rpc('remove_workspace_staff', { wid, member })
   if (error?.code === '42501') return 'You cannot remove this workspace member.'
   if (error?.code === 'PT429') return 'Too many changes. Try again in a minute.'
-  if (error?.code === 'PT412') return 'Assign another active owner before removing this owner.'
+  if (error?.code === 'PT412') return 'Make somebody else an Owner before removing this one.'
   if (error?.code === 'PGRST202') return 'Update the database to remove workspace members.'
   if (error) return 'The member could not be removed. Try again.'
   revalidatePath('/platform/users')
@@ -241,7 +243,7 @@ export async function removeStaffMember(wid: string, member: string, listFilters
 
 export async function transferAndRemoveStaff(wid:string,member:string,listFilters:string,_previous:string,form:FormData) {
   const ctx=await requireWorkspace(wid)
-  if (!ctx.platformAdmin || ctx.user===member || !z.uuid().safeParse(member).success) return 'Only a Super Admin can transfer ownership.'
+  if (!ctx.platformAdmin || ctx.user===member || !z.uuid().safeParse(member).success) return 'Only a Super Admin can remove an Owner and choose the next one.'
   const successor=z.preprocess(value=>value || null,z.uuid().nullable()).safeParse(form.get('successor'))
   if (!successor.success) return 'Choose an eligible successor.'
   const {error}=await ctx.db.rpc('remove_workspace_access',{wid,member,successor:successor.data})
@@ -285,7 +287,7 @@ export async function moveStaffMember(wid:string, member:string, listFilters:str
   const destination=z.uuid().safeParse(form.get('destination'))
   if (!destination.success || !z.uuid().safeParse(member).success) return 'Choose a destination workspace.'
   const { error }=await ctx.db.rpc('move_workspace_member',{wid,member,destination:destination.data})
-  if (error?.code==='PT409' || error?.code==='23505') return 'This person already belongs to the destination workspace.'
+  if (error?.code==='PT409' || error?.code==='23505') return 'This person already belongs to the destination workspace, or the Member role is archived there.'
   if (error?.code==='42501') return 'You need member management access in both workspaces.'
   if (error) return 'The member could not be moved. Try again.'
   revalidatePath('/w/'+destination.data,'layout')

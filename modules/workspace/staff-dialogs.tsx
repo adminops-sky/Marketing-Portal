@@ -141,7 +141,7 @@ export function StaffRoleForm({ workspace, member, memberRole, customRole, custo
       <StaffAccessFields role={role} roles={allowSuperAdmin ? [{code:'super_admin',name:'Super Admin',archived:false},...roles] : roles} customRoles={customRoles} department={department} departments={departments}
         changeRole={setRole} changeDepartment={setDepartment}/>
       {role==='super_admin' && <p className="notice warning col-span-full">Super Admin grants full access to every workspace and platform settings.</p>}
-      {role!==current && roleChangeWarning(role) && <p className="notice warning col-span-full">{roleChangeWarning(role)}</p>}
+      {roleChangeWarning(role,current) && <p className="notice warning col-span-full">{roleChangeWarning(role,current)}</p>}
       {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
       <div className="form-actions">
         <Submit disabled={!changed}>Save role</Submit>

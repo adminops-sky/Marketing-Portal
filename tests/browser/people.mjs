@@ -111,3 +111,51 @@ test('the platform form says what a Viewer loses, and hours of somebody who left
   await hours.getByText('Former member',{exact:true}).first().waitFor()
   assert.equal(await hours.getByText('Workspace member',{exact:true}).count(),0)
 })
+
+test('an Owner makes a second one, who then changes the role of the first',async t=>{
+  const [first,second]=await Promise.all([signIn(t,1,{company:2}),signIn(t,2,{company:2})]), access=n=>base+'/settings/team?access='+person(n)
+  const save=async (page,role)=>{
+    await page.getByRole('combobox',{name:'Workspace role'}).click()
+    await page.getByRole('option',{name:role,exact:true}).click()
+  }
+  // An Admin gets no such choice, and cannot open the role of the Owner.
+  await second.goto(access(5))
+  await second.getByRole('combobox',{name:'Workspace role'}).click()
+  await second.getByRole('option',{name:'Member',exact:true}).waitFor()
+  assert.equal(await second.getByRole('option',{name:'Owner',exact:true}).count(),0)
+  await first.goto(access(2))
+  await save(first,'Owner')
+  await first.getByText('An Owner can do everything in this workspace, also change the role of other Owners or remove them.',{exact:true}).waitFor()
+  await first.getByText(/^They lose the CRM/).waitFor({state:'detached'})
+  assert.equal(await first.getByRole('combobox',{name:'Department'}).count(),0)
+  await first.getByRole('button',{name:'Save role'}).click()
+  await first.getByText('Role saved.',{exact:true}).waitFor()
+
+  await second.goto(access(1))
+  await second.getByRole('combobox',{name:'Workspace role'}).click()
+  await second.getByRole('option',{name:'Admin',exact:true}).waitFor()
+  assert.deepEqual((await second.getByRole('option').allTextContents()).filter(name=>/Super Admin|custom/i.test(name)),[],'only roles that an Owner can change to')
+  await second.keyboard.press('Escape')
+  await save(second,'Admin')
+  await second.getByText(/^They lose the CRM/).waitFor({state:'detached'})
+  await second.getByRole('button',{name:'Save role'}).click()
+  await second.getByText('Role saved.',{exact:true}).waitFor()
+  await first.goto(access(2))
+  await first.getByText('The workspace role and sections of this person are protected.',{exact:true}).waitFor()
+  // The last Owner stays, also for a Super Admin.
+  const page=await signIn(t,'platform')
+  await page.goto(access(2))
+  await save(page,'Member')
+  await page.getByText('They lose the CRM, and their open leads wait for a new owner. To keep it, give them a CRM role after saving.',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'Save role'}).click()
+  await page.getByText('A workspace needs an Owner. Make somebody else an Owner first.',{exact:true}).waitFor()
+  await (await demoApi(2,2)).rpc('update_staff_access',{member:person(1),requested_role:'owner',department:null})
+  await (await demoApi(1,2)).rpc('update_staff_access',{member:person(2),requested_role:'admin',department:null})
+
+  // New people get an invitation, and nobody types a password for them.
+  await page.goto('/platform/users?workspace='+wid)
+  await page.getByRole('link',{name:'Invite user',exact:true}).click()
+  await page.getByRole('heading',{level:1,name:'Invite workspace member'}).waitFor()
+  await page.getByRole('combobox',{name:'Workspace role'}).waitFor()
+  assert.equal(await page.locator('input[type=password]').count(),0)
+})

@@ -147,6 +147,18 @@ test('somebody who leads only through a CRM team gives, checks and rates the wor
   await review.getByRole('button',{name:'Approve with rating',exact:true}).click()
   await review.getByText('Review saved',{exact:true}).waitFor()
   assert.deepEqual(await boss.rows('tasks?select=status,review_rating&id=eq.'+id),[{status:'approved',review_rating:4}])
+
+  // They set targets for the people below them. Their own target and the one of the team come from above.
+  const month=day(0).slice(0,8)+'01', aim=target=>({cmd:{kind:'save',period:'month',on:month,measure:'calls',amount:'7',...target}})
+  for (const target of [{owner:staff(9)},{owner:staff(8)},{team:group}]) await boss.rpc('crm_targets',aim(target))
+  await page.goto('/w/'+demoId('ws',3)+'/crm/targets?period=month')
+  await page.getByText('Your own target comes from your manager, and so does the target of your team.').waitFor()
+  assert.deepEqual(await page.getByRole('button',{name:/^Delete target/}).evaluateAll(all=>all.map(one=>one.getAttribute('aria-label'))),['Delete target '+colleague+' Calls'])
+  await page.getByRole('combobox',{name:'For',exact:true}).click()
+  await page.getByRole('option').first().waitFor()
+  assert.deepEqual(await page.getByRole('option').allTextContents(),[colleague])
+  await page.keyboard.press('Escape')
+  for (const target of [{owner:staff(9)},{team:group}]) await assert.rejects((await demoApi(9,3)).rpc('crm_targets',aim(target)),/42501/)
 })
 
 test('a task about a lead starts on the lead, and says "Private lead" to who may not open it',async t=>{

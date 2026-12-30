@@ -67,7 +67,7 @@ const aliases:Partial<Record<WorkspaceView,readonly string[]>> = {
   time:['Log time','Task time','Working hours','Time tracker'],
   tasks:['Task analytics','Member progress','Assignments'],
   listening:['Market intelligence','Social listening'],
-  staff:['Staff','Users','Invitations','Create user'],
+  staff:['Staff','Users','Invitations','Invite user'],
   roles:['Permission groups','Role permissions','Administrator assignments'],
   accounts:['Customers','Client accounts'],
 }

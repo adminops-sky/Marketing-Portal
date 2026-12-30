@@ -62,12 +62,17 @@ export const managesRole = (actor: Role, target: Role) => actor==='owner' || !['
 /** Shown wherever somebody gives the Viewer role. */
 export const viewerTasks = 'A Viewer reads only the tasks of their department. Without one they read none.'
 
-/** What somebody loses who changes to this role. Empty for a role that keeps its own work. */
-export const roleChangeWarning = (role: string) => role==='viewer' ? 'A running timer of this person stops. Their open tasks become unassigned.'
-  : role==='md' ? 'A running timer of this person stops.' : ''
+/** What to know before somebody changes from one role to another. Empty when nothing is lost or handed over. */
+export const roleChangeWarning = (role: string, from: string) => role===from ? '' : [
+  role==='owner' && 'An Owner can do everything in this workspace, also change the role of other Owners or remove them.',
+  ['viewer','md'].includes(role) && 'A running timer of this person stops.',
+  role==='viewer' && 'Their open tasks become unassigned.',
+  ['owner','admin','super_admin'].includes(from) && !['owner','admin','super_admin'].includes(role)
+    && 'They lose the CRM, and their open leads wait for a new owner. To keep it, give them a CRM role after saving.',
+].filter(Boolean).join(' ')
 
 export function roleHasNoDepartment(role: string | undefined) {
-  return role === 'admin' || role === 'md' || role === 'super_admin'
+  return role === 'owner' || role === 'admin' || role === 'md' || role === 'super_admin'
 }
 
 export function isPersonalTaskRole(role: Role) {

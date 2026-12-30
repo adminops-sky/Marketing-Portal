@@ -21,7 +21,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { staffRecoveryRecipient } from '@/lib/password-recovery'
 import type { ApplicationDatabase } from '@/lib/database'
 import { changeRecords } from './bulk-changes'
-import { managesRole, sourceAdmins, type Role } from './contracts'
+import { canSupervise, managesRole, sourceAdmins, type Role } from './contracts'
 import { memberProfilePath, memberProfiles } from './member-profiles'
 import { mayEditMember, MemberRecord } from './member-record'
 import { PresenceStatus } from './presence'
@@ -70,10 +70,8 @@ function RecentInvitations({invitations,departmentNames,roleNames,managers,ctx}:
           const role = invite.member_role==='super_admin'?'Super Admin':roleNames[invite.member_role as Role]
           const department = invite.department_code ? departmentNames.get(invite.department_code) ?? invite.department_code : 'Unassigned'
           const accepted = invite.status === 'accepted'
-          const options=managers.filter(manager=>invite.member_role==='super_admin' ? manager.role==='super_admin'
-            : invite.member_role==='md' ? ['owner','admin'].includes(manager.role)
-            : ['owner','admin','md','super_admin'].includes(manager.role) || (ctx.role==='owner' && manager.role==='head')
-              || manager.department===invite.department_code)
+          const options=managers.filter(manager=>canSupervise(manager.role,invite.member_role) && (['owner','admin','md','super_admin'].includes(manager.role)
+              || (ctx.role==='owner' && manager.role==='head') || manager.department===invite.department_code))
             .map(manager=>({value:manager.id,label:[manager.name,manager.detail].filter(Boolean).join(' — ')}))
           const canEdit=invite.status==='pending' && ctx.sectionLevels.staff==='full' && (invite.member_role==='super_admin'?ctx.platformAdmin:
             managesRole(ctx.role,invite.member_role as Role))
@@ -127,17 +125,20 @@ async function PortalAccess({ctx,member,crm}: { ctx: Context; member: string; cr
   ])
   const unavailable = <LoadFailure what="Member permissions" from="Staff permissions"
     error={person.error ?? assignment.error ?? roles.error ?? departments.error ?? access.error ?? functions.error}/>
-  if ([person.error, access.error, assignment.error].some(error=>error?.code==='42501')) notFound()
+  if ([person.error, assignment.error].some(error=>error?.code==='42501')) notFound()
   if (person.error || assignment.error || roles.error || departments.error) return <>{unavailable}{crm}</>
   if (!person.data) notFound()
   const customRole = assignment.data ?? undefined
   const role = person.data.member_role
   const editor = <>
-    <StaffRoleForm key={role+customRole?.role_id+person.data.department_code} workspace={wid} member={member} memberRole={role} customRole={customRole} customRoles={roles.data}
-      roles={ctx.builtinRoles.filter(({code,archived})=>code!=='owner' && managesRole(ctx.role,code) && (!archived || (!customRole && code===role)))}
-      memberDepartment={person.data.department_code ?? ''} departments={departments.data} allowSuperAdmin={ctx.platformAdmin}/>
+    <StaffRoleForm key={role+customRole?.role_id+person.data.department_code} workspace={wid} member={member} memberRole={role} customRole={customRole} customRoles={role==='owner' ? [] : roles.data}
+      roles={ctx.builtinRoles.filter(({code,archived})=>managesRole(ctx.role,code) && (!archived || (!customRole && code===role)))}
+      memberDepartment={person.data.department_code ?? ''} departments={departments.data} allowSuperAdmin={ctx.platformAdmin && role!=='owner'}/>
     {crm}
   </>
+  // An Owner has every section, so there is nothing else to set. Another kind of role comes after a built-in one.
+  if (role==='owner') return editor
+  if (access.error?.code==='42501') notFound()
   if (customRole) return <>
     {editor}
     <PermissionGroups ctx={ctx} member={member}/>

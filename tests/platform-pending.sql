@@ -78,26 +78,4 @@ do $$ begin
  if not exists(select from private.workspace_invites where cancelled_at is not null and email='new@delivery-fixture.test'
    and cancelled_by='e1000000-0000-4000-8000-000000000001') then raise exception 'Cancellation actor lost'; end if;
 end $$;
--- An account that was started and not finished: only the person who started it can take it back, and nobody else locks its row.
-reset role;
-do $$
-declare
- boss uuid:='e1000000-0000-4000-8000-000000000001'; other uuid:='e1000000-0000-4000-8000-000000000002';
- started uuid:='e1000000-0000-4000-8000-000000000003'; ticket uuid:=gen_random_uuid(); row_lock text;
-begin
- insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values(started,'started@delivery-fixture.test',now(),
-  jsonb_build_object('portal_account_creation',jsonb_build_object('actor',boss,'ticket',ticket)));
- update private.account_approvals set approved_at=null where user_id=started;
- select xmax::text into row_lock from auth.users where id=started;
- perform set_config('request.jwt.claim.sub',other::text,true);
- -- The inner block has its own transaction number, so a new lock shows on the row.
- begin
-  if public.cancel_platform_user_creation(started,ticket) then raise exception 'Someone else cancelled the account'; end if;
- exception when division_by_zero then null; end;
- perform set_config('request.jwt.claim.sub',boss::text,true);
- if public.cancel_platform_user_creation(started,gen_random_uuid()) then raise exception 'A wrong ticket cancelled the account'; end if;
- if (select xmax::text from auth.users where id=started)<>row_lock then raise exception 'A refused request locked the account'; end if;
- if not public.cancel_platform_user_creation(started,ticket) then raise exception 'The person who started it could not cancel'; end if;
- if exists(select from auth.users where id=started) then raise exception 'The started account stayed'; end if;
-end $$;
 rollback;

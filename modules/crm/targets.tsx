@@ -17,7 +17,7 @@ import s from './sales.module.css'
 
 const measures:Record<string,string>={calls:'Calls',qualified:'Qualified leads',held:'Meetings held',handoffs:'Accepted handoffs',won:'Won deals',revenue:'Won value'}
 type Target={
-  id:string;owner:string|null;team:string|null;mine:boolean|null;name:string;measure:string;amount:number;currency:string|null;actual:number
+  id:string;owner:string|null;team:string|null;mine:boolean|null;manage:boolean;name:string;measure:string;amount:number;currency:string|null;actual:number
   /** Won deals in other currencies. They are never added up with this target. */
   other?:{currency:string;count:number}[]|null
   period:TargetPeriod;start:string;note:string|null
@@ -27,7 +27,8 @@ type Target={
 export type TargetData={
   /** Null when the rows are all targets that run today. */
   period:TargetPeriod|null;start:string|null;zone:string;canManage:boolean;revenue:boolean
-  people:{id:string;name:string}[];groups:string[];rows:Target[]
+  /** Whether the viewer sets the own target. `people` and `groups` are the others and the teams they set one for. */
+  own:boolean;people:{id:string;name:string}[];groups:string[];rows:Target[]
 }
 const number=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1})
 const periods=Object.entries(targetPeriods) as [TargetPeriod,string][]
@@ -100,12 +101,12 @@ export function Targets({wid,data}:{wid:string;data:TargetData & {period:TargetP
           <header className="panel-header"><h2>{heading}</h2></header>
           <ul className="grid">{rows.map(row=><li key={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t p-4">
             <Progress target={row} named={!row.mine}/>
-            {data.canManage && <Button size="icon" variant="ghost" disabled={pending} aria-label={'Delete target '+row.name+' '+measures[row.measure]}
+            {row.manage && <Button size="icon" variant="ghost" disabled={pending} aria-label={'Delete target '+row.name+' '+measures[row.measure]}
               onClick={()=>send({kind:'delete',id:row.id},'Target deleted.')}><X aria-hidden/></Button>}
           </li>)}</ul>
         </section>)}
         {!data.rows.length && <div className="panel"><Empty title={'No targets for this '+period}>
-          {data.canManage ? 'Add a target for a person or a team to follow progress here.' : 'Your manager can set targets for you or your team.'}</Empty></div>}
+          {data.canManage ? 'Add a target for a person'+(data.groups.length ? ' or a team' : '')+' to follow progress here.' : 'Your manager can set targets for you or your team.'}</Empty></div>}
       </div>
       {data.canManage && <form className={'panel p-4 '+s.form} onSubmit={event=>{
         event.preventDefault()
@@ -121,7 +122,8 @@ export function Targets({wid,data}:{wid:string;data:TargetData & {period:TargetP
         <label className="field">Amount<Input name="amount" type="number" min={1} max={999999999999} step={1} required inputMode="numeric"/></label>
         {measure==='revenue' && <FormSelect label="Currency" name="currency" options={currencies}/>}
         <label className="field">Note (optional)<Input name="note" maxLength={500} placeholder="What to focus on"/></label>
-        <p className="text-sm text-muted-foreground">Saving the same person or team and measure again replaces the amount and the note.</p>
+        <p className="text-sm text-muted-foreground">Saving the same person or team and measure again replaces the amount and the note.
+          {!data.own && ' Your own target comes from '+(data.groups.length ? 'an Owner or Admin.' : 'your manager, and so does the target of your team.')}</p>
         <Button type="submit" disabled={pending}>Save target</Button>
       </form>}
     </div>
