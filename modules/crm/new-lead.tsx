@@ -27,8 +27,9 @@ function Fields({desk,viewer,user,from,configured}:Props) {
   const [person,setPerson]=useState(from?.person ?? '')
   const [answers,setAnswers]=useState<Answers>({})
   const [client,setClient]=useState('')
-  // An existing contact keeps the details already on file.
-  const fields=fillable(desk,viewer,answers).filter(field=>!person || field.target==='lead')
+  // An existing contact keeps the details already on file, so a question that depends on one of them is not asked here.
+  const fields=fillable(desk,viewer,answers).filter(field=>!person || (field.target==='lead'
+    && desk.config.fields.find(({id})=>id===field.when?.field)?.target!=='contact'))
   const values=Object.fromEntries(fields.flatMap(field=>answers[field.id]==null || answers[field.id]==='' ? [] : [[field.id,answers[field.id]]]))
   const {selection,pipelines}=desk.config
   return <>

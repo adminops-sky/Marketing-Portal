@@ -576,6 +576,69 @@ do $$ declare a uuid:=pg_temp.id('a'); leaver uuid:=gen_random_uuid(); r text; p
   exception when sqlstate 'PT498' then null; end;
 end $$;
 
+-- A collection that has to wait for another one is taken by the scheduler: once, and in the name of the person who asked. Everything here is undone.
+do $$ declare a uuid:=pg_temp.id('a'); page uuid:=pg_temp.id('acme page'); beta uuid:=pg_temp.id('beta page'); one text; two text; lost uuid; n int; r text; code text:=repeat('a',64);
+  press text:='public.queue_web_collection(%L,%L,null,false)'; web text:='select run_id from public.claim_web_collection_page(%L,%L)';
+  hosted text:='select run_id from public.claim_hosted_collection_page(%L,''scrapecreators'',%L)'; due text:='select target_id from public.hosted_collection_workspaces()';
+  finish text:='public.finish_collection_page(%L,''complete'',%s,''[]'',null)'; begin
+  begin
+  delete from public.sync_runs where workspace_id=a; update public.sources set scheduled_by=null,next_collection_at=null where workspace_id=a;
+  perform pg_temp.ask('server',format('public.renew_collection_provider_lease(%L,''scrapecreators'')',a));
+  one:=pg_temp.ask('owner',format(press,a,page))#>>'{}';
+  perform pg_temp.is(pg_temp.reads('server',format(web,a,one)),one,'the first one starts at once');
+  two:=pg_temp.ask('admin',format(press,a,beta))#>>'{}';
+  perform pg_temp.is(pg_temp.reads('server',format(web,a,two)),'','the second one waits');
+  perform pg_temp.is(pg_temp.reads('server',due),two,'the scheduler knows it');
+  perform pg_temp.is(pg_temp.reads('server',format(hosted,a,two)),'','but does not start it beside the first one');
+  perform pg_temp.is(pg_temp.ask('server',format(finish,one,1))#>>'{}','0','the first one ends');
+  select credits_used_current_period into n from public.workspaces where id=a;
+  perform pg_temp.is(pg_temp.reads('server',format(hosted,a,two)),two,'now it is its turn');
+  perform pg_temp.is(pg_temp.reads('server',format(web,a,two))||pg_temp.reads('server',format(hosted,a,two))||pg_temp.reads('server',due),'','nobody gets it a second time');
+  perform pg_temp.is((select requested_by::text from public.sync_runs where id=two::uuid),pg_temp.id('admin')::text,'it keeps its person');
+  perform pg_temp.ask('server',format(finish,two,2)); perform pg_temp.ask('server',format(finish,two,9));
+  perform pg_temp.is((select (credits_used_current_period-n)::text from public.workspaces where id=a),'2','and costs its credits once');
+  -- Whoever may no longer collect: nobody takes the run over, and the next run of the workspace closes it.
+  one:=pg_temp.ask('admin',format(press,a,page))#>>'{}';
+  insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(a,pg_temp.id('admin'),'{"listening":"view"}');
+  perform pg_temp.is(pg_temp.reads('server',due)||pg_temp.reads('server',format(hosted,a,one)),'','a run of somebody who may only read');
+  two:=pg_temp.ask('owner',format(press,a,beta))#>>'{}';
+  perform pg_temp.is(pg_temp.reads('server',due),two,'it holds up nobody');
+  perform pg_temp.is(pg_temp.reads('server',format(hosted,a,two)),two,'the next one starts');
+  perform pg_temp.is((select state||' '||(requested_by=pg_temp.id('admin'))::text||' '||coalesce(credits::text,'free') from public.sync_runs where id=one::uuid),'failed true free','and the old one is closed');
+  perform pg_temp.ask('server',format(finish,two,0));
+  -- A run that may not start now stands still and does not stand in the way.
+  one:=pg_temp.ask('owner',format(press,a,page))#>>'{}'; two:=pg_temp.ask('owner',format(press,a,beta))#>>'{}';
+  update public.sync_runs set created_at=now()-interval '10 minutes' where id=one::uuid;
+  update public.time_accounts set paused=true where id=pg_temp.id('acme');
+  perform pg_temp.is(pg_temp.reads('server',due),two,'a paused client does not hold up another one');
+  perform pg_temp.is(pg_temp.reads('server',format(hosted,a,null)),two,'nor without a target'); perform pg_temp.ask('server',format(finish,two,0));
+  update public.time_accounts set paused=false where id=pg_temp.id('acme');
+  perform pg_temp.is(pg_temp.reads('server',due),one,'its turn as soon as the client is active');
+  foreach r in array array['update private.collection_credit_limits set daily_credits=1','delete from private.workspace_provider_credentials','update private.collection_leases set retry_after_at=now()+interval ''1 minute'''] loop
+    begin
+      execute r||' where workspace_id=$1 and provider=''scrapecreators''' using a;
+      perform pg_temp.is(pg_temp.reads('server',due),'','nothing to do after: '||r);
+      raise sqlstate 'PT499';
+    exception when sqlstate 'PT499' then null; end;
+  end loop;
+  -- After an hour, or three minutes without an end, the scheduler closes them. A business search that still runs goes on.
+  update public.sync_runs set created_at=now()-interval '2 hours' where id=one::uuid;
+  insert into public.sync_runs(workspace_id,project_id,source_id,requested_by,state,started_at) select a,project_id,id,pg_temp.id('owner'),'running',now()-interval '4 minutes' from public.sources where id=beta returning id into lost;
+  insert into public.sync_runs(workspace_id,requested_by,state,started_at) values(a,pg_temp.id('owner'),'running',now());
+  insert into private.collection_dispatch(project_url,secret_id) values('https://invented.supabase.co',vault.create_secret(code,'dispatch','',null));
+  update public.sources set scheduled_by=pg_temp.id('owner'),next_collection_at=now()-interval '1 minute',schedule_mode='interval',schedule_minutes=60 where id=page;
+  perform pg_temp.is(pg_temp.ask('server',format('public.enqueue_due_collections(%L)',a))#>>'{}','0','the waiting run blocks its schedule');
+  perform pg_temp.is(pg_temp.ask('server',format('public.authorize_collection_scheduler(%L)',code))#>>'{}','true','the scheduler checks in');
+  perform pg_temp.is((select string_agg(state,',' order by state) from public.sync_runs where id in (one::uuid,lost) or workspace_id=a and source_id is null),'failed,failed,running','what is lost is closed');
+  perform pg_temp.is(pg_temp.ask('server',format('public.enqueue_due_collections(%L)',a))#>>'{}','1','and the schedule goes on');
+  raise sqlstate 'PT498';
+  exception when sqlstate 'PT498' then null; end;
+end $$;
+-- The website and the scheduler ask through the same function. One connection cannot race itself, so this looks at the order in the text: the turn, the look for a running one, the start.
+do $$ declare body text:=pg_get_functiondef('private.claim_budgeted_collection(uuid,text,boolean,boolean,uuid)'::regprocedure); begin
+  perform pg_temp.ok(strpos(body,'pg_advisory_xact_lock(hashtextextended(wid::text,17))') between 1 and strpos(body,'state=''running'' and source_id is not null')
+    and strpos(body,'state=''running'' and source_id is not null')<strpos(body,'set state=''running'''),'one run at a time');
+end $$;
 -- One connection cannot wait for itself. So this looks at the order in the text: a search takes its turn first and looks at the limit second.
 do $$ declare body text:=pg_get_functiondef('private.begin_business_search(uuid)'::regprocedure); begin
   perform pg_temp.ok(strpos(body,'pg_advisory_xact_lock(hashtextextended(wid::text,17))') between 1 and strpos(body,'has_monthly_collection_budget') and strpos(body,'has_monthly_collection_budget')<strpos(body,'insert into public.sync_runs'),

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { demoApi, demoId, demoPage as signIn, demoWorkspace, fits } from './supabase-fixture.mjs'
+import { demoApi, demoId, demoPage as signIn, demoSeed, demoWorkspace, fits } from './supabase-fixture.mjs'
 
 const base='/w/'+demoWorkspace, tasks=base+'/operations/tasks', open=id=>tasks+'?task='+id, unique=text=>text+' '+randomUUID().slice(0,8)
 const person=n=>demoId('person',1,n)
@@ -314,4 +314,27 @@ test('who may not add or change tasks reads why, and not that somebody else was 
   await edit.getByRole('button',{name:'Save task',exact:true}).click()
   await edit.getByText(blocked,{exact:true}).waitFor()
   assert.equal((await saved(name)).status,'todo','nothing was saved')
+})
+
+test('a timer that was paused yesterday goes on in an entry of today, and a corrected note keeps its hours',async t=>{
+  const name=unique('Cut the film'), note=unique('First cut'), better=unique('Second cut'), task=await add(name,{},12), me=await demoApi(12), page=await signIn(t,12)
+  const hours=()=>me.rows('time_entries?select=state,elapsed_seconds,started_at,ended_at,note&task_id=eq.'+task+'&order=started_at')
+  await demoSeed('time_entries',{workspace_id:demoWorkspace,user_id:person(12),task_id:task,note,state:'paused',elapsed_seconds:7200,started_at:new Date(Date.now()-26*3600000).toISOString()})
+  await page.goto(base+'/operations/time')
+  const timers=page.getByRole('region',{name:'Task timers'}), line=timers.getByRole('listitem').filter({hasText:name})
+  await line.getByRole('button',{name:'Resume '+name,exact:true}).click()
+  await timers.getByText('Your earlier time is saved. The timer goes on in another entry.',{exact:true}).waitFor()
+  await line.getByRole('button',{name:'Pause '+name,exact:true}).waitFor()
+  assert.equal(await line.count(),1,'the new entry takes the place of the old one')
+  const [first,second]=await hours()
+  assert.deepEqual([first.state,first.elapsed_seconds,second.state,second.elapsed_seconds,second.note],['stopped',7200,'running',0,note])
+
+  await page.getByRole('button',{name:'Entry details for '+note,exact:true}).click()
+  const form=drawer(page,note)
+  await form.getByText('Edit entry',{exact:true}).click()
+  await form.getByText(/^This entry ended on /).waitFor()
+  await form.getByLabel('Work note').fill(better)
+  await form.getByRole('button',{name:'Save corrections',exact:true}).click()
+  await page.waitForURL(url=>['saved','overlap'].includes(url.searchParams.get('timeNotice')))
+  assert.deepEqual((await hours())[0],{...first,note:better},'only the note changed')
 })

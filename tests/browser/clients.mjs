@@ -285,3 +285,29 @@ test('the list, the page and the forms fit a phone',async t=>{
   await page.getByRole('dialog',{name:'New client'}).getByRole('button',{name:'Add client'}).waitFor()
   await fits(page,'the form for a new client')
 })
+
+test('a question about a contact detail is not asked for a contact who is already there',async t=>{
+  const company=3, wid=demoId('ws',company), {rpc}=await demoApi(1,company), send=cmd=>rpc('crm_command',{token:randomUUID(),cmd}), known=unique('Known')
+  await send({kind:'create',name:known,phone:'+2011'+String(Math.floor(Math.random()*1e8)).padStart(8,'0'),interest:'Fleet',source:'Manual'})
+  const settings=async change=>{
+    const {config}=await rpc('crm_find',{section:'crmLeads',filter:{size:'10'},page_index:0})
+    await send({kind:'configure',config:{...config,fields:change(config.fields)}})
+  }
+  const branch='branch-'+randomUUID().slice(0,8)
+  await settings(fields=>[...fields,{id:branch,section:'Lead Information',label:'Branch',type:'text',target:'lead',when:{field:'city',equals:'Cairo'}}])
+  // A published field is archived, never deleted.
+  t.after(()=>settings(fields=>fields.map(field=>field.id===branch ? {...field,archived:true} : field)))
+  const page=await signIn(t,1,{company})
+  await page.goto('/w/'+wid+'/crm/leads')
+  await page.getByRole('button',{name:'New lead',exact:true}).click()
+  const form=page.getByRole('dialog',{name:'New lead'})
+  await form.getByLabel('City').fill('Cairo')
+  await form.getByLabel('Branch').fill('Maadi')
+  await choose(page,form,'Contact',new RegExp('^'+known))
+  await form.getByText('This inquiry will use the selected contact’s existing details.').waitFor()
+  assert.equal(await form.getByLabel('Branch').count(),0)
+  // Before, the leftover answer was sent without the city, and the inquiry was refused.
+  await form.getByLabel('Interested in').fill('Fleet')
+  await form.getByRole('button',{name:'Create lead'}).click()
+  await page.locator('[data-sonner-toast]').filter({hasText:'The inquiry joined it'}).waitFor()
+})

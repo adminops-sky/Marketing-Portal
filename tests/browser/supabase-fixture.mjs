@@ -47,6 +47,8 @@ export async function demoApi(n,company=1) {
 }
 /** The same database as the worker that collects posts. */
 export const demoWorker=(name,args)=>ask('/rest/v1/rpc/'+name,args,sessionKey,demoPort)
+/** A record written by the service role, for what no screen can make, such as hours of another day. */
+export const demoSeed=(table,row)=>ask('/rest/v1/'+table,row,sessionKey,demoPort)
 /** A browser of its own for one demo person, signed in. */
 export async function demoPage(t,n,{company=1,width=1440}={}) {
   const {chromium}=await import('playwright'), origin=new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')

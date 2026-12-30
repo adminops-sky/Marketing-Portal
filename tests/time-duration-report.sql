@@ -22,7 +22,7 @@ from (values (1,5,2400),(1,4,2400),(2,3,3000)) r(task,hours,elapsed);
 
 insert into public.time_entries(workspace_id,user_id,task_id,entry_kind,state,started_at,resumed_at,elapsed_seconds)
 values('b6300000-0000-4000-8000-000000000001','b6100000-0000-4000-8000-000000000001',
-  'b6500000-0000-4000-8000-000000000002','task','running',now()-interval '3 minutes',now()-interval '1 minute',120);
+  'b6500000-0000-4000-8000-000000000002','task','running',greatest(now()-interval '3 minutes',date_trunc('day',now() at time zone 'Africa/Cairo') at time zone 'Africa/Cairo'),now()-interval '1 minute',120);
 
 set local role authenticated;
 do $$

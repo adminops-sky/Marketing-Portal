@@ -116,6 +116,9 @@ function ManualEntry({
       <SavedFilters filters={filters} />
       {entry && <input name="editing" type="hidden" value={entry.id} />}
       <Fields rows={rows} entry={entry} accounts={accounts} />
+      {entry && first?.day !== last?.day && <small className="col-span-full">
+        This entry ended on {formatPortalTime(entry.endedAt)}. Its hours ({compactDuration(entry.seconds)}) stay the same if you leave the date and times as they are. If you change them, enter the start and end of one day.
+      </small>}
       <DatePickerField label="Date" name="date" max={today} defaultValue={first?.day ?? today} required />
       <Field label="Start time">
         <Input

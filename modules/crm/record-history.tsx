@@ -3,7 +3,7 @@ import { ArrowRightLeft, Bell, CalendarDays, CircleDot, FileText, Handshake, Mes
 import { Timeline, type TimelineItem } from '@/modules/workspace/timeline'
 import { ratingLabels } from './filters'
 import { FoundPage, isFoundPage } from './found-page'
-import { displayTime, type Desk, type Lead, type LeadSource } from './journey'
+import { displayTime, written, type Desk, type Lead, type LeadSource } from './journey'
 import { clientChange } from './log'
 import { whatsappResults } from './whatsapp'
 import r from './record.module.css'
@@ -55,7 +55,7 @@ function Detail({event:{kind,event,fields},desk}:{event:Event;desk:Desk}) {
     {lines.map(([key,value])=><p key={key}>{kind==='meeting' && key==='due' ? 'Starts' : kind.startsWith('followup ') && key==='due' ? 'Due' : labels[key] ?? key}: <bdi>{shown(key,value)}</bdi></p>)}
     {!!completed && <p>{completed===1 ? 'Completed 1 follow-up' : `Completed ${completed} follow-ups`}</p>}
     {!!feedback && typeof feedback==='object' && Object.entries(feedback).map(([question,answer])=><p key={question}>{question}: <bdi>{String(answer || 'No answer')}</bdi></p>)}
-    {Object.entries(fields ?? {}).map(([key,value])=><p key={key}>{desk.config.fields.find(field=>field.id===key)?.label ?? 'Field'}: <bdi>{String(value ?? 'Empty')}</bdi></p>)}
+    {Object.entries(fields ?? {}).map(([key,value])=><p key={key}>{desk.config.fields.find(field=>field.id===key)?.label ?? 'Field'}: <bdi>{String(written(value) ?? 'Empty')}</bdi></p>)}
   </>
 }
 
@@ -64,7 +64,7 @@ export function LeadTimeline({lead,desk,wid,only}:{lead:Lead;desk:Desk;wid:strin
   if (!lead.timeline) return <p className={r.quietText}>Your role does not show the history of a lead.</p>
   const items=lead.timeline.flatMap((entry,index):TimelineItem[]=>{
     // What the customer wrote in the form belongs in front of whoever calls, so it is under Activity too.
-    const answers=only==='activity' && (entry.kind==='intake' || entry.kind==='linked inquiry') && entry.event?.note
+    const answers=only==='activity' && (entry.kind==='intake' || entry.kind==='linked inquiry') && (entry.event?.note || Object.keys(entry.fields ?? {}).length>0)
     if (changes.has(entry.kind)!==(only==='changes') && !answers) return []
     const [title,icon]=entry.kind==='deal' && entry.event?.created ? ['Deal added',Handshake] as const : kinds[entry.kind] ?? [entry.kind[0].toUpperCase()+entry.kind.slice(1),CircleDot]
     const {outcome,verified,automated}=entry.event ?? {}

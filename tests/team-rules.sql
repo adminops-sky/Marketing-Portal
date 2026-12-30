@@ -34,7 +34,8 @@ update public.workspace_members set role='manager' where user_id=pg_temp.id('pro
 alter table public.workspace_members enable trigger end_broken_reporting_lines;
 update private.workspace_staff_settings set reports_to=pg_temp.id('promoted') where user_id=pg_temp.id('risen helper');
 insert into public.time_entries(workspace_id,user_id,started_at,ended_at,state,elapsed_seconds,note)
-  select pg_temp.w(),id,now()-interval '2 hours',now()-interval '1 hour','stopped',3600,name from people where role in ('owner','admin','md','head','manager','lead','member') and name not in ('md','new md');
+  select pg_temp.w(),id,greatest(now()-interval '2 hours',midnight),greatest(now()-interval '1 hour',midnight),'stopped',3600,name
+  from people,(select date_trunc('day',now() at time zone 'Africa/Cairo') at time zone 'Africa/Cairo') today(midnight) where role in ('owner','admin','md','head','manager','lead','member') and name not in ('md','new md');
 
 -- "Reports to" ends when a new role or department makes it impossible. Every try is undone.
 create function pg_temp.boss(person text) returns text language sql as $$ select coalesce((select p.name from private.workspace_staff_settings s join people p on p.id=s.reports_to where s.workspace_id=pg_temp.w() and s.user_id=pg_temp.id(person)),'nobody') $$;

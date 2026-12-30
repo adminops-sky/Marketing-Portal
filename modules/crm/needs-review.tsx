@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { CrmSummary } from './disclosure'
 import { filterQuery } from './filters'
 import type { Dispute, IntakeData } from './intake-types'
-import { displayTime, type Config } from './journey'
+import { displayTime, written, type Config } from './journey'
 import { PhoneNumber } from './phone-number'
 import { Review, useRoutingAction } from './routing'
 import type { RoutingStaff } from './routing-types'
@@ -21,9 +21,10 @@ import s from './config-editor.module.css'
 // The database writes this when a form names no interest.
 const interest=(value?:string)=>value==='Interest pending' ? undefined : value
 
-function Match({wid,entry,staff}:{wid:string;entry:Dispute;staff:RoutingStaff[]}) {
+function Match({wid,entry,staff,config}:{wid:string;entry:Dispute;staff:RoutingStaff[];config:Config}) {
   const {submit,status,pending}=useRoutingAction(wid)
   const {candidates,input}=entry
+  const answers=config.fields.filter(field=>String(input.fields?.[field.id] ?? '')!=='')
   const [selected,select]=useState(candidates[0]?.id ?? '')
   const [owner,setOwner]=useState('')
   const [team,setTeam]=useState('')
@@ -43,6 +44,7 @@ function Match({wid,entry,staff}:{wid:string;entry:Dispute;staff:RoutingStaff[]}
         {entry.client && <p>For <bdi>{entry.client}</bdi></p>}
         <p>{entry.source}, {entry.account}{input.campaign && ', '+input.campaign}</p>
         {input.note && <p dir="auto">{input.note}</p>}
+        {answers.map(field=><p key={field.id}>{field.label}: <bdi>{written(input.fields?.[field.id])}</bdi></p>)}
       </div>
       {existing && <div>
         <h3>{canJoin ? 'Open lead' : 'Closed lead'}</h3>
@@ -64,7 +66,7 @@ function Match({wid,entry,staff}:{wid:string;entry:Dispute;staff:RoutingStaff[]}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={()=>decide('separate','New contact added.')}>{existing ? 'Different person' : 'Add as a new contact'}</Button>
         {existing && <Button type="button" variant={canJoin ? 'outline' : 'default'} onClick={()=>decide('new','New lead added to the contact.')}>New lead for this contact</Button>}
-        {canJoin && <Button type="button" onClick={()=>decide('link','The inquiry joined the lead.')}>Join this lead</Button>}
+        {canJoin && <Button type="button" onClick={()=>decide('link','The inquiry joined the lead.'+(answers.length ? ' Its answers are in the history of the lead.' : ''))}>Join this lead</Button>}
       </div>
     </div>
   </fieldset>
@@ -127,7 +129,7 @@ export function NeedsReview({wid,data,config,events,path,by,lead,group}:{
       title:[review.name,review.interest].filter(Boolean).join(', '),reason:review.reason,body:<Review {...{wid,data,config,review}}/>})),
     // A repeat inquiry has no team yet, so a team's list holds its assignments only.
     ...(group ? [] : data.disputes).map(entry=>({kind:'repeats' as const,id:entry.id,at:entry.created_at,
-      title:[entry.input.name,interest(entry.input.interest)].filter(Boolean).join(', '),reason:entry.reason,body:<Match {...{wid,entry}} staff={data.staff}/>})),
+      title:[entry.input.name,interest(entry.input.interest)].filter(Boolean).join(', '),reason:entry.reason,body:<Match {...{wid,entry,config}} staff={data.staff}/>})),
     ...(group ? [] : events ?? []).map(event=>({kind:'forms' as const,id:event.id,at:event.arrived,
       title:event.input.name || sources[event.channel],reason:refused[event.input.fetchFailed] ?? event.reason,body:<Inquiry {...{wid,event}}/>})),
   ].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))

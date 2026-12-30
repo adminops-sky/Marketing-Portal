@@ -28,8 +28,8 @@ export function useJourney(wid:string) {
         if (result.error) { setNotice(result.error);return }
         retry.current.delete(lead)
         saved(cmd.kind==='configure' ? 'Workflow published.' :
-          result.joined ? 'This contact already has an open lead for that interest. The inquiry joined it and its owner was told.' :
-          cmd.kind==='create' && !result.id ? 'Inquiry sent. The assignment rules or a manager decide who gets it.' : 'Saved.')
+          result.joined ? 'This contact already has an open lead for that interest. The inquiry joined it and its owner was told. The lead keeps its details, pipeline and owner, and what you typed is in its history.' :
+          cmd.kind==='create' && !result.id ? 'Inquiry sent. The assignment rules or a manager decide who gets it. An owner or pipeline you chose may not be kept.' : 'Saved.')
         done?.(result.id)
       } catch { setNotice('Could not confirm the save. Retry without changing the entry.') }
       finally { saving.current.delete(lead) }

@@ -1466,7 +1466,7 @@ CREATE OR REPLACE FUNCTION private.change_live_timer(wid uuid, command text, exp
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare actor uuid:=auth.uid(); entry public.time_entries; stamp timestamptz; task_title text; task_account uuid; work_account uuid; resumed boolean := false;
+declare actor uuid:=auth.uid(); entry public.time_entries; stamp timestamptz; task_title text; task_account uuid; work_account uuid; resumed boolean := false; today date:=(clock_timestamp() at time zone 'Africa/Cairo')::date;
 begin
   if actor is null or private.oauth_client() is not null or not private.current_account_is_approved() or not private.can_edit_workspace_feature(wid,'time')
     or coalesce(private.workspace_role(wid),'viewer')='viewer' then raise insufficient_privilege; end if;
@@ -1485,6 +1485,14 @@ begin
       and (private.is_platform_admin() or private.can_see_task(wid,t.assignee,t.created_by)
         or private.can_read_report_assignment(wid,t.assignee)) for share;
     if not found then raise foreign_key_violation using message='Select a visible task from this workspace'; end if;
+    stamp:=clock_timestamp();
+    -- Hours count on the day their entry starts, and an entry has one note and one work type. An active timer that does not fit is saved,
+    -- and the new time gets its own entry. A timer that runs past midnight stays one entry.
+    update public.time_entries e set state='stopped',resumed_at=null,ended_at=stamp,
+        elapsed_seconds=e.elapsed_seconds+coalesce(greatest(0,floor(extract(epoch from stamp-e.resumed_at)))::int,0)
+      where e.workspace_id=wid and e.user_id=actor and e.task_id=tid and e.state in ('running','paused')
+        and not (e.entry_kind=kind and coalesce(entry_note,'') in ('',e.note)
+          and (e.state='running' or (e.started_at at time zone 'Africa/Cairo')::date=today));
     select * into entry from public.time_entries e
       where e.workspace_id=wid and e.user_id=actor and e.task_id=tid
         and e.state in ('running','paused') for update;
@@ -1492,12 +1500,12 @@ begin
       select * into entry from public.time_entries e
         where e.workspace_id=wid and e.user_id=actor and e.task_id=tid
           and e.state='stopped' and e.review_status='pending' and e.entry_source='timer'
+          and (e.started_at at time zone 'Africa/Cairo')::date=today and e.entry_kind=kind and coalesce(entry_note,'') in ('',e.note)
         order by e.ended_at desc,e.id desc limit 1 for update;
     end if;
     resumed := entry.id is not null;
     if entry.state is distinct from 'running' then
       if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
-      stamp:=clock_timestamp();
       if resumed then
         update public.time_entries set state='running', resumed_at=stamp, ended_at=null
           where id=entry.id returning * into entry;
@@ -1515,6 +1523,10 @@ begin
     if not found or entry.state='stopped' or
       (command='pause' and entry.state<>'running') or (command='resume' and entry.state<>'paused') then
       raise sqlstate 'PT409' using message='The active timer changed';
+    end if;
+    -- A timer that was paused on an earlier day goes on in an entry of today, with the same checks as a start.
+    if command='resume' and entry.task_id is not null and (entry.started_at at time zone 'Africa/Cairo')::date<today then
+      return private.change_live_timer(wid,'start',null,entry.task_id,entry.note,entry.entry_kind,null);
     end if;
     if not private.consume_budget(actor,wid,'mutation') then raise sqlstate 'PT429'; end if;
     stamp:=clock_timestamp();
@@ -4502,7 +4514,7 @@ declare
   group_arg text:=nullif(trim(item->>'team'),''); pipeline_arg text:=nullif(trim(item->>'pipeline'),'');
   stage_arg text:=coalesce(nullif(item->>'stage',''),'new'); choices text[]; pl jsonb; st jsonb;
   first_at timestamptz; connected_at timestamptz; qualified timestamptz; handed timestamptz;
-  outcome text; closed_at timestamptz; deal_arg jsonb; milestone record;
+  outcome text; closed_at timestamptz; deal_arg jsonb; milestone record; typed jsonb; answer record;
   received timestamptz; callback timestamptz; opt boolean; metadata jsonb; changes jsonb;
 begin
   if jsonb_typeof(item) is distinct from 'object' or octet_length(item::text)>32768
@@ -4596,6 +4608,7 @@ begin
     if jsonb_typeof(changes)<>'object' then raise check_violation using message='Check custom fields'; end if;
     select coalesce(jsonb_object_agg(key,value),'{}') into changes from jsonb_each(changes)
       where value not in ('null'::jsonb,'""'::jsonb);
+    typed:=changes;
     if (viewer ? 'administrator') is not true then viewer:='{"code":"sender","permissions":["fields_view","fields_edit"]}'; end if;
     if decision is null then
       m:=private.crm_find_match(wid,phone_arg,name_arg,interest_arg,received,null,private.find_lead_client(wid,item,acct));
@@ -4654,7 +4667,16 @@ begin
           if decision='new' then
             select changes - array(select jsonb_object_keys(answers)) into changes from private.crm_people where workspace_id=wid and id=pid;
           end if;
-          perform private.crm_profile(wid,lid,viewer,cfg,changes);
+          if asked is null then perform private.crm_profile(wid,lid,viewer,cfg,changes);
+          else
+            -- These answers were checked when they arrived, so whoever decides needs no right to the fields. A field can have changed since:
+            -- an answer that no longer fits stays in the history. A field with a condition comes after the field it asks about.
+            for answer in select c.key,c.value from jsonb_each(changes) c join jsonb_array_elements(cfg->'fields') f on f->>'id'=c.key order by f ? 'when' loop
+              begin
+                perform private.crm_profile(wid,lid,'{"administrator":true,"permissions":["fields_view","fields_edit"]}',cfg,jsonb_build_object(answer.key,answer.value));
+              exception when insufficient_privilege or check_violation or data_exception then null; end;
+            end loop;
+          end if;
         end if;
         if issue is not null then raise sqlstate 'P1001'; end if;
         if callback is not null then
@@ -4673,9 +4695,12 @@ begin
     end if;
     if decision='new' and changes<>'{}' then perform private.crm_reroute(wid,lid); end if;
     if lid is not null then
-      insert into private.crm_activity(workspace_id,lead_id,author_id,occurred_at,kind,event)
+      -- With a repeat inquiry the lead and the contact keep what they have. Here is everything that came with it.
+      insert into private.crm_activity(workspace_id,lead_id,author_id,occurred_at,kind,field_values,event)
         values(wid,lid,actor,received,case when decision='link' then 'linked inquiry' when hist then 'import' else 'intake' end,
-          metadata||jsonb_strip_nulls(jsonb_build_object('decision',asked,'name',case when decision='link' then
+          case when decision is null then '{}' else typed end,
+          metadata||jsonb_strip_nulls(jsonb_build_object('decision',asked,'interest',(select interest_arg from public.crm_lead_records l where decision='link' and l.workspace_id=wid and l.id=lid
+            and interest_arg<>'Interest pending' and lower(l.interest)<>lower(interest_arg)),'name',case when decision='link' then
           (select name_arg from private.crm_people p where p.workspace_id=wid and p.id=pid and lower(p.name)<>lower(name_arg)) end)));
     end if;
   end if;
@@ -4753,7 +4778,7 @@ CREATE OR REPLACE FUNCTION private.crm_intake_command(wid uuid, token uuid, cmd 
  SET search_path TO ''
 AS $function$
 declare
-  v jsonb:=private.crm_context(wid); result jsonb; m record; entry jsonb; actor uuid:=auth.uid(); seen boolean; client_arg uuid;
+  v jsonb:=private.crm_context(wid); result jsonb; m record; entry jsonb; actor uuid:=auth.uid(); seen boolean; client_arg uuid; rules jsonb; typed jsonb:=coalesce(cmd->'values','{}');
   person_arg uuid; phone_arg text:=private.phone_e164(cmd->>'phone'); source_arg text:=coalesce(nullif(trim(cmd->>'source'),''),'Manual');
 begin
   if v is null then raise insufficient_privilege; end if;
@@ -4777,7 +4802,16 @@ begin
   elsif m.verdict<>'new' then
     if length(coalesce(trim(cmd->>'interest'),'')) not between 1 and 200 or length(coalesce(trim(entry->>'name'),'')) not between 1 and 150
       or (nullif(cmd->>'person','') is null and coalesce(phone_arg,'') !~ '^([+]?[0-9]{6,15})?$') then raise check_violation using message='Check contact and interest'; end if;
-    entry:=jsonb_strip_nulls(entry||jsonb_build_object('ref',token,'client',client_arg,'interest',cmd->>'interest','campaign',cmd->>'campaign','form',cmd->>'form','received',now()));
+    if typed<>'{}' then
+      -- Refused like the answers of a new lead. `crm_filter` looks at nothing but what was typed, so a refusal says nothing about the known lead.
+      rules:=private.crm_rules(wid);
+      if private.crm_filter(rules,v,typed)<>typed then raise insufficient_privilege; end if;
+      begin
+        perform private.crm_profile(wid,m.lead,v,rules,typed); raise sqlstate 'P1001';
+      exception when sqlstate 'P1001' then null; end;
+    end if;
+    entry:=jsonb_strip_nulls(entry||jsonb_build_object('ref',token,'client',client_arg,'interest',cmd->>'interest','campaign',cmd->>'campaign','form',cmd->>'form','received',now(),'fields',nullif(typed,'{}')));
+    if octet_length(entry::text)>32768 then raise check_violation using message='Shorten the answers'; end if;
     if m.verdict='join' then
       perform private.crm_ingest_row(wid,source_arg,'Manual entry',false,entry,'link',m.lead);
       result:=jsonb_strip_nulls(jsonb_build_object('joined',true,'id',case when private.crm_project(wid,actor,m.lead,'search') is not null then m.lead end));
@@ -7694,7 +7728,7 @@ CREATE OR REPLACE FUNCTION private.crm_waiting_matches(wid uuid, v jsonb)
  SET search_path TO ''
 AS $function$
   select coalesce(jsonb_agg(to_jsonb(r)-'number'||jsonb_build_object('client',(select a.name from public.time_accounts a where a.workspace_id=wid and a.id=private.find_lead_client(wid,r.input,r.account)),
-    'input',(select jsonb_object_agg(key,value) from jsonb_each(private.hide_input(r.input)) where key in ('ref','name','hidden','interest','campaign','form','note','received')),
+    'input',(select jsonb_object_agg(key,value) from jsonb_each(private.hide_input(r.input)) where key in ('ref','name','hidden','interest','campaign','form','note','received'))||jsonb_build_object('fields',private.crm_filter(private.crm_rules(wid),v,r.input->'fields')),
     'candidates',coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'name',p.name,'hidden',private.hide_phone(p.phone),'same',p.phone=private.phone_e164(r.number),
         'interest',l.interest,'at',l.received_at,'source',l.source,'closed',l.closed,'owner',o.name) order by array_position(r.candidates,l.id))
       from public.crm_lead_records l join private.crm_people p on p.workspace_id=wid and p.id=l.person_id
@@ -9508,18 +9542,23 @@ CREATE OR REPLACE FUNCTION private.log_cairo_time(wid uuid, tid uuid, entry_note
  SET search_path TO ''
 AS $function$
 declare actor uuid:=auth.uid(); starts timestamptz; ends timestamptz; overlap_found boolean; eid uuid;
-  original public.time_entries;
+  original public.time_entries; kept boolean;
 begin
   if coalesce(private.workspace_role(wid),'viewer')='viewer' then raise insufficient_privilege; end if;
+  -- The form sends back the first day with the first start and the last end. Unchanged, they keep the hours, also when the entry ended on another day.
+  select * into original from public.time_entries where workspace_id=wid and user_id=actor and id=editing;
+  kept:=coalesce(date_trunc('second',original.started_at at time zone 'Africa/Cairo')=work_date+start_local
+    and date_trunc('second',original.ended_at at time zone 'Africa/Cairo')::time=end_local,false);
   if kind is null or kind not in ('task','meeting') or work_date is null or start_local is null or end_local is null
-    or start_local>=end_local or end_local>='24:00'::time
+    or (start_local>=end_local and not kept) or end_local>='24:00'::time
     or work_date>(clock_timestamp() at time zone 'Africa/Cairo')::date
     or length(coalesce(entry_note,''))>300 or (tid is null and nullif(trim(entry_note),'') is null)
   then raise check_violation using message='Invalid work description or time window'; end if;
   starts := (work_date + start_local) at time zone 'Africa/Cairo';
   ends := (work_date + end_local) at time zone 'Africa/Cairo';
   -- Reject skipped or repeated wall-clock instants at the Cairo DST boundary.
-  if starts at time zone 'Africa/Cairo' <> work_date+start_local or ends at time zone 'Africa/Cairo' <> work_date+end_local
+  if kept then starts:=original.started_at; ends:=original.ended_at;
+  elsif starts at time zone 'Africa/Cairo' <> work_date+start_local or ends at time zone 'Africa/Cairo' <> work_date+end_local
     or (starts-interval '1 hour') at time zone 'Africa/Cairo'=work_date+start_local
     or (ends-interval '1 hour') at time zone 'Africa/Cairo'=work_date+end_local
     or ends<=starts or ends-starts>interval '16 hours' or ends>clock_timestamp()
@@ -15059,7 +15098,7 @@ begin
   -- Release reservations left behind by a terminated Edge execution or an expired queue entry.
   with expired as (
     select id from public.sync_runs
-    where (scheduled or approval_triggered) and (state='running' and started_at<now()-interval '3 minutes'
+    where (state='running' and started_at<now()-interval '3 minutes'
       or state='queued' and created_at<now()-interval '1 hour')
     limit 50 for update skip locked
   )
@@ -15392,7 +15431,7 @@ declare pending uuid;
 begin
   perform pg_advisory_xact_lock(hashtextextended(wid::text,17));
   select r.id into pending from public.sync_runs r join public.sources s on s.id=r.source_id
-  where r.workspace_id=wid and (r.scheduled or r.approval_triggered) and r.state='queued' and r.created_at>now()-interval '1 hour'
+  where r.workspace_id=wid and r.state='queued' and r.created_at>now()-interval '1 hour'
     and (target_id is null or r.id=target_id) and s.provider=provider_name and s.eligibility='approved'
     and (not r.scheduled or s.scheduled_by=r.requested_by) and private.can_run_source_collection(wid,r.requested_by)
     and private.has_monthly_collection_budget(wid,r.time_account_id,false)
@@ -15870,14 +15909,17 @@ CREATE OR REPLACE FUNCTION public.correct_reviewed_time_entry(wid uuid, eid uuid
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare original public.time_entries; starts timestamptz; ends timestamptz; overlap_found boolean;
+declare original public.time_entries; starts timestamptz; ends timestamptz; overlap_found boolean; kept boolean;
 begin
   if not (private.can_use_workspace_feature(wid,'time')) then raise insufficient_privilege; end if;
   select * into original from public.time_entries where workspace_id=wid and id=eid and state='stopped'
     and review_status in ('pending','returned') and private.can_review_time(wid,user_id) for update;
   if not found then raise insufficient_privilege; end if;
+  -- As in `log_cairo_time`: unchanged times keep the hours.
+  kept:=coalesce(date_trunc('second',original.started_at at time zone 'Africa/Cairo')=work_date+start_local
+    and date_trunc('second',original.ended_at at time zone 'Africa/Cairo')::time=end_local,false);
   if kind is null or kind not in ('task','meeting') or work_date is null or start_local is null or end_local is null
-    or start_local>=end_local or end_local>='24:00'::time
+    or (start_local>=end_local and not kept) or end_local>='24:00'::time
     or work_date>(clock_timestamp() at time zone 'Africa/Cairo')::date
     or length(coalesce(entry_note,''))>300 or (original.task_id is null and nullif(trim(entry_note),'') is null)
     or nullif(trim(reason),'') is null or length(trim(reason))>960 then
@@ -15885,7 +15927,8 @@ begin
   end if;
   starts:=(work_date+start_local) at time zone 'Africa/Cairo';
   ends:=(work_date+end_local) at time zone 'Africa/Cairo';
-  if starts at time zone 'Africa/Cairo'<>work_date+start_local or ends at time zone 'Africa/Cairo'<>work_date+end_local
+  if kept then starts:=original.started_at; ends:=original.ended_at;
+  elsif starts at time zone 'Africa/Cairo'<>work_date+start_local or ends at time zone 'Africa/Cairo'<>work_date+end_local
     or (starts-interval '1 hour') at time zone 'Africa/Cairo'=work_date+start_local
     or (ends-interval '1 hour') at time zone 'Africa/Cairo'=work_date+end_local
     or ends<=starts or ends-starts>interval '16 hours' or ends>clock_timestamp() then
@@ -17521,7 +17564,7 @@ AS $function$
     -- Without a target the scheduler first hands over the schedules of people who may no longer collect.
     select r.workspace_id,s.provider,r.created_at,case when private.can_run_source_collection(r.workspace_id,r.requested_by) then r.id end,r.id
     from public.sync_runs r join public.sources s on s.id=r.source_id
-    where (r.scheduled or r.approval_triggered) and r.state='queued' and r.created_at>now()-interval '1 hour'
+    where r.state='queued' and r.created_at>now()-interval '1 hour'
       and s.eligibility='approved' and (not r.scheduled or s.scheduled_by=r.requested_by)
       and (private.can_run_source_collection(r.workspace_id,r.requested_by)
         or r.scheduled and r.parent_signal_id is null and exists(select from private.collection_keepers(r.workspace_id)))

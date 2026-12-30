@@ -26,7 +26,7 @@ erDiagram
   WORKSPACES ||--o{ REPORTS : freezes
 ```
 
-Each business object has a workspace key. Composite references enforce project/source/task pairing. A task stands alone or names one project or client, and it can name a lead or deal. Publication time and observation time are distinct. The live timer requires a task. A user can run timers on different tasks, with one active timer per workspace and task. Manual entries have a separate validation path. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
+Each business object has a workspace key. Composite references enforce project/source/task pairing. A task stands alone or names one project or client, and it can name a lead or deal. Publication time and observation time are distinct. The live timer requires a task. A user can run timers on different tasks, with one active timer per workspace and task. Start and Resume continue an entry only on the Cairo day it began, with the same note and work type, and otherwise save it and go on in another one. A running timer stays one entry past midnight. Manual entries have a separate validation path. Report snapshots freeze their time window and computation version. Provider keys stay server-side.
 
 ## Permission matrix
 

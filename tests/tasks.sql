@@ -407,6 +407,53 @@ do $$ declare w uuid:=pg_temp.id('a'); begin
   perform pg_temp.is((select count(*)||'/'||count(account_id) from public.time_entries),'1/0','without the client'); delete from public.time_entries;
 end $$;
 
+-- Hours count on the day their entry starts. A timer goes on in an entry of today with the same work type, unless another note was typed.
+-- Otherwise the earlier time is saved and a new entry starts. The result reads: days ago, state, hours, work type, note.
+do $$ declare w uuid:=pg_temp.id('a'); work uuid:=pg_temp.task('memberwork'); today date:=(now() at time zone 'Africa/Cairo')::date; entry uuid; r record; begin
+  for r in select * from (values
+    ('stopped',1,'start','task','','1 stopped 1 task draft, 0 running 0 task'),
+    ('paused',1,'start','task','','1 stopped 1 task draft, 0 running 0 task'),
+    ('paused',1,'resume','task','','1 stopped 1 task draft, 0 running 0 task draft'),
+    ('running',1,'start','task','','1 running 1 task draft'),
+    ('stopped',0,'start','task','','0 running 1 task draft'),
+    ('stopped',0,'start','task','draft','0 running 1 task draft'),
+    ('stopped',0,'start','task','call','0 stopped 1 task draft, 0 running 0 task call'),
+    ('stopped',0,'start','meeting','','0 stopped 1 task draft, 0 running 0 meeting'),
+    ('paused',0,'resume','task','','0 running 1 task draft'),
+    ('paused',0,'start','task','call','0 stopped 1 task draft, 0 running 0 task call'),
+    ('paused',0,'start','meeting','','0 stopped 1 task draft, 0 running 0 meeting'),
+    ('running',0,'start','task','','0 running 1 task draft'),
+    ('running',0,'start','task','call','0 stopped 1 task draft, 0 running 0 task call'),
+    ('returned',0,'start','task','','0 stopped 1 task draft, 0 running 0 task'),
+    ('approved',0,'start','task','','0 stopped 1 task draft, 0 running 0 task')) x(was,ago,command,kind,typed,want) loop
+    insert into public.time_entries(workspace_id,user_id,task_id,note,state,started_at,resumed_at,ended_at,elapsed_seconds,review_status,review_rating,review_note,reviewed_by,reviewed_at)
+      select w,pg_temp.id('member'),work,'draft',case when r.was in ('running','paused') then r.was else 'stopped' end,d,case r.was when 'running' then d end,
+        case when r.was not in ('running','paused') then d end,3600,case when r.was in ('returned','approved') then r.was else 'pending' end,
+        case r.was when 'approved' then 5 end,case r.was when 'returned' then 'Which client?' else '' end,
+        case when r.was in ('returned','approved') then pg_temp.id('owner') end,case when r.was in ('returned','approved') then now() end
+      from (select case r.ago when 0 then now() else (today-1+time '09:00') at time zone 'Africa/Cairo' end) x(d) returning id into entry;
+    perform pg_temp.is(pg_temp.does('member',format('public.change_live_timer(%L,%L,%L,%L,%L,%L,null)',w,r.command,case r.command when 'resume' then entry end,
+      case r.command when 'start' then work end,r.typed,r.kind)),'done',r.command||' after '||r.was);
+    perform pg_temp.is((select string_agg(concat_ws(' ',today-(e.started_at at time zone 'Africa/Cairo')::date,e.state,e.elapsed_seconds/3600,e.entry_kind,nullif(e.note,'')),', ' order by e.started_at)
+      from public.time_entries e),r.want,concat_ws(' ',r.command,r.kind,r.typed,'after',r.was,r.ago,'days ago'));
+    delete from public.time_entries;
+  end loop;
+
+  -- A corrected note or work type keeps the hours of an entry that ended on another day. New times count from start to end on one day. The result reads: seconds, days until the end, note.
+  insert into public.time_entries(workspace_id,user_id,task_id,note,state,started_at,ended_at,elapsed_seconds)
+    values(w,pg_temp.id('member'),work,'draft','stopped',(today-2+time '22:00:00.25') at time zone 'Africa/Cairo',(today-1+time '01:30:00.25') at time zone 'Africa/Cairo',7200) returning id into entry;
+  for r in select * from (values
+    ('member','public.log_account_cairo_time(%1$L,%2$L,''better'',''meeting'',%4$L,''22:00'',''01:30'',%3$L,null)','done','7200 1 better'),
+    ('owner','public.correct_reviewed_time_entry(%1$L,%3$L,''best'',''meeting'',%4$L,''22:00'',''01:30'',''Typing error'')','done','7200 1 best'),
+    ('member','public.log_account_cairo_time(%1$L,%2$L,''best'',''meeting'',%4$L,''21:00'',''01:30'',%3$L,null)','23514','7200 1 best'),
+    ('member','public.log_account_cairo_time(%1$L,%2$L,''best'',''meeting'',%4$L,''22:00'',''22:30'',%3$L,null)','done','1800 0 best')) x(who,call,want,after) loop
+    perform pg_temp.is(pg_temp.does(r.who,format(r.call,w,work,entry,today-2)),r.want,'a correction by the '||r.who);
+    perform pg_temp.is((select concat_ws(' ',e.elapsed_seconds,(e.ended_at at time zone 'Africa/Cairo')::date-(e.started_at at time zone 'Africa/Cairo')::date,e.note) from public.time_entries e where e.id=entry),
+      r.after,'the hours after the correction by the '||r.who);
+  end loop;
+  delete from public.time_entries;
+end $$;
+
 -- 12. The assistant never learns a lead, and an account with tasks can be deleted.
 do $$ declare w uuid:=pg_temp.id('a'); begin
   perform pg_temp.adds('rep','for the assistant','rep','{"lead_id":"ada"}');

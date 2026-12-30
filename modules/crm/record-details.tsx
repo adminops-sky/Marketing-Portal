@@ -8,7 +8,7 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { RecordActions, RecordField, RecordForm, RecordLink } from '@/modules/workspace/record-sheet'
 import { CrmSummary } from './disclosure'
 import { FoundPage, isFoundPage } from './found-page'
-import { applicable, displayTime, missingByStage, type Answers, type Desk, type Field, type Lead, type Save } from './journey'
+import { applicable, displayTime, missingByStage, written, type Answers, type Desk, type Field, type Lead, type Save } from './journey'
 import { dealValue } from './lead-rows'
 import type { Viewer } from './roles'
 import s from './sales.module.css'
@@ -91,7 +91,6 @@ export function FieldInputs({fields,answers,change,viewer,shared}:{
   </fieldset>)
 }
 
-const written=(value:Answers[string]|undefined)=>value===true ? 'Yes' : value===false ? 'No' : Array.isArray(value) ? value.join(', ') : value
 
 function Facts({title,rows}:{title:string;rows:[string,ReactNode][]}) {
   return <section className={r.section}><h3>{title}</h3>

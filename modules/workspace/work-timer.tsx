@@ -57,10 +57,12 @@ export function WorkTimer({ wid, current, children }: {
         return
       }
       const timer = result.timer
+      // One task has one active timer. On a new day, or with another note, it comes back as another entry.
+      const renewed = !!timer && timers.some(item=>item.task_id===timer.task_id && item.id!==timer.id)
       setSnapshot(previous=>{
         if (!timer) return {...previous,timers:previous.timers.filter(item=>item.id!==id)}
-        const existing = previous.timers.some(item=>item.id===timer.id)
-        const changed = existing ? previous.timers.map(item=>item.id===timer.id ? {...timer,title:timer.title??item.title} : item)
+        const existing = previous.timers.some(item=>item.task_id===timer.task_id)
+        const changed = existing ? previous.timers.map(item=>item.task_id===timer.task_id ? {...timer,title:timer.title??item.title} : item)
           : [...previous.timers,timer]
         return {...previous,timers:changed}
       })
@@ -68,8 +70,9 @@ export function WorkTimer({ wid, current, children }: {
         setupForm.current?.reset()
         setFormVersion(version=>version+1)
       }
-      setNotice({start:timer?.continued ? 'Saved timer resumed.' : 'Timer started.',pause:'Timer paused.',resume:'Timer resumed.',stop:'Time entry saved.'}[operation])
-      if (operation==='stop') refresh()
+      setNotice(renewed ? 'Your earlier time is saved. The timer goes on in another entry.'
+        : {start:timer?.continued ? 'Saved timer resumed.' : 'Timer started.',pause:'Timer paused.',resume:'Timer resumed.',stop:'Time entry saved.'}[operation])
+      if (operation==='stop' || renewed) refresh()
     } catch {
       setError('The connection was interrupted. Check your timers before trying again.')
       refresh()

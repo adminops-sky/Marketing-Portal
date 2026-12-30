@@ -91,7 +91,7 @@ The remaining page file is `app/w/[workspace]/(portal)/[[...view]]/page.tsx`. Al
 | F16 | `/assets` | Assets | Owner, admin, head, manager or lead with editor for upload or replacement and full for deletion. Validate format, revision, size and budget. |
 | F17 | `/settings/integrations`, `/integrations` | Integrations | Full owner or admin for configuration, provider, quota and management changes. Full Integrations and RPC grant check for connector revocation. |
 
-Time edits use Time editor access and current SQL scope. The UI excludes MD and viewer from self logging. The live timer uses the session-bound `change_live_timer` RPC directly. The unique index in `20261205132704_workspace_task_analytics_and_controls.sql` is per user, workspace and task, allowing different tasks in parallel. `20261206212500_task_time_destination.sql` requires a visible, non-cancelled task for starts and locks current state. Exercise simultaneous starts on the same task separately from parallel distinct tasks.
+Time edits use Time editor access and current SQL scope. The UI excludes MD and viewer from self logging. The live timer uses the session-bound `change_live_timer` RPC directly. The unique index in `20261205132704_workspace_task_analytics_and_controls.sql` is per user, workspace and task, allowing different tasks in parallel. A start or resume on a later Cairo day saves the earlier entry and opens a new one, unless the timer is still running. `20261206212500_task_time_destination.sql` requires a visible, non-cancelled task for starts and locks current state. Exercise simultaneous starts on the same task separately from parallel distinct tasks.
 
 ## HTTP contracts
 

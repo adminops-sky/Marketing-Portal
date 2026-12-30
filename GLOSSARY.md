@@ -33,7 +33,7 @@ One request from a person, from a form, a file or typed in. The first inquiry ab
 _Avoid_: Submission, form lead
 
 **Repeat inquiry**:
-An inquiry with the phone number of a known contact. With the same interest it joins the open lead. With another interest it is a new lead.
+An inquiry with the phone number of a known contact. With the same interest it joins the open lead, which keeps its own details. What came with the inquiry is in the history of that lead. With another interest it is a new lead.
 _Avoid_: Duplicate, merge
 
 **Needs review**:

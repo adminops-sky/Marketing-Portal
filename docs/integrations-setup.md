@@ -22,7 +22,7 @@ Use `.env` for local configuration. Set the same server variables on the appropr
 
 4. Choose **Set schedule** on an approved source. Use an interval of five minutes or more, a daily Cairo time, or a one-time Cairo date and time. Each successful scheduled feed can also queue one page of comments from a relevant post when the budget allows. Signals prioritizes safety flags, business topics, workspace keywords, and reported engagement. Switch to **Newest collected** to browse by time. The schedule stays when the person who saved it leaves or loses the right to collect. An Owner who may collect takes it over, or else an Admin. **Waiting since** means that a run is more than an hour late: check the key, the credits and the scheduler.
 
-Manual collection runs from the web app. Automatic collection runs on the hosted Supabase project. See the [deployment guide](deployment.md#automatic-collection).
+Manual collection runs from the web app. Automatic collection runs on the hosted Supabase project. A workspace collects one page at a time. A manual collection that has to wait is started by the hosted project in one of the next minutes after the other one ends. After an hour of waiting it is closed as failed and costs no credit. See the [deployment guide](deployment.md#automatic-collection).
 
 ## Owned Facebook and Instagram accounts
 

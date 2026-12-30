@@ -2298,6 +2298,43 @@ test('CRM lead record keeps typed text, warns about a second window and guards i
   assert.equal((await refused.text()).includes('%PDF'),false)
 })
 
+test('what was typed for a known number is in the history of the lead and in Needs review',async t=>{
+  const page=await signIn(t,'admin@roles.test')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const crm='/w/'+groupWorkspace+'/crm/', panel=page.getByRole('dialog')
+  const told=text=>page.locator('[data-sonner-toast]').filter({hasText:text}).waitFor()
+  async function add(name,interest,answers={}) {
+    await page.goto(crm+'leads')
+    await button('New lead').click()
+    await panel.getByLabel('Full Name').fill(name)
+    await panel.getByLabel('Mobile Number').fill('+12025550187')
+    await panel.getByLabel('Interested in').fill(interest)
+    for (const [label,value] of Object.entries(answers)) await panel.getByLabel(new RegExp('^'+label)).fill(value)
+    await button('Create lead').click()
+  }
+  await add('Known buyer','Test drive')
+  await panel.getByRole('heading',{name:'Known buyer'}).waitFor()
+  await add('Known again','Test drive',{Description:'Wants a blue one'})
+  await told('what you typed is in its history')
+  await panel.getByRole('heading',{name:'Known buyer'}).waitFor()
+  await panel.getByRole('tabpanel',{name:'Activity'}).getByText('Description: Wants a blue one').waitFor()
+
+  // This interest is the word for "none given", so somebody has to decide.
+  await add('Known third','Interest pending',{City:'Giza'})
+  await told('decide who gets it')
+  await page.goto(crm+'needs-review?by=repeats')
+  const match=page.getByRole('region',{name:'Waiting for a decision'}).locator('details').filter({hasText:'Known third'})
+  await match.locator('summary').click()
+  await match.getByText('City: Giza').waitFor()
+  await match.getByRole('button',{name:'New lead for this contact'}).click()
+  await told('New lead added to the contact.')
+  // The city belongs to the contact, so both of its leads show it.
+  await page.goto(crm+'leads?q=Known+buyer')
+  await page.getByRole('article',{name:'Known buyer'}).first().getByRole('link',{name:/^Known buyer/}).click()
+  await panel.getByRole('tab',{name:'Details'}).click()
+  await panel.getByRole('definition').filter({hasText:'Giza'}).waitFor()
+})
+
 test('CRM admin can cancel deletion, review deleted leads and restore their history',async t=>{
   const page=await signIn(t,'admin@roles.test')
   const button=name=>page.getByRole('button',{name,exact:true})
@@ -2457,6 +2494,9 @@ test('CRM Today, targets and the report open the lists behind their numbers',asy
   await person.click()
   await panel.waitFor({state:'hidden'})
   await page.waitForURL(url=>url.pathname+url.search===list)
+  // One page shows ten.
+  await page.goto(list+'&size=100')
+  await page.getByRole('region',{name:'Leads',exact:true}).getByRole('article').first().waitFor()
   assert.equal(await page.getByRole('region',{name:'Leads',exact:true}).getByRole('article').count(),waits)
 
   await page.goto(crm+'overview')

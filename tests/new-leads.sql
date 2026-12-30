@@ -167,6 +167,7 @@ do $$ begin
   perform pg_temp.intake('boss','{"kind":"policy","mode":"active","days":90,"names":false}');
   perform pg_temp.send('any','+201000000006','Test drive');
   perform pg_temp.is(pg_temp.send('any two','+201000000006','Service'),'updated','any open lead');
+  perform pg_temp.is((select event->>'interest' from private.crm_activity where lead_id=pg_temp.id('any') and kind='linked inquiry'),'Service','the history keeps the other interest');
   perform pg_temp.intake('boss','{"kind":"policy","mode":"separate","days":90,"names":true}');
   perform pg_temp.is(pg_temp.send('apart','+201000000006','Test drive'),'inserted','always a new lead');
   perform pg_temp.is(pg_temp.send('same name','+201000000007','Test drive','{"name":"Contact 06"}'),'disputed','same name, another number');
@@ -188,6 +189,68 @@ do $$ declare r jsonb; n bigint; begin
   perform pg_temp.crm('ann','{"kind":"create","name":"X","phone":"+201000000008","interest":"Service"}');
   perform pg_temp.is((select string_agg(l.interest,',' order by l.interest) from public.crm_lead_records l join private.crm_people p on p.id=l.person_id where p.phone='+201000000008'),
     'Service,Test drive','your own contact gets a second lead');
+end $$;
+
+-- 5b. What comes with a repeat inquiry is kept: in the history of the lead it joins, and for whoever decides.
+create function pg_temp.types(who text,phone text,interest text,answers jsonb) returns jsonb language sql as $$
+  select pg_temp.crm(who,jsonb_build_object('kind','create','name','Typed '||right(phone,2),'phone',phone,'interest',interest,'values',answers)) $$;
+create function pg_temp.asks(who text) returns jsonb language sql as $$
+  select x from jsonb_array_elements(pg_temp.waiting(who)) x where x#>>'{input,name}'='Typed 51' $$;
+create function pg_temp.decides(who text,how text) returns uuid language plpgsql as $$
+declare r jsonb:=pg_temp.intake(who,jsonb_build_object('kind','match','id',pg_temp.asks(who)->>'id','decision',how,'lead',pg_temp.id('answered')));
+begin
+  perform pg_temp.is(r->>'status','inserted',who||' decides '||how);
+  return (r->>'id')::uuid;
+end $$;
+create function pg_temp.answers(lead uuid) returns jsonb language sql as $$
+  select l.fields||p.answers from public.crm_lead_records l join private.crm_people p on p.id=l.person_id where l.id=lead $$;
+create function pg_temp.kept(lead uuid,what text,answers jsonb) returns boolean language sql as $$
+  select exists(select from private.crm_activity where lead_id=lead and kind=what and field_values=answers) $$;
+do $$ declare a uuid:=pg_temp.id('a'); first uuid; made uuid; n text;
+  typed jsonb:='{"rating":"Hot","city":"Giza","region":"Delta","description":"Wants a blue one"}'; begin
+  perform pg_temp.send('answered','+201000000051','Test drive','{"fields":{"rating":"Cold","city":"Cairo"}}'); perform pg_temp.give('answered','ann');
+  first:=pg_temp.id('answered');
+  perform pg_temp.ok(pg_temp.kept(first,'intake','{}'),'a first inquiry adds nothing to the history');
+  -- It joins.
+  perform pg_temp.is(pg_temp.types('wes','+201000000051','Test drive',typed)::text,'{"joined": true}','it joins, and the sender learns nothing else');
+  perform pg_temp.ok(pg_temp.answers(first)='{"rating":"Cold","city":"Cairo"}','the lead and the contact keep what they have');
+  perform pg_temp.is((select rating from public.crm_lead_records where id=first),'cold','and the rating');
+  perform pg_temp.ok((select x->'fields' from jsonb_array_elements(pg_temp.ask('ann',format('public.crm_record(%L,%L,''read'')',a,first))->'timeline') x
+    where x->>'kind'='linked inquiry')=typed,'the owner reads what was typed');
+  perform pg_temp.is(pg_temp.send('answered again','+201000000051','Test drive','{"fields":{"city":"Luxor"}}'),'updated','a form joins too');
+  perform pg_temp.ok(pg_temp.kept(first,'linked inquiry','{"city":"Luxor"}'),'and its answers are kept');
+  -- A wrong answer is refused in the same way for a known and an unknown number.
+  foreach n in array array['+201000000051','+201000000052'] loop
+    perform pg_temp.is(pg_temp.types('wes',n,'Test drive','{"rating":"Boiling"}')->>'refused','23514','no such choice, '||n);
+    perform pg_temp.is(pg_temp.types('wes',n,'Test drive','{"nothing":"x"}')->>'refused','42501','no such field, '||n); end loop;
+  -- An answer that depends on another one is refused alike, so nobody finds out what a lead they cannot see holds. The known lead is Cold.
+  begin
+    insert into private.crm_workflows(workspace_id,config) select a,jsonb_set(cfg,'{fields}',(select jsonb_agg(f||case f->>'id'
+      when 'description' then '{"when":{"field":"rating","equals":"Cold"}}' else '{}' end::jsonb) from jsonb_array_elements(cfg->'fields') f)) from private.crm_rules(a) cfg;
+    foreach n in array array['+201000000051','+201000000052'] loop
+      perform pg_temp.is(pg_temp.types('wes',n,'Test drive','{"description":"Why?"}')->>'refused','42501','without the answer it depends on, '||n); end loop;
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+  -- It waits for a manager.
+  perform pg_temp.is(pg_temp.types('wes','+201000000051','Service',typed)::text,'{"submitted": true}','a manager decides');
+  perform pg_temp.is(pg_temp.types('wes','+201000000051','Service',jsonb_build_object('description',repeat('x',32610)))->>'refused','23514','too long for anybody to decide about');
+  perform pg_temp.ok(pg_temp.asks('manager')#>'{input,fields}'=typed,'the manager sees what was typed');
+  -- Meanwhile Region is archived, only Sales may read the city, and only Sales may write the description.
+  insert into private.crm_workflows(workspace_id,config) select a,jsonb_set(cfg,'{fields}',(select jsonb_agg(f||(case f->>'id'
+      when 'region' then '{"archived":true}' when 'city' then '{"read":["sales_agent"]}' when 'description' then '{"write":["sales_agent"]}' else '{}' end)::jsonb)
+    from jsonb_array_elements(cfg->'fields') f)) from private.crm_rules(a) cfg;
+  perform pg_temp.ok(pg_temp.asks('manager')#>'{input,fields}'=typed-'city','a field the manager may not read stays hidden');
+  made:=pg_temp.decides('manager','new');
+  perform pg_temp.ok(pg_temp.answers(made)='{"rating":"Hot","city":"Cairo","description":"Wants a blue one"}','the new lead gets what still fits, and the contact keeps its city');
+  perform pg_temp.is((select rating from public.crm_lead_records where id=made),'hot','the rating follows its field');
+  perform pg_temp.ok(pg_temp.kept(made,'intake',typed),'the history has the rest');
+  -- The description now depends on a field that comes after it.
+  update private.crm_workflows set config=jsonb_set(config,'{fields}',(select jsonb_agg(f||case f->>'id' when 'description' then '{"when":{"field":"has-whatsapp","equals":"true"}}' else '{}' end::jsonb)
+    from jsonb_array_elements(config->'fields') f)) where workspace_id=a;
+  perform pg_temp.is(pg_temp.types('wes','+201000000051','Insurance','{"city":"Giza","has-whatsapp":true,"description":"Call first"}')::text,'{"submitted": true}','another interest');
+  made:=pg_temp.decides('boss','separate');
+  perform pg_temp.ok(pg_temp.answers(made)='{"city":"Giza","has-whatsapp":true,"description":"Call first"}','a different person gets all of it');
+  delete from private.crm_workflows where workspace_id=a;
 end $$;
 
 -- 6. Assignment rules point at team records.

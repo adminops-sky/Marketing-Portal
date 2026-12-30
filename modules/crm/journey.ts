@@ -30,6 +30,7 @@ export function feedbackFields(config:Config):FeedbackField[] {
   return config.feedbackFields ?? config.feedback.map(label=>({id:label,label,required:true}))
 }
 export type Answers = Record<string,string | number | boolean | string[] | null>
+export const written=(value:Answers[string]|undefined)=>value===true ? 'Yes' : value===false ? 'No' : Array.isArray(value) ? value.join(', ') : value
 export type Reminder = {
   id:string;kind:'meeting'|'followup';due:string;ends?:string;note?:string;state:string;feedback?:Record<string,string>
   appointment?:{
