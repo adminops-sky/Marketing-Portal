@@ -163,6 +163,19 @@ do $$ declare r record; code text; target uuid; grp text; entries text:='{"time"
     perform pg_temp.is(pg_temp.boss('invited'),r.want,'"Reports to" of the person invited into '||r.dept);
     raise sqlstate 'PT499';
   exception when sqlstate 'PT499' then null; end; end loop;
+  -- Only an Owner chooses a head of another department. An Admin who takes the invitation over does not keep that choice, and the list says so.
+  -- An invitation that is still valid keeps its inviter and its manager, whoever renews it.
+  for r in select * from (values('admin',true,'nobody'),('owner',true,'head'),('admin',false,'head')) x(who,left_role,want) loop begin
+    update public.workspace_members set role='owner' where workspace_id=pg_temp.w() and user_id=pg_temp.id('admin two');
+    code:=pg_temp.ask('admin two',format('public.issue_staff_invitation(%L,''invited@team.test'',''member'',''CR'',''Invited'','''',%L,false)',pg_temp.w(),pg_temp.id('head')))#>>'{}';
+    select invitation_id into strict target from private.workspace_invites where email='invited@team.test';
+    if r.left_role then perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''member'',null)',pg_temp.w(),pg_temp.id('admin two')))->>'refused',null,'the inviter is no Owner any more'); end if;
+    code:=pg_temp.ask(r.who,format('public.rotate_staff_setup_invitation(%L,%L,false)',pg_temp.w(),target))#>>'{}';
+    perform pg_temp.is(coalesce((select p.name from private.workspace_invites i left join people p on p.id=i.reports_to where i.invitation_id=target),'nobody'),r.want,'the manager on the invitation renewed by the '||r.who);
+    perform pg_temp.is(pg_temp.ask('invited',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'joins after the '||r.who||' renewed it');
+    perform pg_temp.is(pg_temp.boss('invited'),r.want,'"Reports to" after the '||r.who||' renewed it');
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end; end loop;
   perform pg_temp.is((select count(*) from private.member_lifecycle_transactions)::text,'0','nothing is left behind');
   raise sqlstate 'PT499';
 exception when sqlstate 'PT499' then null; end $$;

@@ -189,6 +189,22 @@ do $$ begin
     or not exists(select 1 from private.portal_notification_events where area='account' and action='requested' and subject_id='81000000-0000-4000-8000-000000000008')
     then raise exception 'The wrong people are announced as waiting'; end if;
 end $$;
+-- Once the invitation ends unused, somebody has to decide. The daily job says so once, and only about people who confirmed their email.
+insert into private.workspace_invites(digest,workspace_id,email,member_role,invited_by,expires_at)
+  values(sha256(convert_to('never opened','UTF8')),'83000000-0000-4000-8000-000000000001','never.opened@fixture.test','member','81000000-0000-4000-8000-000000000001',now()+interval '1 day');
+insert into auth.users(id,email) values('81000000-0000-4000-8000-000000000014','never.opened@fixture.test');
+do $$ declare told text:='select coalesce(string_agg(right(subject_id::text,2),'','' order by subject_id),''nobody'') from private.portal_notification_events where area=''account'' and action=''requested'' and right(subject_id::text,2) in (''13'',''14'')'; got text; begin
+  perform private.inbox_reminders(); execute told into got;
+  if got<>'nobody' then raise exception 'Announced although the invitation is open: %',got; end if;
+  begin
+    update private.workspace_invites set expires_at=now()-interval '1 minute' where email in ('invited.now@fixture.test','never.opened@fixture.test');
+    perform private.inbox_reminders(); perform private.inbox_reminders(); execute told into got;
+    if got<>'13' then raise exception 'Announced after the invitation ended: %',got; end if;
+    if not exists(select from private.portal_notification_recipients x join private.portal_notification_events e on e.id=x.event_id
+      where e.subject_id='81000000-0000-4000-8000-000000000013' and x.user_id='81000000-0000-4000-8000-000000000001') then raise exception 'No Super Admin was told'; end if;
+    raise sqlstate 'PT499';
+  exception when sqlstate 'PT499' then null; end;
+end $$;
 
 -- Only a Super Admin deletes an account without a workspace, and never one that is in use. Declining a request does the same.
 set local role authenticated;

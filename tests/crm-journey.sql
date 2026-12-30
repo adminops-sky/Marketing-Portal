@@ -81,11 +81,19 @@ begin
     raise exception 'own approval';
   exception when insufficient_privilege then null; end;
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','return','id',first_id,'reason','Withdrawn by the sender'));
-  if public.crm_record(a,first_id,'read')->>'review' is distinct from 'returned' then raise exception 'not withdrawn'; end if;
+  if public.crm_record(a,first_id,'read')->>'review' is not null then raise exception 'not withdrawn'; end if;
   begin
     perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','return','id',first_id,'reason','Again'));
     raise exception 'withdrawn twice';
   exception when insufficient_privilege then null; end;
+  -- Somebody else asks for the owner and takes it back. The owner does not read that a manager returned the lead.
+  perform set_config('request.jwt.claim.sub',boss::text,true);
+  perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','qualify','id',first_id));
+  perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','return','id',first_id,'reason','Withdrawn by the sender'));
+  perform set_config('request.jwt.claim.sub',rep::text,true);
+  if public.portal_notification_feed('history',null,'all','crm',null,null)->'items' @> '[{"action":"returned"}]' then raise exception 'The owner reads that the lead was returned'; end if;
+  if public.crm_record(a,first_id,'read')->>'review' is not null or not public.crm_record(a,first_id,'read')->'timeline' @> '[{"kind":"review withdrawn"}]'
+    then raise exception 'The history does not say that the request was withdrawn'; end if;
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','qualify','id',first_id));
   perform set_config('request.jwt.claim.sub',peer::text,true);
   result:=public.crm_record(a,second_id,'read');

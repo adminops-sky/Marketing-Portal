@@ -6415,7 +6415,9 @@ declare op text:=cmd->>'kind';
 begin
   if op='return' then
     if nullif(trim(cmd->>'reason'),'') is null then raise check_violation; end if;
-    w.lead.review:='returned'; w.event:=jsonb_build_object('reason',cmd->>'reason');
+    if w.actor=(w.lead).submitted_by then w.lead.review:=null; w.kind:='review withdrawn';
+    else w.lead.review:='returned'; end if;
+    w.event:=jsonb_build_object('reason',cmd->>'reason');
     return w;
   end if;
   if (w.lead).qualified_at is not null or (op='qualify' and (w.lead).review='pending') or not private.crm_requirements(w.rules,w.pipe,'qualified',w.answers)
@@ -9184,6 +9186,14 @@ begin
     from public.tasks t where t.assignee is not null and t.due_on between today-3 and today
       and t.status not in ('cancelled','approved','done')
     on conflict do nothing;
+
+  -- An open invitation kept the request quiet (`capture_portal_notification`). Without a confirmed email there is nothing to approve yet.
+  insert into private.portal_notification_events(area,action,subject_id)
+    select 'account','requested',u.id from private.account_approvals a join auth.users u on u.id=a.user_id
+    where a.approved_at is null and u.email_confirmed_at is not null and u.deleted_at is null
+      and not exists(select from private.workspace_invites i where i.email=lower(u.email) and i.consumed_at is null and i.cancelled_at is null
+        and i.expires_at>statement_timestamp() and private.invitation_issuer_valid(i))
+      and not exists(select from private.portal_notification_events e where e.area='account' and e.action='requested' and e.subject_id=u.id);
 
   insert into private.portal_notification_events(workspace_id,area,action,subject_id,resource_id,detail_code,event_day)
     select m.workspace_id,'signal','updated',m.user_id,m.user_id,'summary',today-n from public.workspace_members m cross join generate_series(1,2) n
@@ -12240,6 +12250,10 @@ begin
     then raise sqlstate 'PT429'; end if;
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
   code:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-','');
+  if private.invitation_issuer_valid(invite) is not true
+    and not private.reporting_department_allowed(wid,invite.reports_to,invite.department_code,auth.uid()) then
+    update private.workspace_invites set reports_to=null where invitation_id=target;
+  end if;
   update private.workspace_invites set digest=sha256(convert_to(code,'UTF8')),
     invited_by=case when private.invitation_issuer_valid(invite) then invite.invited_by else auth.uid() end,
     email_requested_at=now_at,expires_at=now_at+case when send_email then interval '1 hour' else interval '48 hours' end
