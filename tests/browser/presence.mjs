@@ -96,9 +96,12 @@ test('a beat goes out once a minute, survives sleep and a lost network, and a la
   await count(4)
   assert.ok(beats[3].idle>=58 && beats[3].idle<=70,'One quiet minute was sent as '+beats[3].idle)
   // Twenty minutes with the lid closed are one beat afterwards, not twenty.
+  state.beat = ()=>({json:answer('away')})
   await page.clock.fastForward(1_200_000)
   await count(5)
   assert.ok(beats[4].idle>=1200)
+  // The gap below counts from this answer, so it has to be there before the clock goes on.
+  await page.locator('#staff-members [data-status="away"]').waitFor()
 
   // Without an answer the last one stays for a short gap, then nothing is claimed about anybody.
   state.beat = ()=>null
