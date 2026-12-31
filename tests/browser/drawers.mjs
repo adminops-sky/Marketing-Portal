@@ -104,6 +104,33 @@ test('a drawer asks before it closes over something typed, and only then',async 
   await closed(page)
 })
 
+test('the drawer of a record waits while its form is being saved',async t=>{
+  const page=await signIn(t,1), form=page.getByRole('dialog',{name:'New lead'}), name=unique('Slow lead')
+  await page.goto(base+'/crm/leads')
+  await page.evaluate(address=>window.next.router.push(address),base+'/crm/leads?state=open')
+  await page.waitForURL(url=>url.searchParams.has('state'))
+  await page.getByRole('button',{name:'New lead',exact:true}).click()
+  await form.getByLabel('Full Name').fill(name)
+  await form.getByLabel('Interested in').fill('Printing')
+  await beside(page)
+  await answer(page,'Keep editing')
+  let send
+  await page.route('**/crm/leads**',async route=>{ if (route.request().method()==='POST') await new Promise(done=>{ send=done });await route.fallback() })
+  await form.getByRole('button',{name:'Create lead'}).click()
+  await form.getByRole('button',{name:'Saving…'}).waitFor()
+  await page.keyboard.press('Escape')
+  await beside(page)
+  await page.evaluate(()=>history.back())
+  await page.waitForTimeout(300)
+  assert.equal(await question(page).count(),0)
+  assert.ok(await form.isVisible())
+  assert.ok(page.url().includes('state=open'))
+  send()
+  await drawer(page).getByRole('heading',{name}).waitFor()
+  await beside(page)
+  await closed(page)
+})
+
 test('a drawer that opened from another drawer asks for itself',async t=>{
   const page=await signIn(t,1), inner=page.getByRole('dialog',{name:'Add category'}), field=inner.getByLabel('Category name')
   await page.goto(base+'/listening/signals')
@@ -383,13 +410,15 @@ test('assigning a lead asks before the reason is lost, and saves it',async t=>{
   await person.click()
   await page.getByRole('option',{name:next,exact:true}).click()
   await reason.fill('Balance the work')
-  // A question that is still open when the lead is saved goes away with the drawer.
+  // While it is being saved nothing is asked. The drawer waits and closes with the answer.
   let send
   await page.route('**/crm/leads**',async route=>{ if (route.request().method()==='POST') await new Promise(done=>{ send=done });await route.fallback() })
   await form.getByRole('button',{name:'Assign',exact:true}).click()
   await form.getByRole('button',{name:'Saving…'}).waitFor()
   await beside(page)
-  await question(page).waitFor()
+  await page.waitForTimeout(300)
+  assert.equal(await question(page).count(),0)
+  assert.ok(await reason.isVisible())
   send()
   await page.locator('[data-sonner-toast]').filter({hasText:'1 lead assigned.'}).waitFor()
   await closed(page)

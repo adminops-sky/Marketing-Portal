@@ -89,10 +89,11 @@ function Inquiry({wid,event:{id,input,channel,account}}:{wid:string;event:Submis
         {input.sender && <p>Check the original platform for sales interest. Leave the phone blank until the customer shares a number.</p>}
         {input.hidden && <p>Received number <PhoneNumber wid={wid} kind="form" id={id} contact={input} name={input.name || 'this inquiry'}/></p>}
       </div>
-      {!input.fetchFailed && <div className={s.grid}>
+      {!input.fetchFailed && <div className={s.grid} style={{alignItems:'start'}}>
         <label>Contact name<Input required={!input.sender} name="name" maxLength={150} defaultValue={input.name}/></label>
-        <label>Phone with country code<Input name="phone" type="tel" pattern="[+][0-9]{6,15}" defaultValue={input.phone}
-          placeholder={input.hidden ? 'Leave empty to keep the received number' : 'Leave empty if there is none'}/></label>
+        <label>Phone<Input name="phone" type="tel" defaultValue={input.phone}
+          placeholder={input.hidden ? 'Leave empty to keep the received number' : 'Leave empty if there is none'}/>
+          <small>Numbers outside Egypt need the country code.</small></label>
         <label>Interest<Input name="interest" maxLength={200} defaultValue={input.interest}/></label>
       </div>}
       <div className={s.footer}>

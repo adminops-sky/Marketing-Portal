@@ -240,6 +240,10 @@ do $$ declare r record; who text; f jsonb; k jsonb; begin
       end loop;
     end loop;
   end loop;
+  -- Weeks start on Sunday, and no lead is lost between them.
+  f:=pg_temp.report('boss',jsonb_build_object('period',(current_date-100)||'..'||current_date));
+  perform pg_temp.is(f->>'unit'||(select string_agg(distinct extract(dow from (d->>'day')::date)::text,',') from jsonb_array_elements(f->'trend') d),'week0','the weeks of the chart');
+  perform pg_temp.is((select sum((d->>'inquiries')::int)::text from jsonb_array_elements(f->'trend') d),f#>>'{totals,inquiries}','every lead is in a week');
   f:=pg_temp.report('boss','{"period":"last30"}');
   perform pg_temp.is(f->'funnel'->>'now','{"new": 9, "won": 1, "lost": 1, "contacted": 3, "qualified": 1}','the steps');
   perform pg_temp.is(f#>>'{funnel,before,new}','1','against the period before');
@@ -272,6 +276,12 @@ do $$ declare f jsonb; who text; begin
     perform pg_temp.is(f#>>'{deals,reasons}','[{"count": 1, "reason": "Other"}, {"count": 1, "reason": "Price is too high"}]','reasons for '||who);
     perform pg_temp.is(pg_temp.find(who,'crmLeads')->>'refused','42501','no leads for '||who);
   end loop;
+  -- A stage is a reason of the workspace, and capital letters make no second row.
+  update private.crm_deals set reason=case reason when 'Price is too high' then 'Low Budget' else 'NOT INTERESTED' end where stage='lost' and closed_at>now()-interval '30 days';
+  foreach who in array array['boss','md'] loop
+    perform pg_temp.is(pg_temp.report(who,'{"period":"last30"}')#>>'{deals,reasons}','[{"count": 1, "reason": "Low Budget"}, {"count": 1, "reason": "Not interested"}]','stages as reasons for '||who); end loop;
+  update private.crm_deals set reason='not interested ' where stage='lost' and reason='Low Budget';
+  perform pg_temp.is(pg_temp.report('boss','{"period":"last30"}')#>>'{deals,reasons}','[{"count": 2, "reason": "Not interested"}]','one reason, one row');
   perform pg_temp.is(pg_temp.report('md')#>>'{revenue,0,amount}','1000','money for Management');
   perform pg_temp.ok(not pg_temp.report('marketing')::text like '%EGP%','no money for Marketing');
   foreach who in array array['settings','outsider','signed out'] loop

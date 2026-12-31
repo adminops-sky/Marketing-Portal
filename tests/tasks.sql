@@ -462,7 +462,7 @@ do $$ declare w uuid:=pg_temp.id('a'); work uuid:=pg_temp.task('memberwork'); to
 end $$;
 
 -- 12. The assistant never learns a lead, and an account with tasks can be deleted.
-do $$ declare w uuid:=pg_temp.id('a'); begin
+do $$ declare w uuid:=pg_temp.id('a'); seen jsonb; before jsonb; begin
   perform pg_temp.adds('rep','for the assistant','rep','{"lead_id":"ada"}');
   perform set_config('request.jwt.claims','{"client_id":"assistant"}',true);
   perform pg_temp.is(pg_temp.ask('owner',format('public.task_leads(%L,array[%L]::uuid[])',w,pg_temp.task('for the assistant')))::text,'{}','no names');
@@ -486,6 +486,23 @@ do $$ declare w uuid:=pg_temp.id('a'); begin
     ||pg_temp.does('admin',format('public.agent_workspace_operation(''https://tasks.test/api/mcp'',%L,''review_task'',%L)',w,jsonb_build_object('record_id',pg_temp.task('own work'),'assignee_id',pg_temp.id('lead'),'status','approved','rating',5)))
     ||pg_temp.does('admin',format('public.agent_workspace_operation(''https://tasks.test/api/mcp'',%L,''update_task'',%L)',w,jsonb_build_object('record_id',pg_temp.task('own work'),'assignee_id',pg_temp.id('admin')))),'donedonedone','away, approved, back');
   perform set_config('request.jwt.claims','',true); perform pg_temp.is((select status from public.tasks where title='own work'),'review','it waits for a review again');
+  -- Whoever leads a CRM team reads the same numbers on the Overview as on Tasks. The people of the team stay out of the own team.
+  perform set_config('request.jwt.claims','',true);
+  insert into tests.crm_access(workspace_id,user_id,role_code,teams) values(w,pg_temp.id('other head'),'team_leader','{South}');
+  before:=pg_temp.ask('other head',format('public.command_center_range_analytics(%L,(now() at time zone ''Africa/Cairo'')::date-1,(now() at time zone ''Africa/Cairo'')::date)',w));
+  insert into public.projects(workspace_id,name) values(w,'Only sales');
+  perform pg_temp.adds('owner','late sale','rep'); update public.tasks set project_id=(select id from public.projects where name='Only sales') where title='late sale'; update public.tasks set due_on=current_date-3 where title='late sale';
+  seen:=pg_temp.ask('other head',format('public.command_center_range_analytics(%L,(now() at time zone ''Africa/Cairo'')::date-1,(now() at time zone ''Africa/Cairo'')::date)',w));
+  perform pg_temp.is(concat_ws('/',(seen#>>'{tasks,active}')::int+(seen#>>'{tasks,review}')::int,seen#>>'{tasks,overdue}'),pg_temp.reads('other head','select count(*) filter(where status not in (''approved'',''done'',''cancelled''))||''/''||count(*) filter(where status not in (''approved'',''done'',''cancelled'') and due_on<(now() at time zone ''Africa/Cairo'')::date) from public.tasks'),'open and late tasks of a head with a CRM team');
+  perform pg_temp.ok((seen#>>'{tasks,overdue}')::int>0 and not seen->'members' @> jsonb_build_array(jsonb_build_object('id',pg_temp.id('rep'))),'the late one counts, its person is not in the own team');
+  perform pg_temp.ok(seen#>'{tasks,assigned}'=before#>'{tasks,assigned}' and seen->'projects'=before->'projects','the work of the period and its projects stay those of the own people');
+  delete from public.crm_workspace_access where user_id=pg_temp.id('other head'); delete from public.tasks where title='late sale'; delete from public.projects where name='Only sales';
+  -- A finished task stays as it was reviewed. Giving it to somebody else is still possible.
+  perform pg_temp.adds('owner','approved one','lead'); update public.tasks set status='approved',review_rating=5 where title='approved one';
+  perform set_config('request.jwt.claims','{"client_id":"assistant","aud":"https://tasks.test/api/mcp"}',true);
+  perform pg_temp.is(pg_temp.does('owner',format('public.agent_workspace_operation(''https://tasks.test/api/mcp'',%L,''update_task'',%L)',w,jsonb_build_object('record_id',pg_temp.task('approved one'),'title','Another text')))
+    ||pg_temp.does('owner',format('public.agent_workspace_operation(''https://tasks.test/api/mcp'',%L,''update_task'',%L)',w,jsonb_build_object('record_id',pg_temp.task('approved one'),'assignee_id',pg_temp.id('member')))),'PT409done','the assistant and a finished task');
+  perform set_config('request.jwt.claims','',true);
   perform pg_temp.says('rep','for the assistant','{"text":"Stays"}');
   delete from public.time_entries; update public.tasks set assignee=null; delete from public.workspace_members where user_id=pg_temp.id('rep'); delete from auth.users where id=pg_temp.id('rep');
   perform pg_temp.is((select c->>'by'||':'||(c->>'text') from jsonb_array_elements(pg_temp.thread('owner','for the assistant')->'comments') c),'Former member:Stays','the comment stays, the name goes');

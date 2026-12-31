@@ -33,11 +33,9 @@ do $$
 declare wid uuid:='83000000-0000-4000-8000-000000000001'; expiry timestamptz;
 begin
   select i.expires_at into expiry from public.staff_invitation_lifecycle(wid) i where i.email='cancel@fixture.test' and not i.can_cancel;
-  if not found then raise exception 'Lead cannot see their own pending invitation'; end if;
-  begin
-    perform public.hide_staff_invitation(wid,(select invitation_id from public.staff_invitation_lifecycle(wid) where email='cancel@fixture.test'));
-    raise exception 'Pending invitation was hidden';
-  exception when insufficient_privilege then null; end;
+  if not found then raise exception 'Lead cannot see their own invitation'; end if;
+  -- A lead may not invite, so the link does not work and the list says so.
+  if (select status from public.staff_invitation_lifecycle(wid) where email='cancel@fixture.test')<>'expired' then raise exception 'A dead link counts as pending'; end if;
   begin
     perform public.cancel_staff_invitation(wid,'cancel@fixture.test',expiry);
     raise exception 'Lead cancelled an invitation';

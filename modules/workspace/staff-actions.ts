@@ -30,7 +30,7 @@ const inviteInput = z.object({
   department,
 })
 
-export type StaffInvitationState = { code?: string; sent?: string; queued?: string | true; error?: string; link?: string }
+export type StaffInvitationState = { code?: string; sent?: string; queued?: string | true; error?: string; link?: string; to?: string }
 type StaffAccessState = { saved?: true; error?: string }
 
 export async function inviteStaff(wid: string, _previous: StaffInvitationState, form: FormData): Promise<StaffInvitationState> {
@@ -70,8 +70,8 @@ export async function inviteStaff(wid: string, _previous: StaffInvitationState, 
   revalidatePath('/platform/users')
   const app = canonicalAppOrigin()
   const link = app ? new URL(invitePath('/join',code),app).href : undefined
-  if (!send) return link ? {code,link} : {error:'Invitation saved, but the portal URL is unavailable. Contact your administrator.'}
-  return deliverStaffSetup(ctx,code,link,email)
+  if (!send) return link ? {code,link,to:email} : {error:'Invitation saved, but the portal URL is unavailable. Contact your administrator.'}
+  return {...await deliverStaffSetup(ctx,code,link,email),to:email}
 }
 
 async function deliverStaffSetup(ctx: Awaited<ReturnType<typeof requireWorkspace>>, code: string, link?: string, recipient?: string): Promise<StaffInvitationState> {

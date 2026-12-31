@@ -43,6 +43,8 @@ begin
   result:=public.crm_social(w,'{"kind":"review"}');
   if jsonb_array_length(result->'events')<>1 then raise exception 'Wrong backlog'; end if;
   payload:=jsonb_build_object('kind','accept','id',result#>>'{events,0,id}');
+  -- A mistyped number is refused, and the received one stays for the next try with an empty field.
+  if public.crm_social(w,payload||'{"phone":"0101 mobile"}')->>'status'<>'failed' then raise exception 'Wrong number accepted'; end if;
   if public.crm_social(w,payload)->>'status'<>'inserted' then raise exception 'Review failed'; end if;
   begin
     perform public.crm_social(w,payload);

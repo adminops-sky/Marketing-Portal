@@ -70,7 +70,7 @@ function TeamRow({ team, data, save, act }: { team: Team & {depth:number}; data:
       {fixed ? <span className={styles.noRemoval}/>
         : <><RenameTeam team={team} act={act}/><RecordRemovalDialog label="Remove team" accessibleLabel={'Remove team '+team.name} size="icon" triggerVariant="ghost"
           action={() => act({kind:'team',id:team.id,remove:true},'Team removed.')}
-          description={<>Remove <strong className="wrap-anywhere"><bdi>{team.name}</bdi></strong>? A team can go once no people, teams, leads, targets or assignment rules use it.</>}/></>}
+          description={<>Remove <strong className="wrap-anywhere"><bdi>{team.name}</bdi></strong>? A team can go once no people, teams, clients, leads, targets or assignment rules use it. Leads under Deleted leads count too.</>}/></>}
     </div>
   </li>
 }

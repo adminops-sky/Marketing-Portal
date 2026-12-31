@@ -326,6 +326,7 @@ begin
       (payload->>'due_on')::date,(payload->>'assignee_id')::uuid) returning id into rid;
   when 'update_task' then
     select * into strict item from public.tasks t where t.workspace_id=wid and t.id=rid for update;
+    if item.status in ('approved','done','cancelled') and payload ?| array['title','description','priority','due_on'] then raise sqlstate 'PT409'; end if;
     assignee_id:=case when payload ? 'assignee_id' then (payload->>'assignee_id')::uuid else item.assignee end;
     update public.tasks t set title=coalesce(btrim(payload->>'title'),t.title),
       description=coalesce(btrim(payload->>'description'),t.description),priority=coalesce(payload->>'priority',t.priority),
@@ -610,7 +611,7 @@ begin
   if not found then raise no_data_found; end if;
   if reviewer is not null then
     perform 1 from public.workspace_members m where m.workspace_id=wid and m.user_id=reviewer for share;
-    if not found or private.report_draft_update_allowed(wid,reviewer) is not true
+    if not found or (private.account_is_approved(reviewer) and private.workspace_feature_for(wid,reviewer,'reports')) is not true
       then raise foreign_key_violation; end if;
   end if;
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
@@ -938,6 +939,8 @@ CREATE OR REPLACE FUNCTION private.can_renew_invitation(invite private.workspace
 AS $function$
   select private.can_cancel_staff_invitation(invite) and (private.invitation_issuer_valid(invite)
     or invite.permission_group_revisions='{}' or private.permission_group_manager(invite.workspace_id,auth.uid()))
+    -- Nobody can join with an archived role.
+    and not exists(select from private.workspace_builtin_role_options o where o.workspace_id=invite.workspace_id and o.role_code=invite.member_role and o.archived)
 $function$
 ;
 
@@ -2216,11 +2219,11 @@ begin
     ), visible as materialized (
       -- Whoever gets these numbers may give out work and reads the tasks that nobody has (`can_see_task`). Such a task counts as open,
       -- late or waiting now, but not among the work of a period, because that belongs to people.
-      select t.*,t.assignee is not null and (period_unit='week' or (
+      select t.*,t.assignee in (select id from roster) is true and (period_unit='week' or (
         t.created_at >= period_start at time zone 'Africa/Cairo'
         and t.created_at < period_end at time zone 'Africa/Cairo' and t.created_at <= statement_timestamp())) as in_period
       from public.tasks t
-      where t.workspace_id=wid and t.status<>'cancelled' and (t.assignee is null or t.assignee in (select id from roster))
+      where t.workspace_id=wid and t.status<>'cancelled' and (t.assignee is null or t.assignee in (select id from roster) or t.assignee in (select c.user_id from private.crm_team_people(wid) c))
     ), assigned as materialized (
       select * from visible where in_period
     ), workloads as (
@@ -2242,7 +2245,7 @@ begin
       select coalesce(t.client_account_id,p.client_id) client_account_id,count(*) as assigned,count(*) filter(where t.status in ('approved','done')) as finished
       from assigned t left join public.projects p on p.workspace_id=wid and p.id=t.project_id where has_tasks and has_accounts group by 1
     ), project_scope as (
-      select distinct t.project_id from visible t where t.assignee is not null
+      select distinct t.project_id from visible t where t.assignee in (select id from roster)
     ), tracked as materialized (
       select e.user_id,e.elapsed_seconds,e.account_id,e.task_id from public.time_entries e
       join (select id from roster union all select f.user_id from private.former_members(wid) f where actor_role in ('owner','admin','md')) r on r.id=e.user_id where has_time and e.workspace_id=wid and e.state='stopped'
@@ -3494,7 +3497,7 @@ begin
     failure:='Check the supplied details and contact number'; result:='failed';
   end;
   update private.crm_submissions set state=result,reason=failure,
-    input=case when result='failed' then item else '{}'::jsonb end,decided_by=actor,decided_at=now()
+    input=case when result='failed' then e.input else '{}'::jsonb end,decided_by=actor,decided_at=now()
     where id=e.id;
   return result;
 end $function$
@@ -4054,7 +4057,7 @@ declare
   today timestamptz:=(now() at time zone zone_name)::date::timestamp at time zone zone_name;
   tomorrow timestamptz:=((now() at time zone zone_name)::date+1)::timestamp at time zone zone_name;
   f_q text; f_phone text; f_team text; f_pipe text; f_stage text; f_stages text[]; f_sort text; f_source text; f_owner text; f_state text; f_view text; f_reason text;
-  f_interest text; f_previous text; f_creator text; f_campaign text; f_due text; f_from text[]; f_has text[];
+  f_interest text; f_previous text; f_creator text; f_campaign text; f_numbers text[]; f_due text; f_from text[]; f_has text[];
   s_last tstzrange; s_feedback tstzrange; after_tomorrow timestamptz:=((now() at time zone zone_name)::date+2)::timestamp at time zone zone_name;
   s_received tstzrange; s_assigned tstzrange; s_activity tstzrange; s_quiet tstzrange; s_meeting tstzrange;
   s_qualified tstzrange; s_expected tstzrange; s_closed tstzrange; month_from timestamptz; month_to timestamptz;
@@ -4071,7 +4074,8 @@ begin
   f_q:=lower(filter->>'q'); f_team:=filter->>'team'; f_stage:=filter->>'stage'; f_source:=private.crm_source_key(filter->>'source');
   f_owner:=filter->>'owner'; f_state:=filter->>'state'; f_view:=filter->>'view'; f_reason:=lower(filter->>'reason');
   f_pipe:=filter->>'pipeline';
-  f_interest:=lower(filter->>'interest'); f_campaign:=lower(filter->>'campaign'); f_due:=filter->>'due';
+  f_interest:=lower(filter->>'interest'); f_campaign:=lower(filter->>'campaign');
+  f_numbers:=array(select c.meta_campaign_id from public.campaigns c where c.workspace_id=wid and strpos(lower(c.name),f_campaign)>0); f_due:=filter->>'due';
   f_previous:=filter->>'previous'; f_creator:=filter->>'creator'; f_has:=string_to_array(filter->>'has',',');
   s_last:=private.crm_span(filter->>'last',zone_name); s_feedback:=private.crm_span(filter->>'feedback',zone_name);
   if f_due not in ('late','today','tomorrow','upcoming','completed')
@@ -4141,7 +4145,7 @@ begin
   ), history as (
     select a.lead_id,max(occurred_at) filter(where kind not in ('create','import','intake')) last_action,
       bool_or(kind in ('create','import','intake') and author_id::text=f_creator) created,
-      bool_or(strpos(lower(event->>'campaign'),f_campaign)>0) campaign,
+      bool_or(strpos(lower(event->>'campaign'),f_campaign)>0 or event->>'campaign'=any(f_numbers)) campaign,
       bool_or(kind in ('transfer','transfer approved','assignment approved') and event->>'previous'=f_previous) previous,
       bool_or(event->>'from'=any(f_from)) moved,
       bool_or(kind='meeting done' and s_feedback @> occurred_at) feedback,
@@ -4181,7 +4185,7 @@ begin
       j.lead_id is not null and j.closed is null as open,
       j.lead_id is not null and j.closed is null and not c.opt_out as active,
       j.closed is null and not c.opt_out and not j.historical and l.owner_id is not null and j.assigned_at is not null
-        and c.phone<>'' and j.attempt is null as needs_attempt,
+        and c.phone<>'' and coalesce(j.attempt,j.connected) is null as needs_attempt,
       j.closed is null and not c.opt_out and not j.historical and l.owner_id is not null and j.assigned_at is not null
         and c.phone<>'' and j.connected is null as needs_contact,
       j.closed is null and j.attempt is null and j.connected is null and j.lead_id is not null as untouched
@@ -4207,7 +4211,7 @@ begin
       and (f_creator is null or h.created) and (f_previous is null or h.previous)
       -- Leads from connected channels keep their campaign on the routing record instead of in history.
       and (f_campaign is null or h.campaign or (p ? 'history' and exists(select from private.crm_routes r
-        where r.workspace_id=wid and r.lead_id=l.id and strpos(lower(r.attribution->>'campaign'),f_campaign)>0)))
+        where r.workspace_id=wid and r.lead_id=l.id and (strpos(lower(r.attribution->>'campaign'),f_campaign)>0 or r.attribution->>'campaign'=any(f_numbers)))))
       and (f_from is null or h.moved) and (s_last is null or s_last @> h.last_action) and (s_feedback is null or h.feedback)
       and (f_due is null or case f_due when 'late' then k.late when 'today' then k.due_today when 'tomorrow' then k.due_tomorrow
         when 'upcoming' then k.upcoming else k.completed end)
@@ -4636,6 +4640,13 @@ begin
       if exists(select from private.crm_journeys where workspace_id=wid and lead_id=target and closed is not null)
         then raise check_violation using message='Choose an active inquiry'; end if;
       lid:=target; perform private.give_lead_client(wid,lid,item,acct); status_arg:='updated'; if asked is null then issue:='Joined an open lead'; end if;
+      if callback is not null then
+        if hist then insert into private.crm_deferred_tasks values(wid,lid,callback,false)
+          -- Of two dates that wait, the earlier one that is still to come.
+          on conflict(workspace_id,lead_id) do update set activated=false,due=case when crm_deferred_tasks.activated or crm_deferred_tasks.due<=now()
+            or excluded.due between now() and crm_deferred_tasks.due then excluded.due else crm_deferred_tasks.due end;
+        else insert into private.crm_tasks(workspace_id,lead_id,kind,due) values(wid,lid,'followup',callback); end if;
+      end if;
     else
       -- Roll back provisional inserts for an uncertain identity, but still validate every supplied field.
       begin
@@ -4913,7 +4924,7 @@ begin
       update private.crm_batches b set rows=(select jsonb_agg(case when x->>'id'=id_arg::text and x#>>'{input,followup}' is not null
         then jsonb_set(x,'{input,activated}','true') else x end order by n) from jsonb_array_elements(b.rows) with ordinality as e(x,n))
         where b.workspace_id=wid and b.historical and b.rows @> jsonb_build_array(jsonb_build_object('id',id_arg));
-    end if;
+    elsif not exists(select from private.crm_deferred_tasks where workspace_id=wid and lead_id=id_arg) then raise sqlstate 'PT409' using message='No reminder waits here'; end if;
   elsif op='match' then
     select * into d from private.crm_disputes where workspace_id=wid and id=id_arg and decision is null for update;
     if not found then raise sqlstate 'PT409'; end if;
@@ -5040,7 +5051,7 @@ AS $function$
   select jsonb_build_object('rule',rule,'at',case rule when 'late' then follow_due when 'attempt' then waiting when 'unplanned' then null else contact_at end)
   from public.crm_lead_records l join private.crm_people p on p.workspace_id=wid and p.id=l.person_id and not p.opt_out
     cross join lateral (select min(due) follow_due from private.crm_tasks where workspace_id=wid and lead_id=l.id and kind='followup' and state='scheduled') t
-    cross join lateral (select case when l.owner_id is not null and l.attempt is null and p.phone<>'' then l.assigned_at end waiting,
+    cross join lateral (select case when l.owner_id is not null and coalesce(l.attempt,l.connected) is null and p.phone<>'' then l.assigned_at end waiting,
       coalesce(l.last_contact_at,l.assigned_at,l.received_at) contact_at) w
     cross join lateral private.crm_risk(follow_due,l.next_due_at,waiting,contact_at,(cut->>'late')::timestamptz,(cut->>'attempt')::timestamptz,
       (cut->>'high')::timestamptz,(cut->>'medium')::timestamptz) rule
@@ -5237,7 +5248,7 @@ AS $function$
   select coalesce(jsonb_agg(r order by r::text),'[]') from profile,
     jsonb_array_elements(private.crm_routing_config(wid)->'rules') r
     left join jsonb_array_elements(private.crm_rules(wid)->'fields') f on 'field:'||(f->>'id')=r->>'field'
-    cross join lateral (select case when f is null then attrs->(r->>'field')
+    cross join lateral (select case when f is null and r->>'field'='campaign' then jsonb_build_array(attrs->'campaign',attrs->'campaignName') when f is null then attrs->(r->>'field')
       when not coalesce((f->>'archived')::boolean,false) and private.crm_applies(f,answers)
       then answers->(f->>'id') end val) x
   where (r->>'active')::boolean and exists(select from jsonb_array_elements_text(
@@ -5911,6 +5922,8 @@ begin
       select coalesce(hit#>>'{0,team}',private.client_lead_team(wid,pending.lead_id),nullif(private.crm_routing_config(wid)->>'fallback',''),q.destination)
         into place from private.crm_assignment_reviews q where q.workspace_id=wid and q.lead_id=pending.lead_id;
       update public.crm_lead_records l set team_id=private.team_id(wid,place) where person is not null and l.workspace_id=wid and l.id=pending.lead_id and l.owner_id is null and l.deleted_at is null;
+      update public.crm_lead_records set deadline_checked=false where workspace_id=wid and id=pending.lead_id
+        and exists(select from private.crm_assignment_reviews where workspace_id=wid and lead_id=pending.lead_id and reason='First attempt overdue');
       update private.crm_assignment_reviews set id=gen_random_uuid(),destination=place,
         proposed=nullif(hit#>>'{0,owner}','')::uuid,
         reason=case when choose_pipeline then reason when jsonb_array_length(hit)>1 then 'Multiple rules matched'
@@ -5961,6 +5974,7 @@ begin
   if not exists(select from public.workspaces where id=wid)
     or coalesce(private.crm_for_member(wid,person)->>'scope','none')<>'none' then return; end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,42));
+  update private.crm_assignment_reviews set previous_owner=null where workspace_id=wid and previous_owner=person;
   update public.crm_lead_records l set owner_id=null where l.workspace_id=wid and l.owner_id=person
     and (l.deleted_at is not null or exists(select from private.crm_journeys j
       where j.workspace_id=l.workspace_id and j.lead_id=l.id and j.closed is null and j.historical));
@@ -6065,6 +6079,7 @@ begin
   if (jsonb_typeof(filter)='object' and filter-array['period','by','team','source','pipeline']='{}'::jsonb
     and by_arg in ('source','campaign','pipeline','stage','team')) is not true then raise check_violation; end if;
   cfg:=private.crm_routing_config(wid); zone_name:=coalesce(cfg->>'zone','Africa/Cairo'); pipes:=private.crm_rules(wid)->'pipelines';
+  reasons:=reasons||array(select s->>'name' from jsonb_array_elements(pipes) x,jsonb_array_elements(x->'stages') s where private.crm_phase(s)='unqualified');
   opens_at:=(cfg->>'opens')::time; closes_at:=(cfg->>'closes')::time;
   span:=coalesce(private.crm_span(filter->>'period',zone_name),tstzrange(null,null));
   ends:=least(upper(span),now());
@@ -6119,12 +6134,13 @@ begin
     select coalesce(lower(span),min(stamp)) first_at,coalesce(ends,now()) last_at from events where events.now and stamp<=now()
   ), step as (
     select first_at,last_at,case when last_at-first_at<=interval '45 days' then 'day'
-      when last_at-first_at<=interval '200 days' then 'week' else 'month' end unit from edges
+      when last_at-first_at<=interval '200 days' then 'week' else 'month' end unit,
+      case when last_at-first_at>interval '45 days' and last_at-first_at<=interval '200 days' then interval '1 day' else interval '0' end lead from edges
   ), buckets as (
-    select generate_series(date_trunc(s.unit,s.first_at at time zone zone_name),
+    select generate_series(date_trunc(s.unit,(s.first_at at time zone zone_name)+s.lead)-s.lead,
       (s.last_at at time zone zone_name)-interval '1 microsecond',('1 '||s.unit)::interval) bucket,s.unit from step s
   ), counted as (
-    select date_trunc(s.unit,e.stamp at time zone zone_name) bucket,count(*) filter(where measure='inquiries') inquiries,
+    select date_trunc(s.unit,(e.stamp at time zone zone_name)+s.lead)-s.lead bucket,count(*) filter(where measure='inquiries') inquiries,
       count(*) filter(where measure='qualified') qualified,count(*) filter(where measure='handoffs') handoffs,
       count(*) filter(where measure='won') won from events e cross join step s where e.now and stamp<=now() group by 1
   ), workdays as materialized (
@@ -6189,8 +6205,10 @@ begin
         'before',case when prior is not null then jsonb_build_object('lost',count(*) filter(where state='lost' and not o.now)) end) from offers o)
       ||jsonb_build_object('value',case when money then coalesce((select jsonb_agg(r) from (select currency,sum(amount) amount from offers where state='open' and currency is not null group by 1 order by 1) r),'[]') end,
         'average',case when money then coalesce((select jsonb_agg(r) from (select currency,round(avg(amount),2) amount from wins where wins.now and currency is not null group by 1 order by 1) r),'[]') end,
-        'reasons',coalesce((select jsonb_agg(r) from (select coalesce(case when names or reason=any(reasons) then reason else 'Other' end,'No reason given') reason,count(*) count
-          from offers where state='lost' and offers.now group by 1 order by 2 desc,1 limit 10) r),'[]')),
+        'reasons',coalesce((select jsonb_agg(r) from (select min(label) reason,count(*) count from (
+            select coalesce((select u.known from unnest(reasons) with ordinality u(known,n) where lower(u.known)=lower(btrim(o.reason)) order by u.n limit 1),
+              case when names or o.reason is null then o.reason else 'Other' end,'No reason given') label
+            from offers o where o.state='lost' and o.now) x group by lower(label) order by 2 desc,1 limit 10) r),'[]')),
     'work',jsonb_build_object('by',case when names then 'person' else 'team' end,'rows',coalesce((select jsonb_agg((to_jsonb(w)-'who')||jsonb_build_object('id',case when names then who end,
       'label',case when who is null then 'Unassigned' when not names then who when s.name is null or s.name like '%@%' or s.name=who then 'Agent '||left(who,6) else s.name end)
       order by w.won desc,w.qualified desc,w.calls desc,s.name,who) from work w left join private.crm_staff(wid) s on names and s.id::text=who),'[]')),
@@ -6379,7 +6397,7 @@ CREATE OR REPLACE FUNCTION private.crm_reroute(wid uuid, lead uuid)
  LANGUAGE plpgsql
  SET search_path TO ''
 AS $function$
-declare item record; hit jsonb; dest text; proposed uuid;
+declare item record; hit jsonb; dest text; proposed uuid; moves boolean;
 begin
   perform pg_advisory_xact_lock(hashtextextended(wid::text,42));
   for item in
@@ -6399,10 +6417,14 @@ begin
     if coalesce(item.matches,'[]')=hit then continue; end if;
     insert into private.crm_routes(workspace_id,lead_id,matches) values(wid,item.id,hit)
       on conflict(workspace_id,lead_id) do update set matches=excluded.matches;
-    delete from private.crm_assignment_reviews where workspace_id=wid and lead_id=item.id;
-    if found then update public.crm_leads set pending=false where workspace_id=wid and id=item.id; end if;
     dest:=hit#>>'{0,team}'; proposed:=nullif(hit#>>'{0,owner}','')::uuid;
-    if jsonb_array_length(hit)>1 or dest<>item.team or proposed<>item.owner_id then
+    moves:=coalesce(jsonb_array_length(hit)>1 or dest<>item.team or proposed<>item.owner_id,false);
+    update public.crm_lead_records set deadline_checked=false where moves and workspace_id=wid and id=item.id
+      and exists(select from private.crm_assignment_reviews where workspace_id=wid and lead_id=item.id and reason='First attempt overdue');
+    delete from private.crm_assignment_reviews where workspace_id=wid and lead_id=item.id
+      and (moves or reason in ('Multiple rules matched','Routing details changed'));
+    if found then update public.crm_leads set pending=false where workspace_id=wid and id=item.id; end if;
+    if moves then
       perform private.crm_open_review(wid,item.id,case when jsonb_array_length(hit)>1 then 'Multiple rules matched'
         else 'Routing details changed' end,item.owner_id,dest,proposed,false);
     end if;
@@ -6515,7 +6537,7 @@ begin
   select * into strict j from private.crm_journeys where workspace_id=wid and lead_id=lead for update;
   if j.historical or j.closed is not null then return; end if;
   cfg:=private.crm_routing_config(wid);
-  attrs:=jsonb_strip_nulls(jsonb_build_object('campaign',details->>'campaign','form',details->>'form','ad',details->>'ad'));
+  attrs:=jsonb_strip_nulls(jsonb_build_object('campaign',details->>'campaign','campaignName',(select min(c.name) from public.campaigns c where c.workspace_id=wid and c.meta_campaign_id=details->>'campaign'),'form',details->>'form','ad',details->>'ad'));
   matches:=private.crm_match_rules(wid,lead,attrs);
   insert into private.crm_routes(workspace_id,lead_id,attribution,matches) values(wid,lead,attrs,matches)
     on conflict do nothing;
@@ -6583,7 +6605,7 @@ CREATE OR REPLACE FUNCTION private.crm_routed_command(wid uuid, token uuid, cmd 
  SET search_path TO ''
 AS $function$
 declare
-  op text:=cmd->>'kind'; lid uuid:=(cmd->>'id')::uuid; result jsonb; old_start timestamptz;
+  op text:=cmd->>'kind'; lid uuid:=(cmd->>'id')::uuid; result jsonb; old_start timestamptz; old_owner uuid;
   v jsonb; configured boolean; owner_arg uuid; stamp timestamptz;
 begin
   if private.crm_context(wid) is null then raise insufficient_privilege; end if;
@@ -6596,7 +6618,7 @@ begin
     where l.workspace_id=wid and l.id=lid and l.pending and (l.owner_id is null or op='transfer'))
     then raise insufficient_privilege; end if;
   if op='transfer' then
-    select assigned_at into old_start from private.crm_journeys where workspace_id=wid and lead_id=lid;
+    select assigned_at,owner_id into old_start,old_owner from public.crm_lead_records where workspace_id=wid and id=lid;
     if configured and (nullif(trim(cmd->>'reason'),'') is null or not exists(select from private.crm_agents(wid)
         where id=(cmd->>'owner')::uuid and agent and cmd->>'team'=any(teams)))
       then raise check_violation using message='Select an eligible agent and record a transfer reason'; end if;
@@ -6629,11 +6651,12 @@ begin
       end if;
     end if;
     perform private.crm_reroute(wid,lid);
-  elsif op='rating' and exists(select from public.crm_lead_records where workspace_id=wid and id=lid and owner_id is null) then
-    perform private.crm_refresh_reviews(wid,(select person_id from public.crm_lead_records where workspace_id=wid and id=lid));
+  elsif op='rating' then
+    perform private.crm_reroute(wid,lid);
   elsif op='transfer' then
     stamp:=clock_timestamp();
-    update private.crm_journeys set assigned_at=case when not historical then coalesce(old_start,stamp) end
+    update private.crm_journeys set assigned_at=case when historical then null when coalesce(attempt,connected) is null and old_owner is distinct from
+        (select l.owner_id from public.crm_lead_records l where l.workspace_id=wid and l.id=lid) then stamp else coalesce(old_start,stamp) end
       where workspace_id=wid and lead_id=lid;
     insert into private.crm_routes(workspace_id,lead_id,notified_at) values(wid,lid,stamp)
       on conflict(workspace_id,lead_id) do update set notified_at=excluded.notified_at;
@@ -6646,6 +6669,8 @@ begin
     delete from private.crm_assignment_reviews where workspace_id=wid and lead_id=lid and exists(
       select from private.crm_journeys where workspace_id=wid and lead_id=lid and closed is not null);
     if found then update public.crm_leads set pending=false where workspace_id=wid and id=lid; end if;
+    perform private.crm_release_member(wid,l.owner_id) from public.crm_lead_records l
+      where l.workspace_id=wid and l.id=lid and l.owner_id is not null and l.closed is null;
   end if;
   return result;
 end $function$
@@ -6703,7 +6728,8 @@ begin
       end if;
       update public.crm_lead_records set owner_id=target,team_id=private.team_id(wid,dest),pending=false,released=false
         where workspace_id=wid and id=l.id and deleted_at is null;
-      update private.crm_journeys set assigned_at=coalesce(assigned_at,stamp) where workspace_id=wid and lead_id=l.id;
+      update private.crm_journeys set assigned_at=case when not historical and coalesce(attempt,connected) is null and l.owner_id is distinct from target
+        then stamp else coalesce(assigned_at,stamp) end where workspace_id=wid and lead_id=l.id;
       update private.crm_routes set notified_at=stamp where workspace_id=wid and lead_id=l.id;
     else
       update public.crm_leads set pending=false where workspace_id=wid and id=l.id;
@@ -8199,10 +8225,10 @@ begin
 
   if exists(select 1 from public.workspace_members m where m.workspace_id=wid and m.department_code=delete_workspace_department.department_code)
     or exists(select 1 from private.workspace_invites i where i.workspace_id=wid and i.department_code=delete_workspace_department.department_code
-      and i.consumed_at is null and i.expires_at>statement_timestamp()) then
+      and i.consumed_at is null and i.expires_at>statement_timestamp() and private.invitation_issuer_valid(i)) then
     raise foreign_key_violation using message='Reassign staff and clear pending invitations before deleting this department';
   end if;
-  update private.workspace_invites i set department_code=null
+  update private.workspace_invites i set department_code=null,expires_at=case when i.consumed_at is null then least(i.expires_at,statement_timestamp()) else i.expires_at end
     where i.workspace_id=wid and i.department_code=delete_workspace_department.department_code;
   delete from public.workspace_departments d where d.workspace_id=wid and d.code=department_code;
 end $function$
@@ -8495,6 +8521,7 @@ begin
     perform private.update_staff_access(wid,member,requested_role,department);
     update public.workspace_members m set display_name=label,job_title=job
       where m.workspace_id=wid and m.user_id=member;
+    perform private.rename_account(member,label);
     return;
   end if;
   perform pg_advisory_xact_lock(hashtextextended(wid::text,38));
@@ -8516,6 +8543,7 @@ begin
   end if;
   update public.workspace_members m set display_name=label,job_title=job
     where m.workspace_id=wid and m.user_id=member;
+  if private.is_platform_admin() then perform private.rename_account(member,label); end if;
 end $function$
 ;
 
@@ -9192,6 +9220,11 @@ begin
     where i.invitation_id=target and i.status in ('accepted','expired','cancelled')
   ) then raise insufficient_privilege; end if;
 
+  -- The own Staff level closes no list, so it does not stop this either.
+  insert into private.member_lifecycle_transactions values(txid_current(),auth.uid()) on conflict do nothing;
+  update private.workspace_invites i set expires_at=statement_timestamp() where i.invitation_id=target and (wid is null or i.workspace_id=wid)
+    and i.consumed_at is null and i.cancelled_at is null and i.expires_at>statement_timestamp() and private.invitation_issuer_valid(i) is not true;
+  delete from private.member_lifecycle_transactions where transaction_id=txid_current() and actor_id=auth.uid();
   insert into private.hidden_invitations(invitation_id,viewer)
     select i.invitation_id,auth.uid() from private.workspace_invites i
     where i.invitation_id=target and (wid is null or i.workspace_id=wid)
@@ -10309,9 +10342,7 @@ begin
     return event.subject_id=actor;
   end if;
   if event.area='report' and event.action='assigned' then
-    return event.subject_id=actor and private.workspace_feature_write_for(event.workspace_id,actor,'reports')
-      and private.report_draft_update_allowed(event.workspace_id,actor)
-      and exists(select from private.report_review_assignments a where a.workspace_id=event.workspace_id
+    return event.subject_id=actor and exists(select from private.report_review_assignments a where a.workspace_id=event.workspace_id
         and a.report_id=event.resource_id and a.reviewer=actor and a.notification_event_id=event.id);
   end if;
   if event.area='client' then
@@ -10582,7 +10613,7 @@ AS $function$
   join public.workspaces w on w.id=i.workspace_id
   left join private.staff_invitation_deliveries d on d.invitation_id=i.invitation_id and d.version_digest=i.digest
   cross join lateral (
-    select case when i.expires_at<=statement_timestamp() then 'expired' else 'pending' end onboarding,
+    select case when i.expires_at<=statement_timestamp() or private.invitation_issuer_valid(i) is not true then 'expired' else 'pending' end onboarding,
       coalesce(d.status,'link') delivery
   ) s
   where private.current_account_is_approved() and private.oauth_client() is null
@@ -11201,7 +11232,7 @@ begin
       where t.workspace_id=event.workspace_id and t.id=event.crm_occurrence and (t.state='scheduled' or (t.state='held' and event.detail_code='feedback')))
       then return false; end if;
     if event.detail_code in ('attempt_due','contact_due') and exists(select from public.crm_lead_records l where l.workspace_id=event.workspace_id
-      and l.id=event.resource_id and (l.closed is not null or case event.detail_code when 'attempt_due' then l.attempt else l.connected end is not null)) then return false; end if;
+      and l.id=event.resource_id and (l.closed is not null or case event.detail_code when 'attempt_due' then coalesce(l.attempt,l.connected) else l.connected end is not null)) then return false; end if;
     if event.action in ('assigned','qualification') and exists(select from private.portal_notification_events newer
       where newer.area='crm' and newer.workspace_id=event.workspace_id and newer.resource_id=event.resource_id
         and newer.subject_id=viewer and newer.action=event.action and newer.id>event.id)
@@ -11236,8 +11267,7 @@ begin
     return event.subject_id=viewer and exists(
       select 1 from private.report_review_assignments a where a.report_id=event.resource_id
         and a.workspace_id=event.workspace_id and a.reviewer=viewer and a.notification_event_id=event.id
-    ) and private.can_review_saved_report(event.workspace_id,event.resource_id)
-      and private.report_draft_update_allowed(event.workspace_id,viewer);
+    );
   end if;
   if event.area='task' then
     return exists(
@@ -11880,6 +11910,17 @@ begin
         and o.user_id<>member and private.account_is_approved(o.user_id)));
   end if;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.rename_account(member uuid, label text)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+  update auth.users u set raw_user_meta_data=coalesce(u.raw_user_meta_data,'{}'::jsonb)||jsonb_build_object('display_name',label)
+    where u.id=member and u.raw_user_meta_data->>'display_name' is distinct from label;
+  update public.workspace_members m set display_name=label where m.user_id=member and m.display_name is distinct from label;
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION private.rename_team(wid uuid, old_name text, new_name text)
@@ -12794,9 +12835,13 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(wid::text||':'||builtin_role,38));
   if archive_role and exists(
     select 1 from private.workspace_invites i where i.workspace_id=wid and i.member_role=builtin_role
-      and i.consumed_at is null and i.expires_at>now()
+      and i.consumed_at is null and i.expires_at>now() and private.invitation_issuer_valid(i)
   ) then
     raise sqlstate 'PT409' using message='Wait for pending invitations to be accepted or expire before archiving this role';
+  end if;
+  if archive_role then
+    update private.workspace_invites i set expires_at=statement_timestamp() where i.workspace_id=wid and i.member_role=builtin_role
+      and i.consumed_at is null and i.cancelled_at is null and i.expires_at>statement_timestamp();
   end if;
 
   insert into private.workspace_builtin_role_options as o(workspace_id,role_code,name,archived)
@@ -12936,7 +12981,7 @@ begin
       coalesce(nullif(m.display_name,''),nullif(u.raw_user_meta_data->>'display_name',''),u.email::text,'Workspace member'))
       order by m.display_name,m.user_id),'[]') into options
     from public.workspace_members m join auth.users u on u.id=m.user_id
-    where m.workspace_id=wid and private.report_draft_update_allowed(wid,m.user_id);
+    where m.workspace_id=wid and private.account_is_approved(m.user_id) and private.workspace_feature_for(wid,m.user_id,'reports');
   end if;
   return jsonb_build_object('reviewer',assigned,'reviewerName',label,'canAssign',manageable,
     'canReview',private.can_review_saved_report(wid,rid) and private.report_draft_update_allowed(wid,auth.uid()),'options',options);
@@ -13094,7 +13139,8 @@ begin
   if not private.eligible_staff_supervisor(wid,supervisor,case when invite.grants_platform_admin then 'super_admin' else invite.member_role end)
     or exists(select 1 from auth.users u where u.id=supervisor and lower(u.email)=invite.email) then raise foreign_key_violation; end if;
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
-  update private.workspace_invites set reports_to=supervisor where digest=invite.digest;
+  update private.workspace_invites set reports_to=supervisor,invited_by=case when private.reporting_department_allowed(wid,supervisor,invite.department_code,invite.invited_by) is not true
+    and private.reporting_department_allowed(wid,supervisor,invite.department_code,auth.uid()) then auth.uid() else invited_by end where digest=invite.digest;
 end $function$
 ;
 
@@ -13559,7 +13605,7 @@ CREATE OR REPLACE FUNCTION private.staff_invitation_lifecycle(wid uuid)
 AS $function$
   select w.id,w.name,i.email,i.display_name,case when i.grants_platform_admin then 'super_admin' else i.member_role end,i.department_code,
     case when i.consumed_at is not null then 'accepted' when i.cancelled_at is not null then 'cancelled'
-      when i.expires_at>statement_timestamp() then 'pending' else 'expired' end,
+      when i.expires_at>statement_timestamp() and private.invitation_issuer_valid(i) then 'pending' else 'expired' end,
     coalesce(i.cancelled_at,i.consumed_at,i.email_requested_at,i.expires_at-interval '48 hours'),i.expires_at,i.reports_to,
     coalesce(nullif(m.display_name,''),supervisor.email::text),
     i.consumed_at is null and i.cancelled_at is null and i.expires_at>statement_timestamp()
@@ -14299,7 +14345,7 @@ begin
     perform private.stop_custom_role_timers(wid,array[member]);
     -- Like after a removal: a client and a report name nobody who cannot do the work.
     update public.time_accounts a set manager_id=null where a.workspace_id=wid and a.manager_id=member;
-    delete from private.report_review_assignments r where r.workspace_id=wid and r.reviewer=member and private.report_draft_update_allowed(wid,member) is not true;
+    delete from private.report_review_assignments r where r.workspace_id=wid and r.reviewer=member and private.workspace_feature_for(wid,member,'reports') is not true;
     if requested_role='viewer' then
       update public.tasks t set assignee=null where t.workspace_id=wid and t.assignee=member and t.status not in ('approved','done','cancelled');
     end if;
@@ -18572,9 +18618,7 @@ begin
       union all
       select 'client',a.id,a.name from public.time_accounts a
       where search_kind in ('all','client') and a.workspace_id=wid and a.archived_at is null
-        and ((select private.workspace_role(wid)) in ('owner','admin','md') or (wid,a.id) in (select c.workspace_id,c.client_id from private.my_clients() c) or exists(
-          select 1 from public.time_account_assignments x where x.workspace_id=wid and x.account_id=a.id and x.user_id=(select auth.uid())
-        ))
+        and ((select private.workspace_role(wid)) in ('owner','admin','md') or (wid,a.id) in (select c.workspace_id,c.client_id from private.my_clients() c))
         and (a.id=identifier or lower(a.name) like ('%'||literal_pattern||'%'))
       union all
       select 'project',p.id,p.name from public.projects p
@@ -18622,9 +18666,7 @@ begin
       union all
       select 'client',a.id,a.name from public.time_accounts a
       where search_kind in ('all','client') and a.workspace_id=wid and a.archived_at is null
-        and ((select private.workspace_role(wid)) in ('owner','admin','md') or (wid,a.id) in (select c.workspace_id,c.client_id from private.my_clients() c) or exists(
-          select 1 from public.time_account_assignments x where x.workspace_id=wid and x.account_id=a.id and x.user_id=(select auth.uid())
-        ))
+        and ((select private.workspace_role(wid)) in ('owner','admin','md') or (wid,a.id) in (select c.workspace_id,c.client_id from private.my_clients() c))
         and (a.id=identifier or translate(lower(a.name),E'\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff','') like ('%'||literal_pattern||'%'))
       union all
       select 'project',p.id,p.name from public.projects p
@@ -19095,7 +19137,9 @@ begin
     insert into public.workspace_members(workspace_id,user_id,role,department_code,display_name,job_title)
       values(invitation.workspace_id,actor,invitation.member_role,
         case when invitation.member_role in ('admin','md') or invitation.grants_platform_admin
-          then null else invitation.department_code end,invitation.display_name,invitation.job_title)
+          then null else invitation.department_code end,coalesce((select nullif(left(btrim(u.raw_user_meta_data->>'display_name'),80),'') from auth.users u
+            where u.id=actor and lower(btrim(u.raw_user_meta_data->>'display_name')) not in (lower(u.email),lower(split_part(u.email,'@',1)))
+              and exists(select from public.workspace_members m where m.user_id=actor)),invitation.display_name),invitation.job_title)
       on conflict do nothing returning user_id into enrolled;
   end if;
   if invitation.grants_platform_admin then
@@ -20656,9 +20700,6 @@ AS $function$
     join public.tasks t on t.workspace_id=wid and t.id=e.task_id
     cross join bounds b
     where e.state='stopped' and e.entry_kind='task'
-      and (r.user_id=(select auth.uid()) or ((select private.workspace_role(wid)) in ('owner','admin')
-      or (select m.role from public.workspace_members m where m.workspace_id=wid and m.user_id=(select auth.uid()))='md') or r.can_review
-        or r.user_id in (select private.team_roster_members(wid)))
       and (b.first_day is null or e.started_at>=b.first_day::timestamp at time zone 'Africa/Cairo')
       and e.started_at<(b.last_day+1)::timestamp at time zone 'Africa/Cairo'
       and (status_filter='all' or e.review_status=status_filter)
@@ -21021,9 +21062,6 @@ AS $function$
     select * from private.time_duration_window(period_code) where private.valid_duration_bounds(min_seconds,max_seconds,exclusive_max)
   ), roster as (
     select user_id,display_name,can_review from private.time_report_members(wid,scope_code)
-    where user_id=(select auth.uid()) or ((select private.workspace_role(wid)) in ('owner','admin')
-      or (select m.role from public.workspace_members m where m.workspace_id=wid and m.user_id=(select auth.uid()))='md') or can_review
-      or user_id in (select private.team_roster_members(wid))
   ), visible as materialized (
     select e.id,e.user_id,e.started_at,e.elapsed_seconds,e.review_status,r.display_name,r.can_review
     from roster r join public.time_entries e on e.workspace_id=wid and e.user_id=r.user_id

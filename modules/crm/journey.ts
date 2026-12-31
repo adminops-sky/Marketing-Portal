@@ -137,7 +137,8 @@ export function deadlines(lead:Lead,config:Config) {
   if (lead.historical || unreachable || !lead.owner_id || !lead.assigned_at) return {attempt:null,contact:null}
   const start=Date.parse(lead.assigned_at)
   return {
-    attempt:lead.attempt ? null : lead.attempt_due ? Date.parse(lead.attempt_due) : start+60000*config.attemptMinutes,
+    // An answer of the customer ends the wait for a first call too.
+    attempt:lead.attempt || lead.connected ? null : lead.attempt_due ? Date.parse(lead.attempt_due) : start+60000*config.attemptMinutes,
     contact:lead.connected ? null : lead.contact_due ? Date.parse(lead.contact_due) : start+60000*config.contactMinutes,
   }
 }

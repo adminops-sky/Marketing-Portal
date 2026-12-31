@@ -65,7 +65,16 @@ do $$ declare who text; r record; begin
   -- A Super Admin who corrects a name does it everywhere, because the account has only one.
   perform pg_temp.is(pg_temp.ask('super',format('public.save_owner_staff_details(%L,%L,''Everywhere'','''',null,null)',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'a Super Admin corrects a name');
   perform pg_temp.is((select string_agg(distinct display_name,',') from public.workspace_members where user_id=pg_temp.id('member')),'Everywhere','both workspaces');
-  -- The Super Admin form changes the workspaces too.
+  -- The Super Admin form changes the workspaces too, for an account and for a person of one workspace. An Admin there still corrects one workspace.
+  perform pg_temp.is(pg_temp.ask('super',format('public.edit_platform_user(%L,%L,''Platform name'','''',null,null)',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'a Super Admin edits a person');
+  perform pg_temp.is((select string_agg(distinct display_name,',') from public.workspace_members where user_id=pg_temp.id('member'))||(select raw_user_meta_data->>'display_name' from auth.users where id=pg_temp.id('member')),'Platform namePlatform name','both workspaces and the account');
+  perform pg_temp.is(pg_temp.ask('admin',format('public.edit_platform_user(%L,%L,''One place'','''',null,null)',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'an Admin edits a person');
+  perform pg_temp.is((select string_agg(display_name,',' order by display_name) from public.workspace_members where user_id=pg_temp.id('member')),'One place,Platform name','only here');
+  begin
+    perform pg_temp.is(pg_temp.ask('super',format('public.edit_platform_user(%L,%L,''Promoted'','''',''super_admin'',null)',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'a new Super Admin');
+    perform pg_temp.is((select string_agg(distinct display_name,',') from public.workspace_members where user_id=pg_temp.id('member')),'Promoted','has one name too');
+    raise exception using errcode='P1001';
+  exception when sqlstate 'P1001' then null; end;
   perform pg_temp.is(pg_temp.ask('super',format('public.edit_platform_user(null,%L,''Renamed super'','''',null,null)',pg_temp.id('super')))->>'refused',null,'the platform form');
   perform pg_temp.is((select display_name from public.workspace_members where workspace_id=pg_temp.w2() and user_id=pg_temp.id('super')),'Renamed super','the workspace row of a Super Admin');
 end $$;
@@ -93,6 +102,69 @@ do $$ declare target uuid; first text; r record; begin
   update private.workspace_invites set email_requested_at=now()-interval '10 minutes' where invitation_id=target;
   perform pg_temp.is(pg_temp.ask('owner',format('public.rotate_staff_setup_invitation(%L,%L)',pg_temp.w(),target))->>'refused',null,'two values');
   perform pg_temp.is((select round(extract(epoch from expires_at-now())/3600) from private.workspace_invites where invitation_id=target)::text,'1','which means an hour');
+end $$;
+-- An invitation says the same in the lists and in the link, and what the lists offer also works when the person joins.
+do $$ declare w uuid:=pg_temp.w(); code text; target uuid; seen text:='(select status from public.staff_invitation_lifecycle(%L) where email=%L)'; begin
+  insert into public.workspace_departments(workspace_id,code,name) values(w,'DG','Digital'),(w,'HR','People') on conflict do nothing;
+  code:=pg_temp.ask('admin',format('public.issue_staff_invitation(%L,''stranger@names.test'',''member'',''DG'',''Typed name'','''',null,false)',w))#>>'{}';
+  select invitation_id into strict target from private.workspace_invites where email='stranger@names.test';
+  perform pg_temp.is(pg_temp.ask('owner',format(seen,w,'stranger@names.test'))#>>'{}','pending','a working link');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.hide_staff_invitation(%L,%L)',w,target))->>'refused','42501','which cannot be hidden');
+  update public.workspace_members set role='head',department_code='HR' where workspace_id=w and user_id=pg_temp.id('admin');
+  perform pg_temp.is(public.staff_invitation_link_status(code)||(pg_temp.ask('owner',format(seen,w,'stranger@names.test'))#>>'{}'),'expiredexpired','the sender may not invite any more');
+  perform pg_temp.is(pg_temp.ask('super',format('(select onboarding from public.platform_pending_invitations(%L,''expired'',''stranger'',1))',w))#>>'{}','expired','also on the platform page');
+  -- It keeps no role either, and the sender hides it too, also with Staff at View.
+  begin
+    update private.workspace_invites set expires_at=now()-interval '1 second' where invitation_id<>target;
+    perform pg_temp.is(pg_temp.ask('owner',format('public.save_workspace_builtin_role(%L,''member'',''Member'',true)',w))->>'refused',null,'the role can be archived');
+    update public.workspace_members set role='admin',department_code=null where workspace_id=w and user_id=pg_temp.id('admin');
+    perform pg_temp.is(public.staff_invitation_link_status(code),'expired','and the invitation does not come back');
+    raise exception using errcode='P1001';
+  exception when sqlstate 'P1001' then null; end;
+  begin
+    insert into private.workspace_member_section_levels(workspace_id,user_id,levels) values(w,pg_temp.id('admin'),'{"staff":"view","team":"view"}') on conflict(workspace_id,user_id) do update set levels=excluded.levels;
+    perform pg_temp.is(pg_temp.ask('admin',format('public.hide_staff_invitation(%L,%L)',w,target))->>'refused',null,'the former sender hides it');
+    raise exception using errcode='P1001';
+  exception when sqlstate 'P1001' then null; end;
+  perform pg_temp.is(pg_temp.ask('owner',format('public.hide_staff_invitation(%L,%L)',w,target))->>'refused',null,'now it can be hidden');
+  update public.workspace_members set role='admin',department_code=null where workspace_id=w and user_id=pg_temp.id('admin');
+  perform pg_temp.is(public.staff_invitation_link_status(code),'expired','and it does not come back with the right of the sender');
+  -- The Owner chooses a head of another department for an invitation of the Admin.
+  update private.workspace_invites set email_requested_at=now()-interval '10 minutes' where invitation_id=target;
+  code:=pg_temp.ask('admin',format('public.rotate_staff_setup_invitation(%L,%L,false)',w,target))#>>'{}';
+  update public.workspace_members set role='head',department_code='HR' where workspace_id=w and user_id=pg_temp.id('viewer');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.set_invitation_supervisor(%L,''stranger@names.test'',%L,%L)',w,pg_temp.id('viewer'),(select expires_at from private.workspace_invites where invitation_id=target)))->>'refused',null,'the Owner chooses the head of HR');
+  -- The person already works in another workspace, so the name of the account counts there and here.
+  insert into public.workspace_members(workspace_id,user_id,role,display_name) values(pg_temp.w2(),pg_temp.id('stranger'),'member','Old stranger');
+  perform pg_temp.is(pg_temp.ask('stranger',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'the person joins');
+  perform pg_temp.is((select m.display_name||' reports to '||p.name from public.workspace_members m join private.workspace_staff_settings s on s.workspace_id=w and s.user_id=m.user_id join people p on p.id=s.reports_to
+    where m.workspace_id=w and m.user_id=pg_temp.id('stranger')),'Old stranger reports to viewer','with the own name and the chosen manager');
+  -- An expired invitation for an archived role gets no new link.
+  perform pg_temp.ask('owner',format('public.issue_staff_invitation(%L,''late@names.test'',''analyst'',null,''Late'','''',null,false)',w));
+  update private.workspace_invites set expires_at=now()-interval '1 hour',email_requested_at=now()-interval '1 day' where email='late@names.test' returning invitation_id into target;
+  insert into private.workspace_builtin_role_options(workspace_id,role_code,name,archived) values(w,'analyst','Analyst',true) on conflict(workspace_id,role_code) do update set archived=true;
+  perform pg_temp.is(pg_temp.ask('owner',format('(select can_resend from public.staff_invitation_delivery_lifecycle(%L) where email=''late@names.test'')',w))::text,'false','no button for an archived role');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.rotate_staff_setup_invitation(%L,%L,false)',w,target))->>'refused','42501','and no new link');
+  update private.workspace_builtin_role_options set archived=false where workspace_id=w and role_code='analyst';
+  perform pg_temp.is(pg_temp.ask('owner',format('public.rotate_staff_setup_invitation(%L,%L,false)',w,target))->>'refused',null,'the role is back');
+  delete from public.workspace_members where user_id=pg_temp.id('stranger'); update public.workspace_members set role='viewer',department_code=null where workspace_id=w and user_id=pg_temp.id('viewer');
+end $$;
+-- A department goes although a dead invitation names it, and the invitation does not come back. An account that is only named after its address takes the typed name.
+do $$ declare w uuid:=pg_temp.w(); code text; begin
+  insert into public.workspace_departments(workspace_id,code,name) values(w,'FN','Finance');
+  code:=pg_temp.ask('admin',format('public.issue_staff_invitation(%L,''stranger@names.test'',''member'',''FN'',''Typed name'','''',null,false)',w))#>>'{}';
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_workspace_department(%L,''FN'',''Finance'')',w))->>'refused','23503','a working invitation keeps it');
+  update public.workspace_members set role='head',department_code='HR' where workspace_id=w and user_id=pg_temp.id('admin');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_workspace_department(%L,''FN'',''Finance'')',w))->>'refused',null,'a dead one does not');
+  update public.workspace_members set role='admin',department_code=null where workspace_id=w and user_id=pg_temp.id('admin');
+  perform pg_temp.is(public.staff_invitation_link_status(code),'expired','and stays dead');
+  update auth.users set raw_user_meta_data=raw_user_meta_data||'{"display_name":"Stranger"}' where id=pg_temp.id('stranger');
+  insert into public.workspace_members(workspace_id,user_id,role,display_name) values(pg_temp.w2(),pg_temp.id('stranger'),'member','Old stranger');
+  code:=pg_temp.ask('admin',format('public.issue_staff_invitation(%L,''stranger@names.test'',''member'',null,''Typed name'','''',null,false)',w))#>>'{}';
+  update auth.users set raw_user_meta_data=raw_user_meta_data||'{"display_name":"Stranger"}' where id=pg_temp.id('stranger');
+  perform pg_temp.is(pg_temp.ask('stranger',format('public.redeem_workspace_invite(%L)',code))->>'refused',null,'joins again');
+  perform pg_temp.is((select display_name from public.workspace_members where workspace_id=w and user_id=pg_temp.id('stranger')),'Typed name','the typed name');
+  delete from public.workspace_members where user_id=pg_temp.id('stranger');
 end $$;
 -- A built-in role keeps what somebody set for this person alone, and a custom role clears it. The forms say both.
 do $$ declare kept text:=format('(select jsonb_build_array(a.override,a.level_override) from public.staff_section_access(%L,%L) a where a.feature=''campaigns'')',pg_temp.w(),pg_temp.id('member')); begin

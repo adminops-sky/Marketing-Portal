@@ -23,7 +23,7 @@ Portal Admins and Super Admins manage raw imports, cross-team identity review an
 
 ## Routing
 
-**Lead assignment** supports manual, round robin, workload, campaign and custom rules. Supply a fallback team with eligible sales staff before enabling automatic distribution. All active rules participate in conflict detection. Multiple matches require a manager. A later change that suggests a different team creates a transfer review. The current owner retains responsibility until approval. Replies, activity history, first-contact times and scheduled tasks remain with the inquiry.
+**Lead assignment** supports manual, round robin, workload, campaign and custom rules. Supply a fallback team with eligible sales staff before enabling automatic distribution. All active rules participate in conflict detection. Multiple matches require a manager. A later change that suggests a different team creates a transfer review. The current owner retains responsibility until approval. Replies, activity history, first-contact times and scheduled tasks remain with the inquiry. The time for the first call starts again with a new owner when nobody has tried the lead yet.
 
 Set working days, opening and closing times, time zone, holidays and primary and backup approvers. The initial calendar uses Cairo time, Sunday through Thursday, 09:00–17:00. The escalation deadline defaults to 15 working minutes. The primary approver decides about the leads they can see. For any other lead, and when they no longer approve, every manager who sees the lead is told and can decide. Today displays in-app alerts on load or refresh. This phase does not send email, push or WhatsApp alerts.
 

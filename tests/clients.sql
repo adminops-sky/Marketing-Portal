@@ -118,6 +118,8 @@ do $$ declare who text; sky uuid:=(select id from private.teams where name='Sky'
     perform pg_temp.is(pg_temp.sees(who),'',who||' does not see Acme');
     perform pg_temp.is(pg_temp.page(who)->>'refused','42501',who||' cannot open the page'); end loop;
   perform pg_temp.is(pg_temp.page('viewer','beta')->>'refused','42501','a viewer opens no client page');
+  perform pg_temp.is(pg_temp.reads('viewer',format('select title from public.portal_search_page(%L,''beta'',''client'',5,null,null,null,null)',pg_temp.id('a')))
+    ||pg_temp.reads('viewer',format('select title from public.portal_search_entities(%L,''beta'',''client'',5,0)',pg_temp.id('a'))),'','and the search offers none');
   foreach who in array array['outsider','signed out'] loop perform pg_temp.is(pg_temp.page(who)->>'refused','42501','refused for '||who); end loop;
   perform pg_temp.is(pg_temp.page('outsider','acme','b')->>'refused','42501','a client is not found through another workspace');
 

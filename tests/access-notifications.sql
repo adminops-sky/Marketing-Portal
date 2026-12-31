@@ -161,12 +161,29 @@ begin
     raise exception 'Delegated invitation did not reveal historical workspace data'; end if;
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   perform public.change_portal_notification_topic(wid,'enable',null,null,null,null,null);
+  -- Whoever can open Reports can be chosen, also without the right to drafts. Without Reports nobody can.
+  if not exists(select 1 from jsonb_array_elements(public.saved_report_review(wid,report_id)->'options') option
+    where option->>'id'=reviewer::text) then
+    raise exception 'Shared with left out somebody who reads reports'; end if;
+  perform public.assign_saved_report_reviewer(wid,report_id,reviewer);
+  perform set_config('request.jwt.claim.sub',reviewer::text,true);
+  if (select count(*) from jsonb_array_elements(public.portal_notification_feed('history',null,'all','report',null,null)->'items') item
+    where item->>'action'='assigned')<>1 then raise exception 'Somebody who only reads reports heard nothing about the shared one'; end if;
+  perform set_config('role','none',true);
+  if (select bool_and(private.notification_delivery_allowed(e.id,reviewer)) from private.portal_notification_events e where e.area='report' and e.action='assigned') is not true
+    then raise exception 'The email about the shared report was held back'; end if;
+  perform set_config('role','authenticated',true);
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  perform public.assign_saved_report_reviewer(wid,report_id,null);
+  perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000001',true);
+  perform public.save_staff_function_access(wid,reviewer,'{"reports":false}',null,'{}');
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
   if exists(select 1 from jsonb_array_elements(public.saved_report_review(wid,report_id)->'options') option
     where option->>'id'=reviewer::text) then
-    raise exception 'Report reviewer picker included a member blocked from updating report drafts'; end if;
+    raise exception 'Shared with offered somebody without Reports'; end if;
   begin
     perform public.assign_saved_report_reviewer(wid,report_id,reviewer);
-    raise exception 'A member blocked from updating report drafts was assigned a review';
+    raise exception 'A report was shared with somebody without Reports';
   exception when foreign_key_violation then null; end;
   perform set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000001',true);
   perform public.save_staff_function_access(wid,reviewer,'{"reports":true}',null,'{"report_drafts.update":false}');

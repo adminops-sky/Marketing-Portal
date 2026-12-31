@@ -47,7 +47,7 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
-      weekStartsOn={1}
+      weekStartsOn={0}
       className={cn(
         "group/calendar bg-background p-2 [--cell-size:--spacing(7)] in-data-[slot=popover-content]:bg-transparent",
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,

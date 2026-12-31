@@ -102,7 +102,7 @@ export async function saveStaffSupervisor(wid:string, member:string, previous:st
   const {error} = await db.rpc('set_staff_supervisor',{wid,member,supervisor:input.data,previous})
   if (error?.code === '23514') return 'A managing director can report to an owner or admin.'
   if (error?.code === 'PT409') return 'The reporting line changed or would create a cycle. Refresh and choose again.'
-  if (error?.code === '23503') return 'This supervisor is no longer in the workspace.'
+  if (error?.code === '23503') return 'This person cannot be their manager. Choose somebody with a higher role in the same department, or an Owner, Admin or Managing director.'
   if (error?.code === 'PT429') return 'Too many changes. Wait a minute and try again.'
   if (error) return 'The reporting line could not be saved. Refresh and try again.'
   revalidatePath('/w/'+wid,'layout')

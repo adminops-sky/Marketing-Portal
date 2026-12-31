@@ -35,6 +35,7 @@ test('only a lead with a number has to be called in time',()=>{
   assert.deepEqual(timers({hidden:'+20•••01'}),called)
   assert.deepEqual(timers(),called,'who may not see contacts reads nothing about the number')
   assert.deepEqual(timers({name:'Cafe',phone:''}),{attempt:null,contact:null})
+  assert.deepEqual(deadlines({owner_id:'a',assigned_at:due,connected:due} as Lead,config),{attempt:null,contact:null},'after an answer of the customer nobody is late')
 })
 
 test('the next action takes its label and its time from the same event',()=>{

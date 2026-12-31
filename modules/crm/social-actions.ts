@@ -31,6 +31,7 @@ export async function changeSocial(wid:string,cmd:Record<string,string>) {
       status=data.status
     }
     revalidatePath('/w/'+wid,'layout')
+    if (status==='failed' && cmd.kind==='accept') return 'Check the contact name, the phone number and the interest.'
     if (status==='failed'||status==='duplicate') return 'Check the connection or required fields and retry.'
     if (status==='off') return 'Enable this source before retrying.'
     return {message:status==='saved'?'Capture rule saved.':status==='dismissed'?'Inquiry dismissed.':

@@ -31,9 +31,11 @@ export function RecordSheet({open,close,away,busy,status,children}:{open:boolean
   const touch=useCallback((form:string)=>setUnsaved(forms=>forms.includes(form) ? forms : [...forms,form]),[])
   const clear=useCallback((form:string)=>setUnsaved(forms=>forms.includes(form) ? forms.filter(id=>id!==form) : forms),[])
   const waiting=unsaved.length>0
-  const leave=(go:()=>void,form?:string)=>{ if (form ? unsaved.includes(form) : waiting) setLeaving({go}); else go() }
+  // While a form is being sent nobody knows whether it is saved, so there is nothing true to ask and the drawer waits.
+  const ask=useCallback((next:{go:()=>void})=>{ if (!busy) setLeaving(next) },[busy])
+  const leave=(go:()=>void,form?:string)=>{ if (form ? unsaved.includes(form) : waiting) ask({go}); else go() }
 
-  useAskOnLeave(waiting,setLeaving)
+  useAskOnLeave(waiting,ask)
   // A save or the address can close the drawer too, and then there is nothing left to ask about.
   if (!open && leaving) setLeaving(undefined)
 

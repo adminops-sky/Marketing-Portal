@@ -30,6 +30,8 @@ test('custom ranges are inclusive Cairo dates with a bounded and valid selection
 test('Task Analytics labels use whole prior periods and title search stays bounded',()=>{
   const yesterday=sectionPeriod('task-analytics','yesterday',{})!
   const previous=sectionPeriod('task-analytics','previousMonth',{})!
+  // The same week as in the Time tracker, which starts on Sunday.
+  assert.equal(new Date(sectionPeriod('task-analytics','week',{})!.date).getUTCDay(),0)
   const days=reportingDays(previous)
   assert.equal(activityRangeDays(reportingDays(yesterday).from_day,yesterday.today),2)
   assert.equal(days.from_day.slice(-2),'01')

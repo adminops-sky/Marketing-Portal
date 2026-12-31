@@ -16,20 +16,18 @@ import { Input } from '@/components/ui/input'
 import { customRoleKinds, type CustomRole } from '@/modules/administration/custom-role-permissions'
 import { digitalSections, exceptionsStay, reportingChange, reportingManagers, roleChangeWarning, roleHasNoDepartment, viewerTasks, type BuiltinRoleOption } from './contracts'
 import { AssigneePicker, type AssigneeOption } from './assignee-picker'
+import { DetailSheet } from './detail-sheet'
 import { inviteStaff, sendStaffPasswordReset, updateMemberRole } from './staff-actions'
 
 type Department = { code: string; name: string }
 type StaffRoleOption = Omit<BuiltinRoleOption,'code'> & {code:string}
 type RoleOption = Pick<CustomRole,'role_id' | 'name' | 'access_level'>
 
-function StaffDialog({ title, description, label, accessibleLabel, invite, children }: {
-  title: string; description: string; label?: ReactNode; accessibleLabel?: string; invite?: boolean; children: ReactNode
+function StaffDialog({ title, description, label, accessibleLabel, children }: {
+  title: string; description: string; label: ReactNode; accessibleLabel: string; children: ReactNode
 }) {
   return <Dialog.Root>
-    <Dialog.Trigger render={<Button type="button" aria-label={accessibleLabel}
-      variant={invite ? 'default' : 'ghost'} size={invite ? 'lg' : 'sm'}/>}>
-      {invite ? <><UserPlus aria-hidden="true"/> Invite team member</> : label}
-    </Dialog.Trigger>
+    <Dialog.Trigger render={<Button type="button" aria-label={accessibleLabel} variant="ghost" size="sm"/>}>{label}</Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>
       <Dialog.Popup className="panel overlay-surface fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto">
@@ -75,6 +73,8 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   workspace: string; roles: BuiltinRoleOption[]; departments: Department[]; managers:(AssigneeOption & {role:string;department?:string|null})[]; allowSuperAdmin:boolean
 }) {
   const [state, action] = useFormAction(inviteStaff.bind(null,workspace),{})
+  // The answer about an earlier person says nothing about the next one.
+  const [seen, setSeen] = useState<typeof state>()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [title, setTitle] = useState('')
@@ -85,6 +85,7 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
   const eligibleManagers = reportingManagers(managers,role,department,owner)
 
   function startAnotherInvite() {
+    setSeen(state)
     setEmail('')
     setName('')
     setTitle('')
@@ -92,8 +93,10 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
     setDepartment('')
   }
 
-  return <StaffDialog invite title="Invite team member" description="Send a setup email or share a private invitation code.">
-    {email && (state.queued === email.trim().toLowerCase() || state.sent === email.trim().toLowerCase()) ?
+  // The other answers live in the drawer and go with it, so a form that was left starts empty.
+  return <DetailSheet primary title="Invite team member" description="Send a setup email or share a private invitation code."
+    label={<><UserPlus aria-hidden="true"/>Invite team member</>} onOpenChange={open=>{ if (!open) startAnotherInvite() }} away={startAnotherInvite}>
+    {state!==seen && email && (state.queued === email.trim().toLowerCase() || state.sent === email.trim().toLowerCase()) ?
       <div className="form-grid single">
         <p className="notice success" role="status">{state.queued ? 'Invitation saved. Setup email queued.' : 'Email accepted for delivery to '+state.sent+'.'}</p>
         <Button type="button" variant="outline" className="justify-self-start" onClick={startAnotherInvite}>Invite another person</Button>
@@ -112,11 +115,11 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
             {value:'email',label:'Email code and setup link · 1 hour'},
             {value:'code',label:'Copy a private setup link'},
           ]}/></div>
-        {state.error && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
-        {state.link && <InvitationLink link={state.link} code={state.code} hours={state.code ? 48 : 1}/>}
+        {state.error && state!==seen && <p role="alert" className="notice warning col-span-full">{state.error}</p>}
+        {state.link && <InvitationLink link={state.link} code={state.code} hours={state.code ? 48 : 1} to={state.to}/>}
         <div className="form-actions"><Submit>Create invitation</Submit></div>
       </form>}
-  </StaffDialog>
+  </DetailSheet>
 }
 
 export function StaffRoleForm({ workspace, member, memberRole, customRole, customRoles, memberDepartment, roles, departments, allowSuperAdmin }: {

@@ -301,6 +301,15 @@ end $$;
 -- 2. Hours of somebody who left stay, with the name, for everybody who reads the whole workspace. The Owner and Admins still approve them.
 update public.time_entries e set task_id=(select id from public.tasks where title='task of '||e.note) where note in ('leaver','member');
 select pg_temp.is((select count(*) from jsonb_array_elements(pg_temp.ask('head',format('public.task_time_duration(%L,''all'',''review'',''all'',1,null,null,false,100)',pg_temp.w()))->'rows') t where t->>'title'='task of member')::text,'1','the head finds them in the task report');
+-- The time log, the time of tasks and the report with a client filter count the same people for everybody.
+do $$ declare who text; logged text; begin
+  foreach who in array array['owner','admin','md','head','manager','lead','free manager','member'] loop
+    logged:=pg_temp.ask(who,format('public.time_insights(%L,''all'',''visible'',''all'',''all'',1,null,null,null,null)',pg_temp.w()))#>>'{summary,seconds}';
+    perform pg_temp.is(pg_temp.ask(who,format('public.time_log_duration(%L,''all'',''visible'',''all'',''all'',1,null,null,false,100)',pg_temp.w()))#>>'{summary,seconds}',logged,'the time log of '||who);
+  end loop;
+  perform pg_temp.is((select string_agg(t->>'title',',' order by t->>'title') from jsonb_array_elements(pg_temp.ask('lead',format('public.task_time_duration(%L,''all'',''visible'',''all'',1,null,null,false,100)',pg_temp.w()))->'rows') t),
+    'task of leaver,task of member','a Team lead reads the hours of the department, also without "Reports to"');
+end $$;
 do $$ declare r record; report jsonb; week text; begin
   perform pg_temp.is(pg_temp.ask('admin',format('public.remove_workspace_staff(%L,%L)',pg_temp.w(),pg_temp.id('leaver')))->>'refused',null,'the Admin removes the leaver');
   for r in select * from (values('owner',true,true),('admin',true,true),('super',true,true),('md',true,false),('head',false,false),('lead',false,false)) x(who,reads,approves) loop
@@ -345,6 +354,9 @@ insert into public.reports(workspace_id,created_by,title,period_start,period_end
 insert into private.report_review_assignments(report_id,workspace_id,reviewer) select id,workspace_id,pg_temp.id(replace(title,'report of ','')) from public.reports where workspace_id=pg_temp.w() and title like 'report of %';
 do $$ begin
   perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''viewer'',''DG'')',pg_temp.w(),pg_temp.id('member')))->>'refused',null,'the member becomes a Viewer');
+  -- A block on drafts closes no report, so the shared one stays.
+  insert into private.workspace_member_section_levels(workspace_id,user_id,levels,blocked_functions) values(pg_temp.w(),pg_temp.id('new md'),'{}','{report_drafts.update}')
+    on conflict(workspace_id,user_id) do update set blocked_functions=excluded.blocked_functions;
   perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''md'',null)',pg_temp.w(),pg_temp.id('new md')))->>'refused',null,'the head becomes a Managing director');
   perform pg_temp.is(pg_temp.ask('owner',format('public.update_staff_access(%L,%L,''lead'',''CR'')',pg_temp.w(),pg_temp.id('artist')))->>'refused',null,'the artist becomes a lead');
   perform pg_temp.is((select string_agg(note||' '||state||' '||(elapsed_seconds>=600),', ' order by note) from public.time_entries where note like 'timer of%'),

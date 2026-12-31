@@ -20,7 +20,7 @@ export async function saveAccess(wid: string, expected: string, change: Change) 
     if (error.code === 'PT429') return tooMany
     if (error.code === 'PT409') return 'Access changed while you were editing. Reload to review the latest settings.'
     if (error.code === '23505') return 'A '+change.kind+' already uses this name.'
-    if (error.code === '23503') return 'This team is still in use. First move its people, the teams under it, its leads, targets and assignment rules.'
+    if (error.code === '23503') return 'This team is still in use. First move its people, the teams under it, its clients, its leads, targets and assignment rules. Leads under Deleted leads count too. Restore them before you move them.'
     if (error.code === 'P0002') return 'This team was removed. Refresh to see the current list.'
     if (change.kind === 'team') return 'Could not save. Use a team name of up to 50 characters without commas.'
     if (error.code === '42501') return 'Access denied. Refresh to check your current permissions.'

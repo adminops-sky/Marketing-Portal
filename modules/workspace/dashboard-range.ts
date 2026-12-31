@@ -66,7 +66,7 @@ function namedPeriod(selection:string,limit:number):DashboardPeriod|null {
   if (selection==='yesterday') return chartPeriod({period:'day',date:offset(today,-1)})
   if (selection==='month') return chartPeriod({period:'month',date:today})
   if (selection==='previousMonth') return chartPeriod({period:'month',date:offset(today.slice(0,7)+'-01',-1)})
-  if (selection==='week') return range(offset(today,-(new Date(today).getUTCDay()+6)%7),today)
+  if (selection==='week') return range(offset(today,-new Date(today).getUTCDay()),today)
   if (selection==='last7' || selection==='last30') return range(offset(today,selection==='last7' ? -6 : -29),today)
   const custom=/^custom:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(selection)
   if (!custom) return null

@@ -44,7 +44,7 @@ function version(row:Invitation) {
   return row.invitation_id+'/'+row.expires_at
 }
 
-export function PendingList({rows,filtered}:{rows:Invitation[];filtered:boolean}) {
+export function PendingList({rows,filtered,now}:{rows:Invitation[];filtered:boolean;now:number}) {
   const [notice,report]=useState('')
   const [checked,setChecked]=useState<string[]>([])
   const selected=rows.filter(row=>checked.includes(version(row)))
@@ -91,7 +91,9 @@ export function PendingList({rows,filtered}:{rows:Invitation[];filtered:boolean}
             <small><bdi>{row.workspace_name}</bdi>, {row.member_role==='super_admin'?'Super Admin':row.member_role.replaceAll('_',' ')}</small>
             <small>
               {row.invited_at && <>Invited <time dateTime={row.invited_at}>{formatPortalTime(row.invited_at)}</time>. </>}
-              {row.onboarding==='expired'?'Expired':'Expires'} <time dateTime={row.expires_at}>{formatPortalTime(row.expires_at)}</time>
+              {/* It can end before its time, when the person who sent it may not invite any more. */}
+              {row.onboarding==='expired' && Date.parse(row.expires_at)>now ? 'The sender can no longer invite.' : <>
+                {row.onboarding==='expired'?'Expired':'Expires'} <time dateTime={row.expires_at}>{formatPortalTime(row.expires_at)}</time></>}
             </small>
           </div>
         </div>

@@ -20,14 +20,14 @@ export async function readInvitations(db:Database,query:InvitationFilters,page:n
   const stage=stages.find(s=>s===query.invitationStatus) ?? 'all'
   const search=typeof query.invitationQuery==='string'?query.invitationQuery.trim().slice(0,120):''
   const {data,error}=await db.rpc('platform_pending_invitations',{wid,stage,search_text:search,page_number:page,page_size:size})
-  return {wid,stage,search,data,error}
+  return {wid,stage,search,data,error,now:Date.now()}
 }
 
 export async function PendingInvitations({read,query,page,size,workspaces,href,sizeHref}:{
   read:ReturnType<typeof readInvitations>; query:InvitationFilters; page:number; size:number; workspaces:{id:string;name:string}[]
   href:(change:InvitationFilters)=>string; sizeHref:(size:number)=>string
 }) {
-  const {wid,stage,search,data,error}=await read
+  const {wid,stage,search,data,error,now}=await read
   const rows=data ?? []
   // The last invitation of the last page was accepted or cancelled.
   if (page>1 && data && !rows.length) redirect(href({invitationPage:'1'})+'#pending-invitations')
@@ -52,7 +52,7 @@ export async function PendingInvitations({read,query,page,size,workspaces,href,s
       <Button size="lg" variant="secondary" type="submit">Filter invitations</Button>
     </FilterForm>
     {error ? <p className={styles.empty} role="alert">{error.code==='PGRST202' ? 'Invitations need the latest database update.' : 'Invitations are temporarily unavailable.'}</p> :
-      <PendingList key={[page,size,stage,search,wid].join()} rows={rows.slice(0,size)} filtered={!!(search || wid || stage!=='all')}/>}
+      <PendingList key={[page,size,stage,search,wid].join()} rows={rows.slice(0,size)} now={now} filtered={!!(search || wid || stage!=='all')}/>}
     <Pagination label="Invitation pages" className={styles.pagination} page={page} size={size} total={rows[0]?.total}
       href={n=>href({invitationPage:String(n)})+'#pending-invitations'} sizeHref={n=>sizeHref(n)+'#pending-invitations'}/>
   </section>

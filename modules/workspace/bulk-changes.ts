@@ -72,7 +72,7 @@ const changes={
   setSupervisors:{feature:'staff',level:'full',allowed:isAdmin,value:optionalId,
     run:(db,wid,{id:member,version},supervisor)=>db.rpc('set_staff_supervisor',{wid,member,supervisor:supervisor || null,previous:version || null}),
     why:{'23514':'A managing director can report to an owner or admin.',PT409:'The reporting line changed or would go in a circle.',
-      '23503':'This supervisor is no longer in the workspace.'}},
+      '23503':'This person cannot be their manager. Choose somebody with a higher role in the same department, or an Owner, Admin or Managing director.'}},
   removeStaff:{feature:'staff',level:'full',run:(db,wid,{id:member})=>db.rpc('remove_workspace_staff',{wid,member}),
     why:{'42501':'You cannot remove this member.',PT412:'Make somebody else an Owner first.'}},
   reviewSignals:{feature:'listening',level:'editor',value:z.enum(reviews),

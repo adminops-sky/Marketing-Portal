@@ -81,9 +81,9 @@ begin
     where item->>'leadId'=lead::text) then raise exception 'Old owner retained transfer'; end if;
   perform set_config('request.jwt.claim.sub',peer::text,true);
   response:=public.crm_record(w,lead,'read');
-  if (response->>'assigned_at')::timestamptz is distinct from assigned or (response#>>'{tasks,0,due}')::timestamptz is distinct from due
+  if (response->>'assigned_at')::timestamptz<=assigned or (response#>>'{tasks,0,due}')::timestamptz is distinct from due
     or jsonb_array_length(response->'tasks')<>1 or private.crm_routing_data(w)#>>'{alerts,0,kind}' is distinct from 'assigned'
-    then raise exception 'Transfer lost clock or callback %',response; end if;
+    then raise exception 'Transfer kept the old clock or lost the callback %',response; end if;
   perform set_config('request.jwt.claim.sub',boss::text,true);
   customer:=(response->>'person')::uuid;
   update private.crm_people set customer_since=now() where workspace_id=w and id=customer;
