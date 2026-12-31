@@ -365,11 +365,8 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
           content:[{id:'post',title:'Launch · القاهرة',published:observed_at,views:120,likes:30}]}
       }))
     }
-    if (route==='/rest/v1/sources') return pageRows(response,url,!large ? [] : collecting==='ready' ? [{...largeSources[0],provider:'creatorcrawl'}] : largeSources)
-    if (route==='/rest/v1/report_drafts') {
-      const approved=url.searchParams.get('state')==='eq.approved'
-      return json(response,[{narrative:approved ? '=Fixture note' : 'Unreviewed draft',metric_refs:['signals'],reviewed_at:null}])
-    }
+    // Source 101 is the one of a competitor.
+    if (route==='/rest/v1/sources') return pageRows(response,url,!large ? [] : url.searchParams.get('listening_purpose')==='eq.competitor' ? largeSources.slice(-1) : collecting==='ready' ? [{...largeSources[0],provider:'creatorcrawl'}] : largeSources)
     if (route==='/rest/v1/reports') return pageRows(response,url,large ? largeReports : [])
     if (route==='/rest/v1/sync_runs') return json(response,large ? [{
       id:numbered('c7a00000',1),source_id:largeSources[100].id,sources:{name:largeSources[100].name},
@@ -683,6 +680,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
         input.department!=='QA' || input.supervisor!==numbered('c7100000',104) ||
         input.selection[numbered('c7710000',1)]!==1 || input.send_email)
         return json(response,{code:'23503'},400)
+      if (input.invite_email===platformEmail) return json(response,{code:'23505'},409)
       return json(response,legacyInvite)
     }
     if (name==='issue_staff_invitation') {

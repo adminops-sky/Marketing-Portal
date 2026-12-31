@@ -12,6 +12,12 @@ export function pace({amount,actual,elapsed,left}:{amount:number;actual:number;e
   }
 }
 
+/** For a short list: everything behind pace first, then others up to five rows. */
+export function shortList<T extends Parameters<typeof pace>[0]>(rows:readonly T[]) {
+  const behind=rows.filter(row=>pace(row).status==='Behind pace')
+  return [...behind,...rows.filter(row=>!behind.includes(row)).slice(0,Math.max(0,5-behind.length))]
+}
+
 const month=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})
 /** `start` is the first day of the period. */
 export function periodTitle(period:TargetPeriod,start:string) {

@@ -78,6 +78,10 @@ test('database trouble during the account check keeps the person on their page',
 
 test('member cannot open staff and admin retains platform identity on topic settings',async t=>{
   const member=await signedIn(t,email)
+  // A demo is offered only to somebody who can create one.
+  await member.getByRole('button',{name:/Switch workspace/}).click()
+  await member.locator('.workspace-menu').waitFor()
+  assert.equal(await member.locator('.workspace-menu').getByText('Demo workspace').count(),0)
   await member.goto('/w/'+workspace+'/settings/team')
   await member.getByRole('heading',{name:'Page unavailable'}).waitFor()
   const page=await signedIn(t)
@@ -118,11 +122,11 @@ test('permission groups distinguish a missing RPC, an empty catalog and a recove
   await admin.getByRole('region',{name:'Administrator assignments'}).getByText('Campaign reviewers',{exact:true}).waitFor()
 })
 
-test('out-of-range platform page recovers while retaining approval pagination',async t=>{
+test('a platform page that became empty goes back to the first one and keeps the rest of the address',async t=>{
   const page=await signedIn(t)
-  await page.goto('/platform?page=2&approvalPage=3')
+  await page.goto('/platform?page=2&approvalPage=3&invitationStatus=failed')
+  await page.waitForURL(url=>url.search==='?invitationStatus=failed' && url.hash==='#pending-accounts')
   await page.getByRole('heading',{name:'Platform administration'}).waitFor()
-  assert.equal(new URL(page.url()).searchParams.get('approvalPage'),'3')
   await page.getByRole('link',{name:'Search fixture workspace',exact:true}).waitFor()
 })
 
@@ -210,8 +214,6 @@ test('exports, files and provider entry recheck the current actor and workspace'
   assert.match(csv.headers()['cache-control'],/no-store/)
   const body=await csv.text()
   assert.match(body,/Report 051/)
-  assert.match(body,/"'=Fixture note"/)
-  assert.doesNotMatch(body,/Unreviewed draft/)
 })
 
 test('timer and manual entry can select task 151 without resetting log units',async t=>{
@@ -357,6 +359,7 @@ test('creator admin sees the appropriate deletion path only on eligible workspac
   await trigger.click()
   await menu.waitFor()
   assert.equal(await menu.getByText('Delete workspace').count(),0)
+  await menu.getByText('Demo workspace',{exact:true}).waitFor()
   await page.goto('/w/'+workspace+'/settings/delete')
   assert.equal(await page.getByLabel('Workspace name').count(),0)
   await page.goto('/w/'+groupWorkspace)

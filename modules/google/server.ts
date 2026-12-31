@@ -178,6 +178,13 @@ export async function setGoogleMappingSync(ctx:GoogleContext,mapping:string,enab
   if (error) throw new GoogleError('unavailable')
 }
 
+/** Takes the resource away from its client, with every saved day. */
+export async function removeGoogleMapping(ctx:GoogleContext,mapping:string) {
+  requireManager(ctx)
+  const {error} = await ctx.db.rpc('google_remove_mapping',{wid:ctx.workspace.id,mapping})
+  if (error) throw new GoogleError('unavailable')
+}
+
 export async function claimClientGoogleSync(ctx: GoogleContext, input: {clientId: string; source: GoogleSource; mappingId: string}) {
   requireManager(ctx)
   const {clientId,source,mappingId} = input

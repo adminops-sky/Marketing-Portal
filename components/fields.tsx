@@ -39,7 +39,7 @@ export function Empty({
   );
 }
 
-const notices: Record<string, string> = {
+export const notices: Record<string, string> = {
   invitationCancelled: "Invitation cancelled.",
   invitationAccountRemoved: "Setup account removed and invitation closed.",
   platformAccessRevoked: "Super Admin access revoked. The account was kept.",

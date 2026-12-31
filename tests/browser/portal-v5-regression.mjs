@@ -433,6 +433,13 @@ test('Platform workspace invitations keep identity and reset scoped choices on w
     await page.getByRole('option',{name:/Fixture manager/}).click()
     await page.getByRole('checkbox',{name:/Campaign reviewers/}).check()
     await choose('Delivery','Copy a private setup link')
+    // A refused form keeps the group and the delivery too.
+    await page.getByLabel('Sign-in email').fill(platformEmail)
+    await page.getByRole('button',{name:'Create invitation'}).click()
+    await page.getByText('That email already belongs to a member of this workspace or a Super Admin.',{exact:true}).waitFor()
+    assert.ok(await page.getByRole('checkbox',{name:/Campaign reviewers/}).isChecked())
+    assert.match(await page.getByRole('combobox',{name:'Delivery',exact:true}).innerText(),/Copy a private setup link/)
+    await page.getByLabel('Sign-in email').fill('workspace-invitee@fixture.test')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390)
     await screenshot(page,'platform-workspace-invitation')
     await page.getByRole('button',{name:'Create invitation'}).click()

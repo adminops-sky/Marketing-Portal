@@ -42,6 +42,12 @@ test('an invitation from the team page needs the full name and shows it, and a n
   await form.getByRole('button',{name:'Create invitation'}).click()
   assert.ok(await form.getByLabel('Full name').evaluate(input=>!input.validity.valid),'the name is required')
   await form.getByLabel('Full name').fill(name)
+  await form.getByLabel('Job title').fill('Editor')
+  await form.getByLabel('Invitee email').fill(demoPerson(6,2))
+  await form.getByRole('button',{name:'Create invitation'}).click()
+  await form.getByText('That email already belongs to a member of this workspace or a Super Admin.',{exact:true}).waitFor()
+  assert.deepEqual([await form.getByLabel('Full name').inputValue(),await form.getByLabel('Job title').inputValue()],[name,'Editor'],'a refused form keeps its text')
+  await form.getByLabel('Invitee email').fill(email)
   await form.getByRole('button',{name:'Create invitation'}).click()
   await form.getByLabel('Private setup link').waitFor()
   assert.deepEqual((await platform.rpc('staff_invitation_lifecycle',{wid})).filter(invite=>invite.email===email).map(invite=>invite.display_name),[name])
@@ -348,6 +354,22 @@ test('an Admin without Full access to Market Intelligence reads why the AI provi
   assert.ok(await sheet.getByRole('button',{name:'Set provider'}).isDisabled())
 })
 
+test('who may only view Integrations still disconnects their own AI app',async t=>{
+  const owner=await demoApi(1,2), own=await demoApi(3,2), set=levels=>owner.rpc('save_staff_section_access',{member:person(3),overrides:{},levels}), app='view-only-agent'
+  t.after(()=>set({}))
+  await set({integrations:'view'})
+  // This is what the connect page saves.
+  await own.rpc('grant_agent_workspace_access',{client_identifier:app,resource:'https://agent.test/api/mcp',management:false})
+  const page=await signIn(t,3,{company:2}), sheet=page.getByRole('dialog',{name:'Ask your agent'})
+  await page.goto(base+'/settings/integrations?setup=mcp')
+  await sheet.getByText(app).waitFor()
+  assert.equal(await sheet.getByRole('button',{name:'Allow management'}).count(),0)
+  await sheet.getByRole('button',{name:'Revoke',exact:true}).click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Revoke',exact:true}).click()
+  await sheet.getByText('No authorized agents for your account.').waitFor()
+  assert.deepEqual(await own.rpc('agent_workspace_access'),[])
+})
+
 test('a Department head manages campaigns and the topics and labels',async t=>{
   const head=await demoApi(5,2), page=await signIn(t,5,{company:2}), name='Head campaign '+randomUUID().slice(0,8), category='Offers '+randomUUID().slice(0,8)
   await head.insert('campaigns',{project_id:demoId('project',2,1),name})
@@ -365,6 +387,17 @@ test('a Department head manages campaigns and the topics and labels',async t=>{
   await form.getByRole('button',{name:'Add category',exact:true}).click()
   await page.getByText('Category saved.',{exact:true}).waitFor()
   await head.rpc('change_competitor_category',{operation:'delete',original_name:category,expected_description:'Discounts',category_name:'',category_description:''})
+  // A topic can be added and deleted again.
+  const labels=page.getByRole('dialog',{name:'Topics and labels'}), adding=page.getByRole('dialog',{name:'Add topic type'})
+  const topic='parking '+randomUUID().slice(0,8), shown='P'+topic.slice(1)
+  await labels.getByRole('tab',{name:'Topics',exact:true}).click()
+  await labels.getByRole('button',{name:'Add topic type',exact:true}).click()
+  await adding.getByLabel('Topic name').fill(topic)
+  await adding.getByRole('button',{name:'Create topic',exact:true}).click()
+  await labels.getByRole('button',{name:'Delete topic '+shown,exact:true}).click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Delete topic',exact:true}).click()
+  await labels.getByText('Topic deleted',{exact:true}).waitFor()
+  assert.ok(!(await head.rpc('workspace_signal_topic_types',{})).includes(topic))
 })
 
 test('an Admin adds, renames and deletes a department, and the Managing director has no form for it',async t=>{
@@ -386,4 +419,25 @@ test('an Admin adds, renames and deletes a department, and the Managing director
   await md.goto(base+'/team')
   await md.getByLabel('Workspace content').getByText('Invite teammate').waitFor()
   assert.equal(await md.getByText('Create department').count(),0)
+})
+
+test('a refused invitation keeps every answer, also the delivery and the groups',async t=>{
+  const page=await signIn(t,2,{company:2}), form=page.getByRole('dialog',{name:'Invite team member'}), name='Invited person '+randomUUID().slice(0,8)
+  const group=form.getByRole('checkbox',{name:/^Campaign editors/}), delivery=form.getByRole('combobox',{name:'Delivery',exact:true}), create=form.getByRole('button',{name:'Create invitation'})
+  await page.goto(base+'/settings/team')
+  await page.getByRole('button',{name:'Invite team member',exact:true}).click()
+  await form.getByLabel('Full name').fill(name)
+  await form.getByLabel('Email',{exact:true}).fill(demoPerson(6,2))
+  await group.check()
+  await delivery.click()
+  await page.getByRole('option',{name:'Copy a private setup link',exact:true}).click()
+  await create.click()
+  await form.getByText('That email already belongs to a member of this workspace or a Super Admin.',{exact:true}).waitFor()
+  assert.equal(await form.getByLabel('Full name').inputValue(),name)
+  assert.ok(await group.isChecked())
+  assert.match(await delivery.innerText(),/Copy a private setup link/)
+  // The same press with a free address gives the link that was chosen, not an email.
+  await form.getByLabel('Email',{exact:true}).fill(randomUUID().slice(0,8)+'@invited.test')
+  await create.click()
+  await form.getByText('Share it privately. It works once, for 48 hours.',{exact:true}).waitFor()
 })

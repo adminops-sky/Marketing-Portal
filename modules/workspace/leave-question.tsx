@@ -9,14 +9,25 @@ type Traverse=Event & {navigationType:string;destination:{key:string}}
 type History=EventTarget & {traverseTo:(key:string)=>{committed:Promise<unknown>;finished:Promise<unknown>}}
 const nothing=()=>{}
 const always=()=>true
+/** One for each open drawer with something typed. It runs what it gets, or asks first. */
+const drawers=new Set<(go:()=>void)=>void>()
 
-/** While something typed is `waiting` to be saved, Back and closing the page ask first. `ask` gets what to run when the person leaves anyway.
+/** For a page change from outside the drawers, such as a search result. They ask one after the other before `go` runs. */
+export function askThenGo(go:()=>void,waiting=[...drawers]) {
+  const drawer=waiting.pop()
+  if (drawer) drawer(()=>askThenGo(go,waiting))
+  else go()
+}
+
+/** While something typed is `waiting` to be saved, Back, `askThenGo` and closing the page ask first. `ask` gets what to run when the person leaves anyway.
     `still` says at that moment whether there is anything to lose. */
 export function useAskOnLeave(waiting:boolean,ask:(leaving:{go:()=>void})=>void,still:()=>boolean=always) {
   useEffect(()=>{
     if (!waiting) return
     const unload=(event:BeforeUnloadEvent)=>{ if (still()) event.preventDefault() }
     window.addEventListener('beforeunload',unload)
+    const elsewhere=(go:()=>void)=>{ if (still()) ask({go}); else go() }
+    drawers.add(elsewhere)
     // shortcut: a browser without the Navigation API leaves on Back without asking, remove this note once every supported browser has it.
     const history=(window as {navigation?:History}).navigation
     let allowed=false
@@ -37,7 +48,7 @@ export function useAskOnLeave(waiting:boolean,ask:(leaving:{go:()=>void})=>void,
       }})
     }
     history?.addEventListener('navigate',back)
-    return ()=>{ window.removeEventListener('beforeunload',unload);history?.removeEventListener('navigate',back) }
+    return ()=>{ drawers.delete(elsewhere);window.removeEventListener('beforeunload',unload);history?.removeEventListener('navigate',back) }
   },[waiting,ask,still])
 }
 

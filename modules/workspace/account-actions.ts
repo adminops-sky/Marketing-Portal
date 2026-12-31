@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
+import { notices } from '@/components/fields'
 import { workspaceViewPath } from './navigation'
 import { requireWorkspaceFeature } from './session'
 import { accountGroupCode, accountGroupName, canManageAccounts, isMissingAccountGroupRpc } from './time-management'
@@ -27,18 +28,18 @@ export async function assignClient(wid: string, client: string, back: string, fo
   redirect(workspaceViewPath(wid, 'accounts') + '?' + query + (error || !data.success ? '' : '#person-' + data.data.member))
 }
 
-export async function saveAccountGroup(wid: string, form: FormData) {
+/** A refusal returns its reason, so the form keeps what was typed. */
+export async function saveAccountGroup(wid: string, _: string, form: FormData): Promise<string> {
   const { db, role } = await requireWorkspaceFeature(wid, 'accounts', 'full')
   if (role !== 'owner') notFound()
-  const destination = workspaceViewPath(wid, 'accounts') + '?manageGroups=1&notice='
   const name = accountGroupName.safeParse(form.get('name'))
   const code = accountGroupCode.nullable().safeParse(form.get('group'))
-  if (!name.success || !code.success) redirect(destination + 'invalid')
+  if (!name.success || !code.success) return 'Enter a group name of up to 100 characters.'
 
   const { error } = await db.rpc('save_time_account_group', { wid, group_code: code.data, group_name: name.data })
-  if (!error) revalidatePath('/w/'+wid,'layout')
-  const notice = error ? (isMissingAccountGroupRpc(error.code) ? 'migration' : errors[error.code] ?? 'server') : 'saved'
-  redirect(destination + notice)
+  if (error) return notices[isMissingAccountGroupRpc(error.code) ? 'migration' : errors[error.code] ?? 'server']
+  revalidatePath('/w/'+wid,'layout')
+  redirect(workspaceViewPath(wid, 'accounts') + '?manageGroups=1&notice=saved')
 }
 
 export async function deleteDirectoryRecord(wid: string, kind: 'client' | 'group', target: string, _previous: string, form: FormData) {

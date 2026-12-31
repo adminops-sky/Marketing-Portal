@@ -20,8 +20,8 @@ async function open(t,{width=1280,clock=false,realtime=false}={}) {
       const [join,ref,topic,event,payload]=JSON.parse(String(raw))
       const changes=(payload?.config?.postgres_changes ?? []).map((change,index)=>({...change,id:index+1}))
       socket.send(JSON.stringify([join,ref,topic,'phx_reply',{status:'ok',response:event==='phx_join' ? {postgres_changes:changes} : {}}]))
-      if (event==='phx_join') joins.push({tables:changes.map(change=>change.table),send:(table,record)=>socket.send(JSON.stringify([join,null,topic,'postgres_changes',{
-        ids:changes.map(change=>change.id),data:{schema:'public',table,type:'UPDATE',commit_timestamp:new Date().toISOString(),errors:null,
+      if (event==='phx_join') joins.push({tables:changes.map(change=>change.table),token:payload.access_token,send:(table,record,type='UPDATE')=>socket.send(JSON.stringify([join,null,topic,'postgres_changes',{
+        ids:changes.map(change=>change.id),data:{schema:'public',table,type,commit_timestamp:new Date().toISOString(),errors:null,
           columns:Object.keys(record).map(name=>({name,type:'uuid'})),record}}]))})
     })
   })
@@ -195,6 +195,8 @@ test('Sources reloads when a run changes, not every five seconds',async t=>{
   await page.getByText('Collecting signals').first().waitFor()
   const runs=()=>joins.find(join=>join.tables.includes('sync_runs'))
   for (let n=0;n<40 && !runs();n++) { await page.clock.runFor(100); await pause(50) }
+  const {role}=JSON.parse(Buffer.from(runs().token?.split('.')[1] ?? 'e30','base64url'))
+  assert.equal(role,'authenticated','the first join must carry the sign-in, or the database refuses it')
   await pause(200)
   reset()
   await later(20_000)
@@ -208,4 +210,18 @@ test('Sources reloads when a run changes, not every five seconds',async t=>{
   await later(31_000)
   await pause(300)
   assert.equal(asked.page,2,'without news it still looks every half minute')
+})
+
+test('new posts of a competitor are not announced, because the list behind the button leaves them out',async t=>{
+  const {page,joins}=await open(t,{realtime:true}), source=n=>'c7800000-0000-4000-8000-'+String(n).padStart(12,'0')
+  await page.goto(large+'/listening/signals')
+  const posts=()=>joins.find(join=>join.tables.includes('signals'))
+  for (let n=0;n<50 && !posts();n++) await pause(100)
+  await pause(200)
+  // The fixture knows source 101 as the one of a competitor. The number is the id of the post here too.
+  for (const n of [101,1]) posts().send('signals',{id:source(n),workspace_id:largeWorkspace,source_id:source(n)},'INSERT')
+  const news=page.getByRole('button',{name:/new signals? collected/})
+  await news.waitFor()
+  await pause(200)
+  assert.match(await news.innerText(),/^1 new signal collected/)
 })

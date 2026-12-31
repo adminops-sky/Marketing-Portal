@@ -100,13 +100,15 @@ function WorkspacePicker({ workspace, workspaces, canDelete, demo, canCreate }: 
         <DropdownMenuItem className="menu-item" closeOnClick={false} disabled={pending || !page.more}
           onClick={()=>show(page.number+1)}>Next workspaces</DropdownMenuItem>
       </>}
-      <DropdownMenuSeparator className="menu-divider"/>
-      {canCreate && <DropdownMenuLink className="menu-item" render={<Link href="/?new=1" onClick={()=>setOpenMobile(false)}/> }>
-        <Plus size={17} aria-hidden="true"/> New workspace
-      </DropdownMenuLink>}
-      <DropdownMenuLink className="menu-item" render={<Link href="/settings/demo" onClick={()=>setOpenMobile(false)}/>}>
-        <Box size={17} aria-hidden="true"/> Demo workspace
-      </DropdownMenuLink>
+      {canCreate && <>
+        <DropdownMenuSeparator className="menu-divider"/>
+        <DropdownMenuLink className="menu-item" render={<Link href="/?new=1" onClick={()=>setOpenMobile(false)}/> }>
+          <Plus size={17} aria-hidden="true"/> New workspace
+        </DropdownMenuLink>
+        <DropdownMenuLink className="menu-item" render={<Link href="/settings/demo" onClick={()=>setOpenMobile(false)}/>}>
+          <Box size={17} aria-hidden="true"/> Demo workspace
+        </DropdownMenuLink>
+      </>}
       {canDelete && <>
         <DropdownMenuSeparator className="menu-divider"/>
         <DropdownMenuLink className="menu-item menu-signout" render={

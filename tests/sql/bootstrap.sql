@@ -26,6 +26,7 @@ create function auth.role() returns text language sql stable as $$ select coales
 create function auth.email() returns text language sql stable as $$ select auth.jwt()->>'email' $$;
 alter default privileges in schema public grant select,insert,update,delete,truncate,references,trigger on tables to anon,authenticated,service_role;
 alter default privileges in schema public grant usage,select,update on sequences to anon,authenticated,service_role;
+alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;
 -- Fixtures name a person's CRM role and teams in one row. This saves the role and turns the names into team records, as the app does.
 create schema tests;
 create table tests.crm_access(workspace_id uuid,user_id uuid,role_code text,teams text[],custom_role_id uuid);

@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { BulkBar, countOf, useBulk } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { Input } from '@/components/ui/input'
+import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import type { BulkRow } from '@/lib/bulk'
+import { RecordActions, RecordField, RecordForm, RecordSheet } from '@/modules/workspace/record-sheet'
 import { Tag } from 'lucide-react'
 import { changeLeadStates, saveJourneys } from './actions'
 import { ratingLabels } from './filters'
@@ -13,7 +13,6 @@ import type { Desk } from './journey'
 import { TagMenu } from './labels'
 import { Ownership } from './record-details'
 import { StagePicker } from './stage-picker'
-import s from './sales.module.css'
 
 type Props={wid:string;desk:Desk;user:string}
 
@@ -42,26 +41,21 @@ function Controls({wid,desk,user,assign,move,create}:Props & {assign:boolean;mov
 
 /** Opens as soon as there are leads to assign. */
 export function AssignSheet({rows,close,...props}:Props & {rows:BulkRow[];close:()=>void}) {
-  return <Sheet open={rows.length>0} onOpenChange={open=>{if (!open) close()}}>
-    <SheetContent className={s.sheet}><div className={s.content}>{rows.length>0 && <AssignLeads {...props} rows={rows} done={close}/>}</div></SheetContent>
-  </Sheet>
+  const {pending}=useBulk()
+  return <RecordSheet open={rows.length>0} busy={pending} close={close} away={close}>{rows.length>0 && <AssignLeads {...props} rows={rows} done={close}/>}</RecordSheet>
 }
 
 function AssignLeads({wid,desk,user,rows,done}:Props & {rows:BulkRow[];done:()=>void}) {
-  const {pending,error,change}=useBulk()
+  const {error,change}=useBulk()
   const lead=rows.length===1 ? desk.leads.find(item=>item.id===rows[0].id) : undefined
   return <>
     <SheetHeader><SheetTitle>Assign {lead ? lead.contact?.name || lead.source : countOf(rows.length,'lead')}</SheetTitle>
       <SheetDescription>The new owner gets a notification. Scheduled follow-ups move with the lead.</SheetDescription></SheetHeader>
-    <form className={s.form} onSubmit={event=>{
-      event.preventDefault()
-      const owner=Object.fromEntries(new FormData(event.currentTarget))
-      change(picked=>saveJourneys(wid,{kind:'transfer',...owner},picked),'assigned',{rows,close:done})
-    }}>
+    <RecordForm label="Assign" save={owner=>change(picked=>saveJourneys(wid,{kind:'transfer',...owner},picked),'assigned',{rows,close:done})}>
       <Ownership desk={desk} lead={lead} user={user}/>
-      <label>Reason<Input required name="reason" maxLength={500} placeholder="Balance workload, territory change…"/></label>
+      <RecordField label="Reason" name="reason" required maxLength={500} placeholder="Balance workload, territory change…"/>
       {error && <p role="alert" className="action-error">{error}</p>}
-      <Button type="submit" disabled={pending}>{pending ? 'Assigning…' : 'Assign'}</Button>
-    </form>
+      <RecordActions submit="Assign"/>
+    </RecordForm>
   </>
 }

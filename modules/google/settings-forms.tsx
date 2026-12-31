@@ -81,7 +81,9 @@ export function GoogleMappingForm({ action, source, mapping, canDiscover }: {
       {fieldError('priorities')}
     </div>
     <div className={styles.actions}>
-      {mapping && resource.trim() !== mapping.resourceId && <p>Saving a different resource keeps the existing mapping and its history.</p>}
+      {/* True until 20261215110001_google_reporting.sql is applied. After that the saved resource stays beside the new one. */}
+      {mapping && (resource.trim() !== mapping.resourceId || manager.trim() !== (mapping.managerId ?? ''))
+        && <p>Saving another {source === 'ads' ? 'customer or manager ID' : 'resource'} replaces this one and deletes its saved reports.</p>}
       <Submit name="intent" value="save">Save {mapping ? 'mapping' : 'client resource'}</Submit>
       {state.error && <p className={styles.warning} role="alert">{state.error}</p>}
       {state.saved && <p role="status">{state.saved === 'verified'

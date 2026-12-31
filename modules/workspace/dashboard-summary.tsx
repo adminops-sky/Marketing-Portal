@@ -45,6 +45,8 @@ export async function AttentionLine({counts,period}:{counts:Promise<Attention|nu
 
 type QueueTask = {
   id:string; title:string; due:string|null; time?:string|null; status:string; priority:string; project:string|null
+  /** Null when nobody has the task. Missing where the list does not say who has it. */
+  person?:string|null
 }
 
 export function DueTasks({tasks,today,href,mine,overdue}:{
@@ -59,7 +61,7 @@ export function DueTasks({tasks,today,href,mine,overdue}:{
           <Link href={href+'?task='+task.id} prefetch={false}>
             <strong><bdi>{task.title}</bdi></strong>
             <span className={styles.dueMeta}>
-              <span>{task.project && <bdi>{task.project}</bdi>}</span>
+              <span>{task.person===null && <>Unassigned{task.project && ', '}</>}{task.project && <bdi>{task.project}</bdi>}</span>
               <TaskStatus status={task.status as TaskState} variant="label"/>
               <span data-priority={task.priority}>{['urgent','high'].includes(task.priority) && (task.priority==='urgent' ? 'Urgent' : 'High priority')}</span>
             </span>

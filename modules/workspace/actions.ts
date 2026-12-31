@@ -2,22 +2,17 @@
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
-import { collectionPlatforms, validateReference } from '@/modules/listening/scrapecreators'
 import { listQuery } from '@/modules/listening/signal-labels'
 import { collectQueuedPage } from '@/modules/listening/web-collection'
 import { serviceDatabase } from '@/lib/supabase'
-import { actionBlocked, listeningPurposes, listeningRoles, managers, sourceAdmins } from './contracts'
-import { campaignInput, projectInput, reportInput, taskStatusInput } from './inputs'
+import { actionBlocked, sourceAdmins } from './contracts'
+import { taskStatusInput } from './inputs'
 import { requireWorkspace, requireWorkspaceFeature } from './session'
 import { canOpenWorkspaceView, workspaceViewPath, type WorkspaceView } from './navigation'
 
-const commands = ['project', 'campaign', 'source', 'source-schedule', 'collect', 'collect-comments', 'report'] as const
+const commands = ['source-schedule', 'collect', 'collect-comments'] as const
 type Command = typeof commands[number]
-const view: Record<Command, WorkspaceView> = {
-  project: 'projects', campaign: 'campaigns', source: 'sources',
-  collect: 'sources', report: 'reports',
-  'source-schedule': 'sources', 'collect-comments': 'signals',
-}
+const view: Record<Command, WorkspaceView> = { 'source-schedule': 'sources', collect: 'sources', 'collect-comments': 'signals' }
 
 const taskMoveInput = z.object({ task: z.uuid(), status: taskStatusInput })
 const taskMoveErrors: Partial<Record<string, 'permission' | 'reference' | 'rate' | 'state'>> = {
@@ -47,7 +42,7 @@ export async function moveWorkspaceTask(wid: string, form: FormData) {
 
 export async function workspaceAction(wid: string, command: Command, form: FormData) {
   if (!commands.includes(command)) notFound()
-  const { db, role, sectionLevels, listeningWrite, features } = await requireWorkspace(wid)
+  const { db, role, listeningWrite, features } = await requireWorkspace(wid)
   const fields = Object.fromEntries(form)
   const competitorComments = command==='collect-comments' && fields.origin==='competitors'
   const destination = competitorComments ? 'competitors' : view[command]
@@ -66,8 +61,7 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
     return result.success ? result.data : fail()
   }
   const id = (key: string) => value(z.uuid(), fields[key])
-  if (sectionLevels[command==='project'?'projects':command==='campaign'?'campaigns':command==='report'?'reports':'listening']==='view') return fail('permission')
-  if (['source','source-schedule','collect','collect-comments','report'].includes(command) && !listeningWrite) return fail('permission')
+  if (!listeningWrite) return fail('permission')
   const budget = await db.rpc('take_workspace_budget',{wid,operation_name:'mutation'})
   if (budget.error) return fail('server')
   if (!budget.data) return fail('rate')
@@ -75,32 +69,6 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
   let collectionRun: string | null = null
   const pauseSchedule = fields.intent==='pause' || fields.cadence==='off'
   switch (command) {
-    case 'project': {
-      allowed(managers)
-      ;({ error } = await db.from('projects').insert({ workspace_id: wid, ...value(projectInput, fields) }))
-      break
-    }
-    case 'campaign': {
-      allowed(managers)
-      ;({ error } = await db.from('campaigns').insert({ workspace_id: wid, ...value(campaignInput, fields) }))
-      break
-    }
-    case 'source': {
-      allowed(listeningRoles)
-      const platform = value(z.enum(collectionPlatforms), fields.platform)
-      const input = value(z.object({
-        name: z.string().trim().min(1).max(100), reference: z.string().max(100), project_id: z.uuid(),
-        provider: z.enum(['scrapecreators','creatorcrawl']).default('creatorcrawl'),
-        listening_purpose: z.enum(Object.keys(listeningPurposes) as (keyof typeof listeningPurposes)[]).default('community'),
-        brand_name: z.string().trim().max(100).default(''),
-      }), fields)
-      if (input.listening_purpose !== 'community' && !input.brand_name) return fail()
-      let reference: string
-      try { reference = validateReference(platform, input.reference) } catch { return fail() }
-      const provider = platform.startsWith('tiktok') ? 'creatorcrawl' : input.provider
-      ;({ error } = await db.from('sources').insert({ ...input, reference, platform, provider, workspace_id: wid }))
-      break
-    }
     case 'collect': {
       allowed(sourceAdmins)
       if (!serviceDatabase()) return fail('collectionServerSetup')
@@ -127,12 +95,6 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
       ;({ error } = await db.rpc('save_source_collection_schedule', { wid, sid:id('source'), cadence, every_minutes, local_time, local_date }))
       break
     }
-    case 'report': {
-      allowed(listeningRoles)
-      const input = value(reportInput, fields)
-      ;({ error } = await db.rpc('create_report', { wid, label: input.title, first_day: input.period_start, last_day: input.period_end }))
-      break
-    }
   }
   if (error) {
     if (error.code === 'P1004') return fail('creditQuota')
@@ -144,8 +106,7 @@ export async function workspaceAction(wid: string, command: Command, form: FormD
     if (error.code === '23505') return fail('duplicate')
     if (error.code === 'PT429') return fail('rate')
     if (error.code === '55000') return fail('provider')
-    // The role was checked above, so what is left is a block for this person or the client of the project.
-    if (error.code === '42501') return fail(actionBlocked(error) ? 'actionBlocked' : command==='source' ? 'sourceClient' : 'permission')
+    if (error.code === '42501') return fail(actionBlocked(error) ? 'actionBlocked' : 'permission')
     if (error.code === '23514') return fail(command==='source-schedule' ? 'scheduleInvalid' : 'state')
     if (error.code === '23P01') return fail('overlap')
     if (error.code === '23503') return fail('reference')

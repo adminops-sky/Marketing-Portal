@@ -280,8 +280,11 @@ export function Review({wid,data,config,review}:Props & {review:RoutingReview}) 
 }
 
 export function Routing({wid,data,config}:Props) {
-  return data.routing ? <Settings key={wid} wid={wid} initial={data.routing} config={config} staff={data.staff} teams={data.teams}/> :
-    <p>Routing settings are unavailable for this role.</p>
+  if (!data.routing) return <p>Routing settings are unavailable for this role.</p>
+  return <>
+    {!data.configured && <p className="panel mb-4 p-3 text-sm">These settings are not saved yet. Until you save them, a lead that nobody calls stays with its owner.</p>}
+    <Settings key={wid} wid={wid} initial={data.routing} config={config} staff={data.staff} teams={data.teams}/>
+  </>
 }
 
 export function DesignatedOwner({wid,lead,current='',staff}:{wid:string;lead:string;current?:string;staff:Staff[]}) {

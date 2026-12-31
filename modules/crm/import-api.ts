@@ -17,30 +17,27 @@ const filters = account.extend({
   form:z.string().trim().max(150),
 }).refine(f => !f.from || !f.to || f.from <= f.to)
 export type ImportFilters = z.infer<typeof filters>
-const sample = {source:'Sample CRM', account:'Simulated account'}
-const fixture = [
-  {ref:'L-01',recordType:'lead',name:'Example lead',phone:'+12025550101',interest:'Test drive',campaign:'Spring',platform:'Facebook',platformAccount:'Sample ads',form:'Vehicles',submission:'F-01',received:'2026-03-10T10:00:00Z'},
-  {ref:'C-02',recordType:'customer',name:'Example customer',phone:'+12025550102',optOut:'true',form:'Service',received:'2026-03-19T10:00:00Z'},
-]
 
 function endpoints(wid:string) {
   const raw = process.env.CRM_IMPORT_CONNECTIONS
   if (!raw) return []
   return z.array(endpoint).parse(JSON.parse(raw)).filter(item => item.wid === wid)
 }
+/** The connections of this workspace. A setting that cannot be read offers none, so the file upload still opens. */
 export function accounts(wid:string) {
-  const list = [sample,...endpoints(wid).map(({source, account}) => ({source,account}))]
-  if (new Set(list.map(item => JSON.stringify(item))).size !== list.length) throw Error('Duplicate connection')
-  return list
+  try {
+    const list = endpoints(wid).map(({source, account}) => ({source,account}))
+    if (new Set(list.map(item => JSON.stringify(item))).size !== list.length) throw Error('Duplicate connection')
+    return list
+  } catch {
+    console.error('CRM_IMPORT_CONNECTIONS could not be read')
+    return []
+  }
 }
 
 // Scope each endpoint and bearer credential to one workspace/account. No user-supplied URLs.
 export async function readAccount(wid:string, input:ImportFilters) {
   const {source,account,recordType,from,to,form} = filters.parse(input)
-  if (source === sample.source && account === sample.account) {
-    return fixture.filter(item => (recordType === 'all' || recordType === item.recordType)
-      && (!form || item.form === form) && (!from || item.received >= from) && (!to || item.received.slice(0,10) <= to))
-  }
   const matches = endpoints(wid).filter(item => item.source === source && item.account === account)
   if (matches.length !== 1) throw Error('Unknown or ambiguous account')
   const [target] = matches

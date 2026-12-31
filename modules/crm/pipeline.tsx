@@ -3,7 +3,7 @@ import { Empty } from '@/components/fields'
 import { CalendarClock, UserRound } from 'lucide-react'
 import { groupBy } from '@/lib/group-by'
 import { Board } from './board'
-import { filterQuery } from './filters'
+import { display, filterQuery, type FilterKey } from './filters'
 import { displayTime, movable, type Desk, type Lead, type Pipeline } from './journey'
 import type { LeadLink } from './lead-rows'
 import { StagePicker } from './stage-picker'
@@ -20,7 +20,7 @@ export function PipelineBoard({pipeline,rows,user,permissions,pick,open,link,nam
   const active=rows.filter(({lead})=>lead.pipeline===pipeline.id && !lead.closed).map(row=>({...row,id:row.lead.id}))
   const {filter}=listing
   const totals=new Map(listing.stages.map(row=>[row.stage,row.count]))
-  const filtered=Object.keys(filter).some(key=>key!=='pipeline')
+  const filtered=Object.keys(filter).some(key=>key!=='pipeline' && !display.includes(key as FilterKey))
   const byStage=groupBy(active,({lead})=>lead.stage)
   const canMove=(lead:Lead)=>movable(lead,user,permissions)
   // Closed leads leave the board, so their stages stay in the picker only.
@@ -28,7 +28,7 @@ export function PipelineBoard({pipeline,rows,user,permissions,pick,open,link,nam
     .flatMap(({phase,stages})=>stages.filter(stage=>stage.id!=='won').map(({id,name,color},index)=>{
       const items=byStage.get(id) ?? []
       return {id,name,color,caption:index ? undefined : phases[phase],items,total:totals.get(id) ?? items.length,
-        more:leadsPath+filterQuery({...filter,pipeline:pipeline.id,stage:id,state:'open'})}
+        more:leadsPath+filterQuery({...filter,as:undefined,pipeline:pipeline.id,stage:id,state:'open'})}
     }))
   return <section aria-label={pipeline.name+' pipeline'}>
     <div className={s.boardSummary}>

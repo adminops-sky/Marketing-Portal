@@ -68,7 +68,7 @@ export type Desk = {
     /** Today of a role that sees a team: what waits for each person. */
     people:{id:string;contact:number;late:number;high:number}[]|null
     views:Record<View,number>;stages:{pipeline:string;stage:string;count:number}[]
-    /** Only on the deals page. The totals leave out the chosen stage and status. */
+    /** Only on the deals page. The totals leave out the chosen stage and status, and hold no amounts for someone who may not see the money of several people together. */
     deals:{rows:DealRow[];totals:DealTotal[]}|null
     filter:Filter;saved:{id:string;name:string;filter:Filter}[]
   }

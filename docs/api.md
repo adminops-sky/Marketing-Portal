@@ -4,7 +4,7 @@ Every workspace page and action verifies the Supabase session and current worksp
 
 | Surface | Action | Permission and transaction |
 |---|---|---|
-| Home | Create organization + first workspace | Signed-in user. Inserts owning memberships in the same transaction. |
+| Home | Create organization + workspace | Super Admin, or an Owner, Admin or Managing Director of a workspace that is not a demo. Inserts owning memberships in the same transaction. |
 | Team and join | Issue and redeem one-time codes | Owner/admin can issue codes. Verified matching email, fresh issuer role and current expiration are required on redemption. |
 | Projects | Create project | Owner, admin, department head or manager. |
 | Tasks | Create a task, with an optional assignment, client, project, campaign, signal, lead or deal | Everyone except viewers, for themselves. Team leads and above also for people in their scope, and a CRM Manager or Team Leader for people below them in their CRM teams. Same-workspace and same-project relationships enforced in SQL. The creator must be able to open the lead. |

@@ -39,6 +39,7 @@ const settingNotices: Record<string, string> = {
   disconnected: 'This Google source was disconnected from the workspace.',
   paused: 'Sync paused for this client resource.',
   resumed: 'Sync resumed for this client resource.',
+  removed: 'The resource and its saved reports were removed from this client.',
   settingsSaved: 'Google reporting settings saved.',
   settingsError: 'Google reporting settings could not be changed. Try again.',
   setup: 'Google authorization could not start. Check the deployment setup below and sign in again if needed.',
@@ -158,6 +159,8 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
                       <input type="hidden" name="client" value={selected.id}/>
                       {canDiscover && mapping.syncEnabled && <Submit name="operation" value="sync">Sync now</Submit>}
                       <Submit secondary name="operation" value={mapping.syncEnabled ? 'pause' : 'resume'}>{mapping.syncEnabled ? 'Pause sync' : 'Resume sync'}</Submit>
+                      <ConfirmAction name="operation" value="remove" label="Remove from this client"
+                        description={<>Remove <bdi>{mapping.resourceName || mapping.resourceId}</bdi> from <bdi>{selected.name}</bdi>? Its saved reports are deleted for everyone.</>}/>
                     </form>
                   </div>}
                   <GoogleMappingForm key={selected.id+(mapping?.id ?? 'new')} source={source} mapping={mapping} canDiscover={canDiscover}

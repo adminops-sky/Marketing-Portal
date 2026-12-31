@@ -23,6 +23,14 @@ async function requireClassificationEditor(wid:string) {
   return ctx.db
 }
 
+/** Somebody else changed the phrases of the topic first. The editor gets them, so nothing is overwritten unseen. */
+async function changedElsewhere(db:Awaited<ReturnType<typeof requireClassificationEditor>>, wid:string, topic:string):Promise<KeywordResult> {
+  const current = await db.rpc('signal_keyword_rules',{wid})
+  const rules = keywordRulesSchema.safeParse(current.data)
+  return rules.success ? {error:'This topic was updated elsewhere. Load the latest phrases before retrying.',latest:rules.data[topic]??[]}
+    : {error:'This topic was updated elsewhere. Refresh the page to try again.'}
+}
+
 export async function changeSignalTopicKeyword(
   wid:string, topic:string, expected:string[], change:KeywordChange,
 ):Promise<KeywordResult> {
@@ -50,12 +58,7 @@ export async function changeSignalTopicKeyword(
 
   const {error} = await db.rpc('save_signal_topic_keywords',{wid,topic,expected_phrases:snapshot.data,new_phrases:phrases})
   if (error) {
-    if (error.code==='PT409') {
-      const current = await db.rpc('signal_keyword_rules',{wid})
-      const rules = keywordRulesSchema.safeParse(current.data)
-      return rules.success ? {error:'This topic was updated elsewhere. Load the latest phrases before retrying.',latest:rules.data[topic]??[]}
-        : {error:'This topic was updated elsewhere. Refresh the page to try again.'}
-    }
+    if (error.code==='PT409') return changedElsewhere(db,wid,topic)
     const messages:Record<string,string> = {
       PT429:'Too many updates. Try again in a minute.',
       PGRST202:'Install the latest workspace database migration to save changes.', '42501':'Your workspace role cannot edit keyword rules.',
@@ -78,6 +81,15 @@ export async function addSignalTopic(wid:string,name:string) {
   }
   revalidatePath(workspaceViewPath(wid,'signals'))
   return {topic:data}
+}
+
+/** The phrases go with the topic. Posts that have it keep it. */
+export async function deleteSignalTopic(wid:string,topic:string,expected:string[]):Promise<KeywordResult> {
+  const db = await requireClassificationEditor(wid)
+  const {error} = await db.rpc('delete_signal_topic',{wid,topic_name:topic,expected_phrases:expected})
+  if (error) return error.code==='PT409' ? changedElsewhere(db,wid,topic) : {error:refusal(error.code,{})}
+  revalidatePath(workspaceViewPath(wid,'signals'))
+  return {saved:[]}
 }
 
 // Said beside the form that was refused, so what was typed stays.

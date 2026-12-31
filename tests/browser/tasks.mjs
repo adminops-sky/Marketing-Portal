@@ -143,10 +143,20 @@ test('somebody who leads only through a CRM team gives, checks and rates the wor
   assert.equal(await row(page,name).getByRole('button',{name:/^Delete/}).count(),0)
   await row(page,name).getByRole('button',{name:'Review task for '+name}).click()
   const review=drawer(page,'Review task')
+  // The text goes along when the decision changes, and comes back.
+  const decide=name=>review.getByRole('group',{name:'Review decision'}).getByRole('button',{name,exact:true}).click()
+  await review.getByLabel('Feedback (optional)').fill('The date is missing')
+  await decide('Request changes')
+  assert.equal(await review.getByLabel('Changes needed').inputValue(),'The date is missing')
+  await decide('Approve')
+  assert.equal(await review.getByLabel('Feedback (optional)').inputValue(),'The date is missing')
   await review.getByRole('radio',{name:/4/}).check({force:true})
   await review.getByRole('button',{name:'Approve with rating',exact:true}).click()
   await review.getByText('Review saved',{exact:true}).waitFor()
   assert.deepEqual(await boss.rows('tasks?select=status,review_rating&id=eq.'+id),[{status:'approved',review_rating:4}])
+  // Saved feedback is not a reason for changes.
+  await decide('Request changes')
+  assert.equal(await review.getByLabel('Changes needed').inputValue(),'')
 
   // They set targets for the people below them. Their own target and the one of the team come from above.
   const month=day(0).slice(0,8)+'01', aim=target=>({cmd:{kind:'save',period:'month',on:month,measure:'calls',amount:'7',...target}})
@@ -281,6 +291,14 @@ test('the risk, the time and the page Today speak about the same tasks',async t=
   await row(page,late).waitFor()
 })
 
+test('the Overview shows late work that nobody has',async t=>{
+  // Later than everything else, so it is the first of "Due next". Afterwards it leaves the numbers again.
+  const name=unique('Nobody has this'), id=await add(name,{assignee:null,due_on:day(-400)}), page=await signIn(t,1)
+  t.after(()=>owner.rpc('move_task',{tid:id,new_status:'cancelled'}))
+  await page.goto(base)
+  await page.getByRole('region',{name:'Due next',exact:true}).getByRole('link').filter({hasText:name}).getByText('Unassigned',{exact:true}).waitFor()
+})
+
 test('the pages of a task fit a phone',async t=>{
   const page=await signIn(t,7,{width:375}), id=demoId('work',1,1)
   for (const [address,ready] of [[tasks,'Tasks'],[open(id),'Send the price list before the visit'],[tasks+'?create=1','Tasks']]) {
@@ -337,4 +355,14 @@ test('a timer that was paused yesterday goes on in an entry of today, and a corr
   await form.getByRole('button',{name:'Save corrections',exact:true}).click()
   await page.waitForURL(url=>['saved','overlap'].includes(url.searchParams.get('timeNotice')))
   assert.deepEqual((await hours())[0],{...first,note:better},'only the note changed')
+})
+
+test('the time log shows the photo or the first letter beside each name',async t=>{
+  const note=unique('Paint the stand'), page=await signIn(t,1), now=Date.now()
+  const [{display_name:who}]=await owner.rows('workspace_members?select=display_name&workspace_id=eq.'+demoWorkspace+'&user_id=eq.'+person(12))
+  await demoSeed('time_entries',{workspace_id:demoWorkspace,user_id:person(12),note,state:'stopped',elapsed_seconds:600,
+    started_at:new Date(now-600000).toISOString(),ended_at:new Date(now).toISOString()})
+  await page.goto(base+'/operations/time')
+  const line=page.getByRole('table',{name:'Time entries',exact:true}).getByRole('row').filter({hasText:note})
+  assert.equal(await line.locator('[data-initial]').getAttribute('data-initial'),who[0].toUpperCase())
 })

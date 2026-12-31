@@ -195,7 +195,7 @@ modules/integrations/settings.module.css	style	-	-	-
 modules/integrations/urls.ts	source	-	-	-
 modules/listening/activity-chart.tsx	UI	ActivityChart	-	-
 modules/listening/category-settings.tsx	UI	CategorySettings, SentimentSettings	remove, remove	-
-modules/listening/classification-actions.ts	server actions	changeSignalTopicKeyword, addSignalTopic, changeCompetitorCategory, changeSignalSentiment	-	save_signal_topic_keywords, signal_keyword_rules, add_signal_topic, change_competitor_category, change_signal_sentiment
+modules/listening/classification-actions.ts	server actions	changeSignalTopicKeyword, addSignalTopic, deleteSignalTopic, changeCompetitorCategory, changeSignalSentiment	-	save_signal_topic_keywords, signal_keyword_rules, add_signal_topic, delete_signal_topic, change_competitor_category, change_signal_sentiment
 modules/listening/classification-backlog.ts	source	-	-	pending_signal_classification, save_signal_classifications
 modules/listening/classifier-data.ts	source	-	-	worker_signal_classification_with_topics, worker_signal_classification
 modules/listening/classify.ts	source	-	-	-
@@ -213,7 +213,7 @@ modules/listening/process-collection.ts	source	-	-	finish_rate_limited_collectio
 modules/listening/realtime.tsx	UI	SignalsLiveBanner, CopySignalSummary	-	-
 modules/listening/removal-actions.ts	server actions	removeCollectionHistory, removeListeningRecord	-	remove_collection_history, dismiss_crisis_alert, dismiss_listening_evidence
 modules/listening/report-snapshot.ts	source	-	-	-
-modules/listening/review-report.ts	server actions	reviewReport, assignReportReviewer	-	review_report_draft, assign_saved_report_reviewer
+modules/listening/review-report.ts	server actions	assignReportReviewer	-	assign_saved_report_reviewer
 modules/listening/scrapecreators.ts	source	-	-	-
 modules/listening/signal-sentiment.ts	source	-	-	-
 modules/listening/signals.module.css	style	-	-	-

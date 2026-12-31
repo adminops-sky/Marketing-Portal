@@ -322,7 +322,7 @@ async function IntegrationDetails({
                     <time dateTime={row.expires_at}>{formatPortalTime(row.expires_at)}</time>
                   </small>
                 </div>
-                {ctx.sectionLevels.integrations === "full" && <div className="flex shrink-0 flex-wrap items-start gap-2">
+                <div className="flex shrink-0 flex-wrap items-start gap-2">
                   {admin && <form action={manageConnector}>
                     <input type="hidden" name="client_identifier" value={row.oauth_client_id} />
                     <input type="hidden" name="resource" value={row.resource_uri} />
@@ -342,7 +342,7 @@ async function IntegrationDetails({
                     />
                     <ConfirmAction label="Revoke" description="Revoke this connector’s access to the workspace?" />
                   </form>
-                </div>}
+                </div>
               </li>
             ))}
           </ul>
@@ -584,11 +584,6 @@ async function IntegrationDetails({
                         </span>
                         <ChevronDown size={16} aria-hidden="true" />
                       </summary>
-                      {key === "gemini" && !configuredProviders.has(key) && (
-                        <p className="text-xs text-muted-foreground">
-                          Gemini can also use a server key for its configured workspace.
-                        </p>
-                      )}
                       <ProviderCredential
                         provider={key}
                         title={title}

@@ -982,7 +982,7 @@ test('overdue work and reviews are current, and only signals follow the dates',a
   assert.equal(await page.getByRole('link',{name:'2 tasks overdue'}).getAttribute('href'),'#dashboard-member-progress')
   assert.equal(await page.getByRole('link',{name:'1 waiting for review'}).getAttribute('href'),tasks+'?layout=board')
   const open=page.locator('#dashboard-team-totals').getByRole('link',{name:/^Open tasks/})
-  assert.equal(await open.getAttribute('href'),tasks)
+  assert.equal(await open.getAttribute('href'),tasks+'?state=open')
   assert.match(await open.innerText(),/3[\s\S]*From any month/)
   const own=await signIn(t,email)
   await own.locator('#dashboard-personal-totals').waitFor()
@@ -1601,8 +1601,14 @@ test('CRM workspace imports simulated records, holds matches and offers sales ro
   await page.getByRole('combobox',{name:'CRM role'}).click()
   for (const name of ['Telesales','Sales','Team Leader','Manager']) await page.getByRole('option',{name,exact:true}).waitFor()
   await page.goto(base+'/crm/imports')
-  await button('Read-only API').click()
-  await button('Fetch records').click()
+  await page.getByLabel('Source system').fill('Old CRM')
+  assert.equal(await button('Read-only API').count(),0,'this server has no connection')
+  await page.getByLabel('Source account').fill('Main')
+  await page.getByLabel('CSV or Excel workbook').setInputFiles({name:'first.csv',mimeType:'text/csv',buffer:Buffer.from([
+    'ref,recordType,name,phone,interest,campaign,platform,platformAccount,form,submission,received,optOut',
+    'L-01,lead,Example lead,+12025550101,Test drive,Spring,Facebook,Sample ads,Vehicles,F-01,2026-03-10T10:00:00Z,',
+    'C-02,customer,Example customer,+12025550102,,,,,Service,,2026-03-19T10:00:00Z,true'].join('\n'))})
+  await button('Map columns').click()
   await button('Preview import').click()
   await page.getByText('Import preview',{exact:true}).waitFor()
   await button('Confirm import').click()
@@ -1661,6 +1667,7 @@ test('CRM workspace imports simulated records, holds matches and offers sales ro
   await page.getByText('Routing settings saved.').waitFor()
   await page.reload()
   assert.equal((await fallback.innerText()).trim(),'General')
+  assert.equal(await page.getByText(/^These settings are not saved yet\./).count(),0)
   assert.equal(await page.request.post('/api/crm/intake',{data:{ref:'ignored'}}).then(r=>r.status()),401)
 })
 
@@ -2454,6 +2461,34 @@ test('future assignments link to a specific task and CRM reviews open their requ
     await page.keyboard.press('Escape')
     await inbox.waitFor({state:'hidden'})
   }
+})
+
+test('the Sales overview and the tile of open tasks open the records behind their numbers',async t=>{
+  const home='/w/'+demoWorkspace
+  const behind=(page,pager,count)=>page.getByRole('navigation',{name:pager,exact:true}).getByText(new RegExp(' of '+count+'$')).waitFor()
+  const page=await signIn(t,demoPerson(2),/\/w\//)
+  // The list takes two spellings of a source as one, so they are one row.
+  await (await demoApi(1)).rpc('crm_command',{token:crypto.randomUUID(),cmd:{kind:'create',name:'Spelled '+Date.now(),phone:'+20111'+String(Date.now()).slice(-7),interest:'Monthly retainer',source:'FACEBOOK'}})
+  await page.goto(home+'/crm/overview')
+  const links=[]
+  for (const name of ['Open leads by person','All leads by source']) {
+    const rows=page.locator('section').filter({has:page.getByRole('heading',{name,exact:true})}).last().getByRole('listitem')
+    await rows.first().waitFor()
+    assert.equal(await rows.getByRole('link').count(),await rows.count(),name+': every row opens its leads')
+    links.push(...await rows.getByRole('link').evaluateAll(found=>found.map(link=>[link.getAttribute('href'),link.innerText])))
+  }
+  assert.ok(links.some(([address])=>address.includes('owner=none')),'the leads without an owner')
+  for (const [address,count] of links) {
+    await page.goto(address)
+    await behind(page,'Lead pages',count)
+  }
+
+  const own=await signIn(t,demoPerson(9),/\/w\//)
+  await own.goto(home)
+  const tile=own.locator('#dashboard-personal-totals').getByRole('link',{name:/^Open tasks/}), open=await tile.locator('strong').innerText()
+  await tile.click()
+  await own.waitForURL(url=>url.search==='?state=open&mine=1')
+  await behind(own,'Task list pages',open)
 })
 
 test('CRM Today, targets and the report open the lists behind their numbers',async t=>{

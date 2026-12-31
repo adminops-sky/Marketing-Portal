@@ -1,5 +1,6 @@
 'use server'
 
+import { notices } from '@/components/fields'
 import { socialApps } from '@/modules/meta/app-config'
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
@@ -12,23 +13,35 @@ import { campaignDetails } from './inputs'
 import { workspaceViewPath } from './navigation'
 import { requireWorkspaceFeature } from './session'
 
+const refusals:Record<string,string> = {PGRST202:'migration',PT429:'rate','42501':'permission','23514':'invalid'}
+
+/** A refusal returns its reason, so the form keeps what was typed. */
+export async function editCampaign(wid:string,cid:string,filters:Record<string,string>,_:string,form:FormData):Promise<string> {
+  const {db,role} = await requireWorkspaceFeature(wid,'campaigns','editor')
+  if (!managers.includes(role) || !z.uuid().safeParse(cid).success) notFound()
+  const input = campaignDetails.safeParse(Object.fromEntries(form))
+  if (!input.success) return input.error.issues[0].message
+  const {name:label,objective:goal,starts_on:first_day,ends_on:last_day} = input.data
+  const {data,error} = await db.rpc('change_campaign',{wid,cid,operation:'edit',label,goal,first_day,last_day})
+  if (error) return notices[refusals[error.code] ?? 'server']
+  if (!data) return notices.state
+  const path = workspaceViewPath(wid,'campaigns')
+  revalidatePath(path)
+  redirect(path+'?'+new URLSearchParams({...filters,notice:'saved'})+'#campaign-'+cid)
+}
+
 export async function changeCampaign(wid:string,cid:string,filters:Record<string,string>,form:FormData) {
   const {db,role} = await requireWorkspaceFeature(wid,'campaigns','editor')
   if (!managers.includes(role)) notFound()
   const path = workspaceViewPath(wid,'campaigns')
   const finish = (notice:string): never => redirect(path+'?'+new URLSearchParams({...filters,notice})+'#campaign-'+cid)
-  const step = z.enum(['edit','start','stop']).safeParse(form.get('operation'))
+  const step = z.enum(['start','stop']).safeParse(form.get('operation'))
   if (!step.success || !z.uuid().safeParse(cid).success) return finish('invalid')
-  const values = campaignDetails.safeParse(Object.fromEntries(form))
-  if (step.data==='edit' && !values.success) return finish('invalid')
-  const {data,error} = await db.rpc('change_campaign',{
-    wid,cid,operation:step.data,label:values.data?.name ?? '',goal:values.data?.objective ?? '',
-    first_day:values.data?.starts_on ?? null,last_day:values.data?.ends_on ?? null,
-  })
-  if (error) return finish(({PGRST202:'migration',PT429:'rate','42501':'permission','23514':'invalid'} as Record<string,string>)[error.code] ?? 'server')
+  const {data,error} = await db.rpc('change_campaign',{wid,cid,operation:step.data,label:'',goal:'',first_day:null,last_day:null})
+  if (error) return finish(refusals[error.code] ?? 'server')
   if (!data) return finish('state')
   revalidatePath(path)
-  finish(step.data==='start'?'campaignStarted':step.data==='stop'?'campaignStopped':'saved')
+  finish(step.data==='start'?'campaignStarted':'campaignStopped')
 }
 
 export async function importCampaignsFromMeta(wid:string,form:FormData) {

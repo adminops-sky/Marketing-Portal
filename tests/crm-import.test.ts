@@ -60,12 +60,11 @@ test('CRM read-only connection lists scoped accounts and repeats one GET after i
   const source = {source:'History',account:'archive'}
   const endpoint = {...source,wid:'a',url:'https://crm.invalid/records',token:'test-token'}
   process.env.CRM_IMPORT_CONNECTIONS = JSON.stringify([endpoint])
-  const [sample] = accounts('b')
-  assert.deepEqual(accounts('a'),[sample,source])
-  assert.deepEqual(accounts('b'),[sample])
+  assert.deepEqual(accounts('a'),[source])
+  assert.deepEqual(accounts('b'),[],'nothing is offered without a connection')
   const filters = {recordType:'lead' as const,form:'Vehicles',from:'2026-03-01',to:'2026-03-31'}
-  const fixture = await readAccount('a',{...sample,...filters})
-  assert.equal(fixture.length,1)
+  const fixture = [{ref:'L-01',recordType:'lead',name:'Example lead',phone:'+12025550101',interest:'Test drive',campaign:'Spring',
+    platform:'Facebook',platformAccount:'Sample ads',form:'Vehicles',submission:'F-01',received:'2026-03-10T10:00:00Z'}]
   const table = tableFor(objectSheet(fixture).data)
   const apiRows = mapRows(table,matchColumns(table.headers,[]),{},[])
   assert.equal(apiRows[0].submission,'F-01')
@@ -93,5 +92,6 @@ test('CRM read-only connection lists scoped accounts and repeats one GET after i
   assert.deepEqual(await readAccount('a',request),fixture)
   process.env.CRM_IMPORT_CONNECTIONS = JSON.stringify([{...endpoint,url:'http://crm.invalid/'}])
   await assert.rejects(readAccount('a',request))
+  assert.deepEqual(accounts('a'),[],'a setting that cannot be read keeps the page open')
   assert.equal(calls,2)
 })

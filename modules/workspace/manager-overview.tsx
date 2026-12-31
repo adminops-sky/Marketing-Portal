@@ -81,7 +81,7 @@ export async function ManagerSection({ctx,section,period,query,pending}:{
     case 'team-totals': {
       const showTeam=tasks || ctx.features.includes('team') || ctx.features.includes('staff')
       const metrics=[
-        ...(tasks ? [{title:'Open tasks',value:tasks.active+tasks.review,note:'From any month',icon:ClipboardList,href:workspaceViewPath(wid,'tasks')}] : []),
+        ...(tasks ? [{title:'Open tasks',value:tasks.active+tasks.review,note:'From any month',icon:ClipboardList,href:workspaceViewPath(wid,'tasks')+'?state=open'}] : []),
         ...(showTeam ? [{title:'Team members',value:members.length,note:'In your reporting scope',icon:Users,href:'#dashboard-team-performance'}] : []),
         ...(accounts ? [{title:'Clients',value:accounts.length,note:accounts.filter(account=>account.seconds || account.assigned).length+' with activity',icon:BriefcaseBusiness,href:'#dashboard-client-accounts'}] : []),
         ...(projects ? [{title:'Projects',value:projects.length,note:projects.filter(project=>project.assigned).length+' with tasks',icon:FolderKanban,href:'#dashboard-assigned-projects'}] : []),

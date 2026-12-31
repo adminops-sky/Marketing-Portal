@@ -4,10 +4,9 @@
 .page section { padding-block: 1.25rem; border-top: 1px solid var(--border, #bbb); }
 .page header { padding-block: 1.5rem; }
 .tools { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-bottom:1rem; }
-.narrative { white-space:pre-wrap; overflow-wrap:anywhere; }
 .source { padding-block:.4rem; }
 @media print {
-  .tools, .review { display:none !important; }
+  .tools { display:none !important; }
   .page { max-width:none; color:#000; background:white; padding:0; }
   .page section { break-inside:avoid; }
   @page { margin:18mm; }

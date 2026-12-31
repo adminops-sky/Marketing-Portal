@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { FormTouched } from '@/components/ui/form-touched'
 import { Input } from '@/components/ui/input'
-import { addSignalTopic, changeSignalTopicKeyword, type KeywordChange } from './classification-actions'
+import { addSignalTopic, changeSignalTopicKeyword, deleteSignalTopic, type KeywordChange } from './classification-actions'
 import { signalTopicLabel as label } from './signal-labels'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { Field } from '@/components/fields'
@@ -40,6 +40,15 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
     touched(entry.current?.form,false)
     setInput('')
     setEditing(null)
+    setError('')
+    setNotice('')
+  }
+
+  function chooseTopic(next:string) {
+    setTopic(next)
+    setLatest(undefined)
+    // An edit belongs to its topic. A new phrase stays, because a wrong topic is often noticed after typing.
+    if (editing!==null) return resetEditor()
     setError('')
     setNotice('')
   }
@@ -101,24 +110,36 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
       }
       const added = result.topic
       setValues(current=>({...current,[added]:[]}))
-      setTopic(added)
+      chooseTopic(added)
       setTopicName('')
-      setLatest(undefined)
-      resetEditor()
       setNotice('Topic added. Add a phrase to start classifying new signals.')
       setAdding(false)
     })
   }
 
+  function deleteTopic() {
+    setError('')
+    setNotice('')
+    startTransition(async()=>{
+      const result = await deleteSignalTopic(workspace,topic,phrases)
+        .catch(()=>({error:'The topic could not be deleted. Try again.',latest:undefined}))
+      if ('error' in result) {
+        setError(result.error)
+        setLatest(result.latest)
+        return
+      }
+      setValues(previous=>Object.fromEntries(Object.entries(previous).filter(([name])=>name!==topic)))
+      setTopic(topics[0])
+      resetEditor()
+      setNotice('Topic deleted')
+    })
+  }
+
   return <div className={styles.keywordEditor}>
     <div className={styles.keywordHeader}>
-      <FormSelect label="Topic" value={topic} disabled={pending} onValueChange={next=>{
-        setTopic(next)
-        resetEditor()
-        setLatest(undefined)
-      }} options={[...new Set([...topics,...Object.keys(values)])].map(value=>({value,label:label(value),detail:(values[value]?.length??0)+' / 24 phrases'}))}/>
+      <FormSelect label="Topic" value={topic} disabled={pending} onValueChange={chooseTopic} options={[...new Set([...topics,...Object.keys(values)])].map(value=>({value,label:label(value),detail:(values[value]?.length??0)+' / 24 phrases'}))}/>
       <DetailSheet title="Add topic type" description="Create a workspace topic, then add phrases that should match it."
-        label={<><Plus data-icon="inline-start" aria-hidden="true"/>Add topic type</>} open={adding}
+        label={<><Plus data-icon="inline-start" aria-hidden="true"/>Add topic type</>} open={adding} away={()=>setAdding(false)}
         onOpenChange={open=>{setAdding(open);if(open) {setTopicError('');setTopicName('')}}}>
         <form onSubmit={createTopic} className="form-grid single" aria-busy={pending}>
           <Field label="Topic name"><Input value={topicName} dir="auto" maxLength={60} required
@@ -127,6 +148,9 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
           <div className="form-actions"><Button type="submit" disabled={pending}>{pending?'Saving…':'Create topic'}</Button></div>
         </form>
       </DetailSheet>
+      {!topics.includes(topic) && <ConfirmAction label="Delete topic" accessibleLabel={'Delete topic '+label(topic)} variant="ghost"
+        disabled={pending || Boolean(latest)} onConfirm={deleteTopic}
+        description={<>Delete <strong><bdi>{label(topic)}</bdi></strong> and its phrases? New signals no longer get this topic. Signals that have it keep it.</>}/>}
     </div>
     <form onSubmit={submit} className={styles.keywordCard} aria-busy={pending}>
       <fieldset className={styles.keywordFields} disabled={pending || Boolean(latest)}>
@@ -145,7 +169,7 @@ export function KeywordSettings({workspace,rules,topics}:{workspace:string;rules
       </fieldset>
       <div id={feedbackId} className={styles.keywordFeedback}>
         {error ? <small className="text-destructive" role="alert">{error}</small>
-          : <small role="status">{pending?'Saving…':notice}</small>}
+          : <small role="status">{pending?'Saving…':notice || (full && input ? 'Phrase limit reached' : '')}</small>}
         {latest && <Button type="button" variant="outline" size="sm" onClick={loadLatest}>Load latest phrases</Button>}
       </div>
     </form>

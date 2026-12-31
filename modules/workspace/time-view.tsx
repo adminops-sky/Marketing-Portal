@@ -14,7 +14,6 @@ import { Suspense, type ReactNode } from "react";
 import { CalendarDays, Clock3, Plus } from "lucide-react";
 import { Empty, Field } from "@/components/fields";
 import { PageHeading } from "@/components/page-heading";
-import { Submit } from "@/components/submit";
 import { StarRating, StarRatingInput } from "@/components/star-rating";
 import { buttonVariants } from "@/components/ui/button";
 import { DatePickerField } from "@/components/ui/date-picker";
@@ -38,9 +37,11 @@ import { accountOptions, clientTimePages, kinds, reviewStates, timeDashboard, ti
 import { compactDuration } from "./duration-filter";
 import { workspaceViewPath } from "./navigation";
 import { DetailSheet } from "./detail-sheet";
-import { RecordRemovalDialog } from "./record-controls";
+import { RecordEditForm, RecordRemovalDialog } from "./record-controls";
 import { WorkingHours } from "./working-hours";
 import { WorkTimer } from "./work-timer";
+import { Person, PersonPhotos } from "./person";
+import { workspaceAvatarPhotos } from "./workspace-avatar-photos";
 import { TimeDestinationFields, type TimeTaskOption } from "./time-destination-fields";
 import styles from "./operations.module.css";
 
@@ -50,16 +51,6 @@ type TaskChoice = TimeTaskOption;
 const notices: Record<string, string> = {
   saved: "Saved.",
   overlap: "Saved. This time overlaps another entry in your log.",
-  invalid: "Check the form fields and try again.",
-  window:
-    "Enter a description or choose a task. Use a single calendar day, up to 16 hours, ending in the past. At a clock change, choose unambiguous times.",
-  active: "A timer is already active for this task.",
-  permission: "Your role cannot change this entry.",
-  reference: "Choose a task from this workspace.",
-  state: "The review state changed. Refresh and check your selection.",
-  account: "Choose a client assigned to you.",
-  rate: "Too many updates. Try again in a minute.",
-  failed: "The change could not be saved. Try again.",
 };
 
 function Fields({
@@ -72,14 +63,10 @@ function Fields({
   accounts?: AccountOptions;
 }) {
   return (
-    <>
-      <TimeDestinationFields tasks={rows} entry={entry} accounts={accounts}/>
+    <TimeDestinationFields tasks={rows} entry={entry} accounts={accounts}>
       <FormSelect label="Work type" name="kind" defaultValue={entry?.kind ?? "task"}
         options={Object.entries(kinds).map(([value,label])=>({value,label}))}/>
-      <Field label="Work note">
-        <Input maxLength={300} name="note" defaultValue={entry?.note} />
-      </Field>
-    </>
+    </TimeDestinationFields>
   );
 }
 
@@ -112,7 +99,7 @@ function ManualEntry({
   const first = entry ? portalWallTime(entry.startedAt) : null;
   const last = entry ? portalWallTime(entry.endedAt) : null;
   return (
-    <form className="form-grid" action={timeAction.bind(null, wid, "manual")}>
+    <RecordEditForm className="form-grid" action={timeAction.bind(null, wid, "manual")} submitLabel={entry ? "Save corrections" : "Save time entry"}>
       <SavedFilters filters={filters} />
       {entry && <input name="editing" type="hidden" value={entry.id} />}
       <Fields rows={rows} entry={entry} accounts={accounts} />
@@ -140,10 +127,7 @@ function ManualEntry({
           required
         />
       </Field>
-      <div className="form-actions">
-        <Submit>{entry ? "Save corrections" : "Save time entry"}</Submit>
-      </div>
-    </form>
+    </RecordEditForm>
   );
 }
 
@@ -170,34 +154,20 @@ function ReviewControls({
             ? "Approval rating"
             : "Approve this entry"}
         </h3>
-        <form
-          action={timeAction.bind(null, wid, "approve")}
-          className="form-grid single"
-        >
+        <RecordEditForm action={timeAction.bind(null, wid, "approve")} submitLabel={item.status === "approved" ? "Update rating" : "Approve entry"}>
           {fixed}
           <StarRatingInput rating={item.rating} />
-          <div className="form-actions">
-            <Submit>
-              {item.status === "approved" ? "Update rating" : "Approve entry"}
-            </Submit>
-          </div>
-        </form>
+        </RecordEditForm>
       </section>
       {item.status === "pending" && (
         <details className={styles.sheetSection}>
           <summary>Return for corrections</summary>
-          <form
-            action={timeAction.bind(null, wid, "return")}
-            className="form-grid single"
-          >
+          <RecordEditForm action={timeAction.bind(null, wid, "return")} submitLabel="Return with note" secondary>
             {fixed}
             <Field label="What needs fixing?">
               <Textarea name="feedback" rows={3} required maxLength={1000} />
             </Field>
-            <div className="form-actions">
-              <Submit secondary>Return with note</Submit>
-            </div>
-          </form>
+          </RecordEditForm>
         </details>
       )}
     </>
@@ -206,6 +176,12 @@ function ReviewControls({
 
 function EntryDay({item}: {item: TimeEntry}) {
   return <time dateTime={item.startedAt}>{formatPortalDate(item.startedAt)}</time>;
+}
+
+/** `member` is missing for somebody whom this person does not have in their people list. */
+type LoggedEntry = TimeEntry & {member?: string};
+function LoggedBy({item}: {item: LoggedEntry}) {
+  return <Person id={item.member} name={item.mine ? "You" : (item.person ?? "Workspace member")} initial={item.person ?? undefined}/>;
 }
 
 function entryHours(item: TimeEntry) {
@@ -237,7 +213,7 @@ function EntryDetails({
   canNote,
 }: {
   wid: string;
-  item: TimeEntry;
+  item: LoggedEntry;
   tasksPath: string | null;
   filters: Filters;
   today: string;
@@ -263,7 +239,7 @@ function EntryDetails({
         <dl className={directoryStyles.facts}>
           <div><dt>Date</dt><dd><EntryDay item={item}/></dd></div>
           <div><dt>Hours</dt><dd>{entryHours(item)}</dd></div>
-          <div><dt>Logged by</dt><dd><bdi>{item.mine ? "You" : (item.person ?? "Workspace member")}</bdi></dd></div>
+          <div><dt>Logged by</dt><dd><LoggedBy item={item}/></dd></div>
           <div><dt>Work type</dt><dd>{kinds[item.kind]}</dd></div>
           {item.taskTitle && <div><dt>Task</dt><dd>{tasksPath && item.taskId
             ? <Link className="quiet-link" href={tasksPath + "?task=" + item.taskId}><bdi>{item.taskTitle}</bdi></Link> : <bdi>{item.taskTitle}</bdi>}</dd></div>}
@@ -290,19 +266,13 @@ function EntryDetails({
       {canNote && (
         <details className={styles.sheetSection}>
           <summary>Add a note</summary>
-          <form
-            className="form-grid single"
-            action={timeAction.bind(null, wid, "note")}
-          >
+          <RecordEditForm action={timeAction.bind(null, wid, "note")} submitLabel="Add note" secondary>
             <SavedFilters filters={filters} />
             <input type="hidden" name="entry" value={item.id} />
             <Field label="Feedback">
               <Textarea name="feedback" rows={3} required maxLength={1000} />
             </Field>
-            <div className="form-actions">
-              <Submit secondary>Add note</Submit>
-            </div>
-          </form>
+          </RecordEditForm>
         </details>
       )}
       {item.mine && item.status !== "approved" && <>
@@ -562,12 +532,12 @@ export async function TimeTracker({
   );
 }
 
-type EntryRow = TimeEntry & {logged:ReactNode;details:ReactNode};
+type EntryRow = LoggedEntry & {logged:ReactNode;details:ReactNode};
 const entryColumns: Column<EntryRow>[] = [
   {label:'Work',className:styles.entryWork,cell:item=><><bdi>{item.title}</bdi>
     <small>{[(item.kind!=='task' || !item.taskTitle) && kinds[item.kind],item.taskTitle!==item.title && item.taskTitle,item.accountName].filter(Boolean).map((part,index)=>
       <span key={index}><bdi>{part}</bdi></span>)}</small></>},
-  {label:'Logged by',cell:item=><bdi>{item.mine ? 'You' : (item.person ?? 'Workspace member')}</bdi>},
+  {label:'Logged by',cell:item=><LoggedBy item={item}/>},
   {label:'Date',sort:'started',className:styles.entryDate,cell:item=><><EntryDay item={item}/><small>{entryHours(item)}</small></>},
   {label:'Duration',sort:'seconds',cell:item=><>{item.logged}<small>{recorded(item)}</small></>},
   {label:'Review',sort:'status',cell:item=><EntryReview item={item}/>},
@@ -582,7 +552,7 @@ async function TimeLog({ctx,table,filters,dashboardRequest,people:peopleRequest,
   table: TableState;
   filters: Filters;
   dashboardRequest: ReturnType<typeof readTimeLog>;
-  people: Promise<{data: {email: string | null; display_name: string | null}[] | null}> | null;
+  people: Promise<{data: {member_id: string; email: string | null; display_name: string | null}[] | null}> | null;
   taskChoices: TaskChoice[];
   accounts: AccountOptions;
   today: string;
@@ -590,15 +560,16 @@ async function TimeLog({ctx,table,filters,dashboardRequest,people:peopleRequest,
   canLog: boolean;
 }) {
   const wid = ctx.workspace.id;
-  // The log names people by email. The people list has the names this person may see.
+  // The log names people by email. The people list has the names and photos this person may see.
   const [result, people] = await Promise.all([dashboardRequest, peopleRequest]);
-  const names = new Map(people?.data?.map((person) => [person.email, person.display_name]));
-  const named = (email: string | null) => (email && names.get(email)) || email;
+  const byEmail = new Map(people?.data?.map((person) => [person.email, person]));
+  const known = (email: string | null) => email ? byEmail.get(email) : undefined;
+  const named = (email: string | null) => known(email)?.display_name || email;
   const dashboard = result.error ? undefined : timeDashboard.safeParse(result.data).data;
   const canReview = access?.review && ctx.sectionLevels.time !== "view";
   const tasksPath = ctx.features.includes("tasks") ? workspaceViewPath(wid, "tasks") : null;
   const rows = (dashboard?.rows ?? []).map((row): EntryRow => {
-    const item = { ...row, person: named(row.person), notes: row.notes.map((note) => ({ ...note, person: named(note.person) })),
+    const item = { ...row, member: row.mine ? ctx.user : known(row.person)?.member_id, person: named(row.person), notes: row.notes.map((note) => ({ ...note, person: named(note.person) })),
       canReview: !!canReview && row.canReview };
     return {...item,logged:<LoggedTime seconds={item.seconds} unit={filters.display}/>,
       details:<EntryDetails wid={wid} item={item} tasksPath={tasksPath} filters={filters} today={today} accounts={accounts} taskChoices={taskChoices}
@@ -614,12 +585,12 @@ async function TimeLog({ctx,table,filters,dashboardRequest,people:peopleRequest,
     ...(rows.some(removable) ? [{label:"Delete",done:"deleted",run:changeRecords.bind(null, wid, "deleteTime"),
       confirm:"They will be removed from the time log and its totals."}] : []),
   ];
-  return <>
+  return <PersonPhotos photos={workspaceAvatarPhotos(ctx, rows.flatMap(({member}) => member ?? []))}>
     {dashboard?.summary && <TimeSummary summary={dashboard.summary} display={filters.display}/>}
     <DataTable label="Time entries" table={table} columns={columnsFor(filters)} rows={rows} total={dashboard?.summary?.entries ?? 0}
       bulk={{noun:"entry",rows:rows.filter((item) => approvable(item) || removable(item)).map(({id,title}) => ({id,name:title})),bar:<BulkBar actions={actions}/>}}
       failure={result.error?.code==="invalid_duration" ? <p role="alert">Enter valid durations in whole seconds and place the smaller value first.</p>
         : !dashboard && <LoadFailure what="Time log" from="Time log" error={result.error}/>}
       empty={<Empty title="No matching time entries">Try another duration, period or review status.</Empty>}/>
-  </>;
+  </PersonPhotos>;
 }

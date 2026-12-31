@@ -7,7 +7,8 @@ const formText = (name: string, max: number) => z.string().trim().min(1, 'Enter 
 // A form sends each line break as two characters. One is saved, so the same text always looks the same.
 const optionalText = (max: number) => z.string().overwrite(text => text.replaceAll('\r\n','\n')).trim().max(max).default('')
 const optionalId = z.preprocess(v => v || null, z.uuid().nullable())
-const date = z.preprocess(v => v || null, z.iso.date().nullable())
+const day = z.iso.date('Check the dates.')
+const date = z.preprocess(v => v || null, day.nullable())
 export const workspaceName = formText('a workspace name', 100)
 export const projectInput = z.object({ name: formText('a project name', 100), client_id: optionalId, description: optionalText(2000) })
 const taskDetails = z.object({
@@ -26,10 +27,11 @@ const campaignFields = z.object({
   name: formText('a campaign name',100),objective:optionalText(1000),starts_on:date,ends_on:date,
 })
 const campaignDates = (row:{starts_on:string|null;ends_on:string|null}) => !row.starts_on || !row.ends_on || row.starts_on <= row.ends_on
-export const campaignInput = campaignFields.extend({project_id:z.uuid()}).refine(campaignDates,{message:'End date must follow start date.'})
-export const campaignDetails = campaignFields.refine(campaignDates,{message:'End date must follow start date.'})
+const datesTurned = {message:'The end date cannot be before the start date.'}
+export const campaignInput = campaignFields.extend({project_id:z.uuid('Choose a project.')}).refine(campaignDates,datesTurned)
+export const campaignDetails = campaignFields.refine(campaignDates,datesTurned)
 export const reportInput = z.object({
-  title: formText('a report title', 100), period_start: z.iso.date(), period_end: z.iso.date(),
+  title: formText('a report title', 100), period_start: day, period_end: day,
 }).refine(row => row.period_start <= row.period_end && Date.parse(row.period_end)-Date.parse(row.period_start) <= 92*86400000, {
-  message: 'Select a date range of up to 93 calendar days.',
+  message: 'A report covers 1 to 93 days. Check both dates.',
 })

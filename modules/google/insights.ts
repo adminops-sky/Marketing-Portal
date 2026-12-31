@@ -2,7 +2,7 @@ import type { GoogleReport, GoogleReportRow, GoogleSource } from './contracts.ts
 import { formatGoogleMetric } from './report-presentation.ts'
 
 export const metricNotes: Record<GoogleSource,string> = {
-  ads: 'CPC divides spend by clicks. CPM uses 1,000 impressions. CPA divides spend by conversions. Conversion rate uses ad interactions. ROAS divides reported conversion value by spend. Verify tracking and attribution settings in Ads. Recent conversions can arrive later. The budget trend counts shared daily budgets once, as observed the next day for returned campaigns. Search terms exclude some traffic.',
+  ads: 'CPC divides spend by clicks. CPM uses 1,000 impressions. CPA divides spend by conversions. Conversion rate uses ad interactions. ROAS divides reported conversion value by spend. Verify tracking and attribution settings in Ads. Recent conversions can arrive later. The budget trend counts shared daily budgets of the returned campaigns once, as they stood when Google was asked for that day, which can be days later. Search terms exclude some traffic.',
   ga4: 'Users are distinct across the exact range. Missing user counts need a complete, unrestricted Analytics response. Engagement rate is the share of engaged sessions. Engagement time measures foreground activity in seconds. Session key event rate measures sessions with a key event. Revenue requires observed monetary activity.',
   search_console: 'Web search only, using final data in Pacific time. Click-through rate divides clicks by impressions. Position is weighted by impressions. Query privacy, top-row limits and page aggregation can make breakdowns differ from site totals. Search clicks and Analytics sessions measure different events.',
 }

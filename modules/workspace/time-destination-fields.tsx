@@ -1,12 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Field } from '@/components/fields'
 import { FormSelect } from '@/components/ui/filter-select'
+import { Input } from '@/components/ui/input'
 import type { AccountOptions, TimeEntry } from './time-management'
 
 export type TimeTaskOption = { id:string; title:string; destination:string }
 
-export function TimeDestinationFields({ tasks, entry, accounts }: {
+/** The task, the client and the note. `children` stand before the note. */
+export function TimeDestinationFields({ tasks, entry, accounts, children }: {
+  children:ReactNode
   tasks:TimeTaskOption[]
   entry?:TimeEntry
   accounts?:AccountOptions
@@ -32,5 +36,8 @@ export function TimeDestinationFields({ tasks, entry, accounts }: {
           ? [{value:entry.accountId,label:entry.accountName ?? 'Current client'}] : []),
         ...accounts.accounts.map(item=>({value:item.id,label:item.name})),
       ]}/>}
+    {children}
+    {/* The database refuses an entry with neither a task nor a note. */}
+    <Field label="Work note"><Input name="note" maxLength={300} defaultValue={entry?.note} required={!!accounts && !task}/></Field>
   </>
 }

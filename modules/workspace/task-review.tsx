@@ -48,6 +48,8 @@ function ReviewDecision({task,rate,returnTask}: {
   task:ReviewedTask; rate:(form:FormData)=>Promise<string>; returnTask?: (form:FormData)=>Promise<string>
 }) {
   const [requestingChanges,setRequestingChanges] = useState(false)
+  // Typed text belongs to both choices. The saved feedback belongs only to the rating.
+  const [typed,setTyped] = useState<string>()
   const formId = useId()
   const approving = task.status==='review'
 
@@ -62,17 +64,17 @@ function ReviewDecision({task,rate,returnTask}: {
       {requestingChanges && returnTask ? <TaskMutationForm action={returnTask} savedNotice="taskChanges"
         successText="Changes requested" className={styles.form}>
         {pending=><fieldset disabled={pending} className={styles.reviewFields}>
-          <Field label="Changes needed"><Textarea name="feedback" rows={4} required maxLength={1000}
+          <Field label="Changes needed"><Textarea name="feedback" rows={4} required maxLength={1000} value={typed ?? ''} onChange={event=>setTyped(event.target.value)}
             aria-describedby={formId+'-help'}/></Field>
           <p id={formId+'-help'} className={styles.fieldHelp}>Moves the task to Changes requested and shares your feedback with the assignee.</p>
           <div><Button type="submit" size="lg" disabled={pending}>{pending ? 'Sending feedback…' : 'Send back for changes'}</Button></div>
         </fieldset>}
-      </TaskMutationForm> : <TaskMutationForm action={rate} savedNotice="taskReviewed"
+      </TaskMutationForm> : <TaskMutationForm action={rate} savedNotice="taskReviewed" onSaved={()=>setTyped(undefined)}
         successText="Review saved" className={styles.form}>
         {pending=><fieldset disabled={pending} className={styles.reviewFields}>
           <StarRatingInput rating={task.review_rating}/>
           <Field label="Feedback (optional)"><Textarea name="feedback" rows={4} maxLength={1000}
-            defaultValue={task.review_rating ? task.review_note ?? '' : ''}/></Field>
+            value={typed ?? (task.review_rating ? task.review_note ?? '' : '')} onChange={event=>setTyped(event.target.value)}/></Field>
           <div><Button type="submit" size="lg" disabled={pending}>
             {pending ? 'Saving review…' : approving ? 'Approve with rating' : 'Save rating'}
           </Button></div>

@@ -4,6 +4,7 @@ import { Empty } from '@/components/fields'
 import { LoadFailure } from '@/components/load-failure'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { groupBy } from '@/lib/group-by'
 import type { WorkspaceSession } from './access'
 import { ReportTrend } from './charts'
 import { openStages, sumDeals } from './deal-stages'
@@ -41,7 +42,9 @@ export async function SalesOverview({ctx,viewer}:{ctx:WorkspaceSession;viewer:Vi
   const data=report.data
   const open=data?.work.rows.reduce((sum,row)=>sum+row.open,0) ?? 0
   const people=data?.work.rows.filter(row=>row.open>0).toSorted((a,b)=>b.open-a.open) ?? []
-  const sources=data?.rows.filter(row=>row.inquiries>0).toSorted((a,b)=>b.inquiries-a.inquiries) ?? []
+  // The list behind a source takes these spellings as one, the same as private.crm_source_key.
+  const sources=[...groupBy(data?.rows.filter(row=>row.inquiries>0) ?? [],({label})=>label.toLowerCase().replace(/^demo · /,'').replace(/^web$/,'website')).values()]
+    .map(same=>({label:same[0].label,inquiries:same.reduce((sum,row)=>sum+row.inquiries,0)})).toSorted((a,b)=>b.inquiries-a.inquiries)
   const more=(rows:unknown[])=>rows.length>longest && <p>The {longest} with the most of {number.format(rows.length)}.</p>
   return <section className={s.desk}>
     <section className="panel min-w-0">
@@ -59,9 +62,10 @@ export async function SalesOverview({ctx,viewer}:{ctx:WorkspaceSession;viewer:Vi
       <div className={r.pair+' items-stretch!'}>
         <section className="panel flex min-w-0 flex-col [&>ul]:flex-1"><header className="panel-header"><div><h2>Open leads by {data.work.by}</h2>{more(people)}</div></header>
           {people.length ? <Bars quiet rows={people.slice(0,longest).map(row=>({key:row.id ?? row.label,label:<bdi>{row.label}</bdi>,value:row.open,
-            href:row.id ? root+'leads'+filterQuery({owner:row.id,state:'open'}) : undefined}))}/> : <div className="border-t"><Empty title="No open leads"/></div>}</section>
+            href:root+'leads'+filterQuery({owner:row.id ?? 'none',state:'open'})}))}/> : <div className="border-t"><Empty title="No open leads"/></div>}</section>
         <section className="panel flex min-w-0 flex-col [&>ul]:flex-1"><header className="panel-header"><div><h2>All leads by source</h2>{more(sources)}</div></header>
-          <Bars quiet rows={sources.slice(0,longest).map(row=>({key:row.label,label:<bdi>{row.label}</bdi>,value:row.inquiries}))}/></section>
+          <Bars quiet rows={sources.slice(0,longest).map(row=>({key:row.label,label:<bdi>{row.label}</bdi>,value:row.inquiries,
+            href:row.label==='Unspecified' ? undefined : root+'leads'+filterQuery({source:row.label})}))}/></section>
       </div>
     </> : <LoadFailure what="Report" from="CRM sales overview" error={report.error}/>}
     <div className={r.pair+' items-stretch!'}>

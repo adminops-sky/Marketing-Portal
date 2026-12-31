@@ -57,7 +57,7 @@ export default async function DemoPage({ searchParams }: {
             <Link className={buttonVariants({size:'lg'})} href={'/w/'+workspaceId}>Open demo workspace</Link>
             <RecordRemovalDialog label="Delete demo workspace" accessibleLabel="Delete demo workspace" pendingLabel="Deleting…" action={deleteDemoWorkspace.bind(null,fromPlatform)}
               size="lg" description="Delete the demo and any changes you made in it? Your other workspaces will keep their data."/>
-          </> : !error && (canCreate ? <form action={openDemoWorkspace.bind(null,fromPlatform)}><Submit>Create demo workspace</Submit></form> : <p>Only an account administrator can create a demo workspace.</p>)}
+          </> : !error && (canCreate ? <form action={openDemoWorkspace.bind(null,fromPlatform)}><Submit>Create demo workspace</Submit></form> : <p>Only a Super Admin, Owner, Admin or Managing director can create a demo workspace.</p>)}
             <Link className="quiet-link px-2 py-2 text-sm" href={fromPlatform ? '/platform' : '/'}>{fromPlatform ? 'Back to platform' : 'Back to portal'}</Link>
           </div>
         </div>

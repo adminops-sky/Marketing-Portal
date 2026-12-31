@@ -13,25 +13,24 @@ import { useFormAction } from '@/hooks/use-form-action'
 type RecordAction = (state: string, form: FormData) => Promise<string>
 type RemovalButtonSize = 'default' | 'sm' | 'lg' | 'icon'
 
-export function RecordEditForm({ action, children, kind = 'project', submitLabel, removalWarning }: {
-  action:RecordAction; children:ReactNode; kind?:'project'|'source'|'department'|'account'; submitLabel?:string; removalWarning?:ReactNode
+export function RecordEditForm({ action, children, kind = 'project', submitLabel, secondary, className = 'form-grid single', removalWarning }: {
+  action:RecordAction; children:ReactNode; kind?:'project'|'source'|'department'|'account'; submitLabel?:string; secondary?:boolean; className?:string; removalWarning?:ReactNode
 }) {
   const [notice, submit] = useFormAction(action, '')
   // React empties a form after its action. A refused one keeps what was typed.
-  return <form action={submit} className="form-grid single" onReset={event=>{ if (notice && notice!=='saved') event.preventDefault() }}>
+  return <form action={submit} className={className} onReset={event=>{ if (notice && notice!=='saved') event.preventDefault() }}>
     {children}
     {notice === 'saved' ? <p className="notice success" role="status">{kind[0].toUpperCase()+kind.slice(1)} saved.</p>
-      : notice && <p className="notice warning" role="alert">{notice}</p>}
+      : notice && <p className="notice warning col-span-full" role="alert">{notice}</p>}
     <div className="form-actions">{removalWarning && submitLabel
       ? <ConfirmAction label={submitLabel} description={removalWarning}/>
-      : <Submit>{submitLabel ?? 'Save '+kind}</Submit>}</div>
+      : <Submit secondary={secondary}>{submitLabel ?? 'Save '+kind}</Submit>}</div>
   </form>
 }
 
 const deletionDetails: Record<string, string> = {
-  project: 'The project must be empty.',
+  project: 'Its campaigns are deleted with it. A project with tasks or listening sources stays.',
   source: 'Sources with collection history can be disabled under Collection rights.',
-  report: 'This also deletes its saved drafts.',
 }
 const removalText = { color: 'color-mix(in oklab, var(--destructive) 75%, var(--foreground))' }
 

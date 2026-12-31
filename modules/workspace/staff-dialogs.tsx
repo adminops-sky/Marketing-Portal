@@ -98,7 +98,7 @@ export function StaffInviteDialog({ workspace, roles, departments, managers, all
         <p className="notice success" role="status">{state.queued ? 'Invitation saved. Setup email queued.' : 'Email accepted for delivery to '+state.sent+'.'}</p>
         <Button type="button" variant="outline" className="justify-self-start" onClick={startAnotherInvite}>Invite another person</Button>
       </div> :
-      <form action={action} className="form-grid">
+      <form action={action} className="form-grid" onReset={event=>{ if (state.error && !state.link) event.preventDefault() }}>
         <Field label="Full name"><Input name="name" value={name} onChange={event=>setName(event.target.value)} required maxLength={80} autoComplete="name"/></Field>
         <Field label="Email"><Input name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email"/></Field>
         <Field label="Job title"><Input name="title" value={title} onChange={event=>setTitle(event.target.value)} maxLength={100} autoComplete="organization-title"/></Field>

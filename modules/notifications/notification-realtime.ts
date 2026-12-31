@@ -32,9 +32,7 @@ export function useNotificationRealtime(viewer: string | null, refresh: () => vo
           if (row.viewer === viewer) invalidate()
         })
       leave = () => { void db.removeChannel(channel) }
-      // Join only after the signed-in token is loaded. A join without it runs as anon, and Postgres rejects the viewer filter.
-      await db.realtime.setAuth()
-      if (!disposed) channel.subscribe(status => {
+      channel.subscribe(status => {
         connected.current = status === 'SUBSCRIBED'
         if (!connected.current) return
         // The page has just read its own state, so only a later reconnection can have missed something.

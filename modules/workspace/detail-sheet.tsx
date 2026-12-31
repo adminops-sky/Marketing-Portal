@@ -13,7 +13,7 @@ const sending=(form:Element)=>form.matches('[aria-busy=true]') || !!form.querySe
 /** A drawer beside the page. It asks before anything typed in its forms is lost: when it closes, when a link in it opens another page,
     and when another form in it is sent, because the answer of the server can build the page again. */
 export function DetailSheet({ title, description, label, children, primary = false, accessibleLabel, triggerVariant, triggerSize = 'lg',
-  open, defaultOpen = false, onOpenChange, hold }: {
+  open, defaultOpen = false, onOpenChange, away, hold }: {
   title: string
   description: string
   label: ReactNode
@@ -25,6 +25,8 @@ export function DetailSheet({ title, description, label, children, primary = fal
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open:boolean) => void
+  /** Closes a drawer whose `open` the address does not know, after the person left without saving. */
+  away?: () => void
   /** While this answers true, the drawer stays open. */
   hold?: () => boolean
 }) {
@@ -34,7 +36,7 @@ export function DetailSheet({ title, description, label, children, primary = fal
   const forms = useRef(new WeakMap<Element,boolean>())
   const goingOn = useRef(false)
   const [typed,setTyped] = useState(false)
-  const [leaving,setLeaving] = useState<{go:()=>void;sending?:boolean}>()
+  const [leaving,setLeaving] = useState<{go:()=>void;sending?:boolean;elsewhere?:boolean}>()
 
   // A form counts as changed until it is reset, says that it is saved, or is gone.
   const changed = useCallback(() => [...body.current?.querySelectorAll('form') ?? []].filter(form => forms.current.has(form)
@@ -50,7 +52,9 @@ export function DetailSheet({ title, description, label, children, primary = fal
       setTyped(true)
     }
   },[])
-  useAskOnLeave(typed,setLeaving,unsaved)
+  // The page behind can stay the same after a step back or a search result, so the drawer closes by itself.
+  const elsewhere = useCallback(({go}:{go:()=>void}) => setLeaving({go,elsewhere:true}),[])
+  useAskOnLeave(typed,elsewhere,unsaved)
   // The address can close the drawer too, and then there is nothing left to ask about.
   if (open===false && leaving) setLeaving(undefined)
 
@@ -108,6 +112,7 @@ export function DetailSheet({ title, description, label, children, primary = fal
     {leaving && <LeaveQuestion open sending={leaving.sending} stay={()=>setLeaving(undefined)} leave={()=>{
       if (!leaving.sending) forms.current = new WeakMap()
       setLeaving(undefined)
+      if (leaving.elsewhere) { setOwn(false);away?.() }
       leaving.go()
     }}/>}
   </Sheet>

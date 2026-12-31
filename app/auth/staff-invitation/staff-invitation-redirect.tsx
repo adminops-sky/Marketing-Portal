@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useSyncExternalStore } from 'react'
 import { Submit } from '@/components/submit'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -31,6 +32,6 @@ export function StaffInvitationRedirect({ invite }: { invite: string }) {
     </form>
   </>
 
-  if (!fragment) return <p>Sign in with the invited email address, or request a setup link to create a password.</p>
+  if (!fragment) return <p>Sign in with the invited email address, or <Link className="quiet-link" href={'/register?invite='+invite}>create an account</Link> with it.</p>
   return <Alert variant="destructive"><AlertDescription>{staffInvitationNotices[result.notice]}</AlertDescription></Alert>
 }

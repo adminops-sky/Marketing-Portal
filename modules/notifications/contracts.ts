@@ -49,7 +49,7 @@ export function notificationMessage(event:NotificationEvent) {
     href = personal ? '/' : '/platform#pending-accounts'
   }
   if (area==='report' && action==='assigned' && event.report && workspace) {
-    heading='A report was assigned to you for review'
+    heading='A report was shared with you'
     href='/w/'+workspace+'/reports/'+event.report
   }
   if (area==='crm' && workspace) {

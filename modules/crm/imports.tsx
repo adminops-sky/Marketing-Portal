@@ -22,17 +22,17 @@ import { dayText } from '@/lib/portal-time'
 import s from './config-editor.module.css'
 import desk from './sales.module.css'
 
-type Props = {wid:string; page:'crmImports'|'crmBatches'; data:IntakeData; config:Config}
+type Account = Pick<ImportBatch,'source'|'account'>
+type Props = {wid:string; page:'crmImports'|'crmBatches'; data:IntakeData; config:Config; accounts:Account[]}
 type Origin = Pick<ImportBatch,'source'|'account'|'historical'>
 type Draft = Origin & {table:Table; mapping:Mapping; retry?:string}
 type Review = {batch:string; rows:ImportRow[]; results:RowResult[]; saved:boolean}
 
-function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:ImportBatch}) {
+function Source({wid, open, last, accounts}:{wid:string; open:(draft:Draft)=>void; last?:ImportBatch; accounts:Account[]}) {
   const [pending,start] = useTransition()
   const [api,setApi] = useState(false)
   const [error,setError] = useActionError()
   const [sheets,setSheets] = useState<ImportSheet[]>([])
-  const [accounts,setAccounts] = useState<Pick<Origin,'source'|'account'>[]>([])
   function run(task:()=>Promise<void>) {
     setError('')
     start(async()=>{
@@ -44,11 +44,6 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
     setApi(enabled)
     setSheets([])
     setError('')
-    if (enabled) run(async()=>{
-      const response = await importConnection(wid)
-      if (response.accounts) setAccounts(response.accounts)
-      else setError(response.error ?? 'No connections available.')
-    })
   }
   return <form className={s.editor} onSubmit={event=>{
     event.preventDefault()
@@ -72,11 +67,11 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
     })
   }}>
     <fieldset disabled={pending} className={s.stack}>
-      <ToggleGroup className="segmented interior justify-self-start" aria-label="Import from" value={[api ? 'api' : 'file']}
+      {accounts.length>0 && <ToggleGroup className="segmented interior justify-self-start" aria-label="Import from" value={[api ? 'api' : 'file']}
         onValueChange={([next=api ? 'api' : 'file'])=>switchMode(next==='api')}>
         <ToggleGroupItem value="file"><FileSpreadsheet size={15} className="me-1.5" aria-hidden/>File upload</ToggleGroupItem>
         <ToggleGroupItem value="api"><Database size={15} className="me-1.5" aria-hidden/>Read-only API</ToggleGroupItem>
-      </ToggleGroup>
+      </ToggleGroup>}
       {api ? <>
         <div className={s.grid}>
           <FormSelect label="Source account" name="connection" required options={accounts.map((a,i)=>({value:String(i),label:a.source,detail:a.account}))}/>
@@ -90,7 +85,6 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
             <label>Form<Input name="form" placeholder="All forms" /></label>
           </div>
         </details>
-        <p>The simulated account contains two examples from March 2026. Confirming saves them to this workspace.</p>
       </> : <>
         <div className={s.grid}>
           <label>Source system<Input name="source" required maxLength={80} placeholder="Original CRM or platform" /></label>
@@ -102,7 +96,7 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
           if (file) run(async()=>setSheets(await readImport(file)))
         }} /></label>
         {sheets.length>1 && <FormSelect label="Worksheet" name="sheet" options={sheets.map(({sheet},i)=>({value:String(i),label:sheet}))}/>}
-        <p>Use the same source and account across files and API imports to recognize repeat records. Exclude inventory and private chats.</p>
+        <p>Use the same source and account every time to recognize repeat records. Exclude inventory and private chats.</p>
       </>}
       <div className={s.mode}>
       <FormSelect label="Import mode" name="mode" aria-describedby="intake-mode-help"
@@ -111,7 +105,7 @@ function Source({wid, open, last}:{wid:string; open:(draft:Draft)=>void; last?:I
       </div>
       <div className={s.footer}>
         <p>{api ? 'Up to 100 records' : 'Historical CSV up to 200,000 rows · Excel up to 5 MB · New inquiries up to 100 rows'}</p>
-        <Button type="submit" disabled={pending || (api ? !accounts.length : !sheets.length)}>{pending?'Reading…':api?'Fetch records':'Map columns'}</Button>
+        <Button type="submit" disabled={pending || (!api && !sheets.length)}>{pending?'Reading…':api?'Fetch records':'Map columns'}</Button>
       </div>
       {error && <strong role="alert">{error}</strong>}
       {last && <p>Last completed batch · {last.source} / {last.account} · {recordCount(last)} records · {dayText(last.created_at,'Africa/Cairo')}</p>}
@@ -149,7 +143,7 @@ function Report({wid,rows,counts,historical,retry}:{wid:string; rows:RowResult[]
         </button>)}
     </div>
     {error && <p role="alert">{error}</p>}
-    {counts && <p>Showing up to 200 records that need attention. Imported records are in Leads.</p>}
+    {counts && <p>Showing up to 200 records that need attention or have a reminder to activate. Imported records are in Leads.</p>}
     <div className="max-h-96 overflow-auto">
       {rows.map(({status,reason,input,id},i)=> (filter==='all'||filter===status) &&
         <div className={s.item} key={i}>
@@ -243,7 +237,7 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
       <p>{source} · {account} · {historical?'Historical':'New inquiries'} · {table.rows.length.toLocaleString('en-GB')} records</p>
       {review ? <>
         <p>{review.saved?'Batch saved.':'Check notes, dates and follow-ups before confirming. Invalid records will stay in the report for correction.'}
-          {historical && ' Historical reminders stay off until activated.'}</p>
+          {historical && (bulk ? ' Historical reminders stay off until you activate them in Import history.' : ' Historical reminders stay off until activated.')}</p>
         {bulk && <p role="status">This preview checks the first {batchSize} records. The import checks every record and lists the ones it could not add.</p>}
         {!review.saved && <Coverage rows={review.rows}/>}
         <Report key={String(review.saved)} wid={wid} historical={historical} rows={review.results} retry={review.saved?retry:undefined}/>
@@ -305,7 +299,7 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
 }
 
 export function Imports(props:Props) {
-  const {wid,page,data,config} = props
+  const {wid,page,data,config,accounts} = props
   const [draft,setDraft] = useState<Draft>()
   function open(next:Draft) {
     let saved:Mapping|undefined
@@ -321,7 +315,7 @@ export function Imports(props:Props) {
     setDraft({...origin,retry:crypto.randomUUID(),table:{headers,rows:[values]},mapping:Object.fromEntries(headers.map(key=>[key,key]))})
   }
   if (draft) return <Editor key={String(draft.retry)} {...props} draft={draft} close={()=>setDraft(undefined)} retry={input=>correct(draft,input)}/>
-  if (page==='crmImports') return <Source wid={wid} open={open} last={data.batches[0]}/>
+  if (page==='crmImports') return <Source wid={wid} open={open} last={data.batches[0]} accounts={accounts}/>
   return <div className={desk.desk}>
     {!data.batches.length && <div className={s.editor}>No import batches yet.</div>}
     {data.batches.map(batch=><details key={batch.id} className={s.editor}>

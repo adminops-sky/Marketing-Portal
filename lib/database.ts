@@ -222,6 +222,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
         manager:string|null;source_timezone:string|null;source_currency:string|null;history:number;refresh:number;
         pilot_priorities:string;verified_revision:string|null}; Returns:undefined }
       google_set_mapping_sync: { Args:{wid:string;mapping:string;requested:boolean}; Returns:undefined }
+      google_remove_mapping: { Args:{wid:string;mapping:string}; Returns:undefined }
       google_report_rollup: { Args:{mapping:string;current_start:string;current_end:string;previous_start:string}; Returns:Json }
       google_claim_sync: { Args:{batch_size:number}; Returns:Json }
       google_claim_client_sync: { Args:{wid:string;actor:string;client:string;source_name:string;mapping:string}; Returns:Json }
@@ -236,6 +237,7 @@ export type ApplicationDatabase = Omit<Database, 'public'> & {
       }[] }
       save_signal_topic_keywords: { Args:{wid:string;topic:string;expected_phrases:Json;new_phrases:Json}; Returns:undefined }
       add_signal_topic: { Args:{wid:string;topic_name:string}; Returns:string }
+      delete_signal_topic: { Args:{wid:string;topic_name:string;expected_phrases:Json}; Returns:undefined }
       workspace_signal_topic_types: { Args:{wid:string}; Returns:string[] }
       staff_reporting_options: { Args: { wid:string; members:string[] }; Returns:{member_id:string; options:Json}[] }
       set_staff_supervisor: { Args: { wid:string; member:string; supervisor:string|null; previous:string|null }; Returns:undefined }

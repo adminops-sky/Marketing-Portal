@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { pace, periodTitle, shiftPeriod } from './target-pace.ts'
+import { pace, periodTitle, shiftPeriod, shortList } from './target-pace.ts'
 
 test('a target says what is expected by today and what each day still needs',()=>{
   const target={amount:20,actual:4,elapsed:.5,left:10}
@@ -12,6 +12,12 @@ test('a target says what is expected by today and what each day still needs',()=
   assert.deepEqual(pace({...target,actual:0,elapsed:0}),{share:0,expected:0,perDay:2,status:''})
   // Nobody closes a third of a deal, so the need is rounded up.
   assert.equal(pace({amount:10,actual:0,elapsed:0,left:3}).perDay,4)
+})
+
+test('a short list starts with every target behind pace and fills up to five',()=>{
+  const ids=(...late:boolean[])=>shortList(late.map((behind,id)=>({id,amount:20,actual:behind ? 0 : 20,elapsed:.5,left:10}))).map(({id})=>id)
+  assert.deepEqual(ids(false,false,false,false,false,true,false),[5,0,1,2,3])
+  assert.deepEqual(ids(true,true,true,false,true,true,true),[0,1,2,4,5,6])
 })
 
 test('weeks, months and quarters have a name and a neighbour',()=>{

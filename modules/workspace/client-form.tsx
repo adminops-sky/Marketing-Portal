@@ -52,7 +52,7 @@ export function EditClient({wid,client,...options}:{wid:string;client:ClientDeta
   const {refused,pending,send}=useSend(wid,client.id,close)
   return <>
     <Button size="lg" onClick={()=>setOpen(true)}><Pencil aria-hidden="true"/>Edit client</Button>
-    <RecordSheet open={open} busy={pending} close={close}>
+    <RecordSheet open={open} busy={pending} close={close} away={close}>
       <SheetHeader><SheetTitle>Edit client</SheetTitle><SheetDescription><bdi>{client.name}</bdi></SheetDescription></SheetHeader>
       <ClientForm {...{client,refused,send,close,...options}} teams={client.allTeams ?? []}/>
     </RecordSheet>
@@ -190,7 +190,7 @@ export function HealthLimits({wid,limits}:{wid:string;limits:ClientLimits}) {
   const close=()=>setOpen(false)
   return <>
     <Button size="lg" variant="outline" onClick={()=>{ setError('');setOpen(true) }}><SlidersHorizontal aria-hidden="true"/>Health limits</Button>
-    <RecordSheet open={open} busy={pending} close={close}>
+    <RecordSheet open={open} busy={pending} close={close} away={close}>
       <SheetHeader><SheetTitle>Health limits</SheetTitle><SheetDescription>When a client in this workspace needs attention.</SheetDescription></SheetHeader>
       <RecordForm label="Health limits" save={(data,done)=>start(async()=>{
         const refused=await saveClientLimits(wid,Object.fromEntries(limitFields.map(([key])=>[key,Number(data[key])])) as ClientLimits).catch(connectionLost)

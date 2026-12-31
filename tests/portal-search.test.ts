@@ -53,6 +53,10 @@ test('search normalizes input and binds bounded pagination to workspace and cate
   params.set('kind','project')
   assert.equal(searchRequest(params),null)
   assert.equal(searchRequest(new URLSearchParams({q:'x'.repeat(121)})),null)
+  // Hidden direction marks are dropped, joined emoji stay whole, and control characters are refused.
+  assert.equal(searchRequest(new URLSearchParams({q:'\u200f\u202aشركة النور\u202c'}))?.term,'شركة النور')
+  assert.equal(searchRequest(new URLSearchParams({q:'Team \u{1f468}\u200d\u{1f469}'}))?.term,'Team \u{1f468}\u200d\u{1f469}')
+  assert.equal(searchRequest(new URLSearchParams({q:'a\u0007b'})),null)
   assert.equal(searchRequest(new URLSearchParams('q=one&q=two')),null)
   assert.equal(searchRequest(new URLSearchParams({q:'a',kind:'invalid'})),null)
 })

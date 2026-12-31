@@ -18,7 +18,8 @@ insert into public.projects(id,workspace_id,name) values
 insert into public.tasks(id,workspace_id,project_id,created_by,assignee,title,status) values
  ('c7500000-0000-4000-8000-000000000001','c7300000-0000-4000-8000-000000000001','c7400000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000002','c7100000-0000-4000-8000-000000000001','Launch','todo'),
  ('c7500000-0000-4000-8000-000000000002','c7300000-0000-4000-8000-000000000001','c7400000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000002','c7100000-0000-4000-8000-000000000002','Launch private','todo'),
- ('c7500000-0000-4000-8000-000000000003','c7300000-0000-4000-8000-000000000001','c7400000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000002','c7100000-0000-4000-8000-000000000001','Launch archive','cancelled');
+ ('c7500000-0000-4000-8000-000000000003','c7300000-0000-4000-8000-000000000001','c7400000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000002','c7100000-0000-4000-8000-000000000001','Launch archive','cancelled'),
+ ('c7500000-0000-4000-8000-00000000000a','c7300000-0000-4000-8000-000000000001','c7400000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000002','c7100000-0000-4000-8000-000000000001',U&'Call \2068Ahmed\2069 today','todo');
 
 set local role authenticated;
 set local request.jwt.claim.sub='c7100000-0000-4000-8000-000000000001';
@@ -59,6 +60,8 @@ begin
     then raise exception 'Search leaked another workspace'; end if;
  if exists(select from public.portal_search_page(wid,'%%','all',20,null,null,null,null))
     then raise exception 'Search accepted wildcards'; end if;
+ if (select match_rank from public.portal_search_page(wid,'call ahmed today','task',20,null,null,null,null)) is distinct from 0
+    then raise exception 'A hidden mark inside a title hides the task'; end if;
  begin
    perform public.portal_search_page(wid,'launch','task',20,1,null,'task',first_id);
    raise exception 'Incomplete cursor accepted';

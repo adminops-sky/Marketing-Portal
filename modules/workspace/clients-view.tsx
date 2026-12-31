@@ -9,7 +9,6 @@ import { Empty, Field } from '@/components/fields'
 import { LoadFailure } from '@/components/load-failure'
 import { PageHeading } from '@/components/page-heading'
 import { PendingLink } from '@/components/pending-link'
-import { Submit } from '@/components/submit'
 import { buttonVariants } from '@/components/ui/button'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
@@ -26,7 +25,7 @@ import { clientStatuses, healthLabels, healthLevel, type ClientRow } from './cli
 import { DetailSheet } from './detail-sheet'
 import { directoryFilters, type DirectoryQuery } from './directory-filters'
 import { workspaceViewPath } from './navigation'
-import { DeleteRecordDialog } from './record-controls'
+import { DeleteRecordDialog, RecordEditForm } from './record-controls'
 import type { requireWorkspace } from './session'
 import { canManageAccounts, type AccountGroup } from './time-management'
 import directory from './directory.module.css'
@@ -158,11 +157,10 @@ function GroupEditor({wid,group}:{wid:string;group?:AccountGroup}) {
   return <DetailSheet title={group ? 'Edit client group' : 'Create client group'} description={group?.name ?? 'Groups sort the clients in time logging and reports.'}
     label={group ? <><Pencil aria-hidden="true"/>Edit</> : <><Plus aria-hidden="true"/>Create group</>}
     accessibleLabel={group ? 'Edit group '+group.name : undefined} primary={!group} triggerVariant="ghost">
-    <form className="form-grid single" action={saveAccountGroup.bind(null,wid)}>
+    <RecordEditForm action={saveAccountGroup.bind(null,wid)} submitLabel={group ? 'Save group' : 'Create group'}>
       {group && <input type="hidden" name="group" value={group.code}/>}
       <Field label="Group name"><Input name="name" defaultValue={group?.name} required maxLength={100}/></Field>
-      <div className="form-actions"><Submit>{group ? 'Save group' : 'Create group'}</Submit></div>
-    </form>
+    </RecordEditForm>
   </DetailSheet>
 }
 

@@ -55,10 +55,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
             <Ticket aria-hidden="true" /><span><strong>Join with a code</strong><small>Use a workspace invitation</small></span>
             <ArrowRight aria-hidden="true" />
           </Link>}
-          <Link href={platformRole ? '/settings/demo?from=platform' : '/settings/demo'} className={styles.option}>
+          {canCreate && <Link href={platformRole ? '/settings/demo?from=platform' : '/settings/demo'} className={styles.option}>
             <Box aria-hidden="true" /><span><strong>Demo workspace</strong><small>Explore with sample data</small></span>
             <ArrowRight aria-hidden="true" />
-          </Link>
+          </Link>}
         </nav>
       </section>
       <footer className={styles.account}>

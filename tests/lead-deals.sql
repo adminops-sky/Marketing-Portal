@@ -136,6 +136,14 @@ begin
     if pg_temp.names(a,bad)<>code then raise exception '% gave %, expected %',bad,pg_temp.names(a,bad),code; end if;
   end loop;
   if pg_temp.page(a,'{"deal":"presentation","state":"open"}')#>'{deals,totals}' is distinct from r#>'{deals,totals}' then raise exception 'The totals follow the chosen stage'; end if;
+  -- The money of several people together needs the right to see revenue. The amount of one deal stays.
+  perform pg_temp.as_user(mgr);
+  if pg_temp.page(a,'{}')#>'{deals,totals}' is distinct from r#>'{deals,totals}' then raise exception 'Sums of a manager %',pg_temp.page(a,'{}')#>'{deals,totals}'; end if;
+  update public.crm_workspace_access set role_code='team_leader' where workspace_id=a and user_id=mgr;
+  d:=pg_temp.page(a,'{}')->'deals';
+  if not d->'totals' @> '[{"stage":"won","currency":"EGP","count":2,"amount":null}]' or not d->'rows' @> '[{"name":"Office","amount":90}]' then raise exception 'Sums of a team leader %',d; end if;
+  update public.crm_workspace_access set role_code='sales_manager' where workspace_id=a and user_id=mgr;
+  perform pg_temp.as_user(boss);
   perform pg_temp.refused(format('select pg_temp.page(%L,%L)',a,'{"deal":"closed"}'),'23514');
   if public.crm_find(a,'crmLeads','{"has":"deals"}',0)#>>'{listing,total}'<>'2' or public.crm_find(a,'crmLeads','{"has":"no_deals"}',0)#>>'{listing,total}'<>'0' then raise exception 'Has deals'; end if;
   -- The board takes the first 25 of every stage, so a full stage cannot push the others out.

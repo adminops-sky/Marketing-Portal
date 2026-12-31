@@ -21,7 +21,7 @@ export function TopicEditor(props:Props) {
   const Icon = topic ? Pencil : Plus
   return <><DetailSheet title={title} description="Choose the workspace events this topic delivers to the inbox."
     label={<><Icon size={16} aria-hidden="true"/>{title}</>} accessibleLabel={topic?title+' '+topic.name:title}
-    primary={!topic} triggerVariant="outline" triggerSize="sm" open={open} onOpenChange={next=>{ setOpen(next);setSaved(false) }}>
+    primary={!topic} triggerVariant="outline" triggerSize="sm" open={open} away={()=>setOpen(false)} onOpenChange={next=>{ setOpen(next);setSaved(false) }}>
     <TopicForm {...props} saved={()=>{ setOpen(false);setSaved(true) }}/>
   </DetailSheet>{saved && <span role="status" className="sr-only">Topic saved.</span>}</>
 }

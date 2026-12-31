@@ -2,7 +2,7 @@
 
 This guide covers deploying **Marketing Portal** (Next.js 16 + Supabase PostgreSQL 17 + Vercel) including the **CRM**, **Meta / Instagram**, **WhatsApp Business**, **Google**, **TikTok**, **AI**, and **background delivery workers**.
 
-> **Important domain note:** This codebase currently pins the production origin `https://marketing-portal-brown.vercel.app` in [`lib/config.ts`](lib/config.ts) and [`supabase/migrations/20261214205312_notification_external_channels.sql`](supabase/migrations/20261214205312_notification_external_channels.sql). If you deploy to a different domain, update those references (or add a migration for `private.dispatch_portal_deliveries()`) before deploying, otherwise `canonicalAppOrigin()` and scheduled delivery will fail closed.
+> **Important domain note:** The website accepts only the production origin `https://marketing-portal-brown.vercel.app`, which is fixed in [`lib/config.ts`](lib/config.ts). If you deploy to a different domain, change it there and save the new origin in the two Vault secrets of section 4.3 before deploying. Otherwise `canonicalAppOrigin()` and scheduled delivery will fail closed.
 
 ---
 
@@ -18,7 +18,7 @@ This guide covers deploying **Marketing Portal** (Next.js 16 + Supabase PostgreS
   - **Google Cloud** (OAuth for Google Ads, GA4, Search Console)
   - **TikTok for Developers** (Login Kit + Display API; CRM TikTok forms via a trusted forwarder)
   - **Upstash Redis** (optional GA4 report cache)
-  - **OpenAI** (optional CRM AI Assistant; Gemini/OpenAI/Claude keys for Social Listening are saved per-workspace in **Workspace settings → Integrations**)
+  - **Gemini, OpenAI or Anthropic** (optional AI for Market Intelligence and the CRM assistant; each workspace saves its own key in **Integrations → AI setup**, not on the server)
 
 ---
 
@@ -49,7 +49,7 @@ Never commit real secrets. Only `NEXT_PUBLIC_*` variables are exposed to the bro
 
 | Variable | Where to get it | Format / Notes |
 | --- | --- | --- |
-| `GOOGLE_OAUTH_CLIENT_ID` | [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials) | Create **OAuth 2.0 Client ID (Web application)**; register `<APP_URL>/api/auth/google/callback`. Enable Google Analytics Admin, Analytics Data, Search Console, and Google Ads APIs. |
+| `GOOGLE_OAUTH_CLIENT_ID` | [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials) | Create **OAuth 2.0 Client ID (Web application)**; register `<APP_URL>/api/auth/google/callback`. Enable Google Analytics Admin, Analytics Data, Search Console, and Google Ads APIs. Publish the app under **Audience** (status **In production**) before anybody connects. In **Testing**, Google ends every connection after 7 days. |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | Same Google OAuth Web Client | Client secret string |
 | `GOOGLE_CREDENTIAL_KEY` | Generate locally (see Section 3) | Stable 32-byte **base64url** (43 chars). Keep identical across redeploys. |
 | `GOOGLE_SYNC_CRON_SECRET` | Generate locally (see Section 3) | Random secret ≥ 32 chars. Must match Supabase Vault `jupiter_google_sync_secret`. |
@@ -171,8 +171,8 @@ node -e "const k=require('node:crypto').createECDH('prime256v1');k.generateKeys(
    npx supabase link --project-ref <your-project-ref>
    npx supabase migration list
    ```
-   > **Note from `docs/deployment.md`:** If deploying to the existing `jupiterdashboard` project, review `supabase/migrations/20261215110001_google_reporting.sql` carefully before applying (historic note held it to preserve an active Tag Manager sync). On a fresh project, apply all migrations in timestamp order.
-   > **CRM and dashboard release of December 2026:** apply `20261226090000` to `20261226140000` in order **before** the new code goes live. The new pages call functions that these migrations create.
+   > **Note from `docs/deployment.md`:** On the existing `jupiterdashboard` project hold `supabase/migrations/20261215110001_google_reporting.sql` until the owner decides about it. On a fresh project, apply all migrations in timestamp order.
+   > Apply the migrations of a release **before** its website goes live. The new pages call functions that they create.
 3. After migrating, check **Database → Advisors (Security & Performance)** in the Supabase Dashboard.
 
 ### 4.2 Authentication Settings
@@ -284,7 +284,7 @@ If using scheduled Market Intelligence scraping:
    - Build: `env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm run build`
 4. Add all required environment variables from Section 2 under **Project Settings → Environment Variables** separately for **Production** (and **Preview** pointing to a staging Supabase project).
    - Keep `CRM_META_CONVERSIONS_ENABLED=false` until channels are tested, and **CRM → Workflow → AI settings** off until budgets are agreed.
-5. Deploy to Production, then verify:
+5. Deploy to Production. A push does not do that, see [Release a change](docs/deployment.md#release-a-change). Then verify:
    - `GET <APP_URL>/login` loads cleanly.
    - `POST <APP_URL>/api/mcp` returns `401` with `WWW-Authenticate` Bearer metadata when unauthenticated.
    - Sign in as Super Admin, open `/w/<workspace-uuid>/crm`, and verify CRM pages load.

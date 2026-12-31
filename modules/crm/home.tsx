@@ -27,8 +27,9 @@ import { OwnTasksDue, PersonalSection } from '@/modules/workspace/personal-secti
 import { canManageAccounts } from '@/modules/workspace/time-management'
 import type { WorkspaceSession } from './access'
 import { canRecycle, crmViews, type CrmPage } from './pages'
-import { seesSums, type Viewer } from './roles'
+import type { Viewer } from './roles'
 import { WorkflowSettings } from './config-editor'
+import { accounts } from './import-api'
 import { Imports } from './imports'
 import { NeedsReview } from './needs-review'
 import { Routing } from './routing'
@@ -191,15 +192,13 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   }
   if (routing && data) return <>{heading}<Routing {...{wid,data}} config={settings.config}/></>
   if (routing) return failure(intake)
-  if (imports) return <>{heading}<Imports key={wid+page} {...{wid,page}} data={data!} config={settings.config}/>{page==='crmBatches' && pager(data!.total ?? 0,index+1)}</>
+  if (imports) return <>{heading}<Imports key={wid+page} {...{wid,page}} data={data!} config={settings.config} accounts={page==='crmImports' ? accounts(wid) : []}/>{page==='crmBatches' && pager(data!.total ?? 0,index+1)}</>
   if (capture) return failure(intake)
   if (workflow) {
     return <>{heading}<WorkflowSettings wid={wid} page={page} config={settings.config} roles={settings.roles}/></>
   }
   if (!desk?.data) return failure(desk)
-  const {order,deals}=desk.data.listing
-  // Taken out on the server, so the page does not carry them for its scripts either.
-  if (deals && !seesSums(viewer)) deals.totals=deals.totals.map(total=>({...total,amount:null}))
+  const {order}=desk.data.listing
   // The last lead of the last page was restored.
   if (deleted && index && !order.length) redirect(path+filterQuery(filter))
   const removed=deleted && order.length ? await db.rpc('crm_recycle',{wid,cmd:{kind:'deleted',ids:order,size:100}}) : null

@@ -76,7 +76,8 @@ export async function credentialAction(workspace: string, form: FormData) {
 }
 
 export async function revokeConnector(workspace: string, form: FormData) {
-  const { db } = await requireWorkspaceFeature(workspace,'integrations','full')
+  // Connecting needs only an open section, and the database lets everybody end their own connection.
+  const { db } = await requireWorkspaceFeature(workspace,'integrations')
   const target = workspaceViewPath(workspace,'integrations')+'?setup=mcp'
   const grant = z.object({client_identifier:z.string().max(220),resource:z.string().max(300)}).safeParse(Object.fromEntries(form))
   if (!grant.success) redirect(target+'&notice=invalid')

@@ -10,8 +10,9 @@ import { refreshPage } from '@/modules/workspace/page-refresh'
 type Update = { ids: ReadonlySet<string>; runChanged: boolean }
 const empty: Update = { ids: new Set(), runChanged: false }
 
-function useSignalsRealtime(workspace: string, watchSignals: boolean) {
+function useSignalsRealtime(workspace: string, watchSignals: boolean, competitors?: readonly string[]) {
   const [updates, setUpdates] = useState<Record<string, Update>>({})
+  const ofCompetitor = useEffectEvent((source: string) => competitors?.includes(source))
   useEffect(() => {
     let disposed = false
     let leave: (() => void) | undefined
@@ -25,7 +26,7 @@ function useSignalsRealtime(workspace: string, watchSignals: boolean) {
       const channel = db.channel('listening:' + workspace + ':' + crypto.randomUUID())
       if (watchSignals) {
         channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'signals', filter }, ({ new: row }) => {
-          if (row.workspace_id !== workspace || typeof row.id !== 'string') return
+          if (row.workspace_id !== workspace || typeof row.id !== 'string' || ofCompetitor(row.source_id)) return
           const id = row.id
           setUpdates(current => {
             const previous = current[workspace] ?? empty
@@ -56,8 +57,9 @@ function useSignalsRealtime(workspace: string, watchSignals: boolean) {
   }
 }
 
-export function SignalsLiveBanner({ workspace, destination, refreshWhileCollecting = false }: { workspace: string; destination?: string; refreshWhileCollecting?: boolean }) {
-  const { newSignals, runChanged, acknowledge } = useSignalsRealtime(workspace,Boolean(destination))
+/** `competitors` are the sources whose posts are not announced. */
+export function SignalsLiveBanner({ workspace, destination, competitors, refreshWhileCollecting = false }: { workspace: string; destination?: string; competitors?: readonly string[]; refreshWhileCollecting?: boolean }) {
+  const { newSignals, runChanged, acknowledge } = useSignalsRealtime(workspace,Boolean(destination),competitors)
   const router = useRouter()
   const reload = useEffectEvent(() => {
     if (document.hidden) return

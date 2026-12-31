@@ -197,6 +197,9 @@ test('a new lead for a client with a team for leads starts with the routing of t
   await page.waitForURL(url=>url.searchParams.has('lead'))
   const lead=await rpc('crm_record',{lead:new URL(page.url()).searchParams.get('lead'),purpose:'read'})
   assert.deepEqual([lead.client.name,lead.team,lead.owner_id],[routed,team,agent])
+  // The page with these settings says that nothing moves yet.
+  await page.goto('/w/'+wid+'/crm/routing')
+  await page.getByLabel('Workspace content').getByText(/^These settings are not saved yet\./).waitFor()
 })
 
 test('a won deal opens the filled-in form, and then shows its client',async t=>{
@@ -266,6 +269,24 @@ test('Google reports list only the clients that a person can open',async t=>{
   }
 })
 
+test('a Google resource saved for the wrong client goes away with its saved days, after a question',async t=>{
+  const company=3, {rows}=await demoApi(1,company), page=await signIn(t,1,{company})
+  const [{id,client_id,resource_name}]=await rows('google_report_mappings?select=id,client_id,resource_name&source=eq.ga4')
+  const saved=async()=>(await rows('google_report_days?select=report_date&mapping_id=eq.'+id)).length
+  const drawer=page.getByRole('dialog',{name:'Google Analytics 4'}), ask=page.getByRole('alertdialog'), remove={name:'Remove from this client',exact:true}
+  await page.goto('/w/'+demoId('ws',company)+'/settings/integrations?'+new URLSearchParams({setup:'ga4',googleClient:client_id}))
+  await drawer.getByRole('button',remove).click()
+  await ask.getByText(resource_name).waitFor()
+  await ask.getByRole('button',{name:'Cancel'}).click()
+  await ask.waitFor({state:'hidden'})
+  assert.ok(await saved()>0,'nothing happens before the answer')
+  await drawer.getByRole('button',remove).click()
+  await ask.getByRole('button',remove).click()
+  await drawer.getByText('The resource and its saved reports were removed from this client.').waitFor()
+  assert.equal(await saved(),0)
+  assert.equal((await rows('google_report_mappings?select=id&id=eq.'+id)).length,0)
+})
+
 test('the list, the page and the forms fit a phone',async t=>{
   const name='مجموعة الساحل للاستثمار العقاري والتطوير '+unique('Mediterranean hospitality and residences'), page=await signIn(t,1,{width:375})
   const client=await addClient({name,contractStart:day(-10),contractEnd:day(3),notes:'https://example.test/'+'long-address-'.repeat(12),fee:{amount:'99999999999999.99',currency:'EGP'},
@@ -310,4 +331,62 @@ test('a question about a contact detail is not asked for a contact who is alread
   await form.getByLabel('Interested in').fill('Fleet')
   await form.getByRole('button',{name:'Create lead'}).click()
   await page.locator('[data-sonner-toast]').filter({hasText:'The inquiry joined it'}).waitFor()
+})
+
+test('"View all" on a stage of the leads board opens the list with every lead of that stage',async t=>{
+  const company=3, wid=demoId('ws',company), {rpc}=await demoApi(1,company), source=unique('Fair'), phone='+2012'+String(Math.floor(Math.random()*1e6)).padStart(6,'0')
+  const {rows}=await rpc('crm_intake',{cmd:{kind:'import',source,account:'Stand',historical:true,batch:randomUUID(),
+    rows:Array.from({length:26},(_,n)=>({ref:'row-'+n,name:source+' '+n,phone:phone+String(n).padStart(2,'0'),interest:'Fleet',stage:'working'}))}})
+  assert.deepEqual(rows.filter(row=>row.status!=='inserted'),[])
+  const page=await signIn(t,1,{company})
+  await page.goto('/w/'+wid+'/crm/leads?as=board&source='+encodeURIComponent(source))
+  // A column shows the first 25.
+  await page.getByRole('region',{name:'Pipeline stages'}).getByRole('link',{name:'View all 26',exact:true}).click()
+  await page.getByRole('navigation',{name:'Lead pages',exact:true}).getByText('Showing 1 - 10 of 26',{exact:true}).waitFor()
+})
+
+test('the history names the pipelines, and an own date field opens the calendar of the portal',async t=>{
+  const company=3, wid=demoId('ws',company), {rpc}=await demoApi(1,company), send=cmd=>rpc('crm_command',{token:randomUUID(),cmd})
+  const born='born-'+randomUUID().slice(0,8), line='line-'+randomUUID().slice(0,8)
+  const publish=async change=>{
+    const {config}=await rpc('crm_find',{section:'crmLeads',filter:{size:'10'},page_index:0})
+    await send({kind:'configure',config:{...config,...change(config)}})
+    return config
+  }
+  const {pipelines:[home]}=await publish(({fields,pipelines})=>({
+    fields:[...fields,{id:born,section:'Lead Information',label:'Date of birth',type:'date',target:'lead'}],
+    pipelines:[...pipelines,{...pipelines[0],id:line,name:'Second line'}]}))
+  let id
+  // A published field is archived, never deleted, and a pipeline goes once no lead is in it.
+  t.after(async()=>{
+    if (id) await send({kind:'pipeline',id,pipeline:home.id})
+    await publish(({fields,pipelines})=>({fields:fields.map(field=>field.id===born ? {...field,archived:true} : field),pipelines:pipelines.filter(pipeline=>pipeline.id!==line)}))
+  })
+  id=(await send({kind:'create',name:unique('Caller'),interest:'Fleet',source:'Manual',pipeline:home.id})).id
+  await send({kind:'pipeline',id,pipeline:line})
+
+  const page=await signIn(t,1,{company}), sheet=page.locator('[data-slot=sheet-content]'), picker=page.locator('[data-slot=popover-content]')
+  await page.goto('/w/'+wid+'/crm/history')
+  await page.getByLabel('Workspace content').getByText('Published',{exact:true}).first().waitFor()
+  await page.goto('/w/'+wid+'/crm/leads?lead='+id)
+  await sheet.getByRole('tab',{name:'History'}).click()
+  await sheet.getByText('Pipeline: Second line',{exact:true}).waitFor()
+  await sheet.getByText('Before: '+home.name,{exact:true}).waitFor()
+
+  const field=sheet.getByLabel('Date of birth',{exact:true}), calendar=sheet.getByRole('button',{name:'Open calendar for date of birth'}), edit=sheet.getByRole('button',{name:'Edit details'})
+  await sheet.getByRole('tab',{name:'Details'}).click()
+  await edit.click()
+  await calendar.click()
+  await picker.getByRole('combobox',{name:/year/i}).click()
+  await page.getByRole('option',{name:'1990',exact:true}).click()
+  await picker.locator('td:not([data-outside]) button').filter({hasText:/^15$/}).click()
+  const chosen=await field.inputValue()
+  assert.match(chosen,/^1990-\d\d-15$/)
+  await sheet.getByRole('button',{name:'Save details'}).click()
+  await sheet.getByRole('definition').filter({hasText:chosen}).waitFor()
+  // A phone has no other way to take the date away.
+  await edit.click()
+  await calendar.click()
+  await picker.getByRole('button',{name:'Clear',exact:true}).click()
+  assert.equal(await field.inputValue(),'')
 })

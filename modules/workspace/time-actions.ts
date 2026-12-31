@@ -24,6 +24,17 @@ const correction = entryInput.extend({
 const timerInput = entryInput.omit({account:true})
 const score = z.coerce.number().int().min(1).max(5)
 type Command = 'manual' | 'approve' | 'return' | 'note'
+const approval = z.object({entry:z.uuid(),stars:score})
+const remark = z.object({entry:z.uuid(),feedback:z.string().trim().min(1).max(1000)})
+const invalid = 'Check the form fields and try again.'
+const refusals: Record<string,string> = {
+  '23514':'Choose a task or enter a work note. The end must be after the start on the same day, at most 16 hours later and not in the future. On the night the clock changes, choose a time that exists only once.',
+  '23505':'A timer is already active for this task.',
+  '42501':'Your role cannot change this entry.',
+  '23503':'Choose a task from this workspace.',
+  PT422:'Choose a client assigned to you.',
+  PT429:'Too many updates. Try again in a minute.',
+}
 const timerCommand = z.enum(['start','pause','resume','stop'])
 const activeTimer = z.object({
   id:z.uuid(), task_id:z.uuid().nullable(), note:z.string(), state:z.enum(['running','paused']),
@@ -57,7 +68,7 @@ export async function changeLiveTimer(wid: string, command: z.infer<typeof timer
     }
     const messages: Record<string,string> = {
       '23503':'Choose an available task in this workspace. The previous task may have been removed or cancelled.',
-      '42501':'You don’t have permission to change this timer or log time for the task’s client.',
+      '42501':'You don’t have permission to change this timer.',
       PT422:'This task’s timer needs the latest database update. Contact your administrator.',
       PT429:'Too many timer changes. Wait a minute and try again.',
       PT409:'Your timer changed in another tab. Check its current status before trying again.',
@@ -106,7 +117,8 @@ export async function approveTimeEntries(wid:string, rows:BulkRow[], stars:strin
   return {failed,error}
 }
 
-export async function timeAction(wid: string, command: Command, form: FormData) {
+/** A refusal returns its reason, so the form keeps what was typed. */
+export async function timeAction(wid: string, command: Command, _: string, form: FormData): Promise<string> {
   const { db } = await requireWorkspaceFeature(wid,'time','editor')
   const path = workspaceViewPath(wid, 'time')
   const fields = Object.fromEntries(form)
@@ -124,41 +136,38 @@ export async function timeAction(wid: string, command: Command, form: FormData) 
     }),
   ))
   for (const [key,value] of Object.entries(duration)) params.set(key,value)
-  function finish(message: string): never {
-    params.set('timeNotice',message)
-    redirect(path + '?' + params)
-  }
-  function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-    const parsed = schema.safeParse(value)
-    return parsed.success ? parsed.data : finish('invalid')
-  }
   let result
   switch (command) {
     case 'manual': {
-      const row = parse(correction, fields)
+      const row = correction.safeParse(fields).data
+      if (!row) return invalid
       result = await db.rpc('log_account_cairo_time', { wid, account:row.account, tid:row.task, entry_note:row.note, kind:row.kind,
         work_date:row.date, start_local:row.start, end_local:row.end, editing:row.editing })
       break
     }
-    case 'approve':
-    case 'return': {
-      const eid = parse(z.uuid(), fields.entry)
-      const stars = command === 'approve' ? parse(score, fields.stars) : null
-      const feedback = parse(command === 'return' ? z.string().trim().min(1).max(1000) : z.string().trim().max(1000), fields.feedback ?? '')
-      result = await db.rpc('review_time_entry', {wid, eid, decision:command === 'approve' ? 'approved' : 'returned', stars, feedback})
+    case 'approve': {
+      const row = approval.safeParse(fields).data
+      if (!row) return invalid
+      result = await db.rpc('review_time_entry', {wid, eid:row.entry, decision:'approved', stars:row.stars, feedback:''})
       break
     }
+    case 'return':
     case 'note': {
-      result = await db.rpc('add_time_note',{wid,eid:parse(z.uuid(),fields.entry),body:parse(z.string().trim().min(1).max(1000),fields.feedback)})
+      const row = remark.safeParse(fields).data
+      if (!row) return invalid
+      result = command === 'note' ? await db.rpc('add_time_note', {wid, eid:row.entry, body:row.feedback})
+        : await db.rpc('review_time_entry', {wid, eid:row.entry, decision:'returned', stars:null, feedback:row.feedback})
       break
     }
-    default: return finish('invalid')
+    default: return invalid
   }
   if (result.error) {
-    const failures: Record<string,string> = { '42501':'permission', '23505':'active', '23503':'reference', '23514':command==='manual'?'window':'state', PT429:'rate', PT422:'account' }
-    return finish(failures[result.error.code] ?? 'failed')
+    const {code} = result.error
+    return code === '23514' && command !== 'manual' ? 'The review state changed. Refresh and check your selection.'
+      : refusals[code] ?? 'The change could not be saved. Try again.'
   }
   revalidatePath('/w/' + wid, 'layout')
   const overlap = command === 'manual' && z.object({overlap:z.literal(true)}).safeParse(result.data).success
-  finish(overlap ? 'overlap' : 'saved')
+  params.set('timeNotice', overlap ? 'overlap' : 'saved')
+  redirect(path + '?' + params)
 }

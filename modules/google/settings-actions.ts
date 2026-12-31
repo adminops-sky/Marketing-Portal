@@ -8,7 +8,7 @@ import { requireWorkspaceFeature } from '@/modules/workspace/session'
 import { googleHistoryDays, googlePrioritiesLimit, googleRefreshHours, googleResourceFields, type GoogleResource, type GoogleSource } from './contracts'
 import { GoogleError, googleSyncDiagnostic } from './oauth'
 import { asGoogleSource } from './report-presentation'
-import { disconnectGoogle, discoverGoogleResources, saveGoogleMapping, setGoogleMappingSync, setGoogleWorkspaceEnabled } from './server'
+import { disconnectGoogle, discoverGoogleResources, removeGoogleMapping, saveGoogleMapping, setGoogleMappingSync, setGoogleWorkspaceEnabled } from './server'
 import { syncGoogleClient } from './sync'
 
 const resourceIdSchema = z.string().trim().min(1).max(2048)
@@ -93,6 +93,9 @@ export async function updateGoogleIntegration(workspace: string, form: FormData)
     } else if ((operation === 'pause' || operation === 'resume') && sync.success) {
       await setGoogleMappingSync(ctx, sync.data, operation === 'resume')
       outcome = operation === 'resume' ? 'resumed' : 'paused'
+    } else if (operation === 'remove' && sync.success) {
+      await removeGoogleMapping(ctx, sync.data)
+      outcome = 'removed'
     } else if (operation === 'sync' && source && sync.success && client.success) {
       const result = await syncGoogleClient(ctx,client.data,source,sync.data)
       outcome = result==='ready' ? 'syncSaved' : result==='idle' ? 'syncWaiting' : 'syncFailed'

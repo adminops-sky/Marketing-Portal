@@ -43,6 +43,8 @@ export default async function PlatformPage({ searchParams }: {
   if (error) throw new Error('Platform workspaces unavailable')
   if (!platformAdmin && !count) notFound()
   const requests = approvals.data ?? []
+  // The last request of the last page was approved or declined.
+  if (approvalPage > 1 && approvals.data && !requests.length) redirect(platformPath({approvalPage:''})+'#pending-accounts')
   const pending = requests[0]?.total ?? 0
   const assignments = requests.length
     ? await db.rpc('pending_account_workspace_options',{requested_members:requests.map(request=>request.user_id)})
@@ -86,8 +88,7 @@ export default async function PlatformPage({ searchParams }: {
               description={<>Delete the sign-in of <bdi className="wrap-anywhere">{request.email}</bdi>? An invitation that is still open for this address ends too. They can register again.</>}/>}
           </div>
         </li>)}
-      </ul> : <p className={styles.empty}>{approvalPage > 1 ? 'No requests on this page.'
-        : platformAdmin ? 'No accounts are awaiting approval.' : 'No accounts in your managed workspaces are awaiting approval.'}</p>}
+      </ul> : <p className={styles.empty}>{platformAdmin ? 'No accounts are awaiting approval.' : 'No accounts in your managed workspaces are awaiting approval.'}</p>}
     <Pagination label="Approval pages" className={styles.pagination} page={approvalPage} size={size}
       total={pending} href={n => platformPath({approvalPage:String(n)})+'#pending-accounts'}
       sizeHref={n => resized(n)+'#pending-accounts'}/>

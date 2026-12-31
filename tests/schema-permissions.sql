@@ -53,4 +53,11 @@ do $$ begin
   if has_table_privilege('authenticated','public.closed_at_first','select') or has_table_privilege('anon','public.closed_at_first','insert')
     or has_sequence_privilege('authenticated','public.closed_at_first_id_seq','usage') then raise exception 'New tables start open'; end if;
 end $$;
+-- A new function has no right of its own for the browser, so closing it for everybody closes it.
+create function public.closed_after_revoke() returns integer language sql set search_path='' as 'select 1';
+revoke all on function public.closed_after_revoke() from public;
+do $$ begin
+  if has_function_privilege('anon','public.closed_after_revoke()','execute') or has_function_privilege('authenticated','public.closed_after_revoke()','execute')
+    then raise exception 'New functions keep a right for the browser'; end if;
+end $$;
 rollback;

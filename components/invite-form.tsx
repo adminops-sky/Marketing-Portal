@@ -16,7 +16,8 @@ export function InviteForm({workspace,roles,managers,departments,owner}:{workspa
   const [role,setRole] = useState<string>(roles.find(option=>option.code==='member')?.code ?? roles[0]?.code ?? '')
   const [department,setDepartment] = useState('')
 
-  return <form action={action} className="form-grid">
+  // React empties a form after its action. A refused one keeps what was typed.
+  return <form action={action} className="form-grid" onReset={event=>{ if (state.error && !state.link) event.preventDefault() }}>
     <Field label="Full name"><Input name="name" autoComplete="off" required maxLength={80}/></Field>
     <Field label="Invitee email"><Input type="email" name="email" autoComplete="off" required maxLength={254}/></Field>
     <Field label="Job title"><Input name="title" autoComplete="off" maxLength={100}/></Field>

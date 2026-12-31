@@ -267,7 +267,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
           action={filtered && <Link className={buttonVariants({variant:'outline',size:'lg'})} prefetch={false} scroll={false} href={path}>Show all leads</Link>}>
           {viewer.scope!=='assigned' && shortNumber(filter.q) ? shortNumber(filter.q) : onlyView ? 'No lead waits here now.' : filtered ? 'Try another view or search.' : can('create') ? 'Create a lead to start tracking calls, follow-ups and outcomes.' : 'Your assigned leads will appear here.'}</Empty>}
         </ListRows></TablePanel>}
-      <RecordSheet open={creating || (!!shown && shown!==closed)} busy={pending} status={status} close={()=>{ if (creating) { setNotice('');setCreating(false) } else close() }}>
+      <RecordSheet open={creating || (!!shown && shown!==closed)} busy={pending} status={status} away={creating ? ()=>{ setNotice('');setCreating(false) } : undefined} close={()=>{ if (creating) { setNotice('');setCreating(false) } else close() }}>
         {creating ? <NewLead key="new" configured={routing?.configured} {...{desk,user,viewer,save}} from={detail} done={id=>{setCreating(false);go(id)}}/> :
           shown && shown!==detail?.id ? <OpeningLead lead={byId.get(shown)}/> :
           detail && <RecordPanel key={detail.id} start={recordTab?.id===detail.id ? recordTab.tab : undefined} deal={recordTab?.id===detail.id ? recordTab.deal : undefined} {...{wid,routing,storage,desk,user,viewer,save,pick}} lead={detail} add={()=>setCreating(true)}/>}

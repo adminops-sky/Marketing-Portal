@@ -53,7 +53,7 @@ const changes={
     why:{'42501':'Only your own entries that are pending or returned can be deleted.'}},
   deleteProjects:{feature:'projects',level:'full',allowed:isAdmin,
     run:(db,wid,{id:pid,name:confirmation})=>db.rpc('delete_workspace_project',{wid,pid,confirmation}),
-    why:{'23514':renamed,'23503':'Move or remove its tasks, sources and campaigns first.'}},
+    why:{'23514':renamed,'23503':'It has tasks or listening sources, or a campaign that has leads or that you may not delete.'}},
   deleteReports:{feature:'reports',level:'full',allowed:isAdmin,
     run:(db,wid,{id:rid,name:confirmation})=>db.rpc('delete_workspace_report',{wid,rid,confirmation}),why:{'23514':renamed}},
   startCampaigns:campaign('start'),

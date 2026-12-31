@@ -388,11 +388,13 @@ do $$ declare today date:=(now() at time zone 'Africa/Cairo')::date; w uuid:=pg_
   perform pg_temp.is(pg_temp.reads('sam',format('select title||risk from public.tasks_with_logged_time(%L,null,null,null,''all'',''all'',null,null,false)',w)),'busy 10','four are not busy');
 end $$;
 
--- 11. Time on a project's task counts for its client, for who works for the client. Nobody loses the timer.
+-- 11. Time on a task counts for its client, or for the client of its project, for who works for the client. Nobody loses the timer.
 do $$ declare w uuid:=pg_temp.id('a'); r record; begin
   delete from public.tasks;
-  for r in select * from (values('member','work','Acme'),('analyst','work','none'),('member','free work','none')) x(who,project,want) loop
-    insert into public.tasks(workspace_id,project_id,title,assignee,created_by) values(w,pg_temp.id(r.project),r.who||r.project,pg_temp.id(r.who),pg_temp.id(r.who));
+  -- "acme" is the client itself, the others are projects.
+  for r in select * from (values('member','work','Acme'),('analyst','work','none'),('member','free work','none'),('member','acme','Acme'),('analyst','acme','none'),('owner','acme','none')) x(who,project,want) loop
+    insert into public.tasks(workspace_id,project_id,client_account_id,title,assignee,created_by) values(w,case when r.project<>'acme' then pg_temp.id(r.project) end,
+      case when r.project='acme' then pg_temp.id('acme') end,r.who||r.project,pg_temp.id(r.who),pg_temp.id(r.who));
     perform pg_temp.is(pg_temp.does(r.who,format('public.change_live_timer(%L,''start'',null,%L,'''',''task'',null)',w,pg_temp.task(r.who||r.project))),'done',r.who||' starts the timer');
     perform pg_temp.is((select coalesce(a.name,'none') from public.time_entries e left join public.time_accounts a on a.id=e.account_id where e.task_id=pg_temp.task(r.who||r.project)),r.want,'the client of the time of '||r.who);
     delete from public.time_entries;
@@ -401,10 +403,11 @@ do $$ declare w uuid:=pg_temp.id('a'); r record; begin
 end $$;
 
 -- An ended client gets no new time, and the timer still starts.
-do $$ declare w uuid:=pg_temp.id('a'); begin
+do $$ declare w uuid:=pg_temp.id('a'); work text; begin
   delete from public.time_entries; update public.time_accounts set archived_at=now() where id=pg_temp.id('acme');
-  perform pg_temp.is(pg_temp.does('member',format('public.change_live_timer(%L,''start'',null,%L,'''',''task'',null)',w,pg_temp.task('memberwork'))),'done','the timer');
-  perform pg_temp.is((select count(*)||'/'||count(account_id) from public.time_entries),'1/0','without the client'); delete from public.time_entries;
+  foreach work in array array['memberwork','memberacme'] loop
+    perform pg_temp.is(pg_temp.does('member',format('public.change_live_timer(%L,''start'',null,%L,'''',''task'',null)',w,pg_temp.task(work))),'done','the timer on '||work);
+    perform pg_temp.is((select count(*)||'/'||count(account_id) from public.time_entries),'1/0','without the client on '||work); delete from public.time_entries; end loop;
 end $$;
 
 -- Hours count on the day their entry starts. A timer goes on in an entry of today with the same work type, unless another note was typed.

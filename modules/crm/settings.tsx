@@ -168,7 +168,8 @@ function Changes({ wid, data, log, changes }: { wid: string; data: Settings; log
     {changes?.map((entry,i) => <article key={i}>
       {entry.kind === 'Report export' ? <strong>Report export · {entry.subject}</strong> : <>
       <strong>{entry.kind === 'member' ? person(entry.subject) : entry.kind === 'role' ? 'Custom role' : entry.kind === 'workflow' ? 'Workflow' : entry.kind === 'team' ? 'Team' : 'Agent visibility'}</strong>
-      <p>{describe(entry.before_value)} → {describe(entry.after_value)}</p></>}
+      {/* A workflow entry says in words what happened. Before it there is nothing, or only an internal code. */}
+      <p>{entry.kind !== 'workflow' && <>{describe(entry.before_value)} → </>}{describe(entry.after_value)}</p></>}
       <small>{entry.actor ? person(entry.actor) : 'Database operator'} · {stamp(entry.changed_at)}</small>
     </article>)}
   </>

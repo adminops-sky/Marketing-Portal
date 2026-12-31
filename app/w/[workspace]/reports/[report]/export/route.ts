@@ -22,8 +22,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ wor
   if (!data) notFound()
   const result = reportSnapshot.safeParse(data.snapshot)
   if (!result.success) return new Response('Snapshot format unavailable', { status: 422 })
-  const approved=await db.from('report_drafts').select('narrative,metric_refs,reviewed_at').eq('report_id',report).eq('state','approved').maybeSingle()
-  if (approved.error) return new Response('Export unavailable',{status:503})
   const details = result.data
   const window = reportWindow(data.period_start,data.period_end,details)
   const csv = csvRow(['Field','Value']) +
@@ -32,9 +30,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ wor
     csvRow(['Calculation version', details.version]) + csvRow(['Signals', details.signals]) +
     csvRow(['Negative', details.negative]) + csvRow(['Reviewed', details.reviewed]) +
     details.sources.map(source => csvRow(['Source', source.name + ' (' + source.provider + ')']) +
-      (source.signals===undefined ? '' : csvRow(['Source counts',source.signals+' signals, '+source.negative+' negative, '+source.reviewed+' reviewed']))).join('') +
-    (approved.data ? csvRow(['Approved agent narrative',approved.data.narrative])+csvRow(['Cited metrics',approved.data.metric_refs.join(', ')])+
-      csvRow(['Approved',approved.data.reviewed_at ? formatPortalTime(approved.data.reviewed_at) : '']) : '')
+      (source.signals===undefined ? '' : csvRow(['Source counts',source.signals+' signals, '+source.negative+' negative, '+source.reviewed+' reviewed']))).join('')
   return new Response(csv, { headers: {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': 'attachment; filename="marketing-portal-report.csv"',

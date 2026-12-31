@@ -141,7 +141,7 @@ export function WorkspaceInvitationForm({workspaces,selected,query,hasMore,choic
         })}/>
       {!navigating && choicesError && <p role="alert" className={styles.wide+' notice warning'}>{choicesError}</p>}
     </FormSection>
-    <form action={submit}>
+    <form action={submit} onReset={event=>{ if (result?.state.error && !result.state.link) event.preventDefault() }}>
       <fieldset className="min-w-0" disabled={saving}>
         <input type="hidden" name="workspace" value={workspace}/>
         <FormSection title="Person" about="The full name becomes their display name.">

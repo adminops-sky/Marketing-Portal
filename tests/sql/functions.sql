@@ -1480,7 +1480,7 @@ begin
     if not private.can_use_workspace_feature(wid,'tasks') then raise insufficient_privilege; end if;
     if tid is null then raise sqlstate 'PT422' using message='Select a task before starting the timer'; end if;
     if kind is null or kind not in ('task','meeting') then raise check_violation; end if;
-    select t.title,coalesce(t.client_account_id,private.project_client(wid,t.project_id)) into task_title,task_account
+    select t.title,private.task_client(wid,t.client_account_id,t.project_id) into task_title,task_account
     from public.tasks t where t.workspace_id=wid and t.id=tid and t.status<>'cancelled'
       and (private.is_platform_admin() or private.can_see_task(wid,t.assignee,t.created_by)
         or private.can_read_report_assignment(wid,t.assignee)) for share;
@@ -2214,11 +2214,13 @@ begin
     with roster(id) as materialized (
       select * from private.workspace_reporting_members(wid)
     ), visible as materialized (
-      select t.*,period_unit='week' or (
+      -- Whoever gets these numbers may give out work and reads the tasks that nobody has (`can_see_task`). Such a task counts as open,
+      -- late or waiting now, but not among the work of a period, because that belongs to people.
+      select t.*,t.assignee is not null and (period_unit='week' or (
         t.created_at >= period_start at time zone 'Africa/Cairo'
-        and t.created_at < period_end at time zone 'Africa/Cairo' and t.created_at <= statement_timestamp()) as in_period
-      from public.tasks t join roster r on r.id=t.assignee
-      where t.workspace_id=wid and t.status<>'cancelled'
+        and t.created_at < period_end at time zone 'Africa/Cairo' and t.created_at <= statement_timestamp())) as in_period
+      from public.tasks t
+      where t.workspace_id=wid and t.status<>'cancelled' and (t.assignee is null or t.assignee in (select id from roster))
     ), assigned as materialized (
       select * from visible where in_period
     ), workloads as (
@@ -2240,7 +2242,7 @@ begin
       select coalesce(t.client_account_id,p.client_id) client_account_id,count(*) as assigned,count(*) filter(where t.status in ('approved','done')) as finished
       from assigned t left join public.projects p on p.workspace_id=wid and p.id=t.project_id where has_tasks and has_accounts group by 1
     ), project_scope as (
-      select distinct t.project_id from visible t
+      select distinct t.project_id from visible t where t.assignee is not null
     ), tracked as materialized (
       select e.user_id,e.elapsed_seconds,e.account_id,e.task_id from public.time_entries e
       join (select id from roster union all select f.user_id from private.former_members(wid) f where actor_role in ('owner','admin','md')) r on r.id=e.user_id where has_time and e.workspace_id=wid and e.state='stopped'
@@ -4320,7 +4322,7 @@ begin
     'deals',case when section='crmDeals' then jsonb_build_object(
       'rows',coalesce((select jsonb_agg(jsonb_build_object('id',id,'lead',lead_id,'name',name,'amount',amount,'currency',currency,'stage',stage,'expected',expected,
         'closed_at',closed_at,'reason',reason) order by n,id) from deal_page),'[]'),
-      'totals',coalesce((select jsonb_agg(d) from (select stage,currency,count(*) count,sum(amount) amount from deal_rows group by 1,2 order by 1,2) d),'[]')) end,
+      'totals',coalesce((select jsonb_agg(d) from (select stage,currency,count(*) count,case when v->>'scope'='assigned' or p ? 'revenue' then sum(amount) end amount from deal_rows group by 1,2 order by 1,2) d),'[]')) end,
     'people',case when section='crmToday' and v->>'scope' in ('team','workspace') then coalesce((select jsonb_agg(x) from (
       select owner_id id,count(*) filter(where contact) contact,count(*) filter(where late) late,count(*) filter(where rule in ('late','attempt','quiet')) high
       from matching where owner_id is not null group by 1 having bool_or(contact or late or rule in ('late','attempt','quiet')) order by 4 desc,3 desc,2 desc,1 limit 50) x),'[]') end
@@ -4747,8 +4749,13 @@ begin
       cross join lateral (select jsonb_agg(item order by created_at,n) items from (
         select x.created_at,e.n,e.item from private.crm_batches x,jsonb_array_elements(x.rows) with ordinality e(item,n)
           where workspace_id=wid and (id=r.id or run=r.id)
-            and (not r.bulk or (x.counts ?| array['invalid','disputed'] and e.item->>'status' in ('invalid','disputed')))
-          order by 1,2 limit 200) shown) rows),'[]'));
+            and (not r.bulk or (x.counts ?| array['invalid','disputed'] and e.item->>'status' in ('invalid','disputed'))
+              -- A waiting follow-up of a large file has its button only here.
+              or (e.item#>>'{input,followup}' is not null and exists(select from private.crm_deferred_tasks d
+                join public.crm_lead_records l on l.workspace_id=d.workspace_id and l.id=d.lead_id and l.deleted_at is null
+                where d.workspace_id=wid and d.lead_id=(e.item->>'id')::uuid and not d.activated)))
+          -- The two kinds take turns, so that neither hides the other.
+          order by row_number() over(partition by e.item->>'status' in ('invalid','disputed') order by x.created_at,e.n) limit 200) shown) rows),'[]'));
   end if;
   result:=private.crm_intake_current(wid,cmd);
   if cmd->>'kind'='data' and cmd->>'page'='crmDuplicates' then
@@ -8204,9 +8211,15 @@ begin
   -- lock closes the gap between the dependency check and the delete.
   if exists(select 1 from public.tasks where workspace_id=wid and project_id=pid)
     or exists(select 1 from public.sources where workspace_id=wid and project_id=pid)
-    or exists(select 1 from public.campaigns where workspace_id=wid and project_id=pid) then
+    -- Its campaigns go with it, because without a task they hold nothing. One with leads keeps the project, and so does one that this person may not delete.
+    or exists(select 1 from public.campaigns c where c.workspace_id=wid and c.project_id=pid
+      and (private.can_manage_workspace_feature(wid,'campaigns') is not true or private.member_action_blocked(wid,auth.uid(),'campaigns.delete')
+        -- A lead knows its campaign by the number at Meta or by the name, the same as in find_lead_client.
+        or exists(select 1 from private.crm_lead_sources s where s.workspace_id=wid
+          and (s.campaign=c.meta_campaign_id or lower(btrim(s.campaign))=lower(btrim(c.name)))))) then
     raise foreign_key_violation using message='Project still contains work';
   end if;
+  delete from public.campaigns where workspace_id=wid and project_id=pid;
   delete from public.projects where workspace_id=wid and id=pid;
 end $function$
 ;
@@ -11291,17 +11304,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION private.project_client(wid uuid, project uuid)
- RETURNS uuid
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
-  select a.id from public.projects p join public.time_accounts a on a.workspace_id=wid and a.id=p.client_id and a.archived_at is null
-  where p.workspace_id=wid and p.id=project and a.id in (select c.client_id from private.client_people(wid,auth.uid()) c)
-$function$
-;
-
 CREATE OR REPLACE FUNCTION private.prune_portal_notifications()
  RETURNS void
  LANGUAGE sql
@@ -13728,6 +13730,18 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.task_client(wid uuid, client uuid, project uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select a.id from public.time_accounts a where a.workspace_id=wid and a.archived_at is null
+    and a.id=coalesce(client,(select p.client_id from public.projects p where p.workspace_id=wid and p.id=project))
+    and a.id in (select c.client_id from private.client_people(wid,auth.uid()) c)
+$function$
+;
+
 CREATE OR REPLACE FUNCTION private.task_comment(wid uuid, task uuid, cmd jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -13822,7 +13836,8 @@ AS $function$
     where t.workspace_id=wid and (not only_mine or t.assignee=(select auth.uid()))
       and (department is null or t.assignee in (select private.department_task_assignees(wid,department)))
       and (case when c.role in ('owner','admin','md','head','manager','lead') or c.platform
-        then t.assignee in (select member from roster)
+        -- Whoever may give out work also reads what nobody has.
+        then t.assignee is null or t.assignee in (select member from roster)
         else private.can_see_task(wid,t.assignee,t.created_by) end or t.assignee in (select x.user_id from private.crm_team_people(wid) x))
   ), counts as (
     select assignee,status,count(*) as total,count(review_rating) as ratings,coalesce(sum(review_rating),0) as points,
@@ -16560,6 +16575,25 @@ CREATE OR REPLACE FUNCTION public.delete_platform_user(wid uuid, member uuid, co
 AS $function$ select private.delete_platform_user(wid,member,confirmation) $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.delete_signal_topic(wid uuid, topic_name text, expected_phrases jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null or private.oauth_client() is not null
+    or private.can_manage_workspace_feature(wid,'listening') is not true or not private.can_open_listening(wid)
+    or coalesce(private.workspace_role(wid),'') not in ('owner','admin','manager','analyst') then raise insufficient_privilege; end if;
+  if topic_name is null or topic_name in ('safety','delivery','price','service','quality','availability','other') then raise check_violation; end if;
+  if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(wid::text,792));
+  -- Phrases that somebody else added meanwhile are not deleted unseen. A topic that is already gone needs nothing.
+  if (select k.rules->topic_name<>expected_phrases from private.workspace_signal_keywords k where k.workspace_id=wid) then raise sqlstate 'PT409'; end if;
+  update private.workspace_signal_keywords k set rules=k.rules-topic_name where k.workspace_id=wid and k.rules ? topic_name;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.delete_staff_account(wid uuid, member uuid, confirmation text)
  RETURNS jsonb
  LANGUAGE sql
@@ -17299,6 +17333,24 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.google_remove_mapping(wid uuid, mapping uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(wid::text,92714));
+  if private.oauth_client() is not null or not coalesce(private.google_admin_for(wid,auth.uid()),false)
+    or not exists(select 1 from public.google_report_mappings m join public.time_accounts a on a.workspace_id=m.workspace_id and a.id=m.client_id
+      where m.workspace_id=wid and m.id=mapping and m.source<>'tag_manager' and a.archived_at is null
+        and private.workspace_feature_for(wid,auth.uid(),'accounts'))
+    then raise insufficient_privilege; end if;
+  if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
+  delete from public.google_report_mappings m where m.id=mapping;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.google_report_rollup(mapping uuid, current_start date, current_end date, previous_start date)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -17807,7 +17859,7 @@ begin
 
   if tid is not null then
     if private.can_use_workspace_feature(wid,'tasks') is not true then raise insufficient_privilege; end if;
-    select coalesce(t.client_account_id,private.project_client(wid,t.project_id)) into task_account from public.tasks t
+    select private.task_client(wid,t.client_account_id,t.project_id) into task_account from public.tasks t
     where t.id=tid and t.workspace_id=wid
       and (previous.task_id=t.id or (t.status<>'cancelled' and (
         private.is_platform_admin() or private.can_see_task(wid,t.assignee,t.created_by)
@@ -18291,7 +18343,7 @@ begin
     select s.id,s.content,s.observed_at,src.time_account_id client,coalesce(a.market,'') market from public.signals s join public.sources src on src.id=s.source_id
       left join public.time_accounts a on a.workspace_id=wid and a.id=src.time_account_id
     where s.workspace_id=wid and s.review_status='pending' and s.dismissed_at is null and a.archived_at is null and src.id in (select private.my_sources())
-      and s.sentiment='unclassified' and (s.classification_method is null or s.classification_method='keyword')
+      and s.search_text<>'' and s.sentiment='unclassified' and (s.classification_method is null or s.classification_method='keyword')
   ) select w.id,w.content,md5(w.content),w.market from waiting w
     where w.client is not distinct from (select n.client from waiting n order by n.observed_at desc,n.id limit 1)
     order by w.observed_at desc,w.id limit 12;
@@ -18550,21 +18602,21 @@ begin
       select 'task'::text,t.id,t.title from public.tasks t
       where search_kind in ('all','task') and t.workspace_id=wid and t.status<>'cancelled'
         and ((select private.workspace_role(wid)) not in ('member','analyst') or t.assignee=(select auth.uid()) or t.assignee in (select c.user_id from private.report_assignees(wid) c))
-        and (t.id=identifier or lower(t.title) like ('%'||literal_pattern||'%'))
+        and (t.id=identifier or translate(lower(t.title),E'\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff','') like ('%'||literal_pattern||'%'))
       union all
       select 'client',a.id,a.name from public.time_accounts a
       where search_kind in ('all','client') and a.workspace_id=wid and a.archived_at is null
         and ((select private.workspace_role(wid)) in ('owner','admin','md') or (wid,a.id) in (select c.workspace_id,c.client_id from private.my_clients() c) or exists(
           select 1 from public.time_account_assignments x where x.workspace_id=wid and x.account_id=a.id and x.user_id=(select auth.uid())
         ))
-        and (a.id=identifier or lower(a.name) like ('%'||literal_pattern||'%'))
+        and (a.id=identifier or translate(lower(a.name),E'\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff','') like ('%'||literal_pattern||'%'))
       union all
       select 'project',p.id,p.name from public.projects p
       where search_kind in ('all','project') and p.workspace_id=wid
-        and (p.id=identifier or lower(p.name) like ('%'||literal_pattern||'%'))
+        and (p.id=identifier or translate(lower(p.name),E'\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff','') like ('%'||literal_pattern||'%'))
     ), ranked as (
-      select m.*,case when m.id=identifier or lower(m.label)=term then 0
-        when lower(m.label) like (literal_pattern||'%') then 1 else 2 end as priority
+      select m.*,case when m.id=identifier or translate(lower(m.label),E'\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff','')=term then 0
+        when translate(lower(m.label),E'\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff','') like (literal_pattern||'%') then 1 else 2 end as priority
       from matches m
     )
     select r.kind,r.id,r.label,r.priority from ranked r

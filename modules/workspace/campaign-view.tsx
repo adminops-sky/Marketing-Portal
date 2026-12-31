@@ -18,12 +18,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { classifyWorkRecord } from '@/modules/listening/work-classification-actions'
 import { classificationProviderNames } from '@/modules/listening/work-classification'
 import { changeRecords } from './bulk-changes'
-import { changeCampaign, importCampaignsFromMeta } from './campaign-actions'
+import { changeCampaign, editCampaign, importCampaignsFromMeta } from './campaign-actions'
 import { managers, sourceAdmins } from './contracts'
 import { clientChoices } from './client-data'
 import { askedClient, campaigns, campaignSorts, projectNames, projects, type Campaign, type Project } from './data'
 import { DetailSheet } from './detail-sheet'
-import { workspaceAction } from './actions'
+import { addWorkspaceRecord } from './record-actions'
+import { RecordEditForm } from './record-controls'
 import { workspaceViewPath } from './navigation'
 import type { requireWorkspace } from './session'
 import { ClientFilter, ProjectField } from './work-views'
@@ -75,10 +76,9 @@ export async function Campaigns({ctx,query}: {ctx:Context;query:DirectoryQuery})
         </DetailSheet>}
         <DetailSheet title="Add campaign" description="Link the campaign to a project and set dates when you have them."
           label={<><Plus aria-hidden="true"/>Add campaign</>} primary>
-          <form action={workspaceAction.bind(null,wid,'campaign')} className="form-grid single">
+          <RecordEditForm action={addWorkspaceRecord.bind(null,wid,'campaign')} submitLabel="Add campaign">
             <ProjectField wid={wid} items={projectRows}/><CampaignFields/>
-            <div className="form-actions"><Submit>Add campaign</Submit></div>
-          </form>
+          </RecordEditForm>
         </DetailSheet>
       </div>}/>
     <TablePanel fill id="campaign-list" label="Campaign directory">
@@ -131,10 +131,7 @@ function campaignColumns({canManage,wid='',names,categoriesReady,back={}}:{
       const change=changeCampaign.bind(null,wid,campaign.id,back)
       return <div className={styles.actions}>
         <DetailSheet title="Edit campaign" description={campaign.name} label={<><Pencil aria-hidden="true"/>Edit</>} accessibleLabel={'Edit campaign '+campaign.name}>
-          <form action={change} className="form-grid single">
-            <input type="hidden" name="operation" value="edit"/>
-            <CampaignFields campaign={campaign}/><div className="form-actions"><Submit>Save campaign</Submit></div>
-          </form>
+          <RecordEditForm action={editCampaign.bind(null,wid,campaign.id,back)} submitLabel="Save campaign"><CampaignFields campaign={campaign}/></RecordEditForm>
           {(campaign.status==='planned'||campaign.status==='active') && <form action={change} className={styles.stop}>
             <p>This marks the campaign as stopped in the portal. You can’t restart it here.</p>
             <Submit secondary name="operation" value="stop">Stop campaign</Submit>

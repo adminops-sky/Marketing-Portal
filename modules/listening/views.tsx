@@ -1,6 +1,7 @@
 import { DirectorySelect } from '@/modules/workspace/directory-select'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, AudioLines, CalendarClock, CheckCircle2, ChevronDown, CircleAlert, CircleMinus, Clock3, Database, LoaderCircle, Pencil, Play, Plus, ShieldAlert } from 'lucide-react'
+import { Suspense } from 'react'
 import { z } from 'zod'
 import { FixedTable, TableFilters } from '@/components/data-table'
 import { LoadFailure } from '@/components/load-failure'
@@ -14,7 +15,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { FilterSelect, FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { workspaceAction } from '@/modules/workspace/actions'
-import { deleteWorkspaceRecord, editListeningSource } from '@/modules/workspace/record-actions'
+import { addWorkspaceRecord, deleteWorkspaceRecord, editListeningSource } from '@/modules/workspace/record-actions'
 import { DeleteRecordDialog, RecordEditForm, RecordRemovalDialog } from '@/modules/workspace/record-controls'
 import { DetailSheet } from '@/modules/workspace/detail-sheet'
 import { CollectionUsage, collectionBudgetStatus } from './collection-usage'
@@ -104,7 +105,7 @@ export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
   const clients = clientAnswer?.data?.clients ?? []
   const choices = canAdd ? clients.filter(({status})=>status!=='ended').map(({id,name})=>({id,name,
     projects:projectRows.filter(({client_id})=>client_id===id).map(({id,name})=>({id,name}))})) : []
-  const action = workspaceAction.bind(null,ctx.workspace.id,'source')
+  const action = addWorkspaceRecord.bind(null,ctx.workspace.id,'source')
   const collect = workspaceAction.bind(null,ctx.workspace.id,'collect')
   const schedule = workspaceAction.bind(null,wid,'source-schedule')
   const items = directory.rows
@@ -225,6 +226,13 @@ export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
   </>
 }
 
+/** Announces new posts. Those of competitors are left out, because the Signals list does not show them. */
+async function NewSignals({ctx,destination}:{ctx:Context;destination:string}) {
+  const wid = ctx.workspace.id
+  const {data} = await ctx.db.from('sources').select('id').eq('workspace_id',wid).eq('listening_purpose','competitor')
+  return <SignalsLiveBanner workspace={wid} destination={destination} competitors={data?.map(({id})=>id)}/>
+}
+
 export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   const id = nullableId(query.id)
   if (id) return <SignalDetail ctx={ctx} query={query} id={id}/>
@@ -276,7 +284,7 @@ export async function Signals({ ctx,query }: {ctx:Context;query:Query}) {
   return <>
     <PageHeading title="Signals" description="Search collected posts and comments, review sentiment, and follow up. Posts of competitors are in Competitor Watch."
       action={canSetLabels(ctx) && <LabelsButton ctx={ctx} path={path} params={here} tab="topics" asked={query.settings}/>}/>
-    <SignalsLiveBanner workspace={wid} destination={href(address(1))}/>
+    <Suspense><NewSignals ctx={ctx} destination={href(address(1))}/></Suspense>
     {activeAlerts > 0 && <aside className={`panel ${styles.alertStrip}`} aria-label="Open crisis flags">
       <ShieldAlert className={styles.alertIcon} size={19} aria-hidden="true"/>
       <div>
@@ -372,7 +380,7 @@ export async function MarketIntelligence({ ctx,query }: { ctx: Context; query:Qu
   return <>
     <PageHeading title="Market Intelligence" description="Follow public conversations and competitor activity across your monitored sources."
       action={<Link className={buttonVariants({variant:'outline',size:'lg'})} href={workspaceViewPath(wid,'sources')}>Manage sources</Link>}/>
-    <SignalsLiveBanner workspace={wid} destination={destination}/>
+    <Suspense><NewSignals ctx={ctx} destination={destination}/></Suspense>
     {emergencyCount>0 && <Link className="notice warning" href={workspaceViewPath(wid,'watch')}>
       {emergencyCount} possible {emergencyCount===1?'emergency':'emergencies'} awaiting review
     </Link>}
@@ -422,7 +430,7 @@ export async function CrisisWatch({ ctx,query }: { ctx: Context; query: Query })
   const canDismiss = ctx.listeningWrite && ctx.sectionLevels.listening === 'full' && sourceAdmins.includes(ctx.role)
   return <>
     <PageHeading title="Crisis watch" description="Review unresolved safety flags and complaints from the last seven days."/>
-    <SignalsLiveBanner workspace={wid} destination={path+(client ? '?client='+client : '')}/>
+    <Suspense><NewSignals ctx={ctx} destination={path+(client ? '?client='+client : '')}/></Suspense>
     <section className="panel">
       {clients.length>1 && <TableFilters label="Filter alerts" table={table}><ClientFilter clients={clients} value={client??''} hideLabel/></TableFilters>}
       {rows.length ? <BulkRows noun="alert" rows={canDismiss ? rows.map(row=>({id:row.latest_id,name:row.flag+' · '+row.topic+' · '+row.client})) : []}>

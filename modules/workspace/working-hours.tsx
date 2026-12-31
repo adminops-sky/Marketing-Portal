@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { Field } from '@/components/fields'
 import { FilterForm } from '@/components/filter-form'
-import { Submit } from '@/components/submit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormSelect } from '@/components/ui/filter-select'
@@ -12,6 +11,7 @@ import { formatPortalDate } from '@/lib/portal-time'
 import { requireWorkspaceFeature, type requireWorkspace } from './session'
 import { workspaceViewPath } from './navigation'
 import { DetailSheet } from './detail-sheet'
+import { RecordEditForm } from './record-controls'
 import type { TimeQuery } from './time-management'
 import styles from './operations.module.css'
 
@@ -19,17 +19,19 @@ const weekdays = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','S
 const hourFormat = new Intl.NumberFormat('en',{maximumFractionDigits:2})
 const hours = (seconds:number) => hourFormat.format(seconds/3600)+' h'
 
-async function saveHours(wid:string,member:string,week:string,scheduled:boolean,form:FormData) {
+/** A refusal returns its reason, so the form keeps what was typed. */
+async function saveHours(wid:string,member:string,week:string,scheduled:boolean,_:string,form:FormData):Promise<string> {
   'use server'
   const {db} = await requireWorkspaceFeature(wid,'time','editor')
   const days = form.getAll('weekday').map(Number)
   const value = form.get('hours')
   const target = Number(value)
-  const params = new URLSearchParams({hoursDate:week,days:scheduled?'working':'all'})
-  const invalid = !value || !Number.isFinite(target) || target<0 || !days.length || target>24*days.length
-  const {error} = invalid ? {error:true} : await db.rpc('set_weekly_hours',{wid,member,week_of:week,target,days})
-  params.set('target',error?'failed':'saved')
-  redirect(workspaceViewPath(wid,'time')+'?'+params+'#working-hours')
+  const invalid = 'Select working days and allow up to 24 hours for each day.'
+  if (!value || !Number.isFinite(target) || target<0 || !days.length || target>24*days.length) return invalid
+  const {error} = await db.rpc('set_weekly_hours',{wid,member,week_of:week,target,days})
+  if (error) return ({'22023':invalid,'42501':'You can no longer set the target of this person.',PT429:'Too many changes. Wait a minute and try again.'} as Record<string,string>)[error.code]
+    ?? 'The target could not be saved. Try again.'
+  redirect(workspaceViewPath(wid,'time')+'?'+new URLSearchParams({hoursDate:week,days:scheduled?'working':'all',target:'saved'})+'#working-hours')
 }
 
 export async function WorkingHours({ctx,query,today}:{
@@ -57,7 +59,6 @@ export async function WorkingHours({ctx,query,today}:{
           options={[{value:'all',label:'All days'},{value:'working',label:'Working days only'}]}/>
         <Button type="submit" variant="outline" size="lg">Show hours</Button>
       </FilterForm>
-      {query.target==='failed' && <p role="alert" className="notice warning">Couldn’t save the target. Select working days and allow up to 24 hours per day.</p>}
       {query.target==='saved' && <p role="status" className="notice success">Weekly target saved.</p>}
       {error ? <p role="alert" className="p-4">Working hours could not load. Refresh to retry.</p>
         : !data.length ? <p className="p-4">No members in this time report.</p> :
@@ -85,14 +86,13 @@ export async function WorkingHours({ctx,query,today}:{
                   {row.can_plan && <DetailSheet title="Weekly target" label={target===null?'Set target':'Edit target'} triggerSize="sm"
                     accessibleLabel={(target===null?'Set target for ':'Edit target for ')+row.member_name}
                     description={row.member_name+' · '+formatPortalDate(row.first_day)+' – '+formatPortalDate(row.last_day)}>
-                    <form className="form-grid single" action={saveHours.bind(null,wid,row.member_id,row.first_day,scheduled)}>
+                    <RecordEditForm action={saveHours.bind(null,wid,row.member_id,row.first_day,scheduled)} submitLabel="Save weekly target">
                       <Field label="Target hours"><Input name="hours" type="number" step="0.01" min="0" max="168" defaultValue={target??''} required/></Field>
                       <fieldset><legend>Working days</legend>{weekdays.map((label,day)=>
                         <label key={label} className="flex items-center gap-2 py-2">
                           <input type="checkbox" name="weekday" value={day} defaultChecked={row.working_days.includes(day)}/>{label}
                         </label>)}</fieldset>
-                      <Submit>Save weekly target</Submit>
-                    </form>
+                    </RecordEditForm>
                   </DetailSheet>}
                 </div></td>}
               </tr>

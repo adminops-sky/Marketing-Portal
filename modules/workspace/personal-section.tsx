@@ -79,6 +79,6 @@ export async function PersonalSection({ctx,section,period,pending,mine}:{
     ...(metrics.projects!==null ? [{name:'Projects',value:metrics.projects,note:'Work and listening projects',icon:FolderKanban,route:'projects' as const}] : []),
   ].filter(card=>canOpenWorkspaceView(card.route,ctx.role,ctx.features))
   return <DashboardTotals label="Your dashboard totals" metrics={cards.map(({route,name,...card})=>({
-    ...card,title:name,href:workspaceViewPath(ctx.workspace.id,route),
+    ...card,title:name,href:workspaceViewPath(ctx.workspace.id,route)+(route==='tasks' ? '?state=open'+(mission?.mine ? '&mine=1' : '') : ''),
   }))}/>
 }

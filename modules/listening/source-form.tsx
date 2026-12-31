@@ -6,6 +6,7 @@ import { Field } from '@/components/fields'
 import { Submit } from '@/components/submit'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
+import { useFormAction } from '@/hooks/use-form-action'
 import { listeningPurposes } from '@/modules/workspace/contracts'
 
 type Named = {id:string;name:string}
@@ -14,15 +15,17 @@ const purposes = Object.entries(listeningPurposes).map(([value,label])=>({value,
 
 /** `projectsPath` is only there for someone who may add a project. */
 export function SourceForm({action,clients,platforms,projectsPath}:{
-  action:(data:FormData)=>Promise<void>; clients:(Named & {projects:Named[]})[]; platforms:{value:string;label:string}[]; projectsPath?:string
+  action:(state:string,data:FormData)=>Promise<string>; clients:(Named & {projects:Named[]})[]; platforms:{value:string;label:string}[]; projectsPath?:string
 }) {
+  const [error,submit] = useFormAction(action,'')
   const [picked,setPicked] = useState(clients.length===1 ? clients[0].id : '')
   const [purpose,setPurpose] = useState(purposes[0].value)
   const [platform,setPlatform] = useState(platforms[0].value)
   const hint = useId()
   const client = clients.find(({id})=>id===picked)
   const word = platform==='tiktok_search'
-  return <form action={action} className="form-grid">
+  // React empties a form after its action. A refused one keeps what was typed.
+  return <form action={submit} className="form-grid" onReset={event=>{ if (error) event.preventDefault() }}>
     <FormSelect label="Client" placeholder="Choose a client" required value={picked} onValueChange={setPicked} options={choices(clients)}/>
     {client?.projects.length===0 ? <p className="col-span-full text-sm" role="status"><bdi>{client.name}</bdi> has no project yet. {projectsPath
       ? <Link className="quiet-link" href={projectsPath}>Add one first</Link> : 'Ask an Owner or Admin to add one first'}.</p> : <>
@@ -43,6 +46,7 @@ export function SourceForm({action,clients,platforms,projectsPath}:{
         {word && <small id={hint+'-word'} className="mt-1.5 block text-xs text-muted-foreground">2 to 80 letters, without @. Name a place too, because posts from other countries come in. Never the name of a private person.</small>}
       </div>
       <Field label="Source name"><Input required maxLength={100} name="name" dir="auto"/></Field>
+      {error && <p className="notice warning col-span-full" role="alert">{error}</p>}
       <div className="form-actions"><Submit>Add source</Submit></div>
     </>}
   </form>

@@ -21,5 +21,21 @@ begin
   if jsonb_array_length(a)<>2 or a#>'{1,counts}' is distinct from '{"inserted":2,"invalid":1,"skipped":1,"disputed":1}'
     or jsonb_array_length(a#>'{1,rows}')<>2 or a#>>'{0,rows,0,status}'<>'inserted' then raise exception 'History %',a; end if;
   if jsonb_array_length(public.crm_intake(w,'{"kind":"data","page":"crmImports"}')->'batches')<>1 then raise exception 'Latest import'; end if;
+  -- A follow-up of a large file waits in Import history until somebody activates it, also behind many invalid rows.
+  run:=gen_random_uuid();
+  for n in 1..3 loop
+    perform public.crm_intake(w,cmd||jsonb_build_object('run',run,'batch',gen_random_uuid(),'rows',
+      (select jsonb_agg(jsonb_build_object('ref',n||'-'||i,'name','Bad','phone','bad','interest','Unit')) from generate_series(1,100) i)));
+  end loop;
+  a:=public.crm_intake(w,cmd||jsonb_build_object('run',run,'batch',gen_random_uuid(),'rows',jsonb_build_array(
+    jsonb_build_object('ref','21','name','D','phone','+12025550121','interest','Unit','followup',now()+interval '2 days'),
+    jsonb_build_object('ref','22','name','E','phone','+12025550122','interest','Unit','followup',now()+interval '2 days'))));
+  -- The one of a deleted lead does not wait.
+  perform public.crm_recycle(w,jsonb_build_object('kind','delete','id',a#>>'{rows,1,id}'));
+  a:=public.crm_intake(w,'{"kind":"data","page":"crmBatches"}')#>'{batches,0,rows}';
+  if jsonb_array_length(a)<>200 or a#>>'{199,id}' is null or a#>>'{199,input,followup}' is null then raise exception 'Waiting follow-up %',a->199; end if;
+  perform public.crm_intake(w,jsonb_build_object('kind','activate','id',a#>>'{199,id}'));
+  a:=public.crm_intake(w,'{"kind":"data","page":"crmBatches"}')#>'{batches,0,rows}';
+  if jsonb_array_length(a)<>200 or jsonb_path_exists(a,'$[*].input.followup') then raise exception 'An active reminder still waits'; end if;
 end $$;
 rollback;

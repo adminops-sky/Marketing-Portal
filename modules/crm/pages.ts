@@ -14,7 +14,7 @@ export const crmViews = {
   crmSocial: { path:'crm/social', label:'Social sources', description:'Choose which connected accounts send inquiries to this workspace.' },
   crmNeedsReview: { path:'crm/needs-review', label:'Needs review', description:'Everything that waits for a decision, longest wait first.' },
   crmWhatsapp: { path:'crm/whatsapp', label:'WhatsApp tracking', description:'Choose how agents record outcomes while conversations stay on their devices.' },
-  crmImports: { path: 'crm/imports', label: 'Import leads', description: 'Map a file or read-only connection, check the preview and confirm the import.' },
+  crmImports: { path: 'crm/imports', label: 'Import leads', description: 'Map a file, check the preview and confirm the import.' },
   crmBatches: { path: 'crm/batches', label: 'Import history', description: 'Reconcile batch totals, fix invalid records and activate follow-ups.' },
   crmRouting: { path: 'crm/routing', label: 'Lead assignment', description: 'Choose which team gets a new lead, and what happens when nobody calls.' },
   crmSources: { path: 'crm/sources', label: 'Lead sources', description: 'Manage verified website forms and webhook senders for this workspace.' },

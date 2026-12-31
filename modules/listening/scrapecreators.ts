@@ -30,7 +30,8 @@ export function validateReference(platform: Platform, value: string) {
   }
   const reference = value.trim().replace(/^@/, '')
   const pattern = platform === 'facebook_group' ? /^[0-9]{3,40}$/ : /^[a-zA-Z0-9._]{1,80}$/
-  if (!pattern.test(reference)) throw new Error('Enter a numeric group ID or a public profile handle.')
+  if (!pattern.test(reference)) throw new Error(platform === 'facebook_group' ? 'Enter the number of the group, not its name or link.'
+    : 'Enter the handle from the link of the page or profile, such as somepage, not the whole link. Only English letters, numbers, dots and underscores.')
   return reference.toLowerCase()
 }
 

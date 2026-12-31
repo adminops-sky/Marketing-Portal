@@ -23,7 +23,9 @@ const RecordGuard=createContext<Guard>({busy:false,touch:()=>{},clear:()=>{},lea
 export const useLeave=()=>useContext(RecordGuard).leave
 
 /** The drawer that holds one record. It asks before anything typed in its forms is lost. */
-export function RecordSheet({open,close,busy,status,children}:{open:boolean;close:()=>void;busy:boolean;status?:ReactNode;children:ReactNode}) {
+export function RecordSheet({open,close,away,busy,status,children}:{open:boolean;close:()=>void
+  /** Closes a drawer that the address does not know, after the person left without saving. */
+  away?:()=>void;busy:boolean;status?:ReactNode;children:ReactNode}) {
   const [unsaved,setUnsaved]=useState<string[]>([])
   const [leaving,setLeaving]=useState<{go:()=>void}>()
   const touch=useCallback((form:string)=>setUnsaved(forms=>forms.includes(form) ? forms : [...forms,form]),[])
@@ -32,6 +34,8 @@ export function RecordSheet({open,close,busy,status,children}:{open:boolean;clos
   const leave=(go:()=>void,form?:string)=>{ if (form ? unsaved.includes(form) : waiting) setLeaving({go}); else go() }
 
   useAskOnLeave(waiting,setLeaving)
+  // A save or the address can close the drawer too, and then there is nothing left to ask about.
+  if (!open && leaving) setLeaving(undefined)
 
   return <RecordGuard value={{busy,touch,clear,leave}}>
     <Sheet open={open} onOpenChange={next=>{ if (!next) leave(close) }}>
@@ -40,7 +44,7 @@ export function RecordSheet({open,close,busy,status,children}:{open:boolean;clos
         <fieldset disabled={busy} className={styles.content}>{children}</fieldset>
       </SheetContent>
     </Sheet>
-    <LeaveQuestion open={!!leaving} stay={()=>setLeaving(undefined)} leave={()=>{ setUnsaved([]);setLeaving(undefined);leaving?.go() }}/>
+    <LeaveQuestion open={!!leaving} stay={()=>setLeaving(undefined)} leave={()=>{ setUnsaved([]);setLeaving(undefined);leaving?.go();away?.() }}/>
   </RecordGuard>
 }
 
@@ -97,13 +101,14 @@ function typeInto(field:HTMLInputElement,value:string) {
   field.dispatchEvent(new Event('input',{bubbles:true}))
 }
 
-/** A labelled text, number, date or phone field that says under itself what is wrong. A date with a time opens the portal's calendar. */
+/** A labelled text, number, date or phone field that says under itself what is wrong. A date opens the portal's calendar. */
 export function RecordField({label,hint,multiline,value,defaultValue,onChange,...input}:Omit<ComponentProps<'input'>,'id'> & {label:string;hint?:ReactNode;multiline?:boolean}) {
   const id=useId()
   const [error,setError]=useState('')
   // Until someone types here, the field follows the saved value, so a newer one is never overwritten with an old one.
   const [typed,setTyped]=useState<string>()
   const field=useRef<HTMLInputElement>(null)
+  const date=input.type==='date'
   const props={...input,id,'aria-invalid':error ? true : undefined,'aria-describedby':[hint && id+'-hint',error && id+'-error'].filter(Boolean).join(' ') || undefined}
   const check=(field:HTMLInputElement|HTMLTextAreaElement)=>setError(field.validity.valueMissing ? 'Fill in this field.' : field.validationMessage)
   const single=!multiline && <Input {...props} ref={field} value={value ?? typed ?? defaultValue ?? ''} onInvalid={event=>check(event.currentTarget)}
@@ -111,7 +116,8 @@ export function RecordField({label,hint,multiline,value,defaultValue,onChange,..
   return <div className="field">
     <label htmlFor={id}>{label}{input.required && <span aria-hidden> *</span>}</label>
     {multiline ? <Textarea rows={3} {...props as ComponentProps<typeof Textarea>} value={typed ?? defaultValue ?? ''} onInvalid={event=>check(event.currentTarget)} onChange={event=>{ setError('');setTyped(event.target.value) }}/>
-      : input.type==='datetime-local' ? <DateControl time label={label} min={input.min?.toString()} max={input.max?.toString()} disabled={input.disabled}
+      // Without limits the calendar covers ten years each way. That is too little for a birthday or the end of a long lease, and a phone cannot type.
+      : date || input.type==='datetime-local' ? <DateControl time={!date} clear={date && !input.required} label={label} min={input.min?.toString() ?? (date ? '1901-01-01' : undefined)} max={input.max?.toString() ?? (date ? '2100-12-31' : undefined)} disabled={input.disabled}
         readValue={()=>field.current?.value ?? ''} onSelect={date=>{ if (field.current) typeInto(field.current,date) }}>{single}</DateControl> : single}
     {hint && <small id={id+'-hint'}>{hint}</small>}
     {error && <small id={id+'-error'} role="alert">{error}</small>}

@@ -182,7 +182,14 @@ do $$ declare a uuid:=pg_temp.id('a'); acme uuid:=pg_temp.id('acme'); day date:=
   perform pg_temp.is(pg_temp.reads('stranger','select resource_name from public.google_report_mappings'),'','old time opens no Google report');
   perform pg_temp.is(pg_temp.reads('teammate','select resource_name from public.google_report_mappings'),'Acme Ads','the team reads it');
   perform pg_temp.is(pg_temp.reads('admin','select resource_name from public.google_report_mappings'),'Acme Ads','and so does an admin');
-  delete from public.google_report_mappings where workspace_id=a;
+  -- Saved for the wrong client: whoever manages Integrations takes it away, and its saved days go with it.
+  insert into public.google_report_days(mapping_id,report_date,metrics,detail_limited,synced_at)
+    select id,day,'{"clicks":1}',false,now() from public.google_report_mappings where workspace_id=a;
+  perform pg_temp.is(pg_temp.ask('teammate',format('public.google_remove_mapping(%L,%L)',a,(select id from public.google_report_mappings where workspace_id=a)))->>'refused','42501','a member removes no Google resource');
+  perform pg_temp.is(pg_temp.ask('outsider',format('public.google_remove_mapping(%L,%L)',pg_temp.id('b'),(select id from public.google_report_mappings where workspace_id=a)))->>'refused','42501','nor does the owner of another workspace');
+  perform pg_temp.ok(exists(select from public.google_report_days),'the saved day is still there');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.google_remove_mapping(%L,%L)',a,(select id from public.google_report_mappings where workspace_id=a)))->>'refused',null,'the owner removes it');
+  perform pg_temp.ok(not exists(select from public.google_report_mappings where workspace_id=a) and not exists(select from public.google_report_days),'with its saved days');
   delete from public.time_entries where workspace_id=a and note='Edge';
 
   -- An MD sees through which team someone works for the client. A member of a team above does not come through it.
@@ -573,6 +580,36 @@ do $$ declare a uuid:=pg_temp.id('a'); c uuid:=pg_temp.id('beta'); today date:=(
   perform pg_temp.is(pg_temp.rules('beta'),'contract,late','9 days late is within the new limit');
   perform pg_temp.ok(pg_temp.ask('owner',format('public.client_list(%L)',a)) @> '{"limits":{"lateDays":9}}' and pg_temp.ask('owner',format('public.client_list(%L)',pg_temp.id('b'))) ->>'refused'='42501'
     and pg_temp.ask('outsider',format('public.client_list(%L)',pg_temp.id('b'))) @> '{"limits":{"lateDays":3}}','only in this workspace');
+end $$;
+
+-- A project made by mistake goes with its campaigns. A task, a source or a lead of a campaign keeps it.
+do $$ declare a uuid:=pg_temp.id('a'); p uuid; c uuid; held uuid; removal text; known_as text; begin
+  perform pg_temp.act_as('owner');
+  insert into public.projects(workspace_id,name) values(a,'Mistake') returning id into p;
+  insert into public.campaigns(workspace_id,project_id,name,meta_campaign_id,meta_account_id) values(a,p,'Imported by mistake','991','888') returning id into c;
+  removal:=format('public.delete_workspace_project(%L,%L,''Mistake'')',a,p);
+  insert into public.tasks(workspace_id,project_id,title,assignee,created_by) values(a,p,'Real work',pg_temp.id('by hand'),pg_temp.id('owner')) returning id into held;
+  perform pg_temp.is(pg_temp.ask('owner',removal)->>'refused','23503','a task keeps the project');
+  delete from public.tasks where id=held;
+  insert into public.sources(workspace_id,project_id,name,platform,reference) values(a,p,'Real page','facebook_page','real.page') returning id into held;
+  perform pg_temp.is(pg_temp.ask('owner',removal)->>'refused','23503','a source keeps the project');
+  delete from public.sources where id=held;
+  foreach known_as in array array['991',' imported BY mistake'] loop
+    perform pg_temp.send('of '||known_as,'+201000000041','Villa','Main',jsonb_build_object('campaign',known_as)); held:=pg_temp.id('of '||known_as);
+    perform pg_temp.is(pg_temp.ask('owner',removal)->>'refused','23503','a lead of a campaign keeps the project, known as '||known_as);
+    delete from public.crm_lead_records where id=held;
+  end loop;
+  insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(a,pg_temp.id('admin'),'{"campaigns":false}');
+  perform pg_temp.is(pg_temp.ask('admin',removal)->>'refused','23503','an Admin who may not change campaigns');
+  delete from private.workspace_feature_overrides;
+  insert into private.workspace_member_section_levels(workspace_id,user_id,levels,blocked_functions) values(a,pg_temp.id('admin'),'{}','{campaigns.delete}');
+  perform pg_temp.is(pg_temp.ask('admin',removal)->>'refused','23503','an Admin who may not delete campaigns');
+  delete from private.workspace_member_section_levels;
+  perform pg_temp.is(pg_temp.ask('head',removal)->>'refused','42501','a head deletes no project, as today');
+  perform pg_temp.ok(exists(select from public.campaigns where id=c),'a refusal deletes nothing');
+  perform pg_temp.is(pg_temp.ask('admin',removal)->>'refused',null,'an Admin deletes the project');
+  perform pg_temp.ok(not exists(select from public.projects where id=p) and not exists(select from public.campaigns where id=c),'and its campaigns are gone');
+  perform pg_temp.is((select string_agg(area||' '||action,',') from private.portal_notification_events where action='removed' and resource_id in (p,c)),'project removed','one notice for the project, none for each campaign');
 end $$;
 
 -- 10. Too many changes in a minute, then a person leaves and the workspace goes.

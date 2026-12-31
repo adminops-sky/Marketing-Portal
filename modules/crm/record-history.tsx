@@ -31,7 +31,7 @@ const changes=new Set(['pipeline','create','import','intake','linked inquiry','a
 
 const labels:Record<string,string>={reason:'Reason',next:'Next step',ends:'Ends',previousEnd:'Previous end',callback:'Callback',place:'Place',attendees:'Invited',
   attended:'Attended',mode:'Format',organizer:'Organizer',value:'Value',currency:'Currency',expected:'Expected close',actual:'Closed',previous:'Before',owner:'Owner',team:'Team',
-  added:'Added',removed:'Removed',source:'Source',campaign:'Campaign',form:'Form',ad:'Ad',interest:'Interest',rating:'Rating',method:'Method',submittedBy:'Sent by',
+  added:'Added',removed:'Removed',pipeline:'Pipeline',source:'Source',campaign:'Campaign',form:'Form',ad:'Ad',interest:'Interest',rating:'Rating',method:'Method',submittedBy:'Sent by',
   decision:'Decision',due:'Next follow-up',verifiedAt:'Verified',followup:'Follow-up'}
 const quiet=new Set(['deal','created','automated','verified','task','outcome','note','stage','from','completed','feedback','name','workflow','run','historical','account','reference','channel','client'])
 const times=new Set(['due','ends','previousEnd','callback','verifiedAt','actual'])
@@ -43,6 +43,7 @@ function Detail({event:{kind,event,fields},desk}:{event:Event;desk:Desk}) {
   const owners=kind==='transfer' || kind.startsWith('transfer ') || kind==='assignment approved'
   const shown=(key:string,value:unknown):ReactNode=>times.has(key) || (key==='previous' && kind==='meeting rescheduled') ? displayTime(String(value),desk.zone)
     : people.has(key) || (key==='previous' && owners) ? person(value)
+    : key==='pipeline' || (key==='previous' && kind==='pipeline') ? desk.config.pipelines.find(({id})=>id===value)?.name ?? 'Removed pipeline'
     : kind==='rating' ? ratingLabels[String(value)] ?? String(value)
     : key==='value' ? Number(value).toLocaleString('en-GB')
     : typeof value==='object' ? JSON.stringify(value) : String(value)

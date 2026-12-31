@@ -51,7 +51,7 @@ Paths follow the corresponding `app/**/page.tsx` file. The workspace prefix **W*
 | F02 | `/platform` | Super Admin or actual workspace Admin. Directory scope and pending approval scope are separate. Require confirmed email and an authorized workspace for approval. Only a Super Admin declines a request. |
 | F02 | `/platform/users` | Global Super Admin directory. With workspace, require Staff and Super Admin or Admin. Full Staff for edit. Distinguish access removal, successor transfer, account deletion and invitation cleanup. |
 | F02 | `/platform/logs` | Super Admin or Admin. Filter, page, hide and restore only permitted events. Visibility changes must preserve audit history. |
-| F08 | W`/reports/[report]` | Reports and readable saved snapshot. Editor for draft review, owner or admin editor for reviewer assignment. |
+| F08 | W`/reports/[report]` | Reports and readable saved snapshot. An owner or admin editor shares it with one person, who opens it also without access to its clients. |
 | F14 | W`/admin` | Workspace shortcut to accounts, Team or Staff depending on panel and MD role. Destination rechecks access. |
 | F15 | `/settings/account/password` | Approved actor, current user, current password and change budget. |
 | F15 | `/settings/account/delete` | Approved account administrator, current email confirmation and last-owner safeguards. |
@@ -89,7 +89,7 @@ The remaining page file is `app/w/[workspace]/(portal)/[[...view]]/page.tsx`. Al
 | F14 | `/settings/roles` | Owner policy | Custom roles and editable built-ins. Super Admin only for built-in permission changes. No deletion of assigned roles. |
 | F15 | `/profile` | Workspace | Own profile and photo changes. A member ID requests a scoped read-only team profile. |
 | F16 | `/assets` | Assets | Owner, admin, head, manager or lead with editor for upload or replacement and full for deletion. Validate format, revision, size and budget. |
-| F17 | `/settings/integrations`, `/integrations` | Integrations | Full owner or admin for configuration, provider, quota and management changes. Full Integrations and RPC grant check for connector revocation. |
+| F17 | `/settings/integrations`, `/integrations` | Integrations | Full owner or admin for configuration, provider, quota and management changes. Whoever opens Integrations sees and revokes their own AI apps. |
 
 Time edits use Time editor access and current SQL scope. The UI excludes MD and viewer from self logging. The live timer uses the session-bound `change_live_timer` RPC directly. The unique index in `20261205132704_workspace_task_analytics_and_controls.sql` is per user, workspace and task, allowing different tasks in parallel. A start or resume on a later Cairo day saves the earlier entry and opens a new one, unless the timer is still running. `20261206212500_task_time_destination.sql` requires a visible, non-cancelled task for starts and locks current state. Exercise simultaneous starts on the same task separately from parallel distinct tasks.
 
@@ -102,7 +102,7 @@ The handlers below map to `app/**/route.ts`. Test malformed input, absent config
 | F01 | GET `/auth/callback` | Configured origin, code exchange and validated continuation. Redirect on invalid code. |
 | F04 | GET `/api/auth/meta/login` | Full Portfolio owner or admin, session, OAuth configuration and budget. |
 | F04 | GET `/api/auth/meta/callback` | Signed state, same user and session, current full Portfolio owner or admin, server token storage. |
-| F08 | GET W`/reports/[report]/export` | Reports plus owner, admin, head, manager, analyst or MD. Budget, readable snapshot and approved narrative only. |
+| F08 | GET W`/reports/[report]/export` | Reports plus owner, admin, head, manager, analyst or MD. Budget and readable snapshot. |
 | F09 | GET `/api/auth/google/start` | Full Integrations owner or admin, enabled workspace, configured origin and budget. |
 | F09 | GET `/api/auth/google/callback` | Signed state, user and session match, current manager permission and bounded code. |
 | F11 | GET W`/tasks/files/[file]` | Whoever can open the task. Ready file, budget and valid format before signed redirect. Not found for everyone else. |
@@ -140,7 +140,7 @@ Test paths below are relative to `tests/` unless prefixed with `modules/`. They 
 | F05 | `signal-topics.test.ts` | Filter persistence, pagination, repeated task conversion, human override and classification failure |
 | F06 | `modules/listening/{process-collection,web-collection}.ts` source only | Source rights, scheduled versus manual claims, cooldown, quota settlement and large selectors |
 | F07 | `modules/listening/{competitor-watch,category-settings}.tsx` source only | Revoked sources, human category override, mixed scripts and stale alerts |
-| F08 | `modules/listening/report-snapshot.ts` and report handlers | Snapshot immutability, draft approval, cross-tenant export and CSV formula safety |
+| F08 | `modules/listening/report-snapshot.ts` and report handlers | Snapshot immutability, sharing with one person, cross-tenant export and CSV formula safety |
 | F09 | `google-report-scope.sql`, `google-providers.test.ts`, `modules/google/report-math.test.mjs` | Grant revocation during sync, client switches, partial coverage, throttling and distinct users |
 | F10 | `browser/portal-v5-regression.mjs` dashboard subset | Project and campaign lifecycle, dependencies, selected ID beyond page and independent totals |
 | F11 | `time-duration-report.sql`, `browser/portal-v5-regression.mjs` | Concurrent transitions, hierarchy, denied direct edit, board keyboard and long task content |
@@ -166,7 +166,7 @@ This section updates the baseline queue. All results are local. “Rendered” m
 | F05 | Listening activity and empty signals, filter at source 101, topic tests | Real evidence correction, classification and repeated conversion |
 | F06 | Source paging, previous run naming, worker deadlines, cooldown, charge and settlement cases | Scheduler races, quotas, recovery after provider acceptance |
 | F07 | Competitor and crisis empty states, permission-denied screens | Nonempty classification and stale alert workflows |
-| F08 | Report page 51, snapshot windows, approved CSV, formula escaping, member export denial and wrong workspace | Concurrent approval and immutable provider-backed evidence |
+| F08 | Report page 51, snapshot windows, approved CSV, formula escaping, member export denial and wrong workspace | Immutable provider-backed evidence |
 | F09 | Google empty state, denied entry, disabled callback, resource and scope tests | Live grant and mapping changes during synchronization |
 | F10 | Mission Control, project detail and 101st record, create/edit visibility and empty campaigns | Full mutation lifecycle and large project selectors |
 | F11 | Fixture task, list and board display, assignment scope, logged durations and dashboard analytics | Simultaneous transitions, full board keyboard and touch edits |

@@ -24,6 +24,10 @@ test('a signed-out invitation retains the code and offers setup and sign-in with
       await page.locator('#login-email').waitFor()
       assert.equal(await page.locator('input[type=password]').count(),0)
     }
+    // The fixture knows this code as an open invitation.
+    const open = 'f'.repeat(64)
+    await page.goto(new URL('/auth/staff-invitation?invite=' + open,origin).href)
+    assert.equal(await page.getByRole('link',{ name:'create an account' }).getAttribute('href'),'/register?invite=' + open)
   } finally {
     await browser.close()
   }

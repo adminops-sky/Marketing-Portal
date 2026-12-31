@@ -12,7 +12,7 @@ import { saveTarget } from './actions'
 import { currencies } from './deal-stages'
 import { saved, useActionError } from './feedback'
 import { filterQuery } from './filters'
-import { pace, periodTitle, shiftPeriod, targetPeriods, type TargetPeriod } from './target-pace'
+import { pace, periodTitle, shiftPeriod, shortList, targetPeriods, type TargetPeriod } from './target-pace'
 import s from './sales.module.css'
 
 const measures:Record<string,string>={calls:'Calls',qualified:'Qualified leads',held:'Meetings held',handoffs:'Accepted handoffs',won:'Won deals',revenue:'Won value'}
@@ -56,14 +56,14 @@ export function TargetList({rows}:{rows:Target[]}) {
   return <ul className="grid gap-4 border-t p-4">{rows.map(row=><li key={row.id}><Progress target={row} named={!row.mine} dated/></li>)}</ul>
 }
 
-// Today shows a person's own targets. Someone who leads a team sees the team first, then people.
+// Today shows a person's own targets. Someone who leads a team sees those of the team and its people.
 export function TargetProgress({wid,data,team}:{wid:string;data:TargetData;team:boolean}) {
   const rows=data.rows.filter(row=>team || row.mine)
   if (!rows.length && !(team && data.canManage)) return null
   return <section className="panel" aria-label="Targets">
     <header className="panel-header"><h2>{team ? 'Team targets' : 'My targets'}</h2>
       <Link className="quiet-link text-sm" href={'/w/'+wid+'/crm/targets'}>{rows.length ? 'View all' : 'Set targets'}</Link></header>
-    {rows.length>0 && <TargetList rows={rows.slice(0,5)}/>}
+    {rows.length>0 && <TargetList rows={shortList(rows)}/>}
   </section>
 }
 

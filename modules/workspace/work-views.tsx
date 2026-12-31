@@ -17,7 +17,6 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowUpRight, ChevronDown, Columns3, List, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
 import { PageHeading } from '@/components/page-heading'
 import { Empty, Field } from '@/components/fields'
-import { Submit } from '@/components/submit'
 import { Pagination } from '@/components/pagination'
 import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
@@ -31,7 +30,7 @@ import { askedClient, projectDirectory, projectById, projectSorts, type Project,
 import { TaskBoard } from './task-board'
 import { TaskAssignee } from './task-assignee'
 import { AssigneePicker } from './assignee-picker'
-import { moveWorkspaceTask, workspaceAction } from './actions'
+import { moveWorkspaceTask } from './actions'
 import { assignTask, changeTask, createTask, deleteTask, reviewTask } from './task-actions'
 import { requireWorkspace } from './session'
 import { workspaceViewPath } from './navigation'
@@ -45,7 +44,7 @@ import { TaskThread, TaskThreadLoading } from './task-thread'
 import { ProfileAvatar } from './profile-avatar-image'
 import { DetailSheet } from './detail-sheet'
 import { postTask } from './post-task'
-import { deleteWorkspaceRecord, editWorkspaceProject } from './record-actions'
+import { addWorkspaceRecord, deleteWorkspaceRecord, editWorkspaceProject } from './record-actions'
 import { DeleteRecordDialog, RecordEditForm } from './record-controls'
 import { directoryFilters, type DirectoryQuery } from './directory-filters'
 import directoryStyles from './directory.module.css'
@@ -105,10 +104,7 @@ export async function Projects({ctx,query}: {ctx:Context;query:DirectoryQuery}) 
     <PageHeading title="Projects" description="Find a project, its client and the work it covers."
       action={canCreate && <DetailSheet title="Create project" primary description="Set up a project for tasks, campaigns and listening sources."
         label={<><Plus aria-hidden="true"/>Create project</>}>
-        <form className="form-grid single" action={workspaceAction.bind(null,wid,'project')}>
-          <ProjectFields clients={clients}/>
-          <div className="form-actions"><Submit>Create project</Submit></div>
-        </form>
+        <RecordEditForm action={addWorkspaceRecord.bind(null,wid,'project')} submitLabel="Create project"><ProjectFields clients={clients}/></RecordEditForm>
       </DetailSheet>}/>
     <TablePanel fill label="Project directory">
       <TableFilters label="Project directory" table={table}><TableSearch label="Project name" placeholder="Search by project name" value={q}/>
@@ -127,7 +123,7 @@ async function ProjectRows({ctx,clients,listing,table,empty}:{ctx:Context;client
   return <DataTable label="Projects" table={shown} rows={rows} total={total} empty={empty} columns={projectColumns(ctx,clients,shown)}
     failure={error && <LoadFailure what="Projects" error={error} from="Projects"/>}
     bulk={canDeleteProjects(ctx) ? {noun:'project',rows:rows.map(({id,name})=>({id,name})),bar:<BulkBar actions={[{label:'Delete',done:'deleted',
-      run:changeRecords.bind(null,ctx.workspace.id,'deleteProjects'),confirm:'This is permanent. A project must be empty: one that still has work stays.'}]}/>} : undefined}/>
+      run:changeRecords.bind(null,ctx.workspace.id,'deleteProjects'),confirm:'This is permanent. The campaigns of a project are deleted with it. A project with tasks or listening sources stays.'}]}/>} : undefined}/>
 }
 
 const canDeleteProjects=(ctx:Context)=>sourceAdmins.includes(ctx.role) && ctx.sectionLevels.projects==='full'

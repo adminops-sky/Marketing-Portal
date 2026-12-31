@@ -8,7 +8,7 @@ Set the hosted `APP_URL` to `https://marketing-portal-brown.vercel.app`. Use `ht
 
 For this portal, the public origin is `https://marketing-portal-brown.vercel.app`. Use it for production invitations, password resets, Google callbacks and MCP. A Vercel preview alias can redirect to Vercel Authentication before Next.js handles the request. Keep preview protection and give recipients the public production URL. The portal accepts the brown origin for hosted links and localhost on port 3000 in local development. [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication)
 
-Review migration history against the target before release. For the current jupiterdashboard project, hold `20261215110001_google_reporting.sql` because it would disable an active Tag Manager sync. Avoid a blanket database push: `supabase db push` stops at that older file, and `--include-all` would apply it. Push from a copy of `supabase/` without that file, and run `supabase db push --dry-run` first. On 26 December 2026 the project was brought up to `20261226190000_list_sorting.sql` this way, so it lacks only the held file and anything newer. If a CRM page reports error code PGRST202, the database is behind the code. Preserve all previously recorded versions and check the hosted Security Advisor after migration. [Supabase migration workflow](https://supabase.com/docs/guides/deployment/database-migrations)
+Review migration history against the target before release. For the current jupiterdashboard project, hold `20261215110001_google_reporting.sql` until the owner decides about it. The Tag Manager sync that it would have stopped is gone since 28 December 2026. The file changes how Google resources and daily budgets are saved, so the sentence about another resource in `modules/google/settings-forms.tsx` and in `docs/integrations-setup.md` changes with it. Avoid a blanket database push: `supabase db push` stops at that older file, and `--include-all` would apply it. Push from a copy of `supabase/` without that file, and run `supabase db push --dry-run` first. The dry run must list only the changes of this release. If a CRM page reports error code PGRST202, the database is behind the code. Preserve all previously recorded versions and check the hosted Security Advisor after migration. [Supabase migration workflow](https://supabase.com/docs/guides/deployment/database-migrations)
 
 ### Auth emails
 
@@ -30,7 +30,7 @@ Deploy the portal's `/auth/confirm-email` page before updating the hosted Invite
 
 A public app origin lets mail clients load `/logo-email.png`. The brand name remains visible as text when recipients block remote images. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 
-On Sign in, **Accept invitation** lets recipients enter a shared invitation code. **Resend setup link** requests a fresh email for an active invitation. Apply `20261213092704_invited_password.sql` to require password setup for invited users after email verification or at first sign-in, even if their account is already approved. Existing passwords are preserved. Apply `20270103020000_password_after_confirmation.sql` before the website that registers with an email only, and keep email confirmation on. `20270103030000_refuse_email_changes.sql` refuses email changes that an account requests for itself. Change a sign-in email from the Supabase dashboard. Apply `20270104010000_access_rules.sql` before its website: until then an invited person is refused.
+On Sign in, **Accept invitation** lets recipients enter a shared invitation code. Apply `20261213092704_invited_password.sql` to require password setup for invited users after email verification or at first sign-in, even if their account is already approved. Existing passwords are preserved. Apply `20270103020000_password_after_confirmation.sql` before the website that registers with an email only, and keep email confirmation on. `20270103030000_refuse_email_changes.sql` refuses email changes that an account requests for itself. Change a sign-in email from the Supabase dashboard. Apply `20270104010000_access_rules.sql` before its website: until then an invited person is refused.
 
 After saving the templates, send fresh invitations to a new address and an existing account, then verify a password reset. Open the messages in a separate browser session and check that the staff link waits for **Verify invitation**. Resend earlier invites that were consumed by a mail scanner or have expired. Workspace owners and admins with Full access can share the private `/join` link shown on email delivery failure. The recipient signs in with the matching email address to use it.
 
@@ -60,7 +60,14 @@ Under **Campaigns → Import from Meta**, enter your Meta ad account ID and a to
 
 For daily snapshots even when nobody opens Brand Hub, set a unique `META_SNAPSHOT_CRON_SECRET` of at least 32 characters. Configure an HTTPS `POST` every five minutes to `/api/internal/meta/snapshots` with `Authorization: Bearer <secret>`. The endpoint refreshes eligible portfolios in batches and stores at most one snapshot per Page and Cairo calendar day.
 
-## Security review
+## Release a change
+
+A push to GitHub publishes nothing. `vercel.json` switches automatic deployments off, so a push to `main` or a pull request only runs the checks. Release in this order:
+
+1. The database migrations, as described under [Web app and database](#web-app-and-database). The website that is online must keep working with them.
+2. The `collection-scheduler` Edge Function, if the code of collection changed.
+3. `vercel deploy --prod --skip-domain` from a clean copy of the release version without `.env` files. The public address does not change yet. Test on the address that the command prints. It uses the live database.
+4. `vercel promote <that address>` switches the public address to the same build. `vercel rollback <address of the earlier release>` goes back.
 
 ## Dashboard and invitation rollout
 

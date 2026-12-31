@@ -20,7 +20,9 @@ test('a search word keeps its spaces, letters and case, and anything the databas
   for (const typed of ['','a',' a ','@someone','flats @someone','flats\nx','flats\u0000x','flats\u2028x','x'.repeat(81)])
     assert.throws(()=>validateReference('tiktok_search',typed),/search word of 2 to 80 letters/)
   assert.equal(validateReference('tiktok','@Some.One'),'some.one')
-  assert.throws(()=>validateReference('tiktok','شقق للبيع'),/public profile handle/)
+  assert.throws(()=>validateReference('tiktok','شقق للبيع'),/Only English letters/)
+  assert.throws(()=>validateReference('facebook_page','https://www.facebook.com/somepage'),/not the whole link/)
+  assert.throws(()=>validateReference('facebook_group','somegroup'),/number of the group/)
   assert.equal(platformNames.tiktok_search,'TikTok search')
 })
 

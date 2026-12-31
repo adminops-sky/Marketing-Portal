@@ -186,6 +186,10 @@ do $$ declare w uuid:=pg_temp.id('a'); who text; mine uuid:=(select id from publ
   perform pg_temp.is(pg_temp.reads('head',format('select content||''/''||market from public.pending_signal_classification(%L)',w)),'acme page/Flats in New Cairo,acme rival/Flats in New Cairo','unsorted posts of one client');
   perform pg_temp.is(pg_temp.reads('no client',format('select content from public.pending_signal_classification(%L)',w)),'inner page','nothing of a client that is not theirs');
   perform pg_temp.is(pg_temp.reads('teammate',format('select content from public.pending_signal_classification(%L)',w)),'42501','nor without the section');
+  -- A photo without a caption is the newest post, and of another client. AI has nothing to read in it, so it may not hide the others.
+  insert into public.signals(workspace_id,project_id,source_id,external_id,content,search_text) select workspace_id,project_id,id,'photo',E' \n','' from public.sources where id=pg_temp.id('beta page');
+  perform pg_temp.is(pg_temp.reads('owner',format('select content from public.pending_signal_classification(%L)',w)),'acme page,acme rival','a post without text is left out');
+  delete from public.signals where external_id='photo';
   x:=jsonb_build_array(jsonb_build_object('id',theirs,'revision',md5('beta page'),'sentiment','positive','topic','price','segment','unassigned','summary','x','safety',false));
   perform pg_temp.is(pg_temp.ask('server',format('public.save_signal_classifications(%L,%L,''gemini'',%L)',w,pg_temp.id('head'),x))#>>'{}','0','an answer for a post of Beta is not saved for the head of Acme');
   perform pg_temp.is(pg_temp.ask('server',format('public.save_signal_classifications(%L,%L,''gemini'',%L)',w,pg_temp.id('other head'),x))#>>'{}','1','for the head of Beta it is');
@@ -193,6 +197,19 @@ do $$ declare w uuid:=pg_temp.id('a'); who text; mine uuid:=(select id from publ
   perform pg_temp.is(pg_temp.ask('head',format('public.begin_ai_category_classification(%L,''competitor'',%L)',w,rival))->>'text','acme rival','the head of Acme');
   perform pg_temp.is(pg_temp.ask('other head',format('public.begin_ai_category_classification(%L,''competitor'',%L)',w,rival))#>>'{}',null,'the head of Beta gets nothing');
   perform pg_temp.is(pg_temp.ask('server',format('public.finish_ai_category_classification(%L,%L,''competitor'',%L,%L,''Launch'',''gemini'')',w,pg_temp.id('other head'),rival,md5('acme rival')))#>>'{}','false','and saves nothing');
+  -- A topic that somebody added can be deleted, but not over phrases that were added meanwhile. Its posts keep it.
+  perform pg_temp.is(pg_temp.ask('owner',format('public.add_signal_topic(%L,''parking'')',w))#>>'{}','parking','a topic of the workspace');
+  perform pg_temp.ask('owner',format('public.save_signal_topic_keywords(%L,''parking'',''[]'',''["garage"]'')',w));
+  update public.signals set topic='parking' where id=mine;
+  foreach who in array array['teammate','viewer','md','outsider','signed out','no client'] loop
+    perform pg_temp.is(pg_temp.ask(who,format('public.delete_signal_topic(%L,''parking'',''["garage"]'')',w))->>'refused','42501',who||' deletes no topic'); end loop;
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_signal_topic(%L,''parking'',''[]'')',w))->>'refused','PT409','not over phrases that the screen did not show');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.delete_signal_topic(%L,''safety'',''[]'')',w))->>'refused','23514','not a built-in one');
+  foreach who in array array['owner','admin'] loop
+    perform pg_temp.is(pg_temp.ask(who,format('public.delete_signal_topic(%L,''parking'',''["garage"]'')',w))->>'refused',null,who||' deletes it, and a second time changes nothing'); end loop;
+  perform pg_temp.is(pg_temp.ask('owner',format('public.workspace_signal_topic_types(%L)',w))::text,'[]','it is gone from the menu');
+  perform pg_temp.is((select topic from public.signals where id=mine),'parking','its posts keep it');
+  update public.signals set topic=null where id=mine;
   -- The numbers on the Overview.
   foreach who in array array['head/2/3','other head/2/2','owner/4/5'] loop
     perform pg_temp.is((select concat_ws('/',split_part(who,'/',1),o#>>'{listening,signals}',o#>>'{listening,sources}') from pg_temp.ask(split_part(who,'/',1),
@@ -308,6 +325,17 @@ do $$ declare a uuid:=pg_temp.id('a'); src uuid; run uuid; begin
     perform pg_temp.is((select sentiment from public.signals where external_id='shared' and source_id=pg_temp.id('beta page')),'unclassified','no answer borrowed, time '||n); end loop;
   delete from public.signals where evidence_kind='comment'; delete from public.sync_runs where workspace_id=a; delete from public.signals where workspace_id=a;
   delete from private.signal_classifications; delete from private.portal_notification_events;
+end $$;
+
+-- The words that sort a post of a competitor when AI did not: Arabic as people write it, and no words that only look alike.
+do $$ declare r record; begin
+  for r in select * from (values('ندوة عن الاستثمار','Events'),('ندوه','Events'),('حضرنا ندوات كثيرة','Events'),('ورشة عمل للمصممين','Events'),('ورش تدريبيه','Events'),
+    ('#ورشة_عمل','Events'),('ندعوكم الي فعالية خاصة','Events'),('الفعاليه يوم الخميس','Events'),('فعاليات','Events'),('معرض','Events'),
+    ('اختتام ورشة العمل','Events'),('ورشه العمل','Events'),('ندعوكم لورشة عمل','Events'),('ندعوكم لورشه عمل','Events'),('#اكثر_فعالية','Other'),('منظف اكثر فعالية','Other'),('زيادة الفعالية','Other'),('نعمل بكفاءة وفعالية','Other'),('زوروا ورشة السيارات','Other'),('سيارات بورش عملت ضجة','Other')) x(words,category) loop
+    insert into public.signals(workspace_id,project_id,source_id,external_id,content,search_text) select workspace_id,project_id,id,'words',r.words,r.words from public.sources where id=pg_temp.id('acme rival');
+    perform pg_temp.is((select post_category from public.signals where external_id='words'),r.category,r.words);
+    delete from public.signals where external_id='words';
+  end loop;
 end $$;
 
 -- 5. Alerts: everyone who works for the client, once for each post.

@@ -22,8 +22,9 @@ export function searchRequest(input: URLSearchParams): SearchRequest|null {
   const workspace = z.uuid().optional().safeParse(input.get('workspace') ?? undefined)
   const kind = kindField.safeParse(input.get('kind') ?? 'all')
   const limit = z.coerce.number().int().min(1).max(50).safeParse(input.get('limit') ?? '20')
-  if (raw.length>120 || !workspace.success || !kind.success || !limit.success || /[\p{Cc}\p{Cf}]/u.test(raw)) return null
-  const term = raw.normalize('NFKC').trim().replace(/\s+/g,' ')
+  if (raw.length>120 || !workspace.success || !kind.success || !limit.success || /\p{Cc}/u.test(raw)) return null
+  // Text copied from a chat carries hidden marks that only set the direction. The joiners stay, because joined emoji need them.
+  const term = raw.replace(/[\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').normalize('NFKC').trim().replace(/\s+/g,' ')
   if (term.length>120) return null
   const details = {term,workspace:workspace.data,kind:kind.data,limit:limit.data}
   const cursor = input.get('cursor')

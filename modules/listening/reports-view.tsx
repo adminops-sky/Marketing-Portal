@@ -5,13 +5,11 @@ import { BulkBar, BulkPick, BulkPickAll, BulkRows } from '@/components/bulk-acti
 import { Empty, Field } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Pagination } from '@/components/pagination'
-import { Submit } from '@/components/submit'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
-import { workspaceAction } from '@/modules/workspace/actions'
 import { changeRecords } from '@/modules/workspace/bulk-changes'
-import { deleteWorkspaceRecord } from '@/modules/workspace/record-actions'
-import { DeleteRecordDialog } from '@/modules/workspace/record-controls'
+import { addWorkspaceRecord, deleteWorkspaceRecord } from '@/modules/workspace/record-actions'
+import { DeleteRecordDialog, RecordEditForm } from '@/modules/workspace/record-controls'
 import { listeningRoles, reportExportRoles, sourceAdmins } from '@/modules/workspace/contracts'
 import { requireWorkspace } from '@/modules/workspace/session'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
@@ -25,17 +23,16 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 export async function Reports({ ctx,query }: {ctx:Context;query:Record<string,unknown>}) {
   const table = tableState(workspaceViewPath(ctx.workspace.id,'reports'),query)
   const {rows:items,page,total,error} = await reports(ctx,table.page,table.size)
-  const create = workspaceAction.bind(null,ctx.workspace.id,'report')
   const canDelete = sourceAdmins.includes(ctx.role) && ctx.sectionLevels.reports === 'full'
   return <>
-    <PageHeading title="Reports" description="Save fixed counts from collected evidence for a selected date range. A report holds the sources you can open. Others can read it when they can open all of them."/>
+    <PageHeading title="Reports" description="Save fixed counts from collected evidence for a selected date range. A report holds the sources you can open. Others can read it when they can open all of them, or when it is shared with them."/>
     {ctx.listeningWrite && ctx.sectionLevels.reports !== 'view' && listeningRoles.includes(ctx.role) ? <details open={!items.length && !error} className="panel create-panel"><summary><Plus size={17}/> Create report</summary>
-      <form action={create} className="form-grid">
+      <RecordEditForm action={addWorkspaceRecord.bind(null,ctx.workspace.id,'report')} className="form-grid" submitLabel="Save snapshot">
         <Field label="Report name"><Input name="title" required maxLength={100}/></Field>
         <DatePickerField label="From date" name="period_start" required/>
         <DatePickerField label="To date, inclusive" name="period_end" required/>
-        <div className="form-actions"><Submit>Save snapshot</Submit></div>
-      </form>
+        <small className="col-span-full">A report covers up to 93 days.</small>
+      </RecordEditForm>
     </details> : null}
     {error ? <LoadFailure what="Reports" from="Reports" error={error}/> : items.length ? <BulkRows noun="report" rows={canDelete ? items.map(({id,title})=>({id,name:title})) : []}>
       <div className="mb-2"><BulkPickAll/></div><div className="card-grid">{items.map(item=>{
@@ -54,7 +51,7 @@ export async function Reports({ ctx,query }: {ctx:Context;query:Record<string,un
         action={deleteWorkspaceRecord.bind(null,ctx.workspace.id,'report',item.id)}/></div>}
     </article>})}</div>
       <BulkBar actions={[{label:'Delete',done:'deleted',run:changeRecords.bind(null,ctx.workspace.id,'deleteReports'),
-        confirm:'This is permanent. It also deletes their saved drafts.'}]}/></BulkRows> : <section className="panel"><Empty title="No report snapshots">Choose a reporting period to record its current source set and counts.</Empty></section>}
+        confirm:'This is permanent.'}]}/></BulkRows> : <section className="panel"><Empty title="No report snapshots">Choose a reporting period to record its current source set and counts.</Empty></section>}
     <Pagination label="Report pages" page={page} size={table.size} total={total}
       href={n=>table.href({page:String(n)})} sizeHref={n=>table.href({size:String(n)})}/>
   </>

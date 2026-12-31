@@ -47,7 +47,7 @@ function LabelEditor({name,description,kind,action}:{name?:string;description?:s
   const Icon = name ? Pencil : Plus
   return <DetailSheet title={title} description={kind==='category' ? 'Set a label and its classification criteria.' : 'Set the label reviewers see in Signals.'}
     label={<><Icon aria-hidden="true"/>{name ? 'Edit' : title}</>} accessibleLabel={name?title+' '+name:title}
-    triggerVariant={name?'ghost':'outline'} triggerSize="sm" open={open} onOpenChange={setOpen}>
+    triggerVariant={name?'ghost':'outline'} triggerSize="sm" open={open} away={()=>setOpen(false)} onOpenChange={setOpen}>
     <LabelForm {...{name,description,kind,action}} saved={()=>{ setOpen(false);toast.success(capital(kind)+' saved.') }}/>
   </DetailSheet>
 }

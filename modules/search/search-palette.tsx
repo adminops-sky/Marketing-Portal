@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { askThenGo } from '@/modules/workspace/leave-question'
 import type { SearchKind, SearchPage, SearchResult } from './contracts'
 import { searchPage } from './response'
 import styles from './search-palette.module.css'
@@ -28,7 +29,6 @@ export function SearchPalette({ workspace }: { workspace?:string }) {
   const [paging,setPaging] = useState(false)
   const more = useRef<AbortController|null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
   const listId = useId()
   const router = useRouter()
   const term = query.trim()
@@ -110,17 +110,17 @@ export function SearchPalette({ workspace }: { workspace?:string }) {
 
   function choose(result:SearchResult) {
     setVisible(false)
-    router.push(result.href)
+    askThenGo(()=>router.push(result.href))
   }
 
   return <Dialog.Root open={open} onOpenChange={setVisible}>
-    <Dialog.Trigger render={<Button ref={trigger} type="button" variant="outline" className={styles.trigger} aria-label="Search" aria-keyshortcuts="Control+k Meta+k"/>}>
+    <Dialog.Trigger render={<Button type="button" variant="outline" className={styles.trigger} aria-label="Search" aria-keyshortcuts="Control+k Meta+k"/>}>
       <Search aria-hidden="true"/><span className={styles.triggerLabel}>Search</span>
       <kbd className={styles.shortcut} aria-hidden="true" data-shortcut="Ctrl / ⌘ K"/>
     </Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Backdrop className="overlay-backdrop fixed inset-0 z-50"/>
-      <Dialog.Popup className={`overlay-surface ${styles.dialog}`} initialFocus={input} finalFocus={trigger}>
+      <Dialog.Popup className={`overlay-surface ${styles.dialog}`} initialFocus={input}>
         <header className={styles.header}>
           <Dialog.Title>Search Marketing Portal</Dialog.Title>
           <Dialog.Close render={<Button type="button" size="icon" variant="ghost" aria-label="Close search"/>}>
@@ -158,9 +158,7 @@ export function SearchPalette({ workspace }: { workspace?:string }) {
         <ul id={listId} className={styles.results} role="listbox" aria-label="Search results">
           {results.map((result,position)=><li key={result.kind+':'+result.id} role="presentation">
             <Link id={listId+'-'+position} role="option" aria-selected={position===index} tabIndex={-1} prefetch={false}
-              className={styles.result} href={result.href} onClick={event=>{
-                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) setVisible(false)
-              }}>
+              className={styles.result} href={result.href} onNavigate={event=>{ event.preventDefault();choose(result) }}>
               <bdi>{result.title}</bdi><small>{resultLabels[result.kind]}</small>
             </Link>
           </li>)}
