@@ -97,6 +97,11 @@ begin
     then raise exception 'number status'; end if;
   rid:=(result#>>'{reviews,0,id}')::uuid;
   if rid is null or public.crm_record(a,other,'read')->>'connected' is not null then raise exception 'ambiguous timing'; end if;
+  -- The time for the first call starts again when the number is typed. The reply from before still fits the owner of that time.
+  set local role none;
+  update public.crm_lead_records set assigned_at=clock_timestamp()+interval '1 minute' where id=other;
+  set local role authenticated;
+  if not public.crm_wa(a,'{"kind":"data"}')#>'{reviews,0,candidates}' @> jsonb_build_array(jsonb_build_object('id',other)) then raise exception 'reply before the number'; end if;
   perform public.crm_wa(a,jsonb_build_object('kind','apply','receipt',rid,'id',other));
   if public.crm_record(a,other,'read')->>'connected' is null then raise exception 'review apply'; end if;
   perform public.crm_command(a,gen_random_uuid(),jsonb_build_object('kind','transfer','id',lid,'owner',peer,'team','East'));

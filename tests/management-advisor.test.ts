@@ -100,6 +100,14 @@ test('configured criteria reach the model without task names and only valid deci
   assert.match(result.suggestions[0].action,/handoff/)
 })
 
+test('late work that nobody has keeps its advice when the evidence has none', async () => {
+  const [, backlog] = buildManagementKpis(report)
+  const overview = managementEvidence({ tasks: { assigned: 3, finished: 0, overdue: 1 }, members: [] } as unknown as Parameters<typeof managementEvidence>[0])
+  const measures = async (kpi: typeof backlog) => (await resolveManagementAdvice([kpi], overview)).suggestions.map(item => item.measure).join(' ')
+  assert.match(await measures({ ...backlog, numerator: 0, value: 0, awaitingReview: 0 }), /overdue/)
+  assert.equal((await measures(backlog)).match(/overdue/g)?.length, 1, 'the evidence speaks for itself')
+})
+
 test('metric fallback prioritizes missed deadlines over high volumes of successful work', async () => {
   const kpis=buildManagementKpis(report)
   const mostlyOnTime={...kpis[0],id:'mostly-on-time',numerator:99,denominator:100,value:99}

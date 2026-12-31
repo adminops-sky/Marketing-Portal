@@ -100,6 +100,10 @@ do $$ declare r record; begin
   for r in select * from (values('member','member'),('viewer',''),('leader','leader,rep,sam'),('boss','boss,leader,rep,sam,west rep'),('rep','rep')) x(who,want) loop
     perform pg_temp.is((select coalesce(string_agg(p.name,',' order by p.name),'') from pg_temp.ask(r.who,format('array(select public.task_assignees(%L))',pg_temp.id('a'))) x,jsonb_array_elements_text(x) i join people p on p.id=i::uuid),r.want,'offered to '||r.who);
     perform pg_temp.ok(r.want='' or string_to_array(r.want,',') <@ string_to_array(pg_temp.reads(r.who,format('select display_name from public.workspace_people(%L)',pg_temp.id('a'))),','),'with their names for '||r.who); end loop;
+  -- A department is enough, also without "Reports to".
+  for r in select name who,id from people where role is not null loop
+    perform pg_temp.is((select string_agg(p.name,',' order by p.name) from pg_temp.ask(r.who,format('array(select public.task_assignees(%L))',pg_temp.id('a'))) x,jsonb_array_elements_text(x) i join people p on p.id=i::uuid
+      where p.name<>all(string_to_array(pg_temp.reads(r.who,format('select display_name from public.workspace_people(%L)',pg_temp.id('a'))),','))),null,'nobody without a name for '||r.who); end loop;
 end $$;
 
 -- 2. The links. Neither project nor client is needed, both together are refused, and nothing points into another workspace.

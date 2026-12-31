@@ -17,7 +17,7 @@ export type Dispute = {
   id:string; source:string; account:string; historical:boolean; created_at:string; reason:string; input:Prospect
   /** The name of the client it is for. */
   client?:string|null
-  candidates:{id:string;name:string;interest:string;phone?:string;hidden?:string;same?:boolean;source:string;owner:string|null;closed:string|null;at:string}[]
+  candidates:{id:string;name:string;interest:string;phone?:string;hidden?:string;same?:boolean;source:string;owner:string|null;closed:string|null;pending?:boolean;at:string}[]
 }
 export type IntakeData = RoutingData & {
   batches:ImportBatch[]

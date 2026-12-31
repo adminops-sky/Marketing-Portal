@@ -33,7 +33,7 @@ function Match({wid,entry,staff,config}:{wid:string;entry:Dispute;staff:RoutingS
   const agent=staff.find(m=>m.id===owner)
   const teams=agent?.teams.length ? agent.teams : ['General']
   const decide=(decision:'link'|'new'|'separate',message:string)=>submit({kind:'match',id:entry.id,decision,lead:selected,
-    ...(decision==='link' && agent && {owner,team:team || teams[0]})},message)
+    ...(decision==='link' && agent && !existing?.pending && {owner,team:team || teams[0]})},message)
   return <fieldset disabled={pending} className={s.stack}>
     <div className={s.grid} style={{alignItems:'start'}}>
       <div>
@@ -56,7 +56,8 @@ function Match({wid,entry,staff,config}:{wid:string;entry:Dispute;staff:RoutingS
         <p>{existing.source}, {existing.owner ?? 'Unassigned'}, received {displayTime(existing.at)}</p>
       </div>}
     </div>
-    {canJoin && staff.length>0 && <div className={s.grid}>
+    {/* A lead that waits for a decision itself changes hands only there. */}
+    {canJoin && !existing.pending && staff.length>0 && <div className={s.grid}>
       <FormSelect label="Owner after joining" className="max-w-md" value={owner} onValueChange={id=>{setOwner(id);setTeam('')}}
         options={[{value:'',label:'Keep '+(existing.owner ?? 'unassigned')},...staff.map(m=>({value:m.id,label:m.name}))]}/>
       {agent && teams.length>1 && <FormSelect label="Team" value={team || teams[0]} onValueChange={setTeam} options={teams.map(value=>({value,label:value}))}/>}

@@ -120,7 +120,7 @@ export function Details({lead,desk,viewer,user,wid,save,edit,setEdit,canEdit,act
       ...(client || desk.clients?.length ? [['Client',client && (desk.clients?.some(({id})=>id===client.id)
         ? <RecordLink className="underline underline-offset-4" href={'/w/'+wid+'/operations/accounts?account='+client.id}>{client.name}</RecordLink> : client.name)] as [string,ReactNode]] : []),
       ['Source',lead.source],...(page ? [['Page',<FoundPage key="page" page={page}/>] as [string,ReactNode]] : []),
-      ['Received',time(lead.received_at)],['Assigned',time(lead.assigned_at)],['Qualified',time(lead.qualified_at)],
+      ['Received',time(lead.received_at)],['Assigned',time(lead.owners?.find(owner=>!owner.until)?.from ?? lead.assigned_at)],['Qualified',time(lead.qualified_at)],
       ...(lead.customerSince ? [['Customer since',time(lead.customerSince)] as [string,ReactNode]] : []),...(dealValue(lead) ? [['Deal value',dealValue(lead)] as [string,ReactNode]] : []),
       ...(lead.contact ? [['Calls and messages',lead.contact.optOut ? 'Not allowed' : 'Allowed'] as [string,ReactNode]] : [])]}/>
     {[...new Set(fields.map(field=>field.section))].map(section=><Facts key={section} title={section}

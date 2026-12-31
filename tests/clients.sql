@@ -599,6 +599,14 @@ do $$ declare a uuid:=pg_temp.id('a'); p uuid; c uuid; held uuid; removal text; 
     perform pg_temp.is(pg_temp.ask('owner',removal)->>'refused','23503','a lead of a campaign keeps the project, known as '||known_as);
     delete from public.crm_lead_records where id=held;
   end loop;
+  -- An inquiry that waits for a decision still finds its client through the campaign.
+  insert into private.crm_disputes(workspace_id,source,account,historical,input,reason,candidates) values(a,'Facebook','Main',false,'{"campaign":"991"}','match','{}');
+  perform pg_temp.is(pg_temp.ask('owner',removal)->>'refused','23503','an inquiry that waits keeps the project');
+  update private.crm_disputes set decision='separate' where workspace_id=a and input='{"campaign":"991"}';
+  insert into private.crm_channels(workspace_id,channel,account,mode,changed_by) values(a,'google','mistake','review',pg_temp.id('owner'));
+  insert into private.crm_submissions(workspace_id,channel,account,ref,input,state) values(a,'google','mistake','m1','{"campaign":"imported BY mistake"}','review');
+  perform pg_temp.is(pg_temp.ask('owner',removal)->>'refused','23503','and so does one from a form');
+  delete from private.crm_channels where workspace_id=a and account='mistake';
   insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(a,pg_temp.id('admin'),'{"campaigns":false}');
   perform pg_temp.is(pg_temp.ask('admin',removal)->>'refused','23503','an Admin who may not change campaigns');
   delete from private.workspace_feature_overrides;

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nextAction, schedule } from './agenda.ts'
-import type { Lead } from './journey.ts'
+import { deadlines, type Config, type Lead } from './journey.ts'
 
 const now = Date.parse('2027-01-31T23:30:00Z')
 const due = '2027-01-31T23:00:00Z'
@@ -25,6 +25,16 @@ test('workspace midnight, overlapping meetings and independent contact timers',(
   assert.equal(list[1].late,true)
   assert.equal(list[3].late,true)
   assert.equal(schedule([{lead:{...lead,closed:'won'},due:{attempt:now,contact:now}}],now,'UTC').some(e=>!e.task),false)
+})
+
+test('only a lead with a number has to be called in time',()=>{
+  const config={attemptMinutes:15,contactMinutes:60} as Config, start=Date.parse(due)
+  const timers=(contact?:Partial<Lead['contact']>)=>deadlines({owner_id:'a',assigned_at:due,contact} as Lead,config)
+  const called={attempt:start+15*60000,contact:start+60*60000}
+  assert.deepEqual(timers({phone:'+201000000001'}),called)
+  assert.deepEqual(timers({hidden:'+20•••01'}),called)
+  assert.deepEqual(timers(),called,'who may not see contacts reads nothing about the number')
+  assert.deepEqual(timers({name:'Cafe',phone:''}),{attempt:null,contact:null})
 })
 
 test('the next action takes its label and its time from the same event',()=>{

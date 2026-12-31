@@ -150,7 +150,7 @@ export async function deleteWorkspaceRecord(wid: string, kind: 'project' | 'repo
     : kind === 'source' ? await db.rpc('delete_listening_source', { wid, sid: id, confirmation })
       : await db.rpc('delete_workspace_report', { wid, rid: id, confirmation })
   if (error?.code === '42501') notFound()
-  if (error?.code === '23503' && kind === 'project') return 'This project still has tasks or listening sources, or a campaign that has leads or that you may not delete. Delete the tasks and sources first. A source that has collected posts and a campaign with leads cannot be deleted, so their project stays.'
+  if (error?.code === '23503' && kind === 'project') return 'This project still has tasks or listening sources, or a campaign that has leads or waiting inquiries, or that you may not delete. Delete the tasks and sources first, and dismiss the new inquiries under Needs review that are not leads. A source that has collected posts and a campaign with leads or repeat inquiries cannot be deleted, so their project stays.'
   if (error?.code === '23503' && kind === 'source') return 'This source has evidence or collection history. Disable it under Collection rights to stop collecting.'
   if (error?.code === '23514') return `The ${kind} name has changed. Refresh the page and confirm again.`
   if (error?.code === 'P0002') return `This ${kind} is no longer available.`

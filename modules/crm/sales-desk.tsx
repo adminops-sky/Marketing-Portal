@@ -168,7 +168,8 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
   const pickRow=(lead:Lead)=>({id:lead.id,name:[lead.contact?.name || lead.source,lead.interest].filter(Boolean).join(' · ')})
   const bulk={noun:'lead',
     rows:leads.filter(lead=>assignable(lead) || editable(lead,user,viewer.permissions) || removable(lead)).map(pickRow),
-    bar:<LeadBulkBar {...{wid,desk,user}} assign={can('assign')} move={can('edit')} create={can('edit_team')} remove={leads.some(removable)}/>,
+    bar:<LeadBulkBar {...{wid,desk,user}} assign={can('assign')} move={can('edit')} create={can('edit_team')} remove={leads.some(removable)}
+      review={needsReview+filterQuery({by:'assignments'})} decides={reviews.map(review=>review.lead)}/>,
   }
   function download() {
     setNotice('')

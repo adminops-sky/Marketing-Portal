@@ -58,6 +58,8 @@ create function pg_temp.save_rules(change jsonb) returns text language sql as $$
 create function pg_temp.since(lead text,wait interval) returns void language sql as $$
   update public.crm_lead_records set assigned_at=clock_timestamp()-wait where id=pg_temp.id(lead);
   update private.crm_lead_owners set started_at=clock_timestamp()-wait where lead_id=pg_temp.id(lead) and ended_at is null $$;
+create function pg_temp.told(lead text,what text) returns bigint language sql as $$
+  select count(*) from private.portal_notification_events where resource_id=pg_temp.id(lead) and detail_code=what $$;
 create function pg_temp.job() returns void language sql as $$ select set_config('request.jwt.claim.sub','',true); select public.process_crm_deadlines() $$;
 
 do $$
@@ -345,6 +347,112 @@ do $$ begin
   perform pg_temp.is((select destination from private.crm_assignment_reviews where lead_id=pg_temp.id('alone')),'West','a team of one asks its leader at once');
 end $$;
 
+-- 8b. A booked meeting is contact, and without a number nobody can call.
+create function pg_temp.risk(who text,lead text) returns text language sql as $$
+  select coalesce(pg_temp.ask(who,format('public.crm_record(%L,%L,''read'')',pg_temp.id('a'),pg_temp.id(lead)))#>>'{risk,rule}','none') $$;
+create function pg_temp.tile(who text,what text) returns text language sql as $$
+  select pg_temp.ask(who,format('public.crm_find(%L,''crmToday'',''{}'',0)',pg_temp.id('a')))#>>array['listing','views',what] $$;
+do $$ declare made jsonb; begin
+  update public.crm_lead_records set closed='lost' where workspace_id=pg_temp.id('a');
+  perform pg_temp.send('met','+201000000091','Test drive'); perform pg_temp.give('met','ann'); perform pg_temp.since('met','4 days');
+  perform pg_temp.did('ann',jsonb_build_object('kind','meeting','id',pg_temp.id('met'),'due',to_char((now()+interval '1 day') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI'),
+    'ends',to_char((now()+interval '25 hours') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI'),'organizer',pg_temp.id('ann'),'mode','in-person','place','Office','attendees','Contact 91'));
+  made:=pg_temp.crm('ann','{"kind":"create","name":"Cafe without a number","phone":"","interest":"Test drive"}');
+  insert into known values('no number',(made->>'id')::uuid); perform pg_temp.since('no number','3 hours');
+end $$;
+do $$ begin
+  perform pg_temp.job();
+  perform pg_temp.is(pg_temp.owner('met'),'ann','a booked meeting keeps the lead');
+  perform pg_temp.is(pg_temp.risk('ann','met'),'none','and is no risk');
+  perform pg_temp.is(pg_temp.owner('no number'),'ann','without a number the lead stays');
+  perform pg_temp.is(pg_temp.told('no number','attempt_due')::text,'0','nobody is told to call');
+  perform pg_temp.is(pg_temp.risk('ann','no number'),'unplanned','what is missing is a next step');
+  perform pg_temp.is(pg_temp.tile('ann','attempt')||pg_temp.tile('ann','contact'),'00','and Today asks for no call');
+  -- The number arrives after hours. The time for the first call starts now.
+  perform pg_temp.did('ann',jsonb_build_object('kind','profile','id',pg_temp.id('no number'),'name','Cafe with a number','phone','+201000000092','values','{}'::jsonb));
+end $$;
+do $$ begin
+  perform pg_temp.job();
+  perform pg_temp.is(pg_temp.owner('no number'),'ann','the full time from the moment of the number');
+  perform pg_temp.is(pg_temp.tile('ann','attempt'),'1','now Today asks for the call');
+  perform pg_temp.since('no number','3 hours');
+end $$;
+do $$ begin perform pg_temp.job(); perform pg_temp.is(pg_temp.owner('no number'),'bob','and then the same rule as for every lead'); end $$;
+-- The first contact of a booked meeting belongs to the person who booked it, also after somebody else calls.
+do $$ declare a uuid:=pg_temp.id('a'); booked numeric; begin
+  perform pg_temp.did('leader',jsonb_build_object('kind','transfer','id',pg_temp.id('met'),'owner',pg_temp.id('bob'),'team','East','reason','Bob goes on'));
+  perform pg_temp.did('bob',jsonb_build_object('kind','call','id',pg_temp.id('met'),'outcome','Connected'));
+  perform pg_temp.is((select string_agg(x->>'label',',') from jsonb_array_elements(pg_temp.ask('boss',format('public.crm_report(%L,''{"period":"today"}'',false)',a))#>'{work,rows}') x where x->>'label' in ('ann','bob') and x->>'contact' is not null),'ann','who made the first contact');
+end $$;
+-- A booking alone is no row of its own, because it is in no column.
+do $$ begin
+  perform pg_temp.did('leader',jsonb_build_object('kind','meeting','id',pg_temp.id('met'),'due',to_char((now()+interval '2 days') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI'),
+    'ends',to_char((now()+interval '49 hours') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI'),'organizer',pg_temp.id('bob'),'mode','in-person','place','Office','attendees','Contact 91'));
+  perform pg_temp.is((select count(*)::text from jsonb_array_elements(pg_temp.ask('boss',format('public.crm_report(%L,''{"period":"today"}'',false)',pg_temp.id('a')))#>'{work,rows}') x where x->>'label'='leader'),'0','no empty row for who booked');
+end $$;
+-- The number arrives with an inquiry that a manager gives to the contact.
+do $$ declare a uuid:=pg_temp.id('a'); made jsonb; begin
+  made:=pg_temp.crm('ann','{"kind":"create","name":"Second cafe","phone":"","interest":"Test drive"}');
+  insert into known values('second',(made->>'id')::uuid); perform pg_temp.since('second','3 hours');
+  insert into private.crm_disputes(workspace_id,source,account,historical,input,reason,candidates) values(a,'Website','Main',false,
+    '{"ref":"second-1","name":"Second cafe","phone":"+201000000096","interest":"Test drive"}','name',array[pg_temp.id('second')]);
+  perform pg_temp.is(pg_temp.intake('boss',jsonb_build_object('kind','match','id',(select id from private.crm_disputes where input->>'ref'='second-1'),'decision','link','lead',pg_temp.id('second')))->>'refused',null,'joined');
+  perform pg_temp.is((select p.phone from private.crm_people p join public.crm_lead_records l on l.person_id=p.id where l.id=pg_temp.id('second')),'+201000000096','the contact has the number');
+end $$;
+do $$ begin perform pg_temp.job(); perform pg_temp.is(pg_temp.owner('second'),'ann','with the full time to call'); end $$;
+
+-- 8c. A lead that waits for its first owner, and one from an old file.
+do $$ declare a uuid:=pg_temp.id('a'); made jsonb; begin
+  perform pg_temp.is(pg_temp.save_rules('{"method":"manual"}'),'saved','a manager gives every lead away');
+  perform pg_temp.send('unowned','+201000000093','Test drive');
+  perform pg_temp.is(pg_temp.owner('unowned'),null,'nobody has it yet');
+  perform pg_temp.did('boss',jsonb_build_object('kind','rating','id',pg_temp.id('unowned'),'rating','hot'));
+  perform pg_temp.did('manager',jsonb_build_object('kind','tags','id',pg_temp.id('unowned'),'add',jsonb_build_array('VIP')));
+  perform pg_temp.is(pg_temp.crm('ann',jsonb_build_object('kind','rating','id',pg_temp.id('unowned'),'rating','hot'))->>'refused','42501','an agent does not reach it');
+  perform pg_temp.is(pg_temp.crm('boss',jsonb_build_object('kind','transfer','id',pg_temp.id('unowned'),'owner',pg_temp.id('ann'),'team','East','reason','x'))->>'refused','42501','only Needs review gives it away');
+  perform pg_temp.is(pg_temp.save_rules('{"method":"round_robin"}'),'saved','back to turns');
+  -- A rule can ask for the rating. The request follows the rating, so it can still be decided.
+  perform pg_temp.is(pg_temp.save_rules(jsonb_build_object('method','manual','rules',jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'name','Hot to West','field','field:rating','value','Hot','team','West','owner','','active',true)))),'saved','a rule on the rating');
+  perform pg_temp.send('rated','+201000000095','Test drive');
+  perform pg_temp.did('boss',jsonb_build_object('kind','rating','id',pg_temp.id('rated'),'rating','hot'));
+  perform pg_temp.is(pg_temp.intake('boss',jsonb_build_object('kind','resolve','id',(select id from private.crm_assignment_reviews where lead_id=pg_temp.id('rated')),
+    'decision','approve','owner',pg_temp.id('wes'),'team','West','reason','x'))->>'refused',null,'a rated lead can still be given away');
+  -- The request about a late call goes with the call, also when the owner rates the lead before it.
+  perform pg_temp.is(pg_temp.save_rules('{"missedAttempt":"review"}'),'saved','a manager decides about late calls');
+  perform pg_temp.send('late rated','+201000000097','Test drive');
+  delete from private.crm_assignment_reviews where lead_id=pg_temp.id('late rated'); perform pg_temp.give('late rated','ann'); perform pg_temp.since('late rated','3 hours');
+  perform pg_temp.job();
+  perform pg_temp.is((select reason from private.crm_assignment_reviews where lead_id=pg_temp.id('late rated')),'First attempt overdue','the late call waits for a decision');
+  perform pg_temp.did('ann',jsonb_build_object('kind','rating','id',pg_temp.id('late rated'),'rating','hot'));
+  perform pg_temp.did('ann',jsonb_build_object('kind','call','id',pg_temp.id('late rated'),'outcome','Connected'));
+  perform pg_temp.is((select pending::text from public.crm_lead_records where id=pg_temp.id('late rated')),'false','the call ends the request');
+  perform pg_temp.is(pg_temp.save_rules('{"method":"round_robin","rules":[],"missedAttempt":"automatic"}'),'saved','back to turns without rules');
+  -- The same contact asks again without an interest. The page knows that the lead itself still waits.
+  perform pg_temp.send('unowned again','+201000000093','Interest pending');
+  perform pg_temp.is((select c->>'pending' from jsonb_array_elements(pg_temp.waiting('boss')) d,jsonb_array_elements(d->'candidates') c where c->>'id'=pg_temp.id('unowned')::text),'true','no other owner is offered while it waits');
+  made:=pg_temp.intake('boss',jsonb_build_object('kind','import','source','Old CRM','account','Main','historical',true,'batch',gen_random_uuid(),'rows',jsonb_build_array(
+    jsonb_build_object('ref','old1','name','Old contact','phone','+201000000094','interest','Test drive','received',now()-interval '40 days','followup',now()+interval '1 hour'))));
+  insert into known values('old',(made#>>'{rows,0,id}')::uuid);
+  perform pg_temp.is((select count(*)::text from private.portal_notification_events where resource_id=pg_temp.id('old')),'0','the import says nothing');
+  perform pg_temp.did('boss',jsonb_build_object('kind','transfer','id',pg_temp.id('old'),'owner',pg_temp.id('ann'),'team','East','reason','Old customers'));
+  perform pg_temp.is(split_part(pg_temp.inbox('ann'),',',1),'assigned','the new owner hears about an imported lead');
+  perform pg_temp.is(pg_temp.intake('boss',jsonb_build_object('kind','activate','id',pg_temp.id('old')))->>'refused',null,'its follow-up is activated');
+  update private.crm_tasks set due=clock_timestamp()-interval '1 minute' where lead_id=pg_temp.id('old');
+end $$;
+do $$ begin
+  perform pg_temp.job();
+  perform pg_temp.is(split_part(pg_temp.inbox('ann'),',',1),'followup_due','and reminds');
+  perform pg_temp.is(pg_temp.owner('old'),'ann','but nobody has to call it within a time');
+  perform pg_temp.act_as('ann'); update public.crm_lead_records set review='pending',submitted_by=pg_temp.id('ann') where id=pg_temp.id('old');
+  perform pg_temp.ok(exists(select from private.portal_notification_events where resource_id=pg_temp.id('old') and action='qualification' and subject_id=pg_temp.id('leader')),'the leader hears that somebody asks for a review');
+  update private.crm_tasks set state='done' where lead_id=pg_temp.id('old');
+  -- A second row of the old file is no new inquiry.
+  perform pg_temp.intake('boss',jsonb_build_object('kind','import','source','Old CRM','account','Main','historical',true,'batch',gen_random_uuid(),'rows',jsonb_build_array(
+    jsonb_build_object('ref','old2','name','Old contact','phone','+201000000094','interest','Service','received',now()-interval '30 days'))));
+  perform pg_temp.is(pg_temp.intake('boss',jsonb_build_object('kind','match','id',(select id from private.crm_disputes where input->>'ref'='old2'),'decision','link','lead',pg_temp.id('old')))->>'refused',null,'the second row joins');
+  perform pg_temp.is((select count(*)::text from private.portal_notification_events where resource_id=pg_temp.id('old') and action='repeat'),'0','and says nothing');
+end $$;
+
 -- 9. Reminders arrive once, in the same inbox as everything else.
 create function pg_temp.plan(lead text,what text,due interval,ends interval default null) returns void language sql as $$
   select pg_temp.act_as((select pg_temp.owner(lead)));
@@ -352,8 +460,6 @@ create function pg_temp.plan(lead text,what text,due interval,ends interval defa
 -- Time passes for the open appointments of a lead.
 create function pg_temp.wait(lead text,passed interval) returns void language sql as $$
   update private.crm_tasks set due=due-passed,ends=ends-passed,reminded_at=reminded_at-passed where lead_id=pg_temp.id(lead) and state='scheduled' $$;
-create function pg_temp.told(lead text,what text) returns bigint language sql as $$
-  select count(*) from private.portal_notification_events where resource_id=pg_temp.id(lead) and detail_code=what $$;
 do $$ begin
   update public.crm_lead_records set closed='lost' where workspace_id=pg_temp.id('a');
   perform pg_temp.send('busy','+201000000014','Test drive'); perform pg_temp.give('busy','ann');

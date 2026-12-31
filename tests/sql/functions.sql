@@ -4181,9 +4181,9 @@ begin
       j.lead_id is not null and j.closed is null as open,
       j.lead_id is not null and j.closed is null and not c.opt_out as active,
       j.closed is null and not c.opt_out and not j.historical and l.owner_id is not null and j.assigned_at is not null
-        and j.attempt is null as needs_attempt,
+        and c.phone<>'' and j.attempt is null as needs_attempt,
       j.closed is null and not c.opt_out and not j.historical and l.owner_id is not null and j.assigned_at is not null
-        and j.connected is null as needs_contact,
+        and c.phone<>'' and j.connected is null as needs_contact,
       j.closed is null and j.attempt is null and j.connected is null and j.lead_id is not null as untouched
     from visible l cross join lateral (select l.lead_id,l.person_id,l.pipeline,l.stage,l.closed,l.review,l.assigned_at,l.attempt,l.connected,
       l.qualified_at,l.handoff_at,l.whatsapp_pending_at,l.historical) j
@@ -4483,7 +4483,7 @@ AS $function$
   select exists(
     select from public.crm_leads l join private.crm_journeys j
       on j.workspace_id=l.workspace_id and j.lead_id=l.id cross join viewer
-    where l.workspace_id=wid and l.id=lead and not j.historical
+    where l.workspace_id=wid and l.id=lead
       and private.crm_visible(v,recipient,l.owner_id,l.team)
       and case kind
         when 'approval' then v->'permissions' ?& array['approve','assign'] and v->>'scope' in ('workspace','team')
@@ -4624,6 +4624,9 @@ begin
     if decision in ('link','new') then
       select person_id into strict pid from private.crm_journeys where workspace_id=wid and lead_id=target for update;
       if opt then update private.crm_people set opt_out=true where workspace_id=wid and id=pid; end if;
+      update private.crm_people set phone=phone_arg where workspace_id=wid and id=pid and phone='' and phone_arg<>'';
+      if found then update public.crm_lead_records set assigned_at=clock_timestamp()
+        where workspace_id=wid and person_id=pid and assigned_at is not null and attempt is null and closed is null; end if;
     end if;
     if decision='new' and (item->>'recordType'='customer' or outcome='won') then
       update private.crm_people set customer_since=coalesce(closed_at,received),converted_by='Import'
@@ -4983,6 +4986,9 @@ begin
       if nullif(trim(cmd->>'note'),'') is null then raise check_violation; end if;
       w.event:=jsonb_build_object('note',cmd->>'note');
     when op in ('meeting','followup') then w.event:=jsonb_build_object('note',cmd->>'note','due',nullif(cmd->>'due','')::timestamptz);
+      -- The same as the call result "Meeting scheduled": nobody agrees on a meeting without contact.
+      if op='meeting' then w.lead.attempt:=coalesce((w.lead).attempt,w.at); w.lead.connected:=coalesce((w.lead).connected,w.at);
+        update public.crm_lead_records set last_contact_at=w.at where workspace_id=wid and id=(w.lead).id; end if;
     when op='task' then w:=private.crm_finish_task(w,cmd);
     when op='rating' then w:=private.crm_rate_lead(w,cmd);
     when op='tags' then w:=private.crm_tag_lead(w,cmd);
@@ -5034,7 +5040,7 @@ AS $function$
   select jsonb_build_object('rule',rule,'at',case rule when 'late' then follow_due when 'attempt' then waiting when 'unplanned' then null else contact_at end)
   from public.crm_lead_records l join private.crm_people p on p.workspace_id=wid and p.id=l.person_id and not p.opt_out
     cross join lateral (select min(due) follow_due from private.crm_tasks where workspace_id=wid and lead_id=l.id and kind='followup' and state='scheduled') t
-    cross join lateral (select case when l.owner_id is not null and l.attempt is null then l.assigned_at end waiting,
+    cross join lateral (select case when l.owner_id is not null and l.attempt is null and p.phone<>'' then l.assigned_at end waiting,
       coalesce(l.last_contact_at,l.assigned_at,l.received_at) contact_at) w
     cross join lateral private.crm_risk(follow_due,l.next_due_at,waiting,contact_at,(cut->>'late')::timestamptz,(cut->>'attempt')::timestamptz,
       (cut->>'high')::timestamptz,(cut->>'medium')::timestamptz) rule
@@ -6003,7 +6009,7 @@ begin
           private.crm_due_cutoff(stamp,cfg||jsonb_build_object('minutes',step.minutes)) until offset 0) span
         join public.crm_lead_records l on l.workspace_id=wid and l.assigned_at>span.after and l.assigned_at<=span.until
           and l.connected is null and l.closed is null and l.deleted_at is null and not l.historical and (step.code='contact_due' or l.attempt is null)
-        join private.crm_people p on p.workspace_id=wid and p.id=l.person_id and not p.opt_out
+        join private.crm_people p on p.workspace_id=wid and p.id=l.person_id and not p.opt_out and p.phone<>''
       where private.crm_inbox_eligible(wid,l.id,l.owner_id,'assigned')
       on conflict do nothing;
     insert into private.portal_notification_events(workspace_id,area,action,subject_id,resource_id,crm_occurrence,detail_code)
@@ -6139,12 +6145,12 @@ begin
     select a.credited_to agent,l.team,a.kind,a.lead_id,a.occurred_at,a.id,a.event->>'outcome' outcome,
       case a.kind when 'won' then coalesce(a.event->>'deal',a.lead_id::text) when 'meeting held' then coalesce(a.event->>'task',a.id::text) else a.lead_id::text end item
     from private.crm_activity a left join visible l on l.id=a.lead_id and l.picked
-    where a.workspace_id=wid and span @> a.occurred_at and a.kind in ('call','whatsapp','qualified','meeting held','accept','handoff','won')
+    where a.workspace_id=wid and span @> a.occurred_at and a.kind in ('call','whatsapp','meeting','qualified','meeting held','accept','handoff','won')
       and (l.id is not null or (names and a.credited_to=actor and num_nonnulls(f_team,f_source,f_pipe)=0)) and (not own or a.credited_to=actor)
   ), firsts as (
     -- A first attempt inside the period is also the first one we find there, and so is a first contact.
     select distinct on (d.lead_id,x.first) d.lead_id,x.first,d.agent from done d cross join (values(true),(false)) x(first)
-    where case when d.kind='call' then x.first or d.outcome<>'No answer' when d.kind='whatsapp' then d.outcome=case when x.first then 'Sent' else 'Reply' end else false end
+    where case when d.kind='call' then x.first or d.outcome<>'No answer' when d.kind='whatsapp' then d.outcome=case when x.first then 'Sent' else 'Reply' end else d.kind='meeting' end
     order by d.lead_id,x.first,d.occurred_at,d.id
   ), parts as (
     select case when names then owner_id::text else team end who,'open' part,null::text item,null::numeric minutes from visible where picked and closed is null
@@ -6153,7 +6159,7 @@ begin
     select case when names then l.owner_id::text else l.team end,'late',null,null from visible l join private.crm_people p on p.workspace_id=wid and p.id=l.person_id and not p.opt_out
       where l.picked and l.closed is null and exists(select from private.crm_tasks t where t.workspace_id=wid and t.lead_id=l.id and t.kind='followup' and t.state='scheduled' and t.due<=now())
     union all select case when names then agent::text else team end,case when kind in ('accept','handoff') then 'handoff' when outcome='No answer' then 'unanswered' else kind end,item,null
-      from done where kind<>'whatsapp'
+      from done where kind not in ('whatsapp','meeting')
     union all select case when names then f.agent::text else r.team end,case when r.first then 'attempt' else 'contact' end,null,r.minutes
       from replies r left join firsts f on f.lead_id=r.id and f.first=r.first where r.now and (not names or f.agent is not null)
   ), work as (
@@ -6586,7 +6592,7 @@ begin
   if exists(select from private.crm_requests r where r.workspace_id=wid and r.actor=auth.uid() and r.token=$2)
     then return private.crm_journey_command(wid,token,cmd); end if;
   configured:=exists(select from private.crm_routing_settings where workspace_id=wid);
-  if op not in ('create','configure','profile','note') and exists(select from public.crm_leads l
+  if op not in ('create','configure','profile','note','rating','tags','task') and exists(select from public.crm_leads l
     where l.workspace_id=wid and l.id=lid and l.pending and (l.owner_id is null or op='transfer'))
     then raise insufficient_privilege; end if;
   if op='transfer' then
@@ -6623,11 +6629,14 @@ begin
       end if;
     end if;
     perform private.crm_reroute(wid,lid);
+  elsif op='rating' and exists(select from public.crm_lead_records where workspace_id=wid and id=lid and owner_id is null) then
+    perform private.crm_refresh_reviews(wid,(select person_id from public.crm_lead_records where workspace_id=wid and id=lid));
   elsif op='transfer' then
     stamp:=clock_timestamp();
     update private.crm_journeys set assigned_at=case when not historical then coalesce(old_start,stamp) end
       where workspace_id=wid and lead_id=lid;
-    update private.crm_routes set notified_at=stamp where workspace_id=wid and lead_id=lid;
+    insert into private.crm_routes(workspace_id,lead_id,notified_at) values(wid,lid,stamp)
+      on conflict(workspace_id,lead_id) do update set notified_at=excluded.notified_at;
     update private.crm_activity set event=event||jsonb_strip_nulls(jsonb_build_object('reason',cmd->>'reason'))
       where id=(select id from private.crm_activity where workspace_id=wid and lead_id=lid and kind='transfer'
         order by occurred_at desc limit 1);
@@ -6976,6 +6985,11 @@ begin
     -- Without a number the saved one stays, because the person may never have seen it.
     if not w.viewer->'permissions' ? 'contacts' or nullif(trim(cmd->>'name'),'') is null or (cmd ? 'phone' and private.phone_e164(coalesce(cmd->>'phone','')) !~ '^[+]?[0-9]{6,15}$' and coalesce(cmd->>'phone','')<>(w.person).phone)
       then raise check_violation; end if;
+    -- The time for the first call starts with the number, for every open lead of this person.
+    if (w.person).phone='' and coalesce(cmd->>'phone','')<>'' then
+      update public.crm_lead_records set assigned_at=w.at where workspace_id=w.wid and person_id=(w.lead).person_id and assigned_at is not null and attempt is null and closed is null;
+      if (w.lead).assigned_at is not null and (w.lead).attempt is null and (w.lead).closed is null then w.lead.assigned_at:=w.at; end if;
+    end if;
     update private.crm_people set name=trim(cmd->>'name'),phone=coalesce(cmd->>'phone',phone),opt_out=coalesce((cmd->>'optOut')::boolean,opt_out)
       where workspace_id=w.wid and id=(w.lead).person_id;
   end if;
@@ -7664,7 +7678,7 @@ begin
         from private.crm_people p join private.crm_journeys j on j.workspace_id=p.workspace_id and j.person_id=p.id
         join public.crm_leads l on l.workspace_id=j.workspace_id and l.id=j.lead_id
         where p.workspace_id=wid and p.phone=r.phone and not p.opt_out and not j.historical and j.closed is null
-          and l.owner_id is not null and j.assigned_at<=r.happened_at+interval '1 second'),'[]')) order by r.received_at)
+          and l.owner_id is not null and least(j.assigned_at,(select o.started_at from private.crm_lead_owners o where o.workspace_id=wid and o.lead_id=l.id and o.ended_at is null))<=r.happened_at+interval '1 second'),'[]')) order by r.received_at)
       into reviews from (select * from private.crm_wa_receipts where workspace_id=wid and activity is null
         and reviewed_by is null order by received_at limit 50) r;
   end if;
@@ -7685,7 +7699,7 @@ begin
     join private.crm_people p on p.workspace_id=j.workspace_id and p.id=j.person_id
     where l.workspace_id=wid and l.id=lid and p.phone=receipt.phone and not p.opt_out
       and not j.historical and j.closed is null and l.owner_id is not null
-      and j.assigned_at<=receipt.happened_at+interval '1 second' for update of l,j,p;
+      and least(j.assigned_at,(select o.started_at from private.crm_lead_owners o where o.workspace_id=wid and o.lead_id=l.id and o.ended_at is null))<=receipt.happened_at+interval '1 second' for update of l,j,p;
   if not found then raise check_violation using message='Review the current inquiry and contact'; end if;
   if manual_id is not null then
     update private.crm_activity set event=event||jsonb_build_object('verified',true,'verifiedAt',receipt.happened_at)
@@ -7737,7 +7751,7 @@ AS $function$
   select coalesce(jsonb_agg(to_jsonb(r)-'number'||jsonb_build_object('client',(select a.name from public.time_accounts a where a.workspace_id=wid and a.id=private.find_lead_client(wid,r.input,r.account)),
     'input',(select jsonb_object_agg(key,value) from jsonb_each(private.hide_input(r.input)) where key in ('ref','name','hidden','interest','campaign','form','note','received'))||jsonb_build_object('fields',private.crm_filter(private.crm_rules(wid),v,r.input->'fields')),
     'candidates',coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'name',p.name,'hidden',private.hide_phone(p.phone),'same',p.phone=private.phone_e164(r.number),
-        'interest',l.interest,'at',l.received_at,'source',l.source,'closed',l.closed,'owner',o.name) order by array_position(r.candidates,l.id))
+        'interest',l.interest,'at',l.received_at,'source',l.source,'closed',l.closed,'pending',l.pending,'owner',o.name) order by array_position(r.candidates,l.id))
       from public.crm_lead_records l join private.crm_people p on p.workspace_id=wid and p.id=l.person_id
       left join private.crm_staff(wid) o on o.id=l.owner_id where l.workspace_id=wid and l.id=any(r.candidates) and l.deleted_at is null),'[]')) order by r.created_at),'[]')
   from (select id,source,account,historical,input,input->>'phone' number,created_at,reason,candidates from private.crm_disputes q
@@ -8215,8 +8229,10 @@ begin
     or exists(select 1 from public.campaigns c where c.workspace_id=wid and c.project_id=pid
       and (private.can_manage_workspace_feature(wid,'campaigns') is not true or private.member_action_blocked(wid,auth.uid(),'campaigns.delete')
         -- A lead knows its campaign by the number at Meta or by the name, the same as in find_lead_client.
-        or exists(select 1 from private.crm_lead_sources s where s.workspace_id=wid
-          and (s.campaign=c.meta_campaign_id or lower(btrim(s.campaign))=lower(btrim(c.name)))))) then
+        or exists(select 1 from (select l.campaign from private.crm_lead_sources l where l.workspace_id=wid
+          union all select d.input->>'campaign' from private.crm_disputes d where d.workspace_id=wid and d.decision is null
+          union all select e.input->>'campaign' from private.crm_submissions e where e.workspace_id=wid and e.state in ('review','failed')) s
+          where (s.campaign=c.meta_campaign_id or lower(btrim(s.campaign))=lower(btrim(c.name)))))) then
     raise foreign_key_violation using message='Project still contains work';
   end if;
   delete from public.campaigns where workspace_id=wid and project_id=pid;
@@ -8812,7 +8828,7 @@ begin
       select new.workspace_id,new.lead_id,coalesce(nullif(btrim(new.event->>'source'),''),l.source),new.event->>'campaign',new.event->>'form',
         new.event->>'landingPage',new.event->>'ad',new.occurred_at,nullif(new.author_id,new.workspace_id)
       from public.crm_lead_records l where l.workspace_id=new.workspace_id and l.id=new.lead_id;
-    if new.kind='linked inquiry' then
+    if new.kind='linked inquiry' and new.event->>'historical' is distinct from 'true' then
       insert into private.portal_notification_events(workspace_id,area,action,actor_id,subject_id,resource_id)
         select l.workspace_id,'crm','repeat',nullif(new.author_id,l.workspace_id),l.owner_id,l.id from public.crm_lead_records l
         where l.workspace_id=new.workspace_id and l.id=new.lead_id and l.owner_id is distinct from new.author_id
@@ -11494,8 +11510,8 @@ begin
       'open_tasks',(select count(*) from public.tasks t
         where t.workspace_id=wid and private.workspace_feature_for(wid,actor,'tasks') and t.status not in ('approved','done','cancelled')
           and private.can_see_task(wid,t.assignee,t.created_by)),
-      'collected_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null and source_id in (select private.sources_for(wid,actor))),
-      'unreviewed_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null and review_status='pending' and source_id in (select private.sources_for(wid,actor)))
+      'collected_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null and source_id in (select id from public.sources where id in (select private.sources_for(wid,actor)) and listening_purpose<>'competitor')),
+      'unreviewed_signals',(select count(*) from public.signals where workspace_id=wid and private.workspace_feature_for(wid,actor,'listening') and dismissed_at is null and review_status='pending' and source_id in (select id from public.sources where id in (select private.sources_for(wid,actor)) and listening_purpose<>'competitor'))
     );
   elsif section='projects' then
     select coalesce(jsonb_agg(to_jsonb(rows)),'[]'::jsonb) into result from (
@@ -18793,7 +18809,7 @@ begin
       from public.crm_lead_records l join private.crm_people p on p.workspace_id=wid and p.id=l.person_id
       left join private.crm_routes r on r.workspace_id=wid and r.lead_id=l.id
       where l.workspace_id=wid and l.pipeline is not null and l.deleted_at is null and l.owner_id is not null and not l.pending and not l.released
-        and not l.deadline_checked and not l.historical and l.closed is null and l.attempt is null and l.connected is null and not p.opt_out
+        and not l.deadline_checked and not l.historical and l.closed is null and l.attempt is null and l.connected is null and not p.opt_out and p.phone<>''
         and l.assigned_at<=late
         -- Someone who got the lead by hand has the full time too.
         and not exists(select from private.crm_lead_owners o where o.workspace_id=wid and o.lead_id=l.id and o.ended_at is null and o.started_at>late)
@@ -18938,7 +18954,7 @@ begin
     select coalesce(s.topic,'unclassified') as topic,count(*) as signals,
       count(*) filter(where s.sentiment in ('negative','sarcasm')) as negative,
       count(*) filter(where s.review_status='pending') as pending
-    from public.signals s where s.workspace_id=wid and s.source_id in (select private.sources_for(wid,actor)) and s.dismissed_at is null and s.observed_at>=now()-interval '30 days'
+    from public.signals s join public.sources src on src.id=s.source_id and src.listening_purpose<>'competitor' where s.workspace_id=wid and s.source_id in (select private.sources_for(wid,actor)) and s.dismissed_at is null and s.observed_at>=now()-interval '30 days'
     group by coalesce(s.topic,'unclassified') order by signals desc,topic limit 20
   ) summary);
 end $function$
@@ -21343,6 +21359,7 @@ AS $function$
   ), scoped(id) as (
     select * from private.team_roster_members(wid)
     union select (select auth.uid()) union select c.user_id from private.crm_team_people(wid) c
+    union select private.task_assignees(wid)
   )
   select m.user_id,case when f.team or m.user_id=(select auth.uid()) then u.email::text end,m.role,m.department_code,
     coalesce(nullif(m.display_name,''),left(u.raw_user_meta_data->>'display_name',80),''),

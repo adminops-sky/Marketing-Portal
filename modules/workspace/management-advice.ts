@@ -146,7 +146,9 @@ export function managementAdviceCandidates(
   const candidates = [...kpis]
     .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || impact(b) - impact(a))
     .flatMap(kpi => candidate(kpi) ?? [])
-  const operational = existing.filter(item => !kpis.length || item.kind !== 'backlog')
+  // The evidence knows only tasks of people. Late work that nobody has is on the Overview alone.
+  const late = kpis.some(kpi => kpi.kind === 'backlog' && kpi.numerator > 0)
+  const operational = existing.filter(item => !late || item.kind !== 'backlog')
   if (priority !== 'balanced') operational.sort((a,b) => Number(b.kind===priority) - Number(a.kind===priority))
   return [...candidates, ...operational].slice(0, 24)
 }

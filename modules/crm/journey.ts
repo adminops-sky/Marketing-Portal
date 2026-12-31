@@ -132,7 +132,9 @@ export function moveBlock(lead:Lead,config:Config,id:string) {
 }
 
 export function deadlines(lead:Lead,config:Config) {
-  if (lead.historical || !lead.owner_id || !lead.assigned_at) return {attempt:null,contact:null}
+  // Without a number nobody can call. Someone who may not see contacts gets none, so that says nothing.
+  const unreachable=lead.contact && !lead.contact.phone && !lead.contact.hidden
+  if (lead.historical || unreachable || !lead.owner_id || !lead.assigned_at) return {attempt:null,contact:null}
   const start=Date.parse(lead.assigned_at)
   return {
     attempt:lead.attempt ? null : lead.attempt_due ? Date.parse(lead.attempt_due) : start+60000*config.attemptMinutes,

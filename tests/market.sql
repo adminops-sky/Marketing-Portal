@@ -264,15 +264,15 @@ do $$ declare w uuid:=pg_temp.id('a'); who text; mine uuid:=(select id from publ
   perform pg_temp.is(pg_temp.hears('source'),'admin,owner,super','only Owners and Admins hear about sources');
   perform pg_temp.ok((select not private.notification_delivery_allowed(max(id),pg_temp.id('head')) and private.notification_delivery_allowed(max(id),pg_temp.id('admin')) from private.portal_notification_events where area='source' and workspace_id=w),'nor by email');
 end $$;
--- A connected AI assistant of a head counts what the head can open.
+-- A connected AI assistant of a head counts what the head can open, without the posts of competitors, the same as the pages.
 do $$ declare w uuid:=pg_temp.id('a'); x jsonb; begin
   insert into private.agent_workspace_grants(workspace_id,user_id,oauth_client_id,resource_uri,expires_at,report_access) select w,pg_temp.id(p),'assistant','https://market.test/api/mcp',now()+interval '1 hour','draft'
     from unnest(array['head','owner']) p;
   insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(w,pg_temp.id('head'),'{"integrations":true}');
   perform set_config('request.jwt.claims','{"client_id":"assistant","aud":"https://market.test/api/mcp"}',true);
-  perform pg_temp.same(pg_temp.ask('head',format('public.read_agent_workspace(''https://market.test/api/mcp'',%L,''overview'')',w))-'open_tasks'-'projects','{"collected_signals":3,"unreviewed_signals":3}','posts for the assistant of the head');
-  perform pg_temp.is(pg_temp.ask('owner',format('public.read_agent_workspace(''https://market.test/api/mcp'',%L,''overview'')',w))->>'collected_signals','5','and of the owner');
-  perform pg_temp.is((select sum((t->>'signals')::int)::text from jsonb_array_elements(pg_temp.ask('head',format('public.read_agent_signal_topics(''https://market.test/api/mcp'',%L)',w))) t),'3','topics too');
+  perform pg_temp.same(pg_temp.ask('head',format('public.read_agent_workspace(''https://market.test/api/mcp'',%L,''overview'')',w))-'open_tasks'-'projects','{"collected_signals":2,"unreviewed_signals":2}','posts for the assistant of the head');
+  perform pg_temp.is(pg_temp.ask('owner',format('public.read_agent_workspace(''https://market.test/api/mcp'',%L,''overview'')',w))->>'collected_signals','4','and of the owner');
+  perform pg_temp.is((select sum((t->>'signals')::int)::text from jsonb_array_elements(pg_temp.ask('head',format('public.read_agent_signal_topics(''https://market.test/api/mcp'',%L)',w))) t),'2','topics too');
   perform pg_temp.is((select string_agg(t->>'title',',') from jsonb_array_elements(pg_temp.ask('head',format('public.list_agent_reports(''https://market.test/api/mcp'',%L)',w))) t),'My clients','and reports');
   perform pg_temp.is(pg_temp.ask('head',format('public.get_agent_report(''https://market.test/api/mcp'',%L,%L)',w,(select id from public.reports where title='All clients')))->>'refused','P0002','not the report of everything');
   perform pg_temp.is(pg_temp.ask('head',format('public.save_agent_report(''https://market.test/api/mcp'',%L,%L,%L,''Text'',array[''signals''])',w,(select id from public.reports where title='All clients'),gen_random_uuid()))->>'refused','P0002','and writes no text for it');

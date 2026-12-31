@@ -2463,6 +2463,37 @@ test('future assignments link to a specific task and CRM reviews open their requ
   }
 })
 
+test('a lead that waits for an owner is rated in the list and given away in Needs review',async t=>{
+  const crm='/w/'+demoWorkspace+'/crm/', owner=await demoApi(1), page=await signIn(t,demoPerson(1),/\/w\//)
+  const name='Waits '+Date.now(), phone='+20112'+String(Date.now()).slice(-7), row=page.getByRole('article',{name}).first(), bar=page.getByRole('group',{name:'Selected leads'})
+  const add=lead=>owner.rpc('crm_command',{token:crypto.randomUUID(),cmd:{kind:'create',phone,source:'Manual',...lead}})
+  // A manager gives every lead away, only for this one.
+  const {routing}=await owner.rpc('crm_intake',{cmd:{kind:'data',page:'crmRouting'}}), save=async method=>{
+    const {routing:now}=await owner.rpc('crm_intake',{cmd:{kind:'data',page:'crmRouting'}})
+    await owner.rpc('crm_intake',{cmd:{kind:'routing',routing:{...now,method}}})
+  }
+  await save('manual')
+  try { await add({name,interest:'Monthly retainer'}) } finally { await save(routing.method) }
+  await page.goto(crm+'today?view=unassigned&size=100')
+  await row.getByRole('checkbox',{name:'Select '+name}).first().check()
+  await bar.getByText('Assign waiting leads in Needs review.',{exact:true}).waitFor()
+  assert.equal(await bar.getByRole('button',{name:'Assign',exact:true}).count(),0)
+  await bar.getByRole('button',{name:'Rating',exact:true}).click()
+  await page.getByRole('menuitem',{name:'Hot',exact:true}).click()
+  await page.locator('[data-sonner-toast]').filter({hasText:'1 lead rated.'}).waitFor()
+
+  // The same contact writes again. The inquiry can join, but the lead gets its owner only through its own request.
+  const again='Again '+Date.now()
+  await add({name:again,interest:'Interest pending'})
+  await page.goto(crm+'needs-review?by=repeats')
+  const match=page.getByRole('region',{name:'Waiting for a decision'}).locator('details').filter({hasText:again})
+  await match.locator('summary').click()
+  await match.getByRole('button',{name:'Join this lead'}).waitFor()
+  assert.equal(await match.getByRole('combobox',{name:'Owner after joining'}).count(),0)
+  await match.getByRole('button',{name:'Join this lead'}).click()
+  await page.locator('[data-sonner-toast]').filter({hasText:'The inquiry joined the lead.'}).waitFor()
+})
+
 test('the Sales overview and the tile of open tasks open the records behind their numbers',async t=>{
   const home='/w/'+demoWorkspace
   const behind=(page,pager,count)=>page.getByRole('navigation',{name:pager,exact:true}).getByText(new RegExp(' of '+count+'$')).waitFor()

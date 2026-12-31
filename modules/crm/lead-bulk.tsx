@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { BulkBar, countOf, useBulk } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -16,7 +17,8 @@ import { StagePicker } from './stage-picker'
 
 type Props={wid:string;desk:Desk;user:string}
 
-export function LeadBulkBar({remove,...props}:Props & {assign:boolean;move:boolean;create:boolean;remove:boolean}) {
+/** `review` is the address of Needs review, and `decides` holds the leads whose request this person may decide there. */
+export function LeadBulkBar({remove,...props}:Props & {assign:boolean;move:boolean;create:boolean;remove:boolean;review:string;decides:string[]}) {
   return <BulkBar actions={[...(props.move ? [{label:'Rating',done:'rated',run:(rows:BulkRow[],rating:string)=>saveJourneys(props.wid,{kind:'rating',rating},rows),
     options:[...Object.entries(ratingLabels).map(([value,label])=>({value,label})),{value:'',label:'No rating'}]}] : []),...(remove ? [{label:'Delete',done:'moved to Deleted leads',run:changeLeadStates.bind(null,props.wid,false),
     confirm:'They leave the active lists and reports. You can restore them, with their history and follow-ups, from Deleted leads.'}] : [])]}>
@@ -24,18 +26,25 @@ export function LeadBulkBar({remove,...props}:Props & {assign:boolean;move:boole
   </BulkBar>
 }
 
-function Controls({wid,desk,user,assign,move,create}:Props & {assign:boolean;move:boolean;create:boolean}) {
+function Controls({wid,desk,user,assign,move,create,review,decides}:Props & {assign:boolean;move:boolean;create:boolean;review:string;decides:string[]}) {
   const {selected,pending,change}=useBulk()
   const [assigning,setAssigning]=useState(false)
+  const leads=new Map(desk.leads.map(lead=>[lead.id,lead]))
+  // The database gives a waiting lead away only through its request, and moves it only when it has an owner.
+  const free=selected.filter(row=>!leads.get(row.id)?.pending)
+  const movers=selected.filter(row=>!leads.get(row.id)?.pending || leads.get(row.id)?.owner_id)
   // Each pipeline has its own stages, so leads from two pipelines cannot move together.
-  const pipelines=new Set(desk.leads.filter(lead=>selected.some(row=>row.id===lead.id)).map(lead=>lead.pipeline))
+  const pipelines=new Set(movers.map(row=>leads.get(row.id)?.pipeline))
   const stages=move && pipelines.size===1 ? desk.config.pipelines.find(p=>pipelines.has(p.id))?.stages.filter(stage=>stage.id!=='won') : undefined
+  // The last of them can start to wait while the sheet is open.
+  if (assigning && !free.length) setAssigning(false)
   return <>
-    {assign && <Button size="lg" disabled={pending} onClick={()=>setAssigning(true)}>Assign</Button>}
-    {stages && <StagePicker stages={stages} disabled={pending} pick={stage=>change(rows=>saveJourneys(wid,{kind:'move',stage},rows),'moved')}/>}
+    {assign && free.length>0 && <Button size="lg" disabled={pending} onClick={()=>setAssigning(true)}>Assign</Button>}
+    {assign && free.length<selected.length && <span>{selected.some(row=>decides.includes(row.id)) ? <>Assign waiting leads in <Link className="quiet-link" href={review}>Needs review</Link>.</> : 'A manager still has to assign the waiting leads.'}</span>}
+    {stages && <StagePicker stages={stages} disabled={pending} pick={stage=>change(rows=>saveJourneys(wid,{kind:'move',stage},rows),'moved',{rows:movers})}/>}
     {move && <TagMenu tags={desk.listing.tags ?? []} create={create} title="Add or remove tags" disabled={pending} className={buttonVariants({variant:'outline',size:'lg'})}
       save={tags=>change(rows=>saveJourneys(wid,{kind:'tags',...tags},rows),tags.add.length ? 'tagged' : 'updated')}><Tag aria-hidden/>Tags</TagMenu>}
-    <AssignSheet {...{wid,desk,user}} rows={assigning ? selected : []} close={()=>setAssigning(false)}/>
+    <AssignSheet {...{wid,desk,user}} rows={assigning ? free : []} close={()=>setAssigning(false)}/>
   </>
 }
 
