@@ -1,6 +1,6 @@
 # Owned company accounts
 
-Keep each mapping in the company’s workspace. A workspace owner or administrator with Full portfolio access selects the account. Discovery alone grants no report access. Only portfolio readers can open saved observations. Demo accounts cannot run jobs.
+Keep each mapping in the company’s workspace. A workspace owner or administrator with Full portfolio access selects the account. Discovery alone grants no report access. Only portfolio readers can open saved observations, and only those of the clients they can open. Accounts without a client are for Owners, Admins and Managing directors. Demo accounts cannot run jobs.
 
 ## Configure the portal apps
 

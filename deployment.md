@@ -93,7 +93,7 @@ Never commit real secrets. Only `NEXT_PUBLIC_*` variables are exposed to the bro
 | `CRM_META_APP_SECRET` | Meta App Dashboard → **App settings → Basic** | Optional override if CRM uses a separate Meta App from Brand Hub (`META_APP_ID`/`META_APP_SECRET`). |
 | `CRM_META_VERIFY_TOKEN` | Generate locally or leave blank | Optional override for `GET /api/crm/social/meta`. If omitted, the app derives an HMAC token from the Meta app secret (visible to Super Admins in **CRM → Social sources**). |
 | `CRM_META_CONVERSIONS_ENABLED` | Operator toggle | Keep `false` until Conversions API datasets/tokens are verified; set `true` to start sending events via `/api/internal/delivery`. |
-| `CRM_SOCIAL_CONNECTIONS` | Optional JSON array | Prefer configuring in **CRM → Channels → Social sources** UI. Use only for server-managed static bindings (`wid`, `channel`, `account`, `forms`, `token`). |
+| `CRM_SOCIAL_CONNECTIONS` | Optional JSON array | Prefer configuring in **CRM → Manage → Channels → Social sources** UI. Use only for server-managed static bindings (`wid`, `channel`, `account`, `forms`, `token`). |
 | `CRM_IMPORT_CONNECTIONS` | Optional JSON array | From upstream CRM admin: `[{"wid":"...","source":"...","account":"...","url":"https://...","token":"..."}]`. |
 
 ### H. Local Development Only
@@ -171,7 +171,7 @@ node -e "const k=require('node:crypto').createECDH('prime256v1');k.generateKeys(
    npx supabase link --project-ref <your-project-ref>
    npx supabase migration list
    ```
-   > **Note from `docs/deployment.md`:** On the existing `jupiterdashboard` project hold `supabase/migrations/20261215110001_google_reporting.sql` until the owner decides about it. On a fresh project, apply all migrations in timestamp order.
+   > **Note from `docs/deployment.md`:** Apply all migrations in timestamp order.
    > Apply the migrations of a release **before** its website goes live. The new pages call functions that they create.
 3. After migrating, check **Database → Advisors (Security & Performance)** in the Supabase Dashboard.
 
@@ -283,7 +283,7 @@ If using scheduled Market Intelligence scraping:
    - Install: `env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm ci`
    - Build: `env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm run build`
 4. Add all required environment variables from Section 2 under **Project Settings → Environment Variables** separately for **Production** (and **Preview** pointing to a staging Supabase project).
-   - Keep `CRM_META_CONVERSIONS_ENABLED=false` until channels are tested, and **CRM → Workflow → AI settings** off until budgets are agreed.
+   - Keep `CRM_META_CONVERSIONS_ENABLED=false` until channels are tested, and **CRM → Manage → Rules → AI settings** off until budgets are agreed.
 5. Deploy to Production. A push does not do that, see [Release a change](docs/deployment.md#release-a-change). Then verify:
    - `GET <APP_URL>/login` loads cleanly.
    - `POST <APP_URL>/api/mcp` returns `401` with `WWW-Authenticate` Bearer metadata when unauthenticated.
@@ -304,10 +304,10 @@ There are **two separate Meta integrations** in Marketing Portal:
 - A Meta App configured either via:
   - Server env vars (`META_APP_ID` + `META_APP_SECRET`, or `CRM_META_APP_SECRET`), **or**
   - **Workspace settings → Integrations → Social accounts** (saved by a Super Admin).
-- Optional: `CRM_META_VERIFY_TOKEN` set on Vercel (if omitted, a Super Admin can copy the derived verify token from **CRM → Channels → Social sources**).
+- Optional: `CRM_META_VERIFY_TOKEN` set on Vercel (if omitted, a Super Admin can copy the derived verify token from **CRM → Manage → Channels → Social sources**).
 
 ### 6.2 Configure Meta Webhook
-1. Open **CRM → Channels → Social sources** in a **company workspace** (live Pages cannot be connected in a Demo workspace).
+1. Open **CRM → Manage → Channels → Social sources** in a **company workspace** (live Pages cannot be connected in a Demo workspace).
 2. Copy the **Webhook callback URL**: `<APP_URL>/api/crm/social/meta`.
 3. Copy the **Verify token** (either your `CRM_META_VERIFY_TOKEN` or click **Copy verify token** as Super Admin).
 4. In **Meta for Developers → App Dashboard → Webhooks**:
@@ -322,7 +322,7 @@ There are **two separate Meta integrations** in Marketing Portal:
      ```
 
 ### 6.3 Connect & Test Facebook Page, Instagram & Conversions API
-1. In **CRM → Channels → Social sources → Connect a Facebook Page**:
+1. In **CRM → Manage → Channels → Social sources → Connect a Facebook Page**:
    - Enter **Facebook Page ID** (numeric) and a **Page access token** without an end date. Extend the User token first in the [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/) and use the extended token in Explorer. Otherwise the Page token from the next step ends within hours. A system user token in Meta Business settings works too. Lead forms need `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads` and `ads_management`. Messages also need `pages_messaging`, and Instagram `instagram_basic`, `instagram_manage_comments` and `instagram_manage_messages`.
    - Saving the token also subscribes the Page to this app, which needs `pages_manage_metadata`. When only messages are refused, the lead forms still work and the portal says so. **Pages connected before the December 2026 release must be saved once more**, otherwise Meta may not send their leads and messages.
    - Add **Facebook lead form IDs** and optionally **Instagram professional account ID** + **Instagram lead form IDs** (do not put the same form ID on both Facebook and Instagram).
@@ -331,7 +331,7 @@ There are **two separate Meta integrations** in Marketing Portal:
 2. Set the channel capture rule (e.g., **Facebook Lead Ads**) to **Review first** (never start directly on `Create automatically`).
 3. **Test Lead Ads safely:**
    - Use Meta's **Lead Ads Testing Tool** for that Page & Form to send a test lead.
-   - Verify the webhook returns `200 {"accepted":true}` and the submission appears in **CRM → Lead intake → Needs review**.
+   - Verify the webhook returns `200 {"accepted":true}` and the submission appears in **CRM → Manage → Needs review**.
    - If `fetchFailed` appears, confirm the Page token has `leads_retrieval` and `CRM_META_APP_SECRET` / `META_APP_SECRET` matches the token's issuing app (`appsecret_proof`), then click **Retry form**. Also check **Leads Access** in Meta Business settings. The portal asks again by itself for 90 days, and at once after the Page is saved with a new token.
    - Send one test lead from a form in each language you use. Meta names the fields in the language of the form, and the portal reads the form to find the name and phone.
    - A lead from a form that is not on the list waits in Needs review.
@@ -341,19 +341,19 @@ There are **two separate Meta integrations** in Marketing Portal:
    - When ready, set `CRM_META_CONVERSIONS_ENABLED=true`, move a matched Facebook Lead Ad inquiry through pipeline milestones (`QualifiedLead`, `AcceptedHandoff`, `ConvertedLead`, `Lost`), and trigger `POST /api/internal/delivery` with `Authorization: Bearer <PORTAL_DELIVERY_CRON_SECRET>`. Verify receipt in Meta Events Manager.
 
 ### 6.4 Connect & Test WhatsApp Business (Inbound Tracking & Click-to-WhatsApp)
-1. In **CRM → Channels → Social sources → WhatsApp Business → Connect a WhatsApp number**:
+1. In **CRM → Manage → Channels → Social sources → WhatsApp Business → Connect a WhatsApp number**:
    - Enter the **Phone number ID** from WhatsApp Manager (not the phone number itself) and a **WhatsApp System User access token**.
    - Optionally link an already-connected Facebook Page.
    - Click **Verify number** (the server calls Graph API `/<phone_number_id>?fields=id,display_phone_number`, saves the verified ID & label, and discards the token).
    - Subscribe the Meta app to the WhatsApp Business account once: `POST /<WhatsApp Business account ID>/subscribed_apps` with the same token. `GET` on the same address must list the app. Without this Meta sends no events, although the number is verified.
-2. **Understand WhatsApp tracking modes** (**CRM → Channels → WhatsApp tracking**):
+2. **Understand WhatsApp tracking modes** (**CRM → Manage → Channels → WhatsApp tracking**):
    - **One-click manual logging (`manual`)**: Clicking **Open WhatsApp** opens `https://wa.me/<phone>`; the agent manually logs the outcome afterward.
    - **Require notes and next step (`required`)**: Same handoff, enforces notes/next action when logging.
    - **Verified with manual fallback (`automatic`)**: Unlocked only after verifying **Send event verified** and/or **Reply event verified** for a connected number.
 3. **Test WhatsApp & Click-to-WhatsApp (CTWA) safely:**
    - Use a real consenting test phone number owned by your test agent (never send messages to fictional demo numbers).
    - **Click-to-WhatsApp (`ctwa`):** In **Social sources**, set `Click to WhatsApp` to **Review first**. Send a WhatsApp message to the Business number with an ad referral (`referral.source_type = "ad"`, `referral.source_id = "<ad_id>"`). Confirm it creates a new inquiry in **Needs review** rather than attaching as a reply to an older lead.
-   - **Sent / Reply tracking (`whatsapp`):** Send an outbound WhatsApp message from the Business number and reply from the test phone. Confirm **Last received** updates in **CRM → Channels → WhatsApp tracking**, and check **Unmatched events** if the phone does not uniquely match an open inquiry. Once verified, check **Send event verified** / **Reply event verified** and save.
+   - **Sent / Reply tracking (`whatsapp`):** Send an outbound WhatsApp message from the Business number and reply from the test phone. Confirm **Last received** updates in **CRM → Manage → Channels → WhatsApp tracking**, and check **Unmatched events** if the phone does not uniquely match an open inquiry. Once verified, check **Send event verified** / **Reply event verified** and save.
 
 ---
 

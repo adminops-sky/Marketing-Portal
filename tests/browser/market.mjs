@@ -6,7 +6,7 @@ import { demoApi, demoId, demoPage as signIn, demoWorker, demoWorkspace, fits } 
 
 const base='/w/'+demoWorkspace, market=base+'/listening/', tasks=base+'/operations/tasks', at=client=>base+'/operations/accounts?account='+client
 const person=n=>demoId('person',1,n), unique=text=>text+' '+randomUUID().slice(0,8)
-// A person may start 12 collections and searches in a minute. The owner searches, so an admin collects.
+// A person may start 12 collections in a minute. The owner changes and searches a lot, so an admin collects.
 const owner=await demoApi(1), admin=await demoApi(2)
 const named=async (table,name)=>(await owner.rows(table+'?select=id&name=eq.'+encodeURIComponent(name)))[0].id
 /** `people` are assigned by hand. Without them and a manager only Owners, Admins and the MD open the client. */
@@ -388,6 +388,76 @@ test('the setup of Find businesses keeps your own words in the browser, and AI s
   assert.equal(await drawer(lead).getByLabel('Businesses you look for').inputValue(),'Family restaurants that deliver')
 })
 
+test('Deep search reads page after page over your words and countries, up to a limit, and keeps what it found',async t=>{
+  const page=await signIn(t,1), drawer=page.getByRole('dialog',{name:'Set up Find businesses'}), panel=page.getByRole('region',{name:'Deep search'}), found=page.getByRole('region',{name:'Businesses found'})
+  const says=text=>panel.getByRole('status').getByText(text,{exact:true}).waitFor(), countries=()=>drawer.getByRole('button',{name:/^Remove /}).evaluateAll(list=>list.map(button=>button.getAttribute('aria-label')))
+  await page.goto(market+'businesses')
+  await page.getByRole('button',{name:'Set up',exact:true}).click()
+  await drawer.getByRole('button',{name:'Remove Egypt'}).waitFor()
+  assert.deepEqual(await countries(),['Remove Egypt','Remove Saudi Arabia','Remove United Arab Emirates'])
+  await choose(page,drawer,'Add a country','Kuwait')
+  for (const name of ['Saudi Arabia','United Arab Emirates']) await drawer.getByRole('button',{name:'Remove '+name}).click()
+  assert.deepEqual(await countries(),['Remove Egypt','Remove Kuwait'])
+  for (const word of ['cafes','bakery']) {
+    await drawer.getByLabel('Add a word').fill(word)
+    await drawer.getByRole('button',{name:'Add',exact:true}).click()
+  }
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({state:'hidden'})
+  await page.reload()
+  await page.getByRole('group',{name:'Your words'}).getByRole('button',{name:'bakery'}).waitFor()
+  await page.getByRole('combobox',{name:'Country',exact:true}).click()
+  await page.getByRole('option',{name:'Kuwait'}).waitFor()
+  assert.deepEqual(await page.getByRole('option').allInnerTexts(),['Egypt','Kuwait','All countries'])
+  await page.keyboard.press('Escape')
+
+  // Two words in two countries are four lists of two pages. All of them find the same businesses and ads.
+  await page.getByRole('checkbox',{name:'Deep search'}).check()
+  await choose(page,page,'Words','All my words (2)')
+  await choose(page,page,'Countries','All my countries (2)')
+  assert.ok(await page.getByLabel('Market word').isDisabled())
+  const most=page.getByLabel('Credits to use at most')
+  assert.equal(await most.inputValue(),'50')
+  await most.fill('5')
+  await page.getByRole('button',{name:'Search, up to 5 credits'}).click()
+  await says('Read 5 of about 8 pages, 5 credits used. This run used its credits.')
+  await found.getByText('5 businesses from 8 ads',{exact:true}).waitFor()
+  assert.match(await found.getByRole('link',{name:'See ads of Corner Bakery'}).getAttribute('href'),/country=EG&/)
+  await panel.getByRole('button',{name:'Continue, up to 5 credits'}).click()
+  await says('Read 8 pages, 8 credits used.')
+  await found.getByText('No more businesses for this search.',{exact:true}).waitFor()
+  await found.getByText('5 businesses from 8 ads',{exact:true}).waitFor()
+  assert.equal(await panel.getByRole('button').count(),0)
+
+  // An error ends the run and keeps the place. The page that failed is asked for again only when a person goes on.
+  await choose(page,page,'Words','This word')
+  await choose(page,page,'Countries','This country')
+  const word=page.getByLabel('Market word'), start=page.getByRole('button',{name:'Search, up to 5 credits'})
+  await word.fill('breaks later')
+  await start.click()
+  await says('Read 1 of about 2 pages, 2 credits used.')
+  await panel.getByRole('alert').getByText('ScrapeCreators did not answer. The search may have used a credit.',{exact:true}).waitFor()
+  await found.getByText('4 businesses from 6 ads',{exact:true}).waitFor()
+  await panel.getByRole('button',{name:'Continue, up to 5 credits'}).click()
+  await says('Read 1 of about 2 pages, 3 credits used.')
+  await found.getByText('4 businesses from 6 ads',{exact:true}).waitFor()
+
+  await word.fill('slow')
+  await start.click()
+  await panel.getByText(/^Read \d of about \d pages, \d credits? used\. Keep this page open\.$/).waitFor()
+  await panel.getByRole('button',{name:'Stop',exact:true}).click()
+  await panel.getByText(/^Read \d of about \d pages, \d credits used\. Stopped\.$/).waitFor()
+  await panel.getByRole('button',{name:'Continue, up to 5 credits'}).waitFor()
+
+  // Without Deep search one press reads one page. A list that is too long says where it ends.
+  await page.getByRole('checkbox',{name:'Deep search'}).uncheck()
+  await word.fill('too long')
+  await page.getByRole('button',{name:'Search, 1 credit'}).click()
+  await found.getByText('A search ends near 1,500 ads for one word in one country. Another word or country finds more.',{exact:true}).waitFor()
+  assert.equal(await panel.count(),0)
+  assert.equal(await page.getByRole('button',{name:/^(More results|Continue)/}).count(),0)
+})
+
 test('dismissing an alert on Crisis watch closes it for one client only',async t=>{
   // Dismissing reaches back in time, so the alert that has to stay is the older one.
   const [stays,goes]=[unique('First alert'),unique('Second alert')], clients=[]
@@ -425,6 +495,18 @@ test('Find businesses, Signals and the Feedback tab fit a phone, with every cont
   await page.getByRole('button',{name:'Search, 1 credit'}).click()
   await page.getByText('4 businesses from 6 ads',{exact:true}).waitFor()
   await usable('Find businesses')
+  await page.getByRole('checkbox',{name:'Deep search'}).check()
+  await page.getByLabel('Credits to use at most').fill('1')
+  await page.getByRole('button',{name:'Search, up to 1 credit'}).click()
+  await page.getByRole('button',{name:'Continue, up to 1 credit'}).waitFor()
+  for (const width of [375,320]) {
+    await page.setViewportSize({width,height:900})
+    await usable('Deep search at '+width)
+  }
+  await page.getByRole('button',{name:'Set up',exact:true}).click()
+  await page.getByRole('dialog',{name:'Set up Find businesses'}).getByRole('combobox',{name:'Add a country'}).waitFor()
+  await fits(page,'the setup')
+  await page.setViewportSize({width:375,height:900})
   await page.goto(market+'signals?client='+client+'&period=30d')
   await matching(page,2)
   await usable('Signals')

@@ -83,7 +83,7 @@ export async function GoogleIntegrationSettings({ ctx, query }: { ctx: Context; 
       : <div className="px-4"><LoadFailure what="Google settings" from="Google settings"/></div>) : <>
       <div className={styles.workspaceSetting}>
         <div><strong>{settings.enabled ? 'Google reports enabled' : 'Google reports disabled'}</strong>
-          <p>{settings.enabled ? 'People with access to a client can open its reports.' : 'Enable reporting to make the pilot reports available in this workspace.'}</p>
+          <p>{settings.enabled ? 'People with the section Google reports can open those of their clients. It is closed for Members and Viewers unless you allow it.' : 'Enable reporting to make the pilot reports available in this workspace.'}</p>
         </div>
         <form action={update}>
           <input type="hidden" name="operation" value={settings.enabled ? 'disable' : 'enable'}/>

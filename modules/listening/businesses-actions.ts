@@ -9,12 +9,12 @@ import { providerConfig } from '@/modules/crm/assistant-provider'
 import { sourceAdmins } from '@/modules/workspace/contracts'
 import { workspaceViewPath } from '@/modules/workspace/navigation'
 import { requireWorkspaceFeature } from '@/modules/workspace/session'
-import { searchBusinesses, searchCountries, type SearchCountry } from './business-search'
+import { searchBusinesses, searchCountries } from './business-search'
 import { businessesText, marketWord, suggestWords } from './market-words'
 
 const searchInput = z.object({
   word:marketWord,
-  country:z.enum(Object.keys(searchCountries) as [SearchCountry, ...SearchCountry[]]),
+  country:z.enum(Object.keys(searchCountries)),
   cursor:z.string().min(1).max(8000).nullable(),
 })
 const problems = {
@@ -36,9 +36,9 @@ function notSent(code: string | undefined) {
 }
 
 /** Market words for the businesses a person looks for, from the AI provider of the workspace. Nothing is stored, and no search credit is used. */
-export async function suggestMarketWords(wid: string, input: { about: string; country: SearchCountry }) {
+export async function suggestMarketWords(wid: string, input: { about: string; countries: string[] }) {
   const ctx = await requireWorkspaceFeature(wid,'listening','editor')
-  const ask = z.object({ about:businessesText, country:searchInput.shape.country }).safeParse(input).data
+  const ask = z.object({ about:businessesText, countries:z.array(searchInput.shape.country).min(1).max(250) }).safeParse(input).data
   if (!ask) return { error:'Describe the businesses in 10 to 500 letters, without contact details.' }
   if (!(await crmAccess(ctx)).pages.includes('businesses')) return { error:notSent('42501') }
   const provider = await providerConfig(serviceDatabase(),wid)
@@ -73,8 +73,9 @@ export async function findBusinesses(wid: string, input: z.input<typeof searchIn
   ])
   if (saved.error) console.error('Business search was not recorded', { operation:run, code:saved.error.code })
   if (known?.error) console.error('Known businesses could not be read', { operation:run, code:known.error.code })
-  if (found.state !== 'complete') return { error:problems[found.state] }
-  return { businesses:found.businesses, cursor:found.cursor, leads:known?.data ?? {} }
+  const credits = found.credits ?? 1
+  if (found.state !== 'complete') return { error:problems[found.state], credits }
+  return { ...found, credits, leads:known?.data ?? {} }
 }
 
 export async function addBusiness(wid: string, { page, name, word }: { page: string; name: string; word: string }) {

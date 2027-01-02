@@ -66,6 +66,9 @@ const changes={
         : db.rpc('save_client',{wid,client,seen:data.version,change:{status:status as ClientStatus}})
     },
     why:{PT409:'Someone else changed it. Refresh the list and review it first.'}},
+  assignClients:{feature:'accounts',level:'editor',allowed:canManageAccounts,value:z.uuid(),
+    run:(db,wid,{id:account},member)=>db.rpc('set_time_account_assignment',{wid,account,member,is_assigned:true}),
+    why:{P0002:'The client has ended or was removed, or this person can no longer work on clients.'}},
   deleteClients:{feature:'accounts',level:'full',allowed:canManageAccounts,
     run:(db,wid,{id:account,name:confirmation})=>db.rpc('delete_time_account',{wid,account,confirmation}),
     why:{'23514':renamed,'23503':'Tasks, projects, files, time, sources or reports still use it. Set its status to Ended to keep that history.'}},

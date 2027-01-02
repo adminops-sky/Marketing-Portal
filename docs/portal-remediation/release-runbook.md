@@ -5,7 +5,7 @@ The application changes remain local on `main`. The owner authorized the jupiter
 ## Database and recovery
 
 1. Recheck the linked project and migration ledger before further changes. The hosted database has 159 of 160 versions. All versions in the tables below have been applied.
-2. Leave `20261215110001_google_reporting.sql` pending. It would retire one active Tag Manager sync. Avoid an unfiltered database push or migration ledger repair. Coordinate the cutover with the owner.
+2. Release `20261215110001_google_reporting.sql` as described in [deployment.md](../deployment.md). Confirm first that no `tag_manager` row is left in `google_report_mappings` or `private.google_grants`. Avoid a migration ledger repair.
 3. Rehearse recovery from the owner’s backup in a disposable environment before the next release. Check permissions and active invitations against both app versions and investigate any lock timeout.
 
 | Version | Effect and rollout consideration |

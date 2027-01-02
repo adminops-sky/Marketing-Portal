@@ -8,16 +8,26 @@ export type ImportRow = Record<string,unknown>
 const fields = {
   ref:'Record ID',recordType:'Record type',name:'Name',phone:'Phone',interest:'Interest',received:'Received at',
   attempt:'First attempt at',connected:'Connected at',qualified:'Qualified at',handoff:'Handoff at',
-  closed:'Outcome',closedAt:'Closed at',value:'Deal value',currency:'Currency',owner:'Owner',team:'Team',pipeline:'Pipeline',stage:'Stage',note:'Note',followup:'Follow-up',optOut:'Opt out',
+  closed:'Outcome',closedAt:'Closed at',value:'Deal value',currency:'Currency',owner:'Owner',team:'Team',pipeline:'Pipeline',stage:'Stage',note:'Note',tags:'Tags',followup:'Follow-up',optOut:'Opt out',
   campaign:'Campaign',ad:'Ad',form:'Form',landingPage:'Landing page',platform:'Platform',platformAccount:'Platform account',submission:'Submission ID',
 }
-const aliases = {
+// Other headings for a field, without spaces and in small letters. The right side is a field above, or the label of a profile field.
+const aliases:Mapping = {
   id:'ref',externalid:'ref',leadid:'ref',fullname:'name',contactname:'name',mobile:'phone',phonenumber:'phone',
   createdtime:'received',createdat:'received',submittedat:'received',campaignname:'campaign',formname:'form',
   adname:'ad',ownerid:'owner',notes:'note',
+  // 8X CRM
+  mobilenumber:'phone',assignedto:'owner',assignee:'owner',assignees:'owner',sales:'owner',status:'stage',leadstage:'stage',
+  interests:'interest',campaigns:'campaign',createddate:'received',creationdate:'received',nextfollowup:'followup',
+  comment:'note',lastcomment:'note',lastnote:'note',leadrating:'rating',source:'8xsource',leadsource:'8xsource',
 }
 const normalize = (s:string) => s.toLowerCase().replace(/[\s_-]+/g,'')
-const cell = (value:unknown) => value instanceof Date ? value.toISOString() : String(value ?? '').trim()
+// Excel keeps a date without a time zone, and 8X writes "Dec 30, 2026 | 12:17 AM".
+const cell = (value:unknown) => value instanceof Date ? value.toISOString().slice(0,-1)
+  : String(value ?? '').trim().replace(/^([^|]*\d{4}) \| (?=\d{1,2}:\d{2}( ?[AP]M)?$)/i,'$1 ')
+/** "05/06/2026" is the 5th of June, here and in the database. */
+export const isoDay = (value:string) => value.replace(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)/,
+  (_,day:string,month:string,year:string)=>year+'-'+month.padStart(2,'0')+'-'+day.padStart(2,'0'))
 
 export async function readImport(file:File):Promise<ImportSheet[]> {
   if (/\.xlsx$/i.test(file.name)) {
@@ -67,7 +77,7 @@ export function targets(custom:Field[]):Mapping {
 }
 export function matchColumns(headers:string[], custom:Field[], saved?:Mapping):Mapping {
   const options = targets(custom)
-  const names = new Map(Object.entries(aliases))
+  const names = new Map<string,string>()
   for (const [key,label] of Object.entries(options)) {
     names.set(normalize(key),key)
     names.set(normalize(label),key)
@@ -76,9 +86,24 @@ export function matchColumns(headers:string[], custom:Field[], saved?:Mapping):M
     const label = normalize(field.label)
     if (!names.has(label) && custom.filter(f=>normalize(f.label)===label).length===1) names.set(label,'field:'+field.id)
   }
-  return Object.fromEntries(headers.map(header=>{
-    const key = saved && Object.hasOwn(saved,header) ? saved[header] : names.get(normalize(header))
-    return [header,key && Object.hasOwn(options,key) ? key : '']
+  const found = Object.fromEntries(headers.map(header=>[header,saved && Object.hasOwn(options,saved[header] ?? '') ? saved[header] : '']))
+  // The exact name of a field comes before a guess. Of two columns for one field, the first counts.
+  for (const name of [normalize,(header:string)=>aliases[normalize(header)]]) for (const header of headers) {
+    const key = names.get(name(header))
+    if (!key || found[header] || (saved && Object.hasOwn(saved,header)) || !Object.hasOwn(options,key) || Object.values(found).includes(key)) continue
+    found[header] = key
+  }
+  return found
+}
+
+/** Pipelines, stages and people by the name in the file, such as "Fresh Lead". A name that two of them share stays open. */
+export function matchNames(table:Table, mapping:Mapping, choices:Record<string,{id:string;name:string}[]>):Mapping {
+  return Object.fromEntries(table.headers.flatMap((header,i)=>{
+    const key = mapping[header], items = choices[key]
+    return items ? [...new Set(table.rows.map(row=>row[i].trim()))].flatMap(value=>{
+      const found = items.filter(item=>item.id===value || normalize(item.name)===normalize(value))
+      return found.length===1 ? [[key+':'+value,found[0].id]] : []
+    }) : []
   }))
 }
 
@@ -95,7 +120,9 @@ function answer(field:Field, value:string) {
     const parsed = booleanCell(value)
     return parsed==='true' ? true : parsed==='false' ? false : value
   }
-  if (field.type === 'date') return value.replace(/T00:00:00\.000Z$/,'')
+  if (field.type === 'date') return isoDay(value.replace(/T00:00:00\.000Z?$/,''))
+  // 8X writes None where nobody chose.
+  if (field.type === 'select') return field.choices?.find(choice=>choice.toLowerCase()===value.toLowerCase()) ?? (/^none$/i.test(value) ? '' : value)
   if (field.type === 'multi') return value.split('|').map(v=>v.trim())
   return value
 }
@@ -119,6 +146,9 @@ export function mapRows(table:Table, mapping:Mapping, overrides:Mapping, custom:
       if (field) fields[field.id] = answer(field,value)
       else if (key==='optOut') row[key] = booleanCell(value)
       else if (key==='recordType') row[key] = value.toLowerCase()
+      else if (key==='tags') row[key] = value.split(/[,|]/).map(tag=>tag.trim()).filter(Boolean)
+      // A name that nobody here has leaves the lead without an owner.
+      else if (key==='owner' && !overrides[key+':'+value]) return
       else if (Object.hasOwn(overrides,key+':'+value)) row[key] = overrides[key+':'+value]
       // Meta writes l: and p: before the numbers in its own lead file.
       else row[key] = key==='ref' ? value.replace(/^l:(?=\d)/,'') : key==='phone' ? value.replace(/^p:(?=\+?\d)/,'') : value

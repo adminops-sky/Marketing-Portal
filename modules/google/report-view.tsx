@@ -134,7 +134,7 @@ export async function GoogleReports({ ctx, query }: { ctx: Context; query: Query
     <PageHeading title="Google reports" description="Compare current and previous periods."
       action={!report ? settings && <Link className={buttonVariants({ variant: 'outline', size: 'lg' })} href={settings}>
         <Settings2 size={16} aria-hidden="true"/> Manage Google sources
-      </Link> : ctx.sectionLevels.accounts==='full' && client && mapping && report.current && hasTotals && <a className={buttonVariants({variant:'outline',size:'lg'})}
+      </Link> : ctx.sectionLevels.google_reports==='full' && client && mapping && report.current && hasTotals && <a className={buttonVariants({variant:'outline',size:'lg'})}
         href={'/api/google/export?'+new URLSearchParams({workspace:wid,client:client.id,mapping:mapping.id,source,from:period.from,to:period.to})}>
         <Download aria-hidden="true"/>Export CSV
       </a>}/>

@@ -624,7 +624,7 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       if (wid===groupWorkspace && ['owner','admin'].includes(actor)) return json(response,[{feature:'staff',allowed:true,access_level:'full'}])
       if (actor) return json(response,[{feature:'projects',allowed:true,access_level:['owner','admin','manager'].includes(actor) ? 'full' : 'view'}])
       const features=authorized.user.email===email ? (wid===largeWorkspace ? ['projects','listening','reports'] : ['projects','listening'])
-        : ['portfolio','listening','reports','projects','tasks','campaigns','time','accounts','assets','integrations','team','staff','crm_leads','crm_reports','crm_settings']
+        : ['portfolio','listening','reports','projects','tasks','campaigns','time','accounts','google_reports','assets','integrations','team','staff','crm_leads','crm_reports','crm_settings']
       return json(response,features.map(feature=>({feature,allowed:true,access_level:'full'})))
     }
     if (name==='add_time_note') return response.writeHead(204).end()

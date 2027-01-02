@@ -35,5 +35,14 @@ test('a failing read is asked once, and the shorter of two time limits ends it',
     assert.equal(await asked('portal_workspace_context'),'2 ok')
     assert.equal(await asked('crm_update'),'1 failed')
     assert.equal(await asked('portal_workspace_context',20),'1 failed')
+    // The same when the busy database stopped the statement.
+    const stopped=async(name:string)=>{
+      calls=0
+      globalThis.fetch=async()=>++calls===1 ? new Response('{"code":"57014","message":"canceling statement due to statement timeout"}',{status:500}) : new Response('{}',{headers:{'Content-Type':'application/json'}})
+      const {error}=await client(1000).rpc(name)
+      return calls+(error ? ' failed' : ' ok')
+    }
+    assert.equal(await stopped('crm_context'),'2 ok')
+    assert.equal(await stopped('crm_update'),'1 failed')
   } finally { globalThis.fetch=real }
 })

@@ -41,16 +41,20 @@ export async function saveJourney(wid: string, token: string, cmd: import('./jou
 function journeyError(error:{code:string;message:string}) {
   if (error.code === '42501') return 'This was not saved. You can no longer change this lead, or you cannot use the chosen owner or client. Refresh the page and choose again.'
   if (error.code === 'PT429') return tooMany
-  if (error.code === 'PT409') return error.message.startsWith('This lead changed') ? leadChanged : 'Workflow settings changed. Refresh before publishing.'
+  if (error.code === 'PT409') return error.message.startsWith('This lead changed') ? leadChanged
+    : ['This review has already changed','Routing changed. Refresh reviews.'].includes(error.message) ? 'This request has changed. Refresh to check the latest decision.'
+    : 'Workflow settings changed. Refresh before publishing.'
   if (error.code === '23514' && !error.message.includes('constraint') && error.message !== 'check_violation')
     return error.message
   return 'Could not save. Check the required details and try again.'
 }
 
+/** A lead that waits for a decision has its request as `version`. It is given away by deciding that request. */
 export async function saveJourneys(wid:string, cmd:import('./journey').Command, rows:BulkRow[]) {
   if (!['transfer','move','rating','tags'].includes(cmd?.kind)) notFound()
   const {db}=await requireWorkspace(wid)
-  const result=await inOneRequest(rows,picked=>db.rpc('crm_commands',{wid,cmds:picked.map(({id})=>({...cmd,id}))}),journeyError)
+  const result=await inOneRequest(rows,picked=>db.rpc('crm_commands',{wid,cmds:picked.map(({id,version})=>cmd.kind==='transfer' && version
+    ? {...cmd,kind:'resolve',decision:'approve',id:version} : {...cmd,id})}),journeyError)
   revalidatePath('/w/' + wid, 'layout')
   return result
 }

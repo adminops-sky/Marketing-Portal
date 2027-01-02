@@ -35,11 +35,11 @@ function googleSchemaMissing(code?:string) {
 export const getGoogleReportState = cache(async (ctx:GoogleContext) => {
   const {data,error} = await googleStateRead(ctx.db,ctx.workspace.id)
   if (error) return googleSchemaMissing(error.code)?'migration':'error'
-  return ctx.features.includes('accounts') && data?.enabled===true?'enabled':'disabled'
+  return ctx.features.includes('accounts') && ctx.features.includes('google_reports') && data?.enabled===true?'enabled':'disabled'
 })
 
 export const getGoogleReportAccess = cache(async (ctx:GoogleContext) =>
-  canManageGoogle(ctx) || (ctx.features.includes('accounts') && await getGoogleReportState(ctx)==='enabled'))
+  canManageGoogle(ctx) || await getGoogleReportState(ctx)==='enabled')
 
 export function canManageGoogle(ctx:GoogleContext) {
   return (ctx.role==='owner' || ctx.role==='admin') && ctx.features.includes('integrations') && ctx.sectionLevels.integrations==='full'

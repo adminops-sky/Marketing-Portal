@@ -16,7 +16,7 @@ import type { Config } from './journey'
 import { importConnection } from './import-connections'
 import type { ImportFilters } from './import-api'
 import { ImportRun } from './import-run'
-import { batchSize, mapRows, matchColumns, objectSheet, readImport, tableFor, targets,
+import { batchSize, isoDay, mapRows, matchColumns, matchNames, objectSheet, readImport, tableFor, targets,
   type ImportRow, type ImportSheet, type Mapping, type Table } from './import-data'
 import { dayText } from '@/lib/portal-time'
 import s from './config-editor.module.css'
@@ -163,15 +163,18 @@ function Report({wid,rows,counts,historical,retry}:{wid:string; rows:RowResult[]
 }
 
 function Coverage({rows}:{rows:ImportRow[]}) {
-  const dates=rows.map(row=>Date.parse(String(row.received??''))).filter(Number.isFinite)
-  const range=dates.length ? [Math.min(...dates),Math.max(...dates)].map(d=>new Date(d).toISOString().slice(0,10)).join(' to ') : 'No usable dates'
+  const dates=rows.map(row=>Date.parse(isoDay(String(row.received??'')))).filter(Number.isFinite)
+  const range=dates.length ? [Math.min(...dates),Math.max(...dates)].map(d=>dayText(d,'Africa/Cairo')).join(' to ') : 'No usable dates'
   return <div className={s.item}>
     <strong>Coverage in this batch</strong>
-    <p>{range} (UTC) · {rows.length-dates.length} without a usable date</p>
+    <p>{range} (Cairo time) · {rows.length-dates.length} without a usable date</p>
     <p>{['form','campaign','ad','submission'].map(key=>key+' '+rows.filter(r=>r[key]).length+'/'+rows.length).join(' · ')}</p>
     <p>The source may have additional records outside this selection.</p>
   </div>
 }
+
+/** Who can own a lead. */
+const owners=(data:IntakeData)=>data.staff.filter(person=>person.agent || person.manual)
 
 function mappingKey(wid:string,origin:Origin) {
   return JSON.stringify(['crm-mapping',wid,origin.source,origin.account])
@@ -199,19 +202,13 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
   const mapped=table.headers.filter(header=>mapping[header]).length
   const {source,account,historical} = draft
   const choices = {
-    owner:data.staff.filter(person=>person.agent || person.manual).map(p=>({id:p.id,name:p.name+' · '+p.teams.join(', ')})),
+    owner:owners(data).map(p=>({id:p.id,name:p.name+' · '+p.teams.join(', ')})),
     pipeline:config.pipelines,
     stage:config.pipelines.flatMap(p=>p.stages.map(stage=>({id:stage.id,name:stage.name+' · '+p.name}))),
   }
-  // Match pipeline and stage names from the file, such as "Fresh Lead", before asking anyone to choose.
-  const resolved = useMemo(()=>{
-    const named = [...config.pipelines.map(p=>({key:'pipeline:',id:p.id,name:p.name})),
-      ...config.pipelines[0].stages.map(stage=>({key:'stage:',id:stage.id,name:stage.name}))]
-    const found = table.headers.flatMap((header,i)=>named.filter(item=>item.key===mapping[header]+':').flatMap(item=>
-      [...new Set(table.rows.map(row=>row[i].trim()))].filter(value=>value.toLowerCase()===item.name.toLowerCase())
-        .map(value=>[item.key+value,item.id])))
-    return {...Object.fromEntries(found),...overrides} as Mapping
-  },[config.pipelines,table,mapping,overrides])
+  // Match the names from the file before asking anyone to choose.
+  const resolved = useMemo(()=>({...matchNames(table,mapping,
+    {owner:owners(data),pipeline:config.pipelines,stage:config.pipelines[0].stages}),...overrides}),[config.pipelines,data,table,mapping,overrides])
   function submit(confirm:boolean) {
     setError('')
     start(async()=>{
@@ -247,7 +244,8 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
         </div>}
       </> : <>
         <p>Include a name, phone and lead interest. Records without an ID or submission ID need review.
-          Blank cells leave existing values intact. Use ISO dates and separate multiple choices with |.</p>
+          Blank cells leave existing values intact. Dates can look like 2026-12-30, 30/12/2026 or Dec 30, 2026, and a time without a zone is Cairo time.
+          Separate multiple choices with | and tags with a comma. Only a historical import saves tags.</p>
         <div className={s.row}>
           {draft.retry ? <strong>Update the details that need correction</strong> :
             <strong>{mapped} of {table.headers.length} columns mapped</strong>}
@@ -277,8 +275,8 @@ function Editor({wid,config,data,draft,close,retry}:Omit<Props,'page'> & {draft:
           const values = [...new Set(table.rows.map(row=>row[i].trim()).filter(Boolean))]
           return values.length>0 && <div className={s.grid} key={key}>
             {values.map(value=><FormSelect key={value} label={options[key]+' · '+value} value={resolved[key+':'+value] ?? ''}
-              onValueChange={next=>setOverrides({...overrides,[key+':'+value]:next || value})}
-              options={[{value:'',label:'Use source ID'},...items.map(({id,name})=>({value:id,label:name}))]}/>)}
+              onValueChange={next=>setOverrides({...overrides,[key+':'+value]:next || (key==='owner' ? '' : value)})}
+              options={[{value:'',label:key==='owner' ? 'No owner' : 'Use source ID'},...items.map(({id,name})=>({value:id,label:name}))]}/>)}
           </div>
         })}
         <div className={s.footer}>

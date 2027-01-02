@@ -39,6 +39,12 @@ create function pg_temp.save(who text,change jsonb,client text default 'acme',se
   select coalesce(pg_temp.ask(who,format('public.save_client(%L,%L,%L,%L)',pg_temp.id(ws),pg_temp.id(client),
     coalesce(seen,(select version from public.time_accounts where id=pg_temp.id(client))),change))->>'refused','saved') $$;
 create function pg_temp.reads(who text,query text) returns text language sql as $$ select pg_temp.ask(who,'select coalesce(string_agg(x::text,'','' order by x::text),'''') from ('||query||') q(x)')#>>'{}' $$;
+-- Company Portfolio of workspace "a": the accounts, their history, the older single Page and its daily numbers.
+create function pg_temp.portfolio(who text) returns text language sql as $$
+  select concat_ws('|',pg_temp.reads(who,format('select display_name from public.social_accounts(%L)',pg_temp.id('a'))),
+    pg_temp.reads(who,format('select h.metrics->>''followers'' from unnest(%L::uuid[]) account cross join lateral public.social_history(%L,account,current_date,current_date) h',
+      (select array_agg(id) from private.social_accounts),pg_temp.id('a'))),
+    pg_temp.reads(who,'select page_name from public.meta_portfolios'),pg_temp.reads(who,'select fb_followers from public.meta_daily_metrics')) $$;
 create function pg_temp.crm(who text,cmd jsonb) returns jsonb language sql as $$
   select pg_temp.ask(who,format('public.crm_command(%L,%L,%L)',pg_temp.id('a'),gen_random_uuid(),cmd)) $$;
 -- A form fills in a lead. The answer is its team.
@@ -182,7 +188,7 @@ do $$ declare a uuid:=pg_temp.id('a'); acme uuid:=pg_temp.id('acme'); day date:=
     values(a,acme,'ads','1','Acme Ads',30,24,'','ready');
   perform pg_temp.is(pg_temp.reads('stranger','select name from public.time_accounts'),'Acme','old time keeps the name');
   perform pg_temp.is(pg_temp.reads('stranger','select resource_name from public.google_report_mappings'),'','old time opens no Google report');
-  perform pg_temp.is(pg_temp.reads('teammate','select resource_name from public.google_report_mappings'),'Acme Ads','the team reads it');
+  perform pg_temp.is(pg_temp.reads('analyst','select resource_name from public.google_report_mappings'),'Acme Ads','the team reads it');
   perform pg_temp.is(pg_temp.reads('admin','select resource_name from public.google_report_mappings'),'Acme Ads','and so does an admin');
   -- Saved for the wrong client: whoever manages Integrations takes it away, and its saved days go with it.
   insert into public.google_report_days(mapping_id,report_date,metrics,detail_limited,synced_at)
@@ -353,12 +359,27 @@ do $$ declare who text; made uuid; staged uuid; short uuid; begin
   perform pg_temp.is(pg_temp.ask('owner',format('public.delete_time_account(%L,%L,''Short'')',pg_temp.id('a'),short))->>'refused',null,'a client with a failed upload');
   perform pg_temp.ok(not exists(select from public.time_accounts where id=short) and not exists(select from public.workspace_assets where id=made),'both are gone');
 
-  -- The Google reports follow the client, so a team reads those of its clients.
+  -- The Google reports follow the client, so a team reads those of its clients. Their own section is closed for Members and Viewers.
   insert into public.google_report_settings(workspace_id,enabled) values(pg_temp.id('a'),true) on conflict(workspace_id) do update set enabled=true;
   insert into public.google_report_mappings(workspace_id,client_id,source,resource_id,resource_name,history_days,refresh_hours,priorities,status)
     values(pg_temp.id('a'),pg_temp.id('acme'),'ads','1','Acme Ads',30,24,'','ready');
-  foreach who in array array['teammate','rep','by hand'] loop perform pg_temp.is(pg_temp.reads(who,'select resource_name from public.google_report_mappings'),'Acme Ads','Google report for '||who); end loop;
-  foreach who in array array['stranger','member above','viewer'] loop perform pg_temp.is(pg_temp.reads(who,'select resource_name from public.google_report_mappings'),'','no Google report for '||who); end loop;
+  foreach who in array array['owner','admin','md','super','lead above','head','analyst'] loop perform pg_temp.is(pg_temp.reads(who,'select resource_name from public.google_report_mappings'),'Acme Ads','Google report for '||who); end loop;
+  foreach who in array array['teammate','rep','by hand','manager','stranger','member above','viewer','outsider'] loop perform pg_temp.is(pg_temp.reads(who,'select resource_name from public.google_report_mappings'),'','no Google report for '||who); end loop;
+
+  insert into public.google_report_days(mapping_id,report_date,metrics,detail_limited,synced_at) select id,current_date,'{"clicks":1}',false,now() from public.google_report_mappings where workspace_id=pg_temp.id('a');
+  perform pg_temp.is(pg_temp.reads('analyst','select metrics from public.google_report_days')||pg_temp.reads('teammate','select metrics from public.google_report_days'),'{"clicks": 1}','the saved days follow');
+  -- Allowed for one person or for the whole role. The section opens no other client, and a block on the role wins.
+  insert into private.workspace_feature_overrides(workspace_id,user_id,settings) select pg_temp.id('a'),pg_temp.id(n),'{"google_reports":true}' from unnest(array['teammate','stranger']) n;
+  perform pg_temp.is(pg_temp.reads('teammate','select resource_name from public.google_report_mappings')||' '||pg_temp.reads('stranger','select resource_name from public.google_report_mappings'),'Acme Ads ','allowed for two people, and one of them has the client');
+  insert into private.workspace_builtin_permissions(workspace_id,role_code,section_access) values(pg_temp.id('a'),'member','{"google_reports":false}');
+  perform pg_temp.is(pg_temp.reads('teammate','select resource_name from public.google_report_mappings'),'','a block on the role wins');
+  delete from private.workspace_feature_overrides;
+  update private.workspace_builtin_permissions set section_access='{"google_reports":true}';
+  perform pg_temp.is(pg_temp.reads('rep','select resource_name from public.google_report_mappings')||' '||pg_temp.reads('stranger','select resource_name from public.google_report_mappings'),'Acme Ads ','allowed for the role');
+  delete from private.workspace_builtin_permissions;
+  insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(pg_temp.id('a'),pg_temp.id('analyst'),'{"google_reports":false}'),(pg_temp.id('a'),pg_temp.id('head'),'{"accounts":false}');
+  perform pg_temp.is(pg_temp.reads('analyst','select resource_name from public.google_report_mappings')||pg_temp.reads('head','select resource_name from public.google_report_mappings'),'','closed for one person, and nothing without Clients');
+  delete from private.workspace_feature_overrides;
 
   -- A page and an ad account.
   insert into private.social_accounts(workspace_id,provider,external_id,display_name,demo) values(pg_temp.id('a'),'facebook','500','Acme page',true),(pg_temp.id('a'),'meta_ads','600','Acme ads',true),(pg_temp.id('a'),'facebook','700','Beta page',true);
@@ -368,6 +389,27 @@ do $$ declare who text; made uuid; staged uuid; short uuid; begin
   perform pg_temp.is(pg_temp.reads('owner',format('select client_id from public.social_accounts(%L)',pg_temp.id('a'))),pg_temp.id('acme')||','||pg_temp.id('acme'),'the list of pages says whose they are');
   perform pg_temp.ask('owner',format('public.link_client(%L,''social'',%L,%L)',pg_temp.id('a'),(select id from private.social_accounts where external_id='700'),pg_temp.id('beta')));
   perform pg_temp.ok(pg_temp.page('owner')->'accounts' @> '[{"name":"Acme ads"},{"name":"Acme page"}]' and pg_temp.page('teammate')->>'accounts'='[]','the client page shows them to who may see pages');
+
+  -- Company Portfolio shows the accounts of the clients a person opens. An account without a client is for who sees them all.
+  insert into private.social_accounts(workspace_id,provider,external_id,display_name,demo) values(pg_temp.id('a'),'tiktok','800','Own profile',true),(pg_temp.id('b'),'facebook','900','Far page',true);
+  insert into private.social_snapshots(account_id,day,observed_at,metrics) select id,current_date,now(),jsonb_build_object('followers',external_id) from private.social_accounts;
+  insert into public.meta_portfolios(workspace_id,page_id,page_name,origin) values(pg_temp.id('a'),'500','Older Acme page','demo');
+  insert into public.meta_daily_metrics(workspace_id,page_id,origin,day,collected_at,fb_followers) values(pg_temp.id('a'),'500','demo',current_date,now(),5);
+  insert into private.workspace_feature_overrides(workspace_id,user_id,settings) values(pg_temp.id('a'),pg_temp.id('md'),'{"accounts":false}'),
+    (pg_temp.id('a'),pg_temp.id('teammate'),'{"portfolio":true}'),(pg_temp.id('a'),pg_temp.id('stranger'),'{"portfolio":true}'),(pg_temp.id('a'),pg_temp.id('analyst'),'{"portfolio":false}');
+  foreach who in array array['owner','admin','md','super'] loop
+    perform pg_temp.is(pg_temp.portfolio(who),'Acme ads,Acme page,Beta page,Own profile|500,600,700,800|Older Acme page|5','every account for '||who); end loop;
+  foreach who in array array['head','teammate'] loop perform pg_temp.is(pg_temp.portfolio(who),'Acme ads,Acme page|500,600|Older Acme page|5','the accounts of Acme for '||who); end loop;
+  foreach who in array array['stranger','analyst','by hand','viewer','outsider'] loop perform pg_temp.is(pg_temp.portfolio(who),'|||','no account for '||who); end loop;
+  -- The older Page belongs to the client of the same account. Without one it is for who sees them all.
+  update private.social_accounts set client_id=null where external_id='500';
+  perform pg_temp.is(pg_temp.portfolio('head'),'Acme ads|600||','a page that lost its client');
+  perform pg_temp.is(pg_temp.portfolio('admin'),'Acme ads,Acme page,Beta page,Own profile|500,600,700,800|Older Acme page|5','stays with the admin');
+  delete from private.social_accounts where external_id='500';
+  perform pg_temp.is(pg_temp.portfolio('md'),'Acme ads,Beta page,Own profile|600,700,800|Older Acme page|5','also the older Page without an account');
+  insert into private.social_accounts(workspace_id,provider,external_id,display_name,demo,client_id) values(pg_temp.id('a'),'facebook','500','Acme page',true,pg_temp.id('acme'));
+  delete from private.social_accounts where external_id in ('800','900');
+  delete from private.workspace_feature_overrides;
 end $$;
 
 -- 6. New leads go to the team of their client.

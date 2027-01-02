@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Plus, Users } from 'lucide-react'
 import { BulkBar, BulkPickAll, BulkRows } from '@/components/bulk-actions'
+import type { BulkRow } from '@/lib/bulk'
 import { ListRows, TablePanel } from '@/components/data-table'
 import { Empty } from '@/components/fields'
 import { Pagination } from '@/components/pagination'
@@ -116,7 +117,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
   const [creating,setCreating]=useState(false)
   const [figures,setFigures]=useState(false)
   const details=useLeadDetails()
-  const [assigning,setAssigning]=useState<Lead>()
+  const [assigning,setAssigning]=useState<BulkRow>()
   function pick(lead:Lead,stage:string) {
     const tab=moveBlock(lead,desk.config,stage)
     if (tab) {
@@ -145,6 +146,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
     return {lead:{...lead,risk:listing.risks[lead.id]},due,incomplete,...(task ? {label:kind==='meeting' ? 'Meeting' : 'Follow-up',dueAt:Date.parse(task.due)} : nextAction(lead,due,now,stage))}
   })
   const reviews=routing?.reviews ?? []
+  const requests=new Map(reviews.map(review=>[review.lead,review]))
   const assignments=new Map(desk.leads.filter(l=>l.owner_id===user && !l.closed && !l.historical)
     .map(l=>[l.id,Math.max(l.attempt?Date.parse(l.attempt):0,l.connected?Date.parse(l.connected):0)]))
   const alerts=routing?.alerts.filter(a=>byId.has(a.lead) &&
@@ -162,14 +164,13 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
   const table:TableState={path,size:listing.size,sort:filter.sort ?? '',usual:'',page:listing.page+1,kept:{},params:{},clear:undefined,
     href:({page='1',...change})=>path+filterQuery({...filter,...change},Number(page)-1)}
   const ownerName=(lead:Lead)=>lead.owner_id===user ? 'You' : lead.owner_id ? names.get(lead.owner_id) ?? 'Assigned' : 'Unassigned'
-  const assignable=(lead:Lead)=>can('assign') && !lead.pending && !lead.legacy
+  const assignable=(lead:Lead)=>can('assign') && !lead.legacy && (!lead.pending || requests.has(lead.id))
   const removable=(lead:Lead)=>viewer.administrator || (can('delete') && (lead.owner_id===user || can('edit_team')))
   const marks=(lead:Lead)=>editable(lead,user,viewer.permissions) ? {tags:listing.tags ?? [],create:can('edit_team'),save} : undefined
-  const pickRow=(lead:Lead)=>({id:lead.id,name:[lead.contact?.name || lead.source,lead.interest].filter(Boolean).join(' · ')})
+  const pickRow=(lead:Lead)=>({id:lead.id,version:requests.get(lead.id)?.id,name:[lead.contact?.name || lead.source,lead.interest].filter(Boolean).join(' · ')})
   const bulk={noun:'lead',
     rows:leads.filter(lead=>assignable(lead) || editable(lead,user,viewer.permissions) || removable(lead)).map(pickRow),
-    bar:<LeadBulkBar {...{wid,desk,user}} assign={can('assign')} move={can('edit')} create={can('edit_team')} remove={leads.some(removable)}
-      review={needsReview+filterQuery({by:'assignments'})} decides={reviews.map(review=>review.lead)}/>,
+    bar:<LeadBulkBar {...{wid,routing}} desk={desk} tags={listing.tags} assign={can('assign')} move={can('edit')} create={can('edit_team')} remove={leads.some(removable)}/>,
   }
   function download() {
     setNotice('')
@@ -254,15 +255,15 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
           </div></>}
           foot={<><Pagination label="Lead pages" page={listing.page+1} total={listing.total} size={listing.size}
             href={n=>path+filterQuery(filter,n-1)} sizeHref={n=>path+filterQuery({...filter,size:String(n)})}/>
-            {bulk.rows.length>0 && bulk.bar}</>}>
+            {bulk.bar}</>}>
         {rows.map(row=>{
             const {lead}=row
             const edit=editable(lead,user,viewer.permissions) && !lead.closed && !(lead.pending && !lead.owner_id)
             const contact=edit && !!lead.contact && !lead.contact.optOut && (viewer.administrator || lead.owner_id===user)
             return <LeadRow key={lead.id} {...{row,wid,config,time,now,pick}} open={(id,tab=firstTab)=>open(id,tab)} link={link(lead.id,firstTab)} busy={busy.includes(lead.id)} hidden={details.hidden}
-              owner={ownerName(lead)} ownerInitial={names.get(lead.owner_id ?? '')} label={marks(lead)}
+              owner={ownerName(lead)} waiting={requests.get(lead.id)?.reason} ownerInitial={names.get(lead.owner_id ?? '')} label={marks(lead)}
               can={{edit,contact,whatsapp:contact && lead.owner_id===user && can('whatsapp'),move:!lead.legacy && movable(lead,user,viewer.permissions)}}
-              remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(lead) : undefined}/>
+              remove={page==='crmLeads' && removable(lead)} pickable={bulk.rows.length>0} assign={assignable(lead) ? ()=>setAssigning(pickRow(lead)) : undefined}/>
           })}
         {!rows.length && <Empty title={onlyView ? 'Nothing in '+viewLabels[filter.view as View] : filtered ? 'No matching records' : 'No leads yet'}
           action={filtered && <Link className={buttonVariants({variant:'outline',size:'lg'})} prefetch={false} scroll={false} href={path}>Show all leads</Link>}>
@@ -273,7 +274,7 @@ export function SalesDesk({wid,routing,storage,user,viewer,desk,detail,page,now,
           shown && shown!==detail?.id ? <OpeningLead lead={byId.get(shown)}/> :
           detail && <RecordPanel key={detail.id} start={recordTab?.id===detail.id ? recordTab.tab : undefined} deal={recordTab?.id===detail.id ? recordTab.deal : undefined} {...{wid,routing,storage,desk,user,viewer,save,pick}} lead={detail} add={()=>setCreating(true)}/>}
       </RecordSheet>
-      <AssignSheet {...{wid,desk,user}} rows={assigning ? [pickRow(assigning)] : []} close={()=>setAssigning(undefined)}/>
+      <AssignSheet {...{wid,desk,routing}} rows={assigning ? [assigning] : []} close={()=>setAssigning(undefined)}/>
     </section></BulkRows>
   </>
 }

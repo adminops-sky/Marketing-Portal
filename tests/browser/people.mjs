@@ -419,6 +419,10 @@ test('an Admin adds, renames and deletes a department, and the Managing director
   await md.goto(base+'/team')
   await md.getByLabel('Workspace content').getByText('Invite teammate').waitFor()
   assert.equal(await md.getByText('Create department').count(),0)
+  // A managing director sees everybody, also who reports to nobody.
+  await md.getByText('See who has access to this workspace.',{exact:true}).waitFor()
+  await md.goto(base+'/team?q='+demoPerson(1,2))
+  await md.getByRole('table',{name:'Members',exact:true}).getByText(demoPerson(1,2),{exact:true}).waitFor()
 })
 
 test('a refused invitation keeps every answer, also the delivery and the groups',async t=>{

@@ -73,5 +73,8 @@ details.access.item { display: block; padding: 0; }
 .setup p + p { margin-block-start: .625rem; }
 details > :is(.stack, .grid, .mapping) { padding: 1rem .875rem; }
 .queue { padding:0; }
-.queue > details + details { border-top:1px solid var(--line); }
-.queue > details > div { padding:1rem .875rem; }
+.queue > div { display:flex; }
+.queue > div + div { border-top:1px solid var(--line); }
+.queue > div > input { align-self:start; margin-block-start:.8rem; margin-inline-start:.875rem; }
+.queue > div > details { flex:1; min-width:0; }
+.queue > div > details > div { padding:1rem .875rem; }

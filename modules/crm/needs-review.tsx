@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import { Check, CopyCheck, RefreshCw, ScanSearch, UserCheck, type LucideIcon } from 'lucide-react'
+import { BulkPick, BulkPickAll, BulkRows, countOf } from '@/components/bulk-actions'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { FormSelect } from '@/components/ui/filter-select'
@@ -11,6 +12,7 @@ import { CrmSummary } from './disclosure'
 import { filterQuery } from './filters'
 import type { Dispute, IntakeData } from './intake-types'
 import { displayTime, written, type Config } from './journey'
+import { LeadBulkBar } from './lead-bulk'
 import { PhoneNumber } from './phone-number'
 import { Review, useRoutingAction } from './routing'
 import type { RoutingStaff } from './routing-types'
@@ -137,6 +139,8 @@ export function NeedsReview({wid,data,config,events,path,by,lead,group}:{
   ].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
   const kind=by && Object.hasOwn(kinds,by) ? by as Kind : undefined
   const items=kind ? all.filter(item=>item.kind===kind) : all
+  // Only assignments take the same decision together. One request holds at most 100.
+  const rows=items.flatMap(({lead,id,title})=>lead ? [{id:lead,version:id,name:title}] : []).slice(0,100)
   const count=(of?:Kind)=>{
     const list=of ? all.filter(item=>item.kind===of) : all
     // The database sends the first 100 repeats and the first 100 forms.
@@ -150,17 +154,23 @@ export function NeedsReview({wid,data,config,events,path,by,lead,group}:{
     </nav>
     {group && <p>Only the team <bdi>{group}</bdi>. <Link className="quiet-link" href={path}>Show everything</Link></p>}
     {lead && !all.some(item=>item.lead===lead) && <p role="status" className="panel p-3 text-sm">Nothing is waiting for that lead. Someone may have decided already.</p>}
-    {items.length ? <section className={s.editor+' '+s.queue} aria-label="Waiting for a decision">{items.map(({id,at,late,title,reason,body,...item})=>{
+    {/* Around the empty page too, so a refusal shows when somebody else decided the last ones. */}
+    <BulkRows noun="lead" rows={rows}>{items.length ? <>
+      <div className="mb-2 empty:hidden"><BulkPickAll label={'Select '+countOf(rows.length,'assignment')}/></div>
+      <section className={s.editor+' '+s.queue} aria-label="Waiting for a decision">{items.map(({id,at,late,title,reason,body,...item})=>{
       const [name,Icon]=kinds[item.kind]
-      return <details key={id} name="needs-review" open={!!lead && item.lead===lead}>
+      return <div key={id}>{item.lead && <BulkPick id={item.lead}/>}<details name="needs-review" open={!!lead && item.lead===lead}>
         <CrmSummary icon={<Icon/>} meta={<>{late && <span className="badge">Late</span>} <span className="sr-only">{name}, waiting </span>{waited(data.now,at)}</>}>
           <bdi>{title}</bdi><small>{reason}</small>
         </CrmSummary>
         <div>{body}</div>
-      </details>
-    })}</section> : <Empty><EmptyHeader>
+      </details></div>
+    })}</section>
+    </> : <Empty><EmptyHeader>
       <EmptyTitle>Nothing needs a decision</EmptyTitle>
       <EmptyDescription>Repeat inquiries that are unclear, transfer requests and leads nobody called appear here.</EmptyDescription>
     </EmptyHeader></Empty>}
+      <LeadBulkBar assign wid={wid} desk={{config,staff:[],leads:[]}} routing={data}/>
+    </BulkRows>
   </>
 }

@@ -2,7 +2,7 @@
 
 ## Product requirements and release order
 
-The platform combines listening, work management, time management, campaigns and reports in a workspace. Build a complete signal-to-task-to-time path first. Deliver campaigns and immutable metrics alongside that foundation. Add collaborative approvals, licensed ingestion and provider-specific coverage, then intelligence and automation. Preserve the source evidence reference when a signal becomes work. The [Jupiter audit](../jupiter-social-listening.md) remains the provider and behavioral reference.
+The platform combines listening, work management, time management, campaigns and reports in a workspace. Build a complete signal-to-task-to-time path first. Deliver campaigns and immutable metrics alongside that foundation. Add collaborative approvals, licensed ingestion and provider-specific coverage, then intelligence and automation. Preserve the source evidence reference when a signal becomes work.
 
 ## Approaches
 
@@ -61,4 +61,4 @@ Provider adapters handle outbound requests. Listening charts and the Google repo
 | Google Ads, GA4 and Search Console | Workspace OAuth grants with per-client resource mappings and saved report data. | Read access and enabled mappings are required for the sync worker. Historical Tag Manager records are retained with synchronization disabled. |
 | Gemini, OpenAI and Anthropic | Workspace-selected analysis adapter using bounded inputs and structured output. | Human corrections are separate observations. Advice uses scoped aggregates. |
 
-See the [audit provider matrix](../jupiter-social-listening.md#5-meta-integration-analysis) for specific Meta permissions, endpoints and limits. [ScrapeCreators MCP](https://docs.scrapecreators.com/integrations/mcp/) · [Supabase SSR](https://supabase.com/docs/guides/auth/server-side/creating-a-client)
+[ScrapeCreators MCP](https://docs.scrapecreators.com/integrations/mcp/) · [Supabase SSR](https://supabase.com/docs/guides/auth/server-side/creating-a-client)

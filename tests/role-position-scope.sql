@@ -66,7 +66,7 @@ begin
     select jsonb_object_agg(feature, jsonb_build_array(allowed, access_level))
       into original_access from public.workspace_feature_access(wid);
     if (select count(distinct feature) from public.workspace_feature_access(wid)
-        where allowed is not null and access_level in ('view','editor','full')) <> 15 then
+        where allowed is not null and access_level in ('view','editor','full')) <> 16 then
       raise exception 'Incomplete section permissions for %',pair[1]; end if;
     perform set_config('request.jwt.claim.sub',pg_temp.fixture_id(pair[2])::text,true);
     if original_access is distinct from (select jsonb_object_agg(feature, jsonb_build_array(allowed, access_level))

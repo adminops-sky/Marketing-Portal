@@ -168,7 +168,7 @@ Local `main` at `b5461125`. The 274 incoming staged paths were preserved. This r
 
 ### Changed paths in this revision
 
-- **Root** — `DESIGN.MD`, `IMPLEMENTATION_PROGRESS.md`
+- **Root** — `DESIGN.MD`
 - **app** — `globals.css`, `layout.tsx`
 - **app/platform** — `page.tsx`
 - **docs/refactor** — `workflow-hierarchy.md`, `marketing-portal-dashboard-layout-plan.md`

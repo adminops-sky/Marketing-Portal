@@ -3803,8 +3803,17 @@ begin
   if not private.consume_budget(auth.uid(),wid,'mutation') then raise sqlstate 'PT429'; end if;
   for item,place in select value,ordinality-1 from jsonb_array_elements(cmds) with ordinality loop
     begin
-      if coalesce(item->>'kind','') not in ('transfer','move','rating','tags','deal') then raise check_violation; end if;
-      perform private.crm_checked_command(wid,gen_random_uuid(),item);
+      if coalesce(item->>'kind','') not in ('transfer','move','rating','tags','deal','resolve') then raise check_violation; end if;
+      if item->>'kind'='resolve' then
+        -- The same locks, in the same order, as the form in Needs review.
+        perform pg_advisory_xact_lock(hashtextextended(wid::text,42));
+        perform pg_advisory_xact_lock_shared(hashtextextended(wid::text,310));
+        -- One choice serves several leads. The history of a lead that needed no pipeline must not name one.
+        perform private.crm_routing_action(wid,case when exists(select from private.crm_assignment_reviews
+          where workspace_id=wid and id=(item->>'id')::uuid and choose_pipeline) then item else item-'pipeline' end);
+      else
+        perform private.crm_checked_command(wid,gen_random_uuid(),item);
+      end if;
     exception when others then
       get stacked diagnostics code=returned_sqlstate,message=message_text;
       refused:=refused||jsonb_build_object('n',place,'code',code,'message',message);
@@ -4505,6 +4514,8 @@ CREATE OR REPLACE FUNCTION private.crm_ingest_row(wid uuid, src text, acct text,
  RETURNS jsonb
  LANGUAGE plpgsql
  SET search_path TO ''
+ SET "TimeZone" TO 'Africa/Cairo'
+ SET "DateStyle" TO 'ISO, DMY'
 AS $function$
 declare
   viewer jsonb:=private.crm_context(wid);
@@ -4521,8 +4532,10 @@ declare
   stage_arg text:=coalesce(nullif(item->>'stage',''),'new'); choices text[]; pl jsonb; st jsonb;
   first_at timestamptz; connected_at timestamptz; qualified timestamptz; handed timestamptz;
   outcome text; closed_at timestamptz; deal_arg jsonb; milestone record; typed jsonb; answer record;
-  received timestamptz; callback timestamptz; opt boolean; metadata jsonb; changes jsonb;
+  received timestamptz; callback timestamptz; opt boolean; metadata jsonb; changes jsonb; tagging private.crm_change;
 begin
+  -- Ends with this function, like the settings it replaces.
+  if auth.uid() is null then perform set_config('TimeZone','UTC',true),set_config('DateStyle','ISO, MDY',true); end if;
   if jsonb_typeof(item) is distinct from 'object' or octet_length(item::text)>32768
     or greatest(length(ext),length(sub_id),length(account_arg),length(platform_arg))>200
     then raise check_violation using message='Check row and reference length'; end if;
@@ -4615,6 +4628,10 @@ begin
     select coalesce(jsonb_object_agg(key,value),'{}') into changes from jsonb_each(changes)
       where value not in ('null'::jsonb,'""'::jsonb);
     typed:=changes;
+    if asked is not null and item ? 'tags' and (select count(*) from private.tags where workspace_id=wid)>=500 then
+      item:=jsonb_set(item,'{tags}',(select coalesce(jsonb_agg(x),'[]') from jsonb_array_elements_text(item->'tags') x
+        where exists(select from private.tags t where t.workspace_id=wid and lower(t.name)=lower(btrim(x)))));
+    end if;
     if (viewer ? 'administrator') is not true then viewer:='{"code":"sender","permissions":["fields_view","fields_edit"]}'; end if;
     if decision is null then
       m:=private.crm_find_match(wid,phone_arg,name_arg,interest_arg,received,null,private.find_lead_client(wid,item,acct));
@@ -4640,6 +4657,10 @@ begin
       if exists(select from private.crm_journeys where workspace_id=wid and lead_id=target and closed is not null)
         then raise check_violation using message='Choose an active inquiry'; end if;
       lid:=target; perform private.give_lead_client(wid,lid,item,acct); status_arg:='updated'; if asked is null then issue:='Joined an open lead'; end if;
+      if hist and jsonb_typeof(item->'tags')='array' and item->'tags'<>'[]' then
+        tagging.wid:=wid; tagging.actor:=auth.uid(); tagging.viewer:='{"permissions":["edit_team"]}'; tagging.lead.id:=lid;
+        perform private.crm_tag_lead(tagging,jsonb_build_object('add',item->'tags'));
+      end if;
       if callback is not null then
         if hist then insert into private.crm_deferred_tasks values(wid,lid,callback,false)
           -- Of two dates that wait, the earlier one that is still to come.
@@ -4694,6 +4715,12 @@ begin
             end loop;
           end if;
         end if;
+        if hist and jsonb_typeof(item->'tags')='array' and item->'tags'<>'[]' then
+          if jsonb_array_length(item->'tags')>20 or exists(select from jsonb_array_elements_text(item->'tags') x where length(btrim(x))>50)
+            then raise check_violation using message='Use up to 20 tags of up to 50 characters each'; end if;
+          tagging.wid:=wid; tagging.actor:=auth.uid(); tagging.viewer:='{"permissions":["edit_team"]}'; tagging.lead.id:=lid;
+          perform private.crm_tag_lead(tagging,jsonb_build_object('add',item->'tags'));
+        end if;
         if issue is not null then raise sqlstate 'P1001'; end if;
         if callback is not null then
           if hist then insert into private.crm_deferred_tasks values(wid,lid,callback,false);
@@ -4706,7 +4733,9 @@ begin
       exception when sqlstate 'P1001' then
         lid:=null; status_arg:='disputed';
         insert into private.crm_disputes(workspace_id,source,account,historical,input,reason,candidates)
-          values(wid,src,acct,hist,case when ext is null and sub_id is null then item else item||jsonb_build_object('interest',interest_arg,'received',received) end,issue,options) returning id into did;
+          values(wid,src,acct,hist,case when ext is null and sub_id is null then item else item||jsonb_build_object('interest',interest_arg,'received',received,'fields',(
+            select coalesce(jsonb_object_agg(c.key,case when f->>'type'='date' then to_jsonb((c.value#>>'{}')::date) else c.value end),'{}')
+              from jsonb_each(typed) c left join jsonb_array_elements(cfg->'fields') f on f->>'id'=c.key)) end,issue,options) returning id into did;
       end;
     end if;
     if decision='new' and changes<>'{}' then perform private.crm_reroute(wid,lid); end if;
@@ -5592,6 +5621,7 @@ begin
       when 'select' then f->'choices' ? (val#>>'{}')
       when 'multi' then jsonb_typeof(val)='array' and f->'choices' @> val
       else jsonb_typeof(val)='string' end) then raise check_violation using message='Check profile field values'; end if;
+    if f->>'type'='date' and val not in ('null'::jsonb,'""'::jsonb) then val:=to_jsonb((val#>>'{}')::date); end if;
     if f->>'target'='contact' then individual:=jsonb_set(individual,array[k],val);
     else inquiry:=jsonb_set(inquiry,array[k],val); end if;
   end loop;
@@ -6718,6 +6748,7 @@ begin
       and (approving or req.previous_owner is not null)) is not true then raise check_violation; end if;
     stamp:=clock_timestamp();
     if approving then
+      if target=l.owner_id then raise check_violation using message='This person already has the lead'; end if;
       if not exists(select from private.crm_agents(wid) where id=target and dest=any(teams)
         and (agent or (target=auth.uid() and v ? 'administrator' and not exists(select from private.crm_agents(wid) where agent)))
         and (v->>'scope'='workspace' or v->'teams' ? dest)) then raise insufficient_privilege; end if;
@@ -9534,7 +9565,7 @@ CREATE OR REPLACE FUNCTION private.limit_enqueue()
  SET search_path TO ''
 AS $function$
 begin
-  if auth.uid() is not null and not private.consume_budget(auth.uid(),new.workspace_id,'queue') then
+  if auth.uid() is not null and not private.consume_budget(auth.uid(),new.workspace_id,case when new.source_id is null then 'mutation' else 'queue' end) then
     raise sqlstate 'PT429' using message='Collection request limit reached';
   end if;
   return new;
@@ -10217,6 +10248,24 @@ CREATE OR REPLACE FUNCTION private.my_rosters()
  SET search_path TO ''
 AS $function$
   select w,a from private.my_workspaces('team') w cross join lateral private.team_roster_members(w) a
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.my_social_accounts()
+ RETURNS TABLE(workspace_id uuid, id uuid, provider text, external_id text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with mine as materialized (
+    select w id,private.is_platform_admin() or exists(select from public.workspace_members m
+      where m.workspace_id=w and m.user_id=(select auth.uid()) and m.role in ('owner','admin','md')) as all_accounts
+    from private.my_workspaces('portfolio') w
+  )
+  select a.workspace_id,a.id,a.provider,a.external_id from mine join private.social_accounts a on a.workspace_id=mine.id
+    where mine.all_accounts or (a.workspace_id,a.client_id) in (select c.workspace_id,c.client_id from private.my_clients() c)
+  union all
+  select p.workspace_id,null,'facebook',p.page_id from mine join public.meta_portfolios p on p.workspace_id=mine.id where mine.all_accounts
 $function$
 ;
 
@@ -13426,7 +13475,7 @@ CREATE OR REPLACE FUNCTION private.social_accounts(wid uuid)
 AS $function$
   select a.id,a.provider,a.display_name,a.status,a.last_success_at,a.capabilities,a.demo,a.client_id
   from private.social_accounts a where a.workspace_id=wid and private.current_account_is_approved()
-    and private.oauth_client() is null and private.can_use_workspace_feature(wid,'portfolio')
+    and private.oauth_client() is null and a.id in (select s.id from private.my_social_accounts() s)
   union all
   select t.id,'tiktok',t.display_name,'confirm',null,'{}'::text[],false,null
   from private.tiktok_offers t where t.workspace_id=wid and t.actor_id=auth.uid()
@@ -13468,7 +13517,7 @@ AS $function$
     from private.social_snapshots s join private.social_accounts a on a.id=s.account_id
     where a.workspace_id=wid and a.id=account and s.day between first_day and last_day
       and last_day-first_day between 0 and 179 and private.current_account_is_approved()
-      and private.oauth_client() is null and private.can_use_workspace_feature(wid,'portfolio')
+      and private.oauth_client() is null and a.id in (select m.id from private.my_social_accounts() m)
   )
   select h.day,h.observed_at,h.metrics,case when h.position=1 then h.content else '[]'::jsonb end
   from history h order by h.day desc
@@ -14034,7 +14083,7 @@ AS $function$
   ), team_ids as (
     select m.user_id from actor a
     join public.workspace_members m on m.workspace_id=wid
-    where a.platform or a.role in ('owner','admin')
+    where a.platform or a.role in ('owner','admin','md')
     union
     select s.user_id from actor a
     join private.workspace_staff_settings s on s.workspace_id=wid and s.reports_to=a.reports_to
@@ -14217,6 +14266,7 @@ AS $function$
             or (m.department_code='DG' and m.role in ('head','manager','lead','analyst'))
           when feature_name in ('portfolio','reports') then m.role in ('admin','md')
             or (m.department_code='DG' and m.role in ('head','manager','lead','analyst'))
+          when feature_name='google_reports' then m.role not in ('member','viewer')
           else true
         end)
       end
@@ -14677,7 +14727,7 @@ CREATE OR REPLACE FUNCTION private.workspace_feature_names()
  SET search_path TO ''
 AS $function$
   select array['portfolio','listening','reports','projects','tasks','campaigns','time','accounts',
-    'assets','integrations','team','staff','crm_leads','crm_reports','crm_settings']::text[]
+    'assets','integrations','team','staff','crm_leads','crm_reports','crm_settings','google_reports']::text[]
 $function$
 ;
 

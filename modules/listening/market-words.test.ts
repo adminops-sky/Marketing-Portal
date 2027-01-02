@@ -4,14 +4,14 @@ import { joinWords, wordLimit } from './business-search.ts'
 import { businessesText, suggestWords } from './market-words.ts'
 
 const reply = (items: unknown) => async () => Response.json({ candidates:[{ content:{ parts:[{ text:JSON.stringify(items) }] } }] })
-const ask = (request: typeof fetch) => suggestWords({ about:'Restaurants that deliver', country:'EG' },{ provider:'gemini', key:'invented-key', request })
+const ask = (request: typeof fetch) => suggestWords({ about:'Restaurants that deliver', countries:['EG','KW'] },{ provider:'gemini', key:'invented-key', request })
 
-test('the description and the country go to the provider, and only usable words come back', async () => {
+test('the description and the countries go to the provider, and only usable words come back', async () => {
   let sent = ''
   const words = await ask(async (...args) => { sent = String(args[1]!.body);return reply([{ word:' توصيل مجاني ' },{ word:'free delivery' },{ word:'Free Delivery' },{ word:'x' },{ word:'two\nlines' },{ word:5 },null])() })
   assert.deepEqual(words,['توصيل مجاني','free delivery'])
   assert.match(sent,/Restaurants that deliver/)
-  assert.match(sent,/Egypt/)
+  assert.match(sent,/Egypt.*Kuwait/)
   assert.ok(!sent.includes('invented-key'))
 })
 

@@ -84,7 +84,7 @@ function SourceRunResult({run}:{run:{state:string;created_at:string;rows_saved:n
 
 /** The scheduler looks every minute, so an hour is not a queue any more. */
 const overdue = (at:string) => Date.parse(at)<Date.now()-3600000
-const runName = (run:{source_id:string|null;sources:{name:string}|null}) => run.source_id ? run.sources?.name ?? 'Source' : 'Business search'
+const runName = (run:{sources:{name:string}|null}) => run.sources?.name ?? 'Source'
 
 export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
   const wid = ctx.workspace.id
@@ -211,7 +211,7 @@ export async function Sources({ctx,query}:{ctx:Context;query:Query}) {
         .map(run=>({id:run.id,name:runName(run)+' · '+formatPortalTime(run.created_at)}))}>
         <FixedTable label="Collection runs"><thead><tr>{canClearHistory && <th data-pick><BulkPickAll/></th>}<th>Source</th><th>Status</th><th>New signals</th><th>Credits</th><th>Requested</th>{canClearHistory && <th>Actions</th>}</tr></thead><tbody>
         {runs.map(run=><tr key={run.id}>{canClearHistory && <td data-pick><BulkPick id={run.id}/></td>}
-          <th scope="row"><bdi>{runName(run)}</bdi><small className="block font-normal">{run.approval_triggered?'After approval':run.scheduled?'Scheduled':'Manual'}{run.source_id && (run.parent_signal_id?' · Comments':' · Feed')}</small></th>
+          <th scope="row"><bdi>{runName(run)}</bdi><small className="block font-normal">{run.approval_triggered?'After approval':run.scheduled?'Scheduled':'Manual'}{run.parent_signal_id?' · Comments':' · Feed'}</small></th>
           <td><span className="badge capitalize">{label(run.state)}</span></td>
           <td>{run.rows_saved}</td><td>{run.credits ?? (!run.started_at ? 0 : run.state==='running' ? 'Not known yet' : '1, price unknown')}</td><td><time dateTime={run.created_at}>{formatPortalTime(run.created_at)}</time></td>
           {canClearHistory && <td>{run.state!=='queued' && run.state!=='running' && <RecordRemovalDialog label="Remove run" size="sm"

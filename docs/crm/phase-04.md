@@ -4,11 +4,11 @@
 
 Open **Today** in Northstar Demo. The twelve fictional inquiries include a new lead, an overdue first attempt, a callback, a scheduled meeting, outstanding meeting feedback, a qualified lead, a won customer, a lost sale, an opt-out, a historical follow-up awaiting activation, an incomplete inquiry and an unassigned lead. The simulated sale adds EGP 85,000 to demo revenue. No customer messages were sent. Use the demo records for practice only.
 
-1. Open **Lead intake → Needs review**. Open the waiting assignment and give the lead to someone with a reason. In a workspace without sales staff, an administrator can explicitly take the lead. The response timer begins when assigned.
+1. Open **Manage → Needs review**. Open the waiting assignment and give the lead to someone with a reason. In a workspace without sales staff, an administrator can explicitly take the lead. The response timer begins when assigned.
 2. On the same page, open the repeat inquiry. It waits because it names no interest. Join it to the open lead, add a new lead for the contact, or add a different person. A repeat with the same phone and interest joins its open lead by itself and the owner gets a notification. The lead keeps its own details, and the answers of the repeat are in its history. A new lead or a different person gets those answers. An answer the contact already has stays, and one that no longer fits its field is only in the history.
 3. Open **Import history**. Inspect the demo batch. Its historical reminder stays inactive until explicitly activated.
 4. Open **Import leads** and choose a small CSV file with an ID, a name, a phone number and an interest in each row. Review mappings and select **Preview import**. Cancel to avoid adding records or confirm to save them. Repeat to check the skipped count.
-5. Open **CRM settings → CRM access** to assign staff. Assigning duties to portal administrators preserves administrative permissions. CRM groups are workspace-specific.
+5. Open **Manage → People and roles → CRM access** to assign staff. Assigning duties to portal administrators preserves administrative permissions. CRM groups are workspace-specific.
 
 ## Sales roles
 
@@ -31,7 +31,7 @@ Set working days, opening and closing times, time zone, holidays and primary and
 
 ## Intake formats
 
-File imports accept CSV and XLSX up to 5 MB, 100 columns, 100 rows and 800 KB of mapped data per batch. Save column mappings on the current device if needed. Each confirmation is atomic. An interrupted submission can be retried. Import history shows the latest 30 batches. For a file of more than 100 rows it lists up to 200 rows that need attention or have a reminder to activate. Correct invalid rows individually. Use ISO dates with explicit offsets for timestamps and preserve phone numbers as text. Multiple-choice answers use a vertical bar separator.
+File imports accept CSV and XLSX up to 5 MB, 100 columns, 100 rows and 800 KB of mapped data per batch. Save column mappings on the current device if needed. Each confirmation is atomic. An interrupted submission can be retried. Import history shows the latest 30 batches. For a file of more than 100 rows it lists up to 200 rows that need attention or have a reminder to activate. Correct invalid rows individually. A date without a time zone is Cairo time, and the day comes before the month. Preserve phone numbers as text. Multiple-choice answers use a vertical bar separator, and tags also a comma. Only a historical import saves tags. Headings of an 8X export, stages and salespeople are matched by name. The list of other headings is `aliases` in `modules/crm/import-data.ts`. A salesperson whose name nobody here has leaves the lead without an owner.
 
 The read-only connector uses the server environment variable `CRM_IMPORT_CONNECTIONS`, a JSON array of objects with `wid`, `source`, `account`, `url` and `token`. **Import leads** offers **Read-only API** only in a workspace that has an entry there. Configure only trusted HTTPS export endpoints. The server makes a bearer-authenticated GET with record type, optional date and form filters and a 101-record limit to detect overflow. It accepts a flat JSON record array or an object containing a rows array. Split larger exports by date or form. Live provider accounts require their own authorization and compatible export endpoints.
 

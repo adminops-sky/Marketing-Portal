@@ -26,7 +26,8 @@ import { workspaceAvatarPhotos } from '@/modules/workspace/workspace-avatar-phot
 import { OwnTasksDue, PersonalSection } from '@/modules/workspace/personal-section'
 import { canManageAccounts } from '@/modules/workspace/time-management'
 import type { WorkspaceSession } from './access'
-import { canRecycle, crmViews, type CrmPage } from './pages'
+import { canRecycle, crmTabsOf, crmViews, pagesFor, type CrmPage } from './pages'
+import { PageTabs } from './page-tabs'
 import type { Viewer } from './roles'
 import { WorkflowSettings } from './config-editor'
 import { accounts } from './import-api'
@@ -70,7 +71,9 @@ export async function CrmHome({ ctx, page, viewer, lead, filter={}, index=0 }: P
   const path = '/w/'+wid+'/'+crmViews[page].path
   const pager = (total:number,current:number) => <Pagination label={label+' pages'} page={current} total={total} size={size}
     href={n=>path+filterQuery({by:filter.by,size:filter.size},n-1)} sizeHref={n=>path+filterQuery({by:filter.by,size:String(n)})}/>
-  const heading = <PageHeading title={label} description={description}/>
+  const tabs = crmTabsOf(page,pagesFor(viewer))
+  const heading = <><PageHeading title={label} description={description}/>
+    {tabs && tabs.pages.length>1 && <PageTabs {...{wid,page,...tabs}}/>}</>
   const failure = (...results:({error:LoadError} | null | undefined)[]) =>
     <>{heading}<LoadFailure what={label} from={'CRM '+page} error={results.find(result=>result?.error)?.error}/></>
   const deleted=page==='crmLeads' && filter.state==='deleted'

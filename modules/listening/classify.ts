@@ -26,7 +26,7 @@ export const keywordRulesSchema = z.record(signalTopicName,z.array(z.string().tr
 type KeywordRules = z.infer<typeof keywordRulesSchema>
 
 export const aiProviders = ['off','gemini','openai','anthropic'] as const
-const defaultModels = {gemini:'gemini-3.5-flash-lite',openai:'gpt-5-mini',anthropic:'claude-haiku-5-5'} as const
+const defaultModels = {gemini:'gemini-3.5-flash-lite',openai:'gpt-6.1-terra',anthropic:'claude-haiku-5-5'} as const
 const method = {gemini:'gemini-flash',openai:'openai-gpt',anthropic:'claude'} as const
 export type ModelProvider = keyof typeof defaultModels
 export const workspaceClassifierSchema = z.object({
@@ -117,7 +117,7 @@ export async function requestClassification(text:string, instruction:string, sch
         ...init, headers:{...json,Authorization:'Bearer '+key},
         body:JSON.stringify({
           model, store:false, instructions:instruction, input:text, max_output_tokens:4200,
-          reasoning:{effort:'minimal'}, text:{format:{type:'json_schema',name:'classifications',strict:true,schema:schemas.openai}},
+          reasoning:{effort:'none'}, text:{format:{type:'json_schema',name:'classifications',strict:true,schema:schemas.openai}},
         }),
       })
     } else if (provider==='anthropic') {
@@ -155,8 +155,8 @@ export async function requestClassification(text:string, instruction:string, sch
       output = parts.filter(part => !part.thought).map(part => part.text ?? '').join('')
     } else {
       const blocks = provider==='openai'
-        ? z.array(z.object({type:z.string(),content:z.array(z.unknown()).optional()})).parse(payload?.output)
-          .filter(item=>item.type==='message').flatMap(item=>item.content ?? [])
+        ? z.array(z.object({type:z.string(),phase:z.string().nullish(),content:z.array(z.unknown()).optional()})).parse(payload?.output)
+          .filter(item=>item.type==='message' && item.phase!=='commentary').flatMap(item=>item.content ?? [])
         : payload?.content
       output = outputBlock.parse(blocks).filter(block=>block.type===(provider==='openai'?'output_text':'text')).map(block=>block.text ?? '').join('')
     }

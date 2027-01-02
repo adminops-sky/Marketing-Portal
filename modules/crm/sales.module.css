@@ -240,6 +240,11 @@ details > .pair {padding:1rem .875rem 0}
 .leadMeta svg { flex:none; }
 .leadMeta li > button:not([data-slot]) { display:inline-flex; align-items:center; gap:.3rem; min-height:24px; }
 .zone { margin-inline-start:auto; }
+/* The card with more about a lead. */
+.leadFacts { display:grid; gap:.4rem; margin:0; overflow-wrap:anywhere; }
+.leadFacts > div { display:grid; grid-template-columns:6.5rem minmax(0,1fr); gap:.75rem; }
+.leadFacts dt { color:var(--muted-text); }
+.leadFacts dd { margin:0; }
 .listTools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .check { display:inline-flex; align-items:center; gap:.5rem; }
 @container (max-width:69rem) {

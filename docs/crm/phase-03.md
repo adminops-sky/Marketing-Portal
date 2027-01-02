@@ -19,8 +19,11 @@ All paths below follow `/w/{workspace}/crm/`. The old CRM root redirects to the 
 | --- | --- |
 | CRM | Today · `today`, Leads · `leads` (list, `?as=board` and `?state=deleted`), Customers · `customers` |
 | CRM | Calendar · `calendar` (`?as=meetings`), Targets · `targets`, Report · `reports` |
-| CRM settings | Teams · `teams`, CRM access · `access`, CRM roles · `roles`, Change history · `history` |
-| CRM settings | Profile fields · `fields`, Pipeline settings · `pipeline-settings`, Call settings · `call-settings`, Meeting feedback · `meeting-feedback` |
+| Manage | Needs review · `needs-review` |
+| Manage → Import | Import leads · `imports`, Import history · `batches` |
+| Manage → Channels | Lead sources · `sources`, Social sources · `social`, WhatsApp tracking · `whatsapp` |
+| Manage → Rules | Lead assignment · `routing`, Duplicate rules · `matching`, Profile fields · `fields`, Pipeline settings · `pipeline-settings`, Call settings · `call-settings`, Meeting feedback · `meeting-feedback`, Follow-up automation · `automation`, AI settings · `ai-settings` |
+| Manage → People and roles | Teams · `teams`, CRM access · `access`, CRM roles · `roles`, Change history · `history` |
 
 Today shows the leads a role can see: a person's own, a team's or the whole workspace. Marketing and Management get the totals of this month instead. The old `team-today`, `follow-ups` and `meetings` addresses redirect to Today and the calendar. Leads lists all inquiries within the viewer’s scope, as a list or a board. Deleted leads are the **Deleted** choice of its Status filter, for people who may delete or restore. The old `pipeline` and `deleted` addresses redirect there. A lead can have a rating and up to 20 tags. The Rating and Tags filters find leads with any of the chosen values. Search inside a CRM page filters visible records. Portal search finds permitted feature pages. Record actions and history access are checked by the database.
 
@@ -28,8 +31,9 @@ Today shows the leads a role can see: a person's own, a team's or the whole work
 
 Phase 03 supersedes the explicit-grant requirement for approved Super Admins and workspace Admins in the earlier guides. They retain administrative access when assigned an operational role and groups. A workspace owner has the same CRM access as an Admin. The independent CRM Admin role manages configuration without automatic sales record access.
 
-- Use **CRM settings → Teams** to build the team list. Use **CRM access**, or the **Access** page of a person in Staff management, to give a CRM role and teams. Use **CRM roles** to build a custom role.
+- Use **Manage → People and roles → Teams** to build the team list. Use **CRM access**, or the **Access** page of a person in Staff management, to give a CRM role and teams. Use **CRM roles** to build a custom role.
 - The section levels of a person, role or permission group include CRM leads, CRM reports and CRM settings. They limit a CRM role and never add to it. When they close everything a role shows, **CRM access** says so under the role.
+- For somebody who works only in the CRM, create a workspace role that opens only CRM leads and CRM reports, and give it to them with a CRM role. They start in the CRM and have no Overview. `/crm` is a short address that leads everybody to the CRM of their workspace.
 - Use **Workspace settings → Workspace roles → Administrator assignments** for portal roles and permission groups. Assigning duties cannot grant platform administrator status. A duty does not keep a custom role or group from being deleted or archived, and disappears with it. Workspace Admins manage their own workspace. Platform-only operations remain restricted.
 - Use **Change history** for CRM changes. Refresh before retrying a stale configuration edit.
 

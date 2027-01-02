@@ -16,17 +16,17 @@ import r from './record.module.css'
 
 type Props={lead:Lead;desk:Desk;viewer:Viewer;user:string;save:Save}
 
-/** Someone who may assign leads chooses the owner first, and then one of that person's teams. */
-export function Ownership({desk,user,lead,configured}:{desk:Desk;user:string;lead?:Lead;configured?:boolean}) {
+/** Someone who may assign leads chooses the owner first, and then one of that person's teams. Without a `start` the person has to choose. */
+export function Ownership({desk,start,team='',configured}:{desk:Pick<Desk,'staff'>;start:string;team?:string;configured?:boolean}) {
   const [chosen,setOwner]=useState('')
   // `configured` can change with the client of a new lead. An owner that this person chose stays.
-  const owner=chosen || (configured ? '' : lead?.owner_id || user)
+  const owner=chosen || (configured ? '' : start)
   const teams=desk.staff.find(member=>member.id===owner)?.teams ?? []
   return <div className={s.pair}>
-    <FormSelect label="Owner" name="owner" value={owner} onValueChange={setOwner} options={[...(configured ? [{value:'',label:'Use workspace routing'}] : []),
+    <FormSelect label="Owner" name="owner" required={!configured} placeholder="Choose an agent" value={owner} onValueChange={setOwner} options={[...(configured ? [{value:'',label:'Use workspace routing'}] : []),
       ...(owner && !desk.staff.some(member=>member.id===owner) ? [{value:owner,label:'Current owner'}] : []),
       ...desk.staff.map(member=>({value:member.id,label:member.name}))]}/>
-    {owner && <FormSelect key={owner} label="Team" name="team" defaultValue={lead && teams.includes(lead.team) ? lead.team : teams[0] ?? 'General'}
+    {owner && <FormSelect key={owner} label="Team" name="team" defaultValue={teams.includes(team) ? team : teams[0] ?? 'General'}
       options={(teams.length ? teams : ['General']).map(value=>({value,label:value}))}/>}
   </div>
 }
@@ -127,7 +127,7 @@ export function Details({lead,desk,viewer,user,wid,save,edit,setEdit,canEdit,act
       rows={fields.filter(field=>field.section===section).map(field=>[field.label,written(lead.fields?.[field.id])])}/>)}
     {viewer.permissions.includes('assign') && !lead.pending && !lead.legacy && <details className={r.section}><CrmSummary>Change the owner</CrmSummary>
       <RecordForm label="Change the owner" save={(data,done)=>save({...data,kind:'transfer',id:lead.id},done)}>
-        <Ownership {...{desk,lead,user}}/>
+        <Ownership desk={desk} start={lead.owner_id || user} team={lead.team}/>
         <RecordField label="Reason" name="reason" required maxLength={500}/>
         <RecordActions submit="Change owner"/>
       </RecordForm></details>}

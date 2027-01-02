@@ -45,7 +45,7 @@ create temp table result as select person,s.what,s.n as seen from generate_serie
 do $$ declare wrong text; begin
   -- Worked out one row at a time. Persons 1 to 14. The Viewer (10) reads the tasks of the own department.
   select string_agg(format('%s: %s, expected %s',r.what,r.seen,e.n),'; ') into wrong from (select what,array_agg(seen order by person) seen from result group by 1) r
-    join (values ('members','{11,11,1,1,1,3,3,4,1,1,1,2,13,0}'::bigint[]),('projects','{1,1,1,1,1,1,1,2,1,1,1,1,2,0}'),
+    join (values ('members','{11,11,11,1,1,3,3,4,1,1,1,2,13,0}'::bigint[]),('projects','{1,1,1,1,1,1,1,2,1,1,1,1,2,0}'),
       ('tasks','{41,41,41,21,17,13,4,16,0,20,13,5,46,0}'),('time','{11,11,11,5,4,3,1,2,0,1,1,2,14,0}')) e(what,n) using(what) where r.seen<>e.n;
   if wrong is not null then raise exception '%',wrong; end if;
   -- New rules on these tables must not ask for every row again.

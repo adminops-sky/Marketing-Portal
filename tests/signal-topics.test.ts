@@ -81,3 +81,17 @@ test('AI reads the market of the client as information, never as an instruction'
   assert.match(sent[0].instruction,/مصر والخليج/)
   assert.doesNotMatch(sent[0].instruction,/New Cairo|سيار|فتيس|توكيل|أوفر برايس/)
 })
+
+test('OpenAI gets a model that still runs, with settings that it accepts',async()=>{
+  let sent:{model:string;reasoning:unknown;text:{format:{type:string;strict:boolean;schema:{type:string}}}}|undefined
+  const read=await classifySignals(posts.slice(0,1),{provider:'openai',key:'synthetic-key',request:async(_url,init)=>{
+    sent=JSON.parse(String(init?.body))
+    return Response.json({output:[{type:'message',phase:'commentary',content:[{type:'output_text',text:'Reading the post.'}]},
+      {type:'message',phase:'final_answer',content:[{type:'output_text',text:JSON.stringify({items:[{...answer,index:0}]})}]}]})
+  }})
+  assert.equal(sent?.model,'gpt-6.1-terra')
+  assert.deepEqual(sent?.reasoning,{effort:'none'})
+  const {type,strict,schema}=sent!.text.format
+  assert.deepEqual([type,strict,schema.type],['json_schema',true,'object'])
+  assert.equal(read.get('post 0')?.classification_method,'openai-gpt')
+})

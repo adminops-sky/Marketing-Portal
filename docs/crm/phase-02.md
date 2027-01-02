@@ -22,7 +22,7 @@ on conflict do nothing
 returning workspace_id, user_id;
 ```
 
-The database logs the grant. Use **CRM settings → CRM access** for subsequent grants, team changes and revocations. An administrator cannot change their own grant. Only CRM Admin manages roles. Copying that template omits role administration. The CRM Admin role has no customer access.
+The database logs the grant. Use **Manage → People and roles → CRM access** for subsequent grants, team changes and revocations. An administrator cannot change their own grant. Only CRM Admin manages roles. Copying that template omits role administration. The CRM Admin role has no customer access.
 
 ## Administrator workflow
 

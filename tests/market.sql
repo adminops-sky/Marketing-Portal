@@ -480,6 +480,15 @@ do $$ declare a uuid:=pg_temp.id('a'); who text; one text; two text; n int; begi
   perform pg_temp.is(pg_temp.used('scrapecreators'),'0/0/0/true','25 free answers');
   perform pg_temp.is(pg_temp.reads('owner',format('select distinct workspace_limit from public.collection_daily_usage(%L)',a)),'2','the limit of the workspace is the sum of its providers');
   one:=pg_temp.search('owner'); perform pg_temp.is(length(one)::text,'36','the 26th'); perform pg_temp.ends(one,'credits_exhausted',0);
+  -- A deep search reads many pages in a minute. Collections keep their limit of twelve, and the sixty changes still end a search.
+  delete from private.api_rate_buckets; perform set_config('request.jwt.claim.sub',pg_temp.id('owner')::text,true);
+  for n in 1..60 loop perform public.finish_business_search(public.begin_business_search(a),'complete',0); end loop;
+  begin perform public.begin_business_search(a); one:='a 61st search'; exception when sqlstate 'PT429' then one:='stopped'; end;
+  perform pg_temp.is(one,'stopped','sixty searches in a minute');
+  insert into public.sync_runs(workspace_id,project_id,source_id,requested_by,state,credits) select s.workspace_id,s.project_id,s.id,pg_temp.id('owner'),'complete',0 from public.sources s,generate_series(1,12) where s.id=pg_temp.id('acme page');
+  begin insert into public.sync_runs(workspace_id,project_id,source_id,requested_by,state,credits) select s.workspace_id,s.project_id,s.id,pg_temp.id('owner'),'complete',0 from public.sources s where s.id=pg_temp.id('acme page');
+    one:='a 13th run'; exception when sqlstate 'PT429' then one:='stopped'; end;
+  perform pg_temp.is(one,'stopped','twelve collections in a minute'); perform set_config('request.jwt.claim.sub','',true);
   perform pg_temp.ok(not exists(select from private.portal_notification_events where area='collection'),'a search sends no notice');
   delete from public.sync_runs where workspace_id=a;
   insert into public.sync_runs(workspace_id,requested_by,state,started_at,finished_at,credits) select a,pg_temp.id('owner'),'complete',now(),now(),0 from generate_series(1,3);

@@ -24,7 +24,7 @@ Every data table comes from `components/data-table.tsx`. A list uses `DataTable`
 
 Bulk actions come from `components/bulk-actions.tsx`. Show a checkbox only on rows the viewer may change, and select one page at a time. The bar replaces the pager while something is selected: count, Clear, then the actions, with the destructive one last behind a confirmation that lists the names. Run the same change as the single-record button. Records that are refused stay selected with the reason.
 
-Clients, Projects and Campaigns use one directory pattern. Put search and status above records. Keep row actions with their record at narrow widths, repeat column labels where useful and retain the table semantics for assistive technology. Use a sheet for editing. One client is a page with tabs, and the tab is in the address.
+Clients, Projects and Campaigns use one directory pattern. Put search and status above records. Keep row actions with their record at narrow widths, repeat column labels where useful and retain the table semantics for assistive technology. Use a sheet for editing. One client is a page with tabs, and the tab is in the address. CRM setup pages that belong together share one menu entry and a row of tabs under the heading.
 
 ## Sign-in pages
 
@@ -61,6 +61,7 @@ Use the local Base UI controls in `components/ui` and shared field labels. Keep 
 | Failed actions | Show the message with the `action-error` class next to the row or form it belongs to, on a line of its own. Say what to do next. |
 | Open sections | Use CrmSummary in the CRM and `create-panel` elsewhere. Both leave 1rem around the contents and between fields. |
 | Rows that open a record | Make the name a link and stretch it over the row with `::after`. Put the controls of the row above it. Opening adds a step to the history, so Back closes the record. |
+| More about a row | Use PreviewCard on the name, only with what the list already holds. It opens when the mouse rests on the row and when the keyboard reaches the name. It has no buttons and no phone number, and the record holds the same facts, because a touch screen has no card. |
 | Posts and comments | Use SignalRow in every list of collected posts, and SignalDetail for one of them. Sentiment and status are menus in the row and save at once, so the search, filters, page and scroll position stay. Leave out a number the platform did not report, and never show it as 0. In a list with several clients the name of the client comes first in the small line. |
 | Comments and files of a task | Two panels after the text, first Comments, then Files, that load on their own. After sending, the box is empty and keeps the focus, and a screen reader hears that the comment was added. Who may only read sees no box. |
 | Risk of a task | A small neutral mark with its reason beside the due date, in the list, on the board and on the task. It has no color of its own, because only the due date is red. |

@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import {
-  Sparkles, Inbox, MessagesSquare, Radio, Settings, Share2, Target, Telescope, Workflow,
+  Sparkles, MessagesSquare, Settings, Share2, Target, Telescope, Workflow,
   FileUp, GitBranch, ListFilterPlus, ListRestart, UserCheck, Webhook, AudioLines, Box, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, ChartLine, Check, ChevronDown, ChevronRight, ClipboardList,
   Clock3, Database, DoorOpen, Files, FolderKanban, LayoutDashboard, PanelsTopLeft, Plug, Plus, Radar, Settings2, ShieldAlert, ShieldCheck,
   ClipboardCheck, Handshake, FileChartColumn, Shield, Network, History, ListFilter, PhoneCall, SlidersHorizontal, Sun, Goal, ContactRound, Trash2, UserRound, Users, Menu, Store, type LucideIcon,
@@ -28,6 +28,7 @@ import { useScrollMenu } from '@/hooks/use-scroll-menu'
 import { roleLabels, type Role } from '@/modules/workspace/contracts'
 import { PresenceChoice, PresenceNote, PresenceProvider } from '@/modules/workspace/presence'
 import { ProfileAvatar } from '@/modules/workspace/profile-avatar-image'
+import { crmTabsOf } from '@/modules/crm/pages'
 import type { WorkspaceFeature } from '@/modules/workspace/features'
 import { canOpenWorkspaceView, workspaceView, workspaceSections, workspaceViewName, workspaceViewPath, type CrmDestination, type WorkspaceView } from '@/modules/workspace/navigation'
 
@@ -49,7 +50,7 @@ type Section = typeof workspaceSections[number]['label']
 const sectionIcons: Record<Section, LucideIcon> = {
   Overview: LayoutDashboard, 'Brand Hub': PanelsTopLeft, 'Market Intelligence': Telescope,
   'Mission Control': Target, 'Workspace settings': Settings,
-  Sales: BriefcaseBusiness, 'Lead intake': Inbox, Channels: Radio, Workflow, 'CRM settings': SlidersHorizontal,
+  Sales: BriefcaseBusiness, Manage: SlidersHorizontal,
 }
 
 type Workspace = { id: string; name: string }
@@ -147,9 +148,13 @@ function Navigation({ workspace, active, role, features, googleReports, crm, nee
   }, [active])
 
   const hasStaff = canOpenWorkspaceView('staff', role, features)
+  // Pages that share a row of tabs share one entry, which opens the first of them.
+  const entry = (view: WorkspaceView) => crmTabsOf(view, crm)?.pages[0] ?? view
+  const current = active && entry(active)
+  const nameOf = (view: WorkspaceView) => crmTabsOf(view, crm)?.label ?? workspaceViewName(view, role, features)
   const groups = workspaceSections.map(({area, label, items}) => ({
     area, label, items: items.filter(item =>
-      (item !== 'team' || !hasStaff) && canOpenWorkspaceView(item, role, features, googleReports, crm)),
+      (item !== 'team' || !hasStaff) && canOpenWorkspaceView(item, role, features, googleReports, crm) && entry(item) === item),
   })).filter(group => group.items.length)
 
   return <nav ref={nav} aria-label="Workspace navigation">
@@ -169,15 +174,15 @@ function Navigation({ workspace, active, role, features, googleReports, crm, nee
           if (compact && foldable) return <DropdownMenu key={label} modal={false} open={flyoutOpen && flyout === label}
             onOpenChange={next => { setFlyout(label); setFlyoutOpen(next) }}>
             <DropdownMenuTrigger openOnHover delay={80} aria-label={label} aria-describedby={waits ? 'needs-input-rail' : undefined} className="workspace-rail-button"
-              data-active={items.some(item => item === active) || undefined}><GroupIcon aria-hidden="true"/>{waits && mark('rail')}</DropdownMenuTrigger>
+              data-active={items.some(item => item === current) || undefined}><GroupIcon aria-hidden="true"/>{waits && mark('rail')}</DropdownMenuTrigger>
             <DropdownMenuContent ref={popup} side="right" align="start" positionMethod="fixed" className="workspace-flyout">
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="menu-caption">{label}</DropdownMenuLabel>
                 {items.map(id => {
                   const Icon = icons[id]
                   return <DropdownMenuLink key={id} className="menu-item" render={
-                    <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-current={id===active?'page':undefined}/>
-                  }><Icon size={16} aria-hidden="true"/><span className="menu-item-label">{workspaceViewName(id,role,features)}</span><LinkPending/></DropdownMenuLink>
+                    <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-current={id===current?'page':undefined}/>
+                  }><Icon size={16} aria-hidden="true"/><span className="menu-item-label">{nameOf(id)}</span><LinkPending/></DropdownMenuLink>
                 })}
               </DropdownMenuGroup>
             </DropdownMenuContent>
@@ -199,11 +204,11 @@ function Navigation({ workspace, active, role, features, googleReports, crm, nee
             <SidebarMenu id={menuId} hidden={!open} className={foldable ? 'workspace-nav-children' : undefined}>
               {items.map(id => {
                 const Icon = icons[id]
-                const name = workspaceViewName(id,role,features)
+                const name = nameOf(id)
                 return <SidebarMenuItem key={id}>
-                  <SidebarMenuButton isActive={id===active} className="workspace-nav-button" tooltip={compact ? name : undefined} render={
+                  <SidebarMenuButton isActive={id===current} className="workspace-nav-button" tooltip={compact ? name : undefined} render={
                     <Link href={workspaceViewPath(workspace,id)} prefetch={false} scroll={false} aria-label={name} aria-describedby={waits && id==='integrations' ? 'needs-input-page' : undefined}
-                      aria-current={id===active?'page':undefined} onClick={()=>{ if (id===active) setOpenMobile(false) }}/>
+                      aria-current={id===current?'page':undefined} onClick={()=>{ if (id===active) setOpenMobile(false) }}/>
                   }><LinkPending/><Icon aria-hidden="true"/><span className="rail-label">{name}</span>{waits && id==='integrations' && mark('page')}</SidebarMenuButton>
                 </SidebarMenuItem>
               })}

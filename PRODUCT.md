@@ -16,7 +16,7 @@ Marketing managers, analysts and team members use one workspace to review listen
 
 ## Operating context
 
-The Jupiter audit is the behavioral reference. An organization owns one or more workspaces. Managers configure projects and sources, analysts inspect and review signals, and team members handle assigned work. Provider eligibility, coverage, quotas and data provenance are visible in the product. Joint readings of social and team data keep their individual denominators.
+An organization owns one or more workspaces. Managers configure projects and sources, analysts inspect and review signals, and team members handle assigned work. Provider eligibility, coverage, quotas and data provenance are visible in the product. Joint readings of social and team data keep their individual denominators.
 
 ## Accessibility and inclusion
 

@@ -11,6 +11,7 @@ import { FormSelect } from '@/components/ui/filter-select'
 import { Input } from '@/components/ui/input'
 import { intakeAction } from './intake-actions'
 import { displayTime, type Config } from './journey'
+import { NoAgents } from './no-agents'
 import type { Routing as Policy, RoutingAction, RoutingData, RoutingReview, RoutingRule, RoutingStaff } from './routing-types'
 import s from './config-editor.module.css'
 
@@ -252,6 +253,7 @@ export function Review({wid,data,config,review}:Props & {review:RoutingReview}) 
         {!!review.commitments.length && <div><strong>Open commitments</strong>
           {review.commitments.map((task,i)=><p key={i}>{task.kind==='meeting' ? 'Meeting' : 'Follow-up'}, {time(task.due)}</p>)}</div>}
       </div>
+      <NoAgents wid={wid} staff={staff}/>
       {current && <p>The current owner remains responsible until approval. Open commitments transfer with their original due times.</p>}
       <div className={s.grid}>
         <FormSelect label="New owner" value={owner} placeholder={agents.length ? 'Choose an agent' : 'No eligible agents'}

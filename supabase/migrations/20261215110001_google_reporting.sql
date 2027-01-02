@@ -1,7 +1,10 @@
 -- Existing mappings and observations stay in place for restricted archival access.
 -- Stop live writers before invalidating the lease, including jobs already prepared.
 set local lock_timeout = '5s';
-lock table private.google_grants, public.google_report_mappings in access exclusive mode;
+-- In a block, because the release tool runs each statement outside a transaction, where a plain lock is refused.
+do $$ begin
+  lock table private.google_grants, public.google_report_mappings in access exclusive mode;
+end $$;
 update public.google_report_mappings
   set sync_enabled=false,status='disconnected',lease=null,lease_until=null,checked_revision=null,next_due_at='infinity'
   where source='tag_manager';

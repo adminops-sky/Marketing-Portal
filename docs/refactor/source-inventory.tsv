@@ -4,7 +4,6 @@ path	kind	entry exports	inline server actions	direct named RPC calls
 .gitignore	reference	-	-	-
 AGENTS.md	reference	-	-	-
 DESIGN.MD	reference	-	-	-
-IMPLEMENTATION_PROGRESS.md	reference	-	-	-
 PRODUCT.md	reference	-	-	-
 README.md	reference	-	-	-
 app/.well-known/oauth-protected-resource/api/mcp/route.ts	handler	GET	-	-
@@ -139,7 +138,6 @@ docs/superpowers/plans/2026-12-06-dashboard-charts-and-performance.md	reference	
 docs/superpowers/plans/2026-12-07-access-and-notifications.md	reference	-	-	-
 eslint.config.mjs	source	-	-	-
 hooks/use-mobile.ts	source	-	-	-
-jupiter-social-listening.md	reference	-	-	-
 lib/browser-security.ts	source	-	-	-
 lib/config.ts	source	-	-	-
 lib/database.ts	source	-	-	-

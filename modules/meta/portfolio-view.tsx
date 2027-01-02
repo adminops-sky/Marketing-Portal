@@ -159,7 +159,7 @@ function AccountClients({wid,accounts,clients,edit,saved}:{wid:string;accounts:S
   if (!rows.length) return null
   return <section className="panel" aria-labelledby="account-clients">
     <header className="panel-header"><div><h2 id="account-clients" className="scroll-mt-28">Clients of these accounts</h2>
-      <p>New leads from a page belong to its client.</p></div></header>
+      <p>New leads from a page belong to its client.{edit && ' An account without a client is shown only to the Owner, Admins and the Managing director.'}</p></div></header>
     {saved && <p className="px-4 pb-3 text-sm" role="status">Client saved.</p>}
     <ul>{rows.map(({id,provider,display_name,client_id})=>{
       const client=clients.find(item=>item.id===client_id)
@@ -270,7 +270,9 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
           </section>
         </div>
     </>}
-    {(!portfolio || isAdmin) && <details className="panel workflow-fold"
+    {!isAdmin && !portfolio && social.data?.length===0 && <section className="panel">
+      <Empty title="No accounts to show">No page or ad account of your clients is connected yet.</Empty></section>}
+    {isAdmin && <details className="panel workflow-fold"
       open={Boolean((!social.data?.length && !portfolio) || expired || authorizationFailed || pageIssue || showPages || status || portfolio?.status==='access')}>
       <summary>Account connections <ChevronDown size={16} aria-hidden="true"/></summary>
       <section aria-labelledby="portfolio-connection">
@@ -281,7 +283,6 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
             <p>{expired ? 'Your Facebook authorization has expired.'
               : portfolio?.origin === 'graph' && connected ? 'Manage your company accounts and legacy Page connection.'
               : connected ? 'Choose which company accounts to track in this workspace.'
-              : !isAdmin ? 'Ask a workspace owner or administrator to connect a Facebook Page.'
               : 'Connect with Facebook to choose accounts or add a Page token in Integrations.'}</p>
           </div>
           <div className={styles.connectionActions}>

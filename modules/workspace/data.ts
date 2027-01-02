@@ -32,8 +32,7 @@ export type Campaign = {id: string; project_id: string; name: string; objective:
 type Report = {id: string; title: string; created_at: string; period_start: string; period_end: string;
   snapshot: {signals: number; negative: number; reviewed: number; window_start?: string; window_end?: string;
     sources: {name: string; provider: string}[]}}
-/** `source_id` is null for a business search. */
-type Sync = { sources: {name:string} | null; id: string; source_id: string | null; state: string; created_at: string; started_at: string | null; credits: number | null; rows_saved: number;
+type Sync = { sources: {name:string} | null; id: string; state: string; created_at: string; started_at: string | null; credits: number | null; rows_saved: number;
   approval_triggered: boolean; scheduled: boolean; parent_signal_id: string | null }
 
 /** Can be sent before the workspace is known. Read the answer through `workspaceShellContext`. */
@@ -205,9 +204,10 @@ export async function sources(ctx:Context, selected?:string) {
   return {rows,more}
 }
 
+/** Runs of sources. Business searches stay out, because one deep search would push every run of a client off the list. */
 export async function syncRuns(ctx: Context) {
-  return read<Sync[]>(await ctx.db.from('sync_runs').select('id,source_id,state,created_at,started_at,credits,rows_saved,approval_triggered,scheduled,parent_signal_id,sources(name)')
-    .eq('workspace_id',ctx.workspace.id).is('hidden_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(25),'collection history')
+  return read<Sync[]>(await ctx.db.from('sync_runs').select('id,state,created_at,started_at,credits,rows_saved,approval_triggered,scheduled,parent_signal_id,sources(name)')
+    .eq('workspace_id',ctx.workspace.id).not('source_id','is',null).is('hidden_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(25),'collection history')
 }
 
 export async function sourceCollectionStatuses(ctx: Context) {

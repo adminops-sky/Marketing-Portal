@@ -3,7 +3,7 @@ import type { Role } from './contracts'
 import { workspaceViewPath } from './navigation'
 import type { requireWorkspace } from './session'
 
-export const teamDirectoryScopedRoles: readonly Role[] = ['md', 'head', 'manager', 'lead', 'member', 'analyst', 'viewer']
+export const teamDirectoryScopedRoles: readonly Role[] = ['head', 'manager', 'lead', 'member', 'analyst', 'viewer']
 
 /** `list` is the query of the staff list, so the way back leads to the same rows. */
 export function memberProfilePath(wid: string, member: string, from: 'overview' | 'tasks' | 'team' | 'staff', list = '') {

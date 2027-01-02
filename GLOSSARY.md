@@ -174,6 +174,10 @@ _Avoid_: CRM dashboard, Report
 The word that Find businesses looks for in active ads. A person keeps their own list in the setup of the page, and the AI provider of the workspace can suggest some.
 _Avoid_: Keyword, search term
 
+**Deep search**:
+A search in Find businesses that reads page after page by itself, over one or all market words and countries of a person, until the pages or the credits of the run end.
+_Avoid_: Bulk search, full scan, crawl
+
 **Report**:
 The one overview of a period for everything a role may see: leads, speed, work, deals, campaigns and targets.
 _Avoid_: Sales reports, dashboard

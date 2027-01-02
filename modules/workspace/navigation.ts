@@ -1,6 +1,4 @@
-import {
-  crmChannelPages, crmIntakePages, crmSalesPages, crmSettingsPages, crmWorkflowPages, crmViews, isCrmPage, type CrmPage,
-} from '../crm/pages.ts'
+import { crmManagePages, crmSalesPages, crmViews, isCrmPage, type CrmPage } from '../crm/pages.ts'
 import { sourceAdmins, type Role } from './contracts.ts'
 import { operationsFeatures, type WorkspaceFeature } from './features.ts'
 
@@ -49,10 +47,7 @@ export const workspaceSections = [
   { area: 'Workspace', label: 'Mission Control', items: ['operations', 'time', 'tasks', 'accounts', 'projects', 'campaigns'] },
   { area: 'Workspace', label: 'Workspace settings', items: ['integrations', 'team', 'staff', 'roles', 'assets'] },
   { area: 'CRM', label: 'Sales', items: crmSalesPages },
-  { area: 'CRM', label: 'Lead intake', items: crmIntakePages },
-  { area: 'CRM', label: 'Channels', items: crmChannelPages },
-  { area: 'CRM', label: 'Workflow', items: crmWorkflowPages },
-  { area: 'CRM', label: 'CRM settings', items: crmSettingsPages },
+  { area: 'CRM', label: 'Manage', items: crmManagePages },
 ] as const satisfies readonly { area: 'Workspace' | 'CRM'; label: string; items: readonly NavigationView[] }[]
 
 export function workspaceView(segments: string[] | undefined): WorkspaceView | undefined {
@@ -80,8 +75,12 @@ export function findsBusinesses(listening: string, crm: { scope: string; permiss
   return listening !== 'view' && !!crm && crm.scope !== 'none' && ['create','contacts'].every(permission => crm.permissions.includes(permission))
 }
 
+/** No section of the portal is open. With a CRM role this person works in the CRM only, and has no Overview. Google reports open nothing without Clients. */
+export const crmOnly = (features: readonly WorkspaceFeature[]) => features.every(feature => feature.startsWith('crm_') || feature === 'google_reports')
+
 export function canOpenWorkspaceView(view: WorkspaceView, role: Role, features: readonly WorkspaceFeature[], googleReports = false, crm: readonly CrmDestination[] = []) {
   if (view === 'crm') return crm.length > 0
+  if (view === 'overview') return !crm.length || !crmOnly(features)
   if (isCrmPage(view) || view === 'businesses') return crm.includes(view)
   if (view === 'googleReports') return googleReports
   if (view === 'staff' && !sourceAdmins.includes(role)) return false

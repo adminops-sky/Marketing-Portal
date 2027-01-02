@@ -1,6 +1,7 @@
 // Invented answers of the two data providers for the local site and the browser tests. No request and no key leaves this computer.
 // Loaded with NODE_OPTIONS=--import. The field names are the real ones of December 2026, every value is invented.
 // These search words answer with a problem: refused, no credits, pause, broken, nothing.
+// For businesses, "breaks later" has a broken second page, "too long" a next page that no address can hold, and "slow" takes a second for each page and never ends.
 const outside=globalThis.fetch, hosts=['api.scrapecreators.com','api.creatorcrawl.com']
 // Gemini suggests market words here and answers nothing else, so a key typed in a test goes nowhere. It takes a second, like the real one, so a test can type meanwhile.
 const words=['توصيل مجاني','مطعم عائلي','free delivery','family meals']
@@ -33,10 +34,10 @@ const video=n=>({id:'73900000000000000'+(10+n),text:['شقق للبيع في ا�
 function answer({pathname,searchParams}) {
   const word=searchParams.get('query'), cursor=searchParams.get('cursor')
   if (Object.hasOwn(problems,word)) return Response.json({success:false,error:problems[word][1]},{status:problems[word][0]})
-  if (word==='broken') return new Response('<html>Bad gateway</html>',{status:502})
+  if (word==='broken' || (word==='breaks later' && cursor)) return new Response('<html>Bad gateway</html>',{status:502})
   if (pathname==='/v1/facebook/adLibrary/search/ads') {
-    const searchResults=word==='nothing' ? [] : pages[cursor ? 1 : 0]
-    return Response.json({success:true,credits_charged:1,credits_remaining:900,searchResults,searchResultsCount:searchResults.length,cursor:word==='nothing' || cursor ? null : 'invented-page-2'})
+    const searchResults=word==='nothing' ? [] : pages[cursor ? 1 : 0], next=word==='slow' ? (cursor ?? 'invented-page')+'-on' : word==='nothing' || cursor ? null : word==='too long' ? 'x'.repeat(8001) : 'invented-page-2'
+    return Response.json({success:true,credits_charged:1,credits_remaining:900,searchResults,searchResultsCount:word==='nothing' ? 0 : pages.flat().length,cursor:next})
   }
   if (pathname==='/tiktok/search/keyword') return Response.json({data:word==='nothing' ? [] : Array.from({length:10},(_,n)=>video(n+1)),meta:{},page:{cursor:null,has_more:false}},
     {headers:{'x-credits-used':'1','x-credits-remaining':'900'}})
@@ -47,5 +48,6 @@ function answer({pathname,searchParams}) {
 globalThis.fetch=async(input,init)=>{
   const url=new URL(input instanceof Request ? input.url : input,'http://localhost')
   if (url.hostname==='generativelanguage.googleapis.com') return gemini(init)
+  if (hosts.includes(url.hostname) && url.searchParams.get('query')==='slow') await new Promise(done=>setTimeout(done,1000))
   return hosts.includes(url.hostname) ? answer(url) : outside(input,init)
 }

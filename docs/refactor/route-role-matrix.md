@@ -76,7 +76,7 @@ The remaining page file is `app/w/[workspace]/(portal)/[[...view]]/page.tsx`. Al
 | F07 | `/listening/competitors`, `/competitors` | Listening | Full writer with keyword roles for categories. Editor and eligible RPC for classification. Owner or admin for comment collection. |
 | F07 | `/listening/watch`, `/watch` | Listening | Read alerts in scope. Full owner or admin for dismissal. |
 | F08 | `/listening/reports`, `/reports` | Reports | Create with Reports editor and listening writer except lead. Owner or admin with full Reports for deletion. Saved snapshots and export have independent checks. |
-| F09 | `/listening/google`, `/googleReports` | Full Integrations owner or admin, or Accounts with Google reporting enabled | Read scoped mappings. Manager configuration requires full Integrations owner or admin. Preserve exact distinct totals and published tag history. |
+| F09 | `/listening/google`, `/googleReports` | Full Integrations owner or admin, or Accounts and Google reports with Google reporting enabled | Read scoped mappings. Manager configuration requires full Integrations owner or admin. Preserve exact distinct totals and published tag history. |
 | F10 | `/operations` | Any of Tasks, Time, Accounts, Projects, Campaigns | Task chart and timer visibility checked separately. Range change for mission review requires Tasks. |
 | F10 | `/operations/projects`, `/projects` | Projects | Owner, admin, head or manager editor creates. Owner or admin editor updates, full deletes only eligible records. |
 | F10 | `/operations/campaigns`, `/campaigns` | Campaigns | Owner, admin, head or manager editor creates and changes. Meta import requires owner or admin editor plus Portfolio and Projects. |

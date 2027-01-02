@@ -41,7 +41,7 @@ test('the list filters by health and opens a client',async t=>{
   await filters.getByRole('button',{name:'Apply filters'}).click()
   await page.waitForURL(url=>url.searchParams.get('health')==='risk')
   await row(calm).waitFor({state:'detached'})
-  await row(risk).getByRole('link',{name:risk}).click()
+  await row(risk).getByRole('link',{name:risk,exact:true}).click()
   await page.waitForURL(url=>url.searchParams.get('account')===client)
   await title(page,risk)
   await page.locator('.page-heading').getByText(/^The contract ends /).waitFor()
@@ -256,12 +256,46 @@ test('assigning a person returns to that person, who may also work through a tea
   assert.ok(await last.evaluate(row=>{ const {top,bottom}=row.getBoundingClientRect();return top>=0 && bottom<=innerHeight }))
 })
 
-test('Google reports list only the clients that a person can open',async t=>{
-  // Person 5 reads the names of clients from the time of their people, but opens none. Person 9 works for two.
-  for (const n of [5,9]) {
+test('several clients get a person at once, and a row leads to its people',async t=>{
+  const tag=unique('bulk'), names=['First '+tag,'Second '+tag], clients=await Promise.all(names.map(name=>addClient({name}))), person=demoId('person',1,12)
+  const [{display_name}]=await owner.rows('workspace_members?select=display_name&workspace_id=eq.'+demoWorkspace+'&user_id=eq.'+person)
+  const page=await signIn(t,1), bar=page.getByRole('group',{name:'Selected clients'})
+  await page.goto(list+'?q='+tag)
+  await page.getByRole('checkbox',{name:'Select this page'}).check()
+  await bar.getByText('2 clients selected').waitFor()
+  await bar.getByRole('button',{name:'Assign person',exact:true}).click()
+  await page.getByRole('menuitem',{name:display_name,exact:true}).click()
+  await page.locator('[data-sonner-toast]').filter({hasText:'2 clients updated.'}).waitFor()
+  for (const client of clients) assert.equal((await read(client)).people,1)
+  await page.getByRole('link',{name:'Assign people to '+names[0],exact:true}).click()
+  await page.waitForURL(url=>url.searchParams.get('account')===clients[0] && url.searchParams.get('tab')==='people')
+  await page.locator('#person-'+person).getByRole('button',{name:/^Remove /}).waitFor()
+  // Who may not assign gets neither.
+  const member=await signIn(t,12)
+  await member.goto(list+'?q='+tag)
+  await member.getByRole('link',{name:names[0],exact:true}).waitFor()
+  assert.equal(await member.getByRole('link',{name:/^Assign people to /}).count()+await member.getByRole('checkbox').count(),0)
+})
+
+test('Company Portfolio shows a person the accounts of their clients',async t=>{
+  // Person 5 opens no client. Person 8 works for the one that has a page, and the TikTok profile has no client.
+  const networks=page=>page.getByRole('navigation',{name:'Company platforms'}).getByRole('link')
+  const head=await signIn(t,5), analyst=await signIn(t,8), director=await signIn(t,4)
+  await Promise.all([head,analyst,director].map(page=>page.goto(base+'/portfolio')))
+  await head.getByText('No page or ad account of your clients is connected yet.',{exact:true}).waitFor()
+  assert.equal(await networks(head).count(),0)
+  await networks(director).filter({hasText:'TikTok'}).waitFor()
+  await networks(analyst).first().waitFor()
+  assert.equal(await networks(analyst).filter({hasText:'TikTok'}).count(),0)
+})
+
+test('Google reports list only the clients that a person can open, and are closed for a Member',async t=>{
+  // Person 5 reads the names of clients from the time of their people, but opens none. Person 8 works for some. Person 9 is a Member with clients.
+  for (const n of [5,8,9]) {
     const {clients}=await (await demoApi(n)).rpc('client_list'), page=await signIn(t,n)
-    assert.equal(clients.length>0,n===9)
+    assert.equal(clients.length>0,n!==5)
     await page.goto(base+'/listening/google')
+    if (n===9) { await title(page,'Page unavailable');continue }
     if (n===5) { await page.getByText('You see the Google reports of the clients you can open.').waitFor();continue }
     await page.getByRole('combobox',{name:'Client',exact:true}).click()
     await page.getByRole('option',{name:clients[0].name,exact:true}).waitFor()

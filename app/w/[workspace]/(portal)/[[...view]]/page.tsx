@@ -19,7 +19,7 @@ import { CompetitorWatch } from '@/modules/listening/competitor-watch'
 import { Reports } from '@/modules/listening/reports-view'
 import { CrisisWatch, MarketIntelligence, Signals, Sources } from '@/modules/listening/views'
 import { Portfolio } from '@/modules/meta/portfolio-view'
-import { canOpenWorkspaceView, workspaceView, workspaceViewName, workspaceViewPath } from '@/modules/workspace/navigation'
+import { canOpenWorkspaceView, crmOnly, workspaceView, workspaceViewName, workspaceViewPath } from '@/modules/workspace/navigation'
 import { Overview } from '@/modules/workspace/overview'
 import { DepartmentManager } from '@/modules/workspace/owner-staff-view'
 import { ClientPage } from '@/modules/workspace/client-page'
@@ -60,6 +60,8 @@ export default async function Workspace({ params,searchParams }: {
   const db = crm || view === 'googleReports' ? await sessionDatabase() : null
   if (db) void (crm ? crmRead : googleStateRead)(db,route.workspace)
   const ctx = await requireWorkspace(route.workspace)
+  // Signing in, the logo and the workspace menu all lead here, and this person has nothing on an Overview.
+  if (view === 'overview' && crmOnly(ctx.features) && (await crmAccess(ctx)).pages.length) redirect(workspaceViewPath(ctx.workspace.id,'crm'))
   const googleReports = view === 'googleReports' && await getGoogleReportAccess(ctx)
   if (view === 'crm' || view === 'businesses' || isCrmPage(view)) {
     const { viewer, pages, problem } = await crmAccess(ctx)

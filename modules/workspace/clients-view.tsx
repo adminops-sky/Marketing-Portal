@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ChevronDown, Pencil, Plus } from 'lucide-react'
+import { ChevronDown, Pencil, Plus, UserPlus } from 'lucide-react'
 import { z } from 'zod'
 import { BulkBar } from '@/components/bulk-actions'
 import { DataTable, TableFilters, TablePanel, TableSearch, type Column } from '@/components/data-table'
@@ -35,10 +35,13 @@ type Context = Awaited<ReturnType<typeof requireWorkspace>>
 
 const groupCatalog = cache(async (ctx:Context)=>ctx.db.rpc('time_account_group_catalog',{wid:ctx.workspace.id}))
 
+/** Everybody who can work on clients. */
+const clientStaff = cache(async (ctx:Context)=>
+  ctx.db.from('workspace_members').select('user_id,display_name').eq('workspace_id',ctx.workspace.id).not('role','in','(md,viewer)').order('display_name'))
+
 /** The choices of the client form that only someone who manages all clients gets. */
 export async function clientOptions(ctx:Context):Promise<{data?:ClientOptions;error?:LoadError}> {
-  const [groups,members] = await Promise.all([groupCatalog(ctx),
-    ctx.db.from('workspace_members').select('user_id,display_name').eq('workspace_id',ctx.workspace.id).not('role','in','(md,viewer)').order('display_name')])
+  const [groups,members] = await Promise.all([groupCatalog(ctx),clientStaff(ctx)])
   const error = groups.error ?? members.error
   if (error || !groups.data || !members.data) return {error}
   return {data:{groups:groups.data as AccountGroup[],managers:members.data.map(({user_id,display_name})=>({id:user_id,name:display_name || 'Workspace member'}))}}
@@ -75,7 +78,8 @@ export async function Clients({ctx,query}:{ctx:Context;query:DirectoryQuery}) {
   const canEdit = manages && ctx.sectionLevels.accounts!=='view'
   const canDelete = manages && ctx.sectionLevels.accounts==='full'
   const ownsGroups = canDelete && ctx.role==='owner'
-  const [{data,error},groups,form] = await Promise.all([clientList(ctx),ownsGroups ? groupCatalog(ctx) : null,canEdit ? newClient(ctx,query) : null])
+  const [{data,error},groups,form,staff] = await Promise.all([clientList(ctx),ownsGroups ? groupCatalog(ctx) : null,canEdit ? newClient(ctx,query) : null,
+    canEdit ? clientStaff(ctx) : null])
   const all = data?.clients ?? []
   const teams = [...new Map(all.flatMap(client=>client.teams).map(team=>[team.id,team.name]))].sort(([,a],[,b])=>a.localeCompare(b))
   const {q,status} = directoryFilters(query,clientStatuses)
@@ -115,9 +119,11 @@ export async function Clients({ctx,query}:{ctx:Context;query:DirectoryQuery}) {
         bulk={{noun:'client',rows:rows.filter(row=>row.canEdit).map(({id,name,status})=>({id,name,version:status})),bar:<BulkBar actions={[
           {label:'Set status',done:'updated',run:changeRecords.bind(null,wid,'setClientStatus'),
             options:Object.entries(clientStatuses).map(([value,label])=>({value,label}))},
+          ...(staff?.data?.length ? [{label:'Assign person',done:'updated',run:changeRecords.bind(null,wid,'assignClients'),
+            options:staff.data.map(({user_id,display_name})=>({value:user_id,label:display_name || 'Workspace member'}))}] : []),
           ...(canDelete ? [{label:'Delete',done:'deleted',run:changeRecords.bind(null,wid,'deleteClients'),
             confirm:'This is permanent. A client with linked work stays: set its status to Ended to keep its history.'}] : [])]}/>}}
-        columns={columns({wid,canDelete,manages,peak:Math.max(1,...all.map(row=>row.seconds ?? 0)),open:account=>open({account})})}/>
+        columns={columns({wid,canEdit,canDelete,manages,peak:Math.max(1,...all.map(row=>row.seconds ?? 0)),open:account=>open({account})})}/>
     </TablePanel>
   </>
 }
@@ -132,7 +138,7 @@ function sortValue(row:ClientRow,key:string) {
 const hours = new Intl.NumberFormat('en',{maximumFractionDigits:1})
 const none = (text:string)=><span className="text-muted-foreground">{text}</span>
 
-function columns({wid,canDelete,manages,peak,open}:{wid:string;canDelete:boolean;manages:boolean;peak:number;open:(client:string)=>string}):Column<ClientRow>[] {
+function columns({wid,canEdit,canDelete,manages,peak,open}:{wid:string;canEdit:boolean;canDelete:boolean;manages:boolean;peak:number;open:(client:string)=>string}):Column<ClientRow>[] {
   return [
     {label:'Client',sort:'name',className:'@min-[50rem]:min-w-28! @min-[60rem]:min-w-32!',cell:({id,name,groupName})=><><Link prefetch={false} href={open(id)}><bdi>{name}</bdi></Link><small><bdi>{groupName}</bdi></small></>},
     {label:'Health',sort:'health',className:'@min-[50rem]:min-w-40! @min-[70rem]:min-w-64!',cell:({health})=>health ? <div className="grid justify-items-start gap-1.5"><ClientHealth rules={health} reasons/></div> : none('Not rated')},
@@ -144,9 +150,11 @@ function columns({wid,canDelete,manages,peak,open}:{wid:string;canDelete:boolean
     ...(manages ? [{label:'People',sort:'people',className:'min-w-0! @min-[50rem]:@max-[60rem]:hidden!',cell:({people})=>people},
       {label:'Hours (30 days)',sort:'seconds',className:'min-w-0! whitespace-normal!',cell:({seconds=0})=><span className={directory.hours}>{hours.format(seconds/3600)} h
         <span aria-hidden="true"><span style={{width:seconds/peak*100+'%'}}/></span></span>}] satisfies Column<ClientRow>[] : []),
-    ...(canDelete ? [{label:'Manage',corner:true,cell:({id,name})=><div className={directory.actions}>
-      <DeleteRecordDialog kind="client" name={name} size="icon" description="Set the status of a client with linked work to Ended to keep its history."
-        action={deleteDirectoryRecord.bind(null,wid,'client',id)}/></div>}] satisfies Column<ClientRow>[] : []),
+    ...(canEdit ? [{label:'Manage',corner:true,cell:({id,name})=><div className={directory.actions}>
+      <Link prefetch={false} className={buttonVariants({variant:'ghost',size:'icon'})} href={open(id)+'&tab=people'} title="Assign people" aria-label={'Assign people to '+name}>
+        <UserPlus aria-hidden="true"/></Link>
+      {canDelete && <DeleteRecordDialog kind="client" name={name} size="icon" description="Set the status of a client with linked work to Ended to keep its history."
+        action={deleteDirectoryRecord.bind(null,wid,'client',id)}/>}</div>}] satisfies Column<ClientRow>[] : []),
   ]
 }
 

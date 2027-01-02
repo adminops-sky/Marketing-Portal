@@ -32,14 +32,24 @@ export const crmViews = {
 
 export type CrmPage = keyof typeof crmViews
 export const crmSalesPages = ['crmOverview','crmToday','crmLeads','crmCustomers','crmDeals','crmCalendar','crmTargets','crmReports','crmAssistant'] as const
-export const crmIntakePages = ['crmNeedsReview','crmImports','crmBatches'] as const
-export const crmChannelPages = ['crmSources','crmSocial','crmWhatsapp'] as const
-export const crmWorkflowPages = ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] as const
-export const crmSettingsPages = ['crmTeams','crmAccess','crmRoles','crmHistory'] as const
+/** Pages that belong together: one entry in the menu, and a row of tabs on each of them. */
+const crmTabs = [
+  { label: 'Import', pages: ['crmImports','crmBatches'] },
+  { label: 'Channels', pages: ['crmSources','crmSocial','crmWhatsapp'] },
+  { label: 'Rules', pages: ['crmRouting','crmMatching','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings'] },
+  { label: 'People and roles', pages: ['crmTeams','crmAccess','crmRoles','crmHistory'] },
+] as const satisfies readonly { label: string; pages: readonly CrmPage[] }[]
+export const crmManagePages = ['crmNeedsReview', ...crmTabs.flatMap(tabs => tabs.pages)] as const
 export type SalesPage = Exclude<typeof crmSalesPages[number],'crmAssistant'|'crmTargets'|'crmOverview'>
 
 export function isCrmPage(view: string): view is CrmPage {
   return Object.hasOwn(crmViews, view)
+}
+
+/** The tabs beside a page, as far as this person may open them. */
+export function crmTabsOf(view: string, open: readonly string[]) {
+  const tabs = crmTabs.find(({ pages }) => pages.some(page => page === view))
+  return tabs && { label: tabs.label, pages: tabs.pages.filter(page => open.includes(page)) }
 }
 
 /** Deleting leads, and finding and restoring the deleted ones. The database checks each lead again. */
@@ -48,7 +58,7 @@ export const canRecycle = (viewer: Viewer) => !!viewer.recycle || viewer.permiss
 export function pagesFor(viewer: Viewer | null): CrmPage[] {
   if (!viewer || !crmDestination(viewer)) return []
   const can = (permission: string) => viewer.permissions.includes(permission)
-  return [...crmSalesPages, ...crmIntakePages, ...crmSettingsPages, ...crmWorkflowPages, ...crmChannelPages].filter(page => {
+  return [...crmSalesPages, ...crmManagePages].filter(page => {
     switch (page) {
       // A role without leads reads the same pages as totals.
       case 'crmToday': case 'crmTargets': return viewer.scope !== 'none' || can('reports')

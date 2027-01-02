@@ -51,7 +51,7 @@ function Fields({desk,viewer,user,from,configured}:Props) {
     <FieldInputs {...{fields,answers,viewer}} change={(field,value)=>setAnswers(old=>({...old,[field]:value}))}/>
     {viewer.permissions.includes('assign') && <fieldset className={r.group}><legend>Assignment</legend>
       {/* The database sends the lead to the team of its client, also in a workspace that never saved assignment settings. */}
-      <Ownership {...{desk,user}} configured={configured || desk.clients?.find(({id})=>id===client)?.routed}/></fieldset>}
+      <Ownership desk={desk} start={user} configured={configured || desk.clients?.find(({id})=>id===client)?.routed}/></fieldset>}
     <RecordActions submit="Create lead"/>
   </>
 }

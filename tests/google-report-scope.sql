@@ -267,4 +267,15 @@ begin
     raise exception 'Explicit recheck could not recover a permission-paused mapping';
   end if;
 end $$;
+
+-- Saved before the change above: only the budget read on the next day in Cairo is right.
+insert into public.google_report_days(mapping_id,report_date,metrics,detail_limited,synced_at)
+  select id,day,'{"clicks":5,"dailyBudget":500}',false,'2026-11-02T22:30:00Z'
+  from public.google_report_mappings,(values(date '2026-11-01'),(date '2026-11-02')) days(day) where resource_id='9999999999';
+\ir ../supabase/migrations/20270114040000_google_budgets.sql
+do $$ begin
+  if (select jsonb_agg(d.metrics order by d.report_date) from public.google_report_days d join public.google_report_mappings m on m.id=d.mapping_id
+    where m.resource_id='9999999999') is distinct from '[{"clicks":5},{"clicks":5,"dailyBudget":500}]'
+    then raise exception 'The clean-up kept a wrong budget or removed more than that'; end if;
+end $$;
 rollback;

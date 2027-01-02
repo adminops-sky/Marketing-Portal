@@ -7,6 +7,7 @@ export const workspaceFeatures = {
   campaigns: { label: 'Campaigns', description: 'Campaign schedules and project plans.' },
   time: { label: 'Time tracker', description: 'Timers, manual entries, and permitted approvals.' },
   accounts: { label: 'Clients', description: 'Client details, health, files, and permitted assignment management.' },
+  google_reports: { label: 'Google reports', description: 'Ads, Analytics and Search Console results of the clients a person can open. Full access can export. Closed for Members unless you allow it.' },
   assets: { label: 'Files', description: 'Workspace uploads and downloads.' },
   integrations: { label: 'Integrations', description: 'Connector access and permitted credential and budget controls.' },
   team: { label: 'Team directory', description: 'Workspace members and departments.' },

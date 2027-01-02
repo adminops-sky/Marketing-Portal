@@ -92,5 +92,13 @@ begin
     then raise exception 'webhook replay %',result; end if;
   reset role;
   if (select count(*) from public.crm_leads where workspace_id=w)<>2 then raise exception 'webhook count'; end if;
+  -- A sender without a signed-in person is read month first and in UTC, and the session keeps its own settings.
+  perform private.crm_ingest_row(w,'Website','One',false,'{"ref":"us","name":"Us","phone":"+12025550177","interest":"Service","received":"12/30/2026"}');
+  if not exists(select from public.crm_leads where workspace_id=w and received_at='2026-12-30T00:00:00Z') or current_setting('datestyle')<>'ISO, MDY' then raise exception 'Date of a sender'; end if;
+  -- So is a date in the profile, also when a person decides the row later.
+  insert into private.crm_workflows(workspace_id,config) select w,jsonb_set(r,'{fields}',r->'fields'||'[{"id":"birthday","label":"Birthday","target":"inquiry","type":"date"}]')
+    from private.crm_rules(w) r on conflict(workspace_id) do update set config=excluded.config;
+  result:=private.crm_ingest_row(w,'Website','One',false,'{"ref":"us2","name":"Us","phone":"+12025550177","interest":"Interest pending","fields":{"birthday":"05/06/1990"}}');
+  if (select input#>>'{fields,birthday}' from private.crm_disputes where id=(result->>'review')::uuid) is distinct from '1990-05-06' then raise exception 'Date of a waiting row %',result; end if;
 end $$;
 rollback;

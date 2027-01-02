@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { strToU8, zipSync } from 'fflate'
 import { accounts, readAccount } from '../modules/crm/import-api.ts'
-import { batchId, mapRows, matchColumns, objectSheet, readImport, tableFor } from '../modules/crm/import-data.ts'
+import { batchId, mapRows, matchColumns, matchNames, objectSheet, readImport, tableFor } from '../modules/crm/import-data.ts'
 import type { Field } from '../modules/crm/journey.ts'
 
 test('CRM CSV handles BOM, multilingual quoted values, embedded newlines and owner/stage overrides',async()=>{
@@ -24,6 +24,36 @@ test('CRM CSV handles BOM, multilingual quoted values, embedded newlines and own
     [{ref:'123',phone:'+201000000000'},{ref:'long: 5',phone:'01023456789'}])
   assert.equal(matchColumns(['Phone'],fields,{Phone:'field:removed'}).Phone,'')
   assert.equal(matchColumns(['Phone'],fields,{Phone:''}).Phone,'')
+})
+
+test('CRM file of 8X matches its headings, people, tags and dates',async()=>{
+  const field = (id:string,label:string,type:Field['type'],choices?:string[]):Field=>({id,label,type,choices,target:'lead',section:''})
+  const fields = [field('rating','Rating','select',['Hot','Qualified','Warm','Not Qualified','Cold']),
+    field('origin','8X source','text'),field('born','Date of birth','date')]
+  const [sheet] = await readImport(new File([[
+    'ID,Full Name,Mobile Number,Lead Stage,Lead Rating,Assigned To,Sales,Interests,Campaigns,Creation Date,Last Comment,Next Follow Up,Tags,Lead Source,Date of birth,Status',
+    '1,Mona,01000000001,fresh lead,hot,Sara  Adel,Somebody,Villa,Spring,"Dec 30, 2026 | 12:17 AM",Call | 10:30,05/06/2026,"VIP, Chalet",Facebook,5/6/1990,Active',
+    '2,Ali,01000000002,Follow Up,None,Left Long Ago,Somebody,Flat,,30/12/2026,,,,,,Active',
+    '3,Nour,01000000003,Follow Up,Maybe,Two People,Somebody,Flat,,2026-12-30,,,a|b,,,Active'].join('\n')],'8x.csv'))
+  const table = tableFor(sheet.data), columns = matchColumns(table.headers,fields)
+  assert.deepEqual(columns,{ID:'ref','Full Name':'name','Mobile Number':'phone','Lead Stage':'stage','Lead Rating':'field:rating','Assigned To':'owner',Sales:'',
+    Interests:'interest',Campaigns:'campaign','Creation Date':'received','Last Comment':'note','Next Follow Up':'followup',Tags:'tags','Lead Source':'field:origin',
+    'Date of birth':'field:born',Status:''},'of two columns for one field the first counts')
+  const named = matchNames(table,columns,{stage:[{id:'new',name:'Fresh Lead'},{id:'follow',name:'Follow Up'}],
+    owner:[{id:'s',name:'Sara Adel'},{id:'x',name:'Two People'},{id:'y',name:'Two people'}]})
+  assert.deepEqual(named,{'stage:fresh lead':'new','stage:Follow Up':'follow','owner:Sara  Adel':'s'},'a name of two people stays open')
+  assert.deepEqual(mapRows(table,columns,named,fields),[
+    {ref:'1',name:'Mona',phone:'01000000001',stage:'new',owner:'s',interest:'Villa',campaign:'Spring',received:'Dec 30, 2026 12:17 AM',note:'Call | 10:30',
+      followup:'05/06/2026',tags:['VIP','Chalet'],fields:{rating:'Hot',origin:'Facebook',born:'1990-06-05'}},
+    {ref:'2',name:'Ali',phone:'01000000002',stage:'follow',interest:'Flat',received:'30/12/2026',fields:{rating:''}},
+    {ref:'3',name:'Nour',phone:'01000000003',stage:'follow',interest:'Flat',received:'2026-12-30',tags:['a','b'],fields:{rating:'Maybe'}}])
+  // The exact name of a field comes before a guess, wherever its column stands.
+  assert.deepEqual(matchColumns(['Status','Stage','Comment','Note'],[]),{Status:'',Stage:'stage',Comment:'',Note:'note'})
+  // A field with the same name as the column comes before the other names, and a saved choice before both.
+  assert.equal(matchColumns(['Source'],[...fields,field('own','Source','text')]).Source,'field:own')
+  assert.deepEqual(matchColumns(['Sales','Agent'],fields,{Agent:'owner'}),{Sales:'',Agent:'owner'})
+  // Excel has no time zone, so its dates are times in Cairo like the others.
+  assert.deepEqual(tableFor([['Created At'],[new Date('2026-12-30T00:17:00Z')]]).rows,[['2026-12-30T00:17:00.000']])
 })
 
 test('CRM workbook supports selecting a non-first sheet and reading platform submissions',async()=>{

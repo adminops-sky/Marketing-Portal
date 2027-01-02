@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   if (!parsed.success) return new Response(null,{status:400,headers})
   const {workspace,client,mapping,source,from,to} = parsed.data
   if (reportPeriod(from,to,portalWallTime(new Date()).day).invalid) return new Response(null,{status:400,headers})
-  const ctx = await requireWorkspaceFeature(workspace,'accounts','full')
+  const ctx = await requireWorkspaceFeature(workspace,'google_reports','full')
   try {
     const report = await getGoogleReport(ctx,{clientId:client,mappingId:mapping,source,from,to})
     const csv = report && googleReportCsv(report)

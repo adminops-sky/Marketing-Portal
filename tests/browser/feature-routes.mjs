@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { googleClient, googleMappings, unmappedClient } from './google-fixture.mjs'
-import { demoApi, demoPerson, demoWorkspace, email, groupWorkspace, largeWorkspace, password, platformEmail, roleCases, workspace } from './supabase-fixture.mjs'
+import { demoApi, demoId, demoPerson, demoWorkspace, email, groupWorkspace, largeWorkspace, password, platformEmail, roleCases, workspace } from './supabase-fixture.mjs'
 
 const origin = new URL(process.env.PORTAL_TEST_URL ?? 'http://localhost:3216')
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(origin.hostname),'Use a loopback test server')
@@ -1089,7 +1089,8 @@ test('CRM workspace lookup failure leaves the portal usable and hides the previe
 test('CRM workspace role builder previews permissions and saves an aggregate role', async t => {
   const page = await signIn(t, 'admin@roles.test')
   await page.goto(base + '/crm')
-  await sidebarSection(page,'CRM settings').click()
+  await sidebarSection(page,'Manage').click()
+  await page.getByRole('link',{name:'People and roles',exact:true}).click()
   await page.getByRole('link',{name:'CRM access',exact:true}).click()
   await page.getByRole('heading',{name:'CRM access',exact:true}).waitFor()
   await page.getByRole('link',{name:'CRM roles',exact:true}).click()
@@ -1459,8 +1460,8 @@ test('CRM workspace publishes fields, keeps operational assignments and moves a 
   const page=await signIn(t,'admin@roles.test')
   await page.goto(base+'/crm')
   const button=name=>page.getByRole('button',{name,exact:true})
-  await sidebarSection(page,'CRM settings').click()
-  await page.getByRole('link',{name:'Teams',exact:true}).click()
+  await sidebarSection(page,'Manage').click()
+  await page.getByRole('link',{name:'People and roles',exact:true}).click()
   await addTeam(page,'East')
   await addTeam(page,'North')
   await page.getByRole('link',{name:'CRM access',exact:true}).click()
@@ -1468,7 +1469,7 @@ test('CRM workspace publishes fields, keeps operational assignments and moves a 
   for (const name of ['East','North']) await page.getByRole('checkbox',{name,exact:true}).check()
   await button('Save CRM access').click()
   await page.getByText('Saved to this workspace.').first().waitFor()
-  await sidebarSection(page,'Workflow').click()
+  await page.getByRole('link',{name:'Rules',exact:true}).click()
   await page.getByRole('link',{name:'Profile fields',exact:true}).click()
   await button('Add section').click()
   await page.getByLabel('Section 3 name').fill('Needs')
@@ -1528,15 +1529,26 @@ test('CRM workspace sidebar pages open directly with the active link and correct
   const admin=await signIn(t,'admin@roles.test')
   const nav=admin.getByRole('navigation',{name:'Workspace navigation'})
   await nav.getByText('CRM',{exact:true}).waitFor()
-  await nav.getByText('CRM settings',{exact:true}).waitFor()
+  await nav.getByText('Manage',{exact:true}).waitFor()
   const links=await nav.locator('a[href*="/crm/"]').evaluateAll(nodes=>nodes.map(a=>[a.href,a.getAttribute('aria-label')]))
-  assert.equal(links.length,27)
+  assert.equal(links.length,14)
+  let opened=0
   for (const [url,name] of links) {
     await admin.goto(url)
-    await admin.getByRole('heading',{name,exact:true,level:1}).waitFor()
-    assert.equal(await nav.getByRole('link',{name,exact:true}).getAttribute('aria-current'),'page')
-    assert.equal(await nav.locator('[aria-expanded=true]').count(),1)
+    await admin.getByRole('heading',{level:1}).waitFor()
+    // An entry for several pages opens the first one, and the others are tabs on it.
+    const tabs=admin.getByRole('navigation',{name,exact:true}).getByRole('link')
+    const pages=await tabs.count() ? await tabs.evaluateAll(nodes=>nodes.map(a=>[a.href,a.textContent])) : [[url,name]]
+    for (const [address,title] of pages) {
+      if (address!==url) await admin.goto(address)
+      await admin.getByRole('heading',{name:title,exact:true,level:1}).waitFor()
+      if (pages.length>1) assert.deepEqual(await tabs.evaluateAll(nodes=>nodes.filter(a=>a.getAttribute('aria-current')==='page').map(a=>a.textContent)),[title])
+      assert.equal(await nav.getByRole('link',{name,exact:true}).getAttribute('aria-current'),'page')
+      assert.equal(await nav.locator('[aria-expanded=true]').count(),1)
+      opened++
+    }
   }
+  assert.equal(opened,27)
   const agent=await signIn(t,'member@roles.test')
   assert.equal(await agent.locator('nav a[href$="/crm/roles"]').count(),0)
   for (const slug of ['roles','access','fields','automation','deleted','needs-review']) {
@@ -1549,14 +1561,14 @@ test('CRM sidebar keeps one group open with keyboard, icon rail and mobile navig
   const page=await signIn(t,'admin@roles.test')
   const nav=page.getByRole('navigation',{name:'Workspace navigation'})
   const sales=sidebarSection(page,'Sales')
-  const channels=sidebarSection(page,'Channels')
+  const manage=sidebarSection(page,'Manage')
   await sales.waitFor()
   assert.equal(await nav.locator('a[href*="/crm/"]:visible').count(),0)
   await sales.press('Enter')
   await nav.getByRole('link',{name:'Today',exact:true}).waitFor()
-  await channels.press('Space')
+  await manage.press('Space')
   assert.equal(await sales.getAttribute('aria-expanded'),'false')
-  await nav.getByRole('link',{name:'Social sources'}).waitFor()
+  await nav.getByRole('link',{name:'Channels',exact:true}).waitFor()
   await page.getByRole('button',{name:'Close workspace navigation'}).click()
   assert.equal(await nav.locator('a[href*="/crm/"]:visible').count(),0)
   await sales.press('Enter')
@@ -1566,10 +1578,40 @@ test('CRM sidebar keeps one group open with keyboard, icon rail and mobile navig
   await nav.waitFor({state:'hidden'})
   await page.getByRole('button',{name:'Open workspace navigation'}).click()
   await nav.getByRole('link',{name:'Leads',exact:true}).waitFor()
-  await channels.click()
-  await nav.getByRole('link',{name:'WhatsApp tracking'}).click()
+  await manage.click()
+  await nav.getByRole('link',{name:'Channels',exact:true}).click()
   await nav.waitFor({state:'hidden'})
+  await page.waitForURL(base+'/crm/sources')
+  await page.getByRole('navigation',{name:'Channels'}).getByRole('link',{name:'WhatsApp tracking'}).click()
   await page.waitForURL(base+'/crm/whatsapp')
+  // The last of eight tabs is in view on a phone, and the page itself stays as wide as the screen.
+  await page.goto(base+'/crm/ai-settings')
+  await page.waitForFunction(()=>{
+    const tab=document.querySelector('nav[aria-label="Rules"] [aria-current="page"]')?.getBoundingClientRect()
+    return tab && tab.left>=0 && tab.right<=innerWidth+1
+  })
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+})
+
+test('whoever has only the CRM signs in to the CRM and sees nothing of the portal',async t=>{
+  const owner=await demoApi(1), member=demoId('person',1,10), home='/w/'+demoWorkspace
+  const sections=overrides=>owner.rpc('save_staff_section_access',{member,overrides,levels:{}})
+  t.after(()=>sections({time:false}))
+  await sections(Object.fromEntries(['portfolio','listening','reports','projects','tasks','campaigns','time','accounts','assets','integrations','team','staff'].map(name=>[name,false])))
+  const page=await signIn(t,demoPerson(10),home+'/crm/today')
+  const nav=page.getByRole('navigation',{name:'Workspace navigation'})
+  await nav.getByRole('link',{name:'Leads',exact:true}).waitFor()
+  assert.equal(await nav.locator('a:not([href*="/crm/"])').count(),0)
+  await page.getByRole('link',{name:'Marketing Portal overview'}).click()
+  await page.getByRole('heading',{name:'Today',exact:true,level:1}).waitFor()
+  await page.goto('/crm')
+  await page.waitForURL(home+'/crm/today')
+  // One open section brings the Overview back, and the short address still leads to the CRM.
+  await sections({time:false})
+  await page.goto(home)
+  await nav.getByRole('link',{name:'Overview',exact:true}).waitFor()
+  await page.goto('/crm')
+  await page.waitForURL(home+'/crm/today')
 })
 
 test('CRM workspace call deadlines and meeting feedback persist independently on mobile',async t=>{
@@ -1605,10 +1647,11 @@ test('CRM workspace imports simulated records, holds matches and offers sales ro
   assert.equal(await button('Read-only API').count(),0,'this server has no connection')
   await page.getByLabel('Source account').fill('Main')
   await page.getByLabel('CSV or Excel workbook').setInputFiles({name:'first.csv',mimeType:'text/csv',buffer:Buffer.from([
-    'ref,recordType,name,phone,interest,campaign,platform,platformAccount,form,submission,received,optOut',
-    'L-01,lead,Example lead,+12025550101,Test drive,Spring,Facebook,Sample ads,Vehicles,F-01,2026-03-10T10:00:00Z,',
-    'C-02,customer,Example customer,+12025550102,,,,,Service,,2026-03-19T10:00:00Z,true'].join('\n'))})
+    'ref,recordType,name,phone,interest,campaign,platform,platformAccount,form,submission,received,optOut,Assigned To',
+    'L-01,lead,Example lead,+12025550101,Test drive,Spring,Facebook,Sample ads,Vehicles,F-01,2026-03-10T10:00:00Z,,Left long ago',
+    'C-02,customer,Example customer,+12025550102,,,,,Service,,2026-03-19T10:00:00Z,true,'].join('\n'))})
   await button('Map columns').click()
+  assert.equal((await page.getByRole('combobox',{name:'Owner · Left long ago'}).innerText()).trim(),'No owner')
   await button('Preview import').click()
   await page.getByText('Import preview',{exact:true}).waitFor()
   await button('Confirm import').click()
@@ -2407,7 +2450,8 @@ test('historical dates load a full scrollable series and a spike never crosses z
     await page.setViewportSize({width,height:900})
     await page.emulateMedia({colorScheme})
     const plot=activity.getByRole('region',{name:/timeline/})
-    assert.ok(await plot.evaluate(node=>node.scrollWidth>node.clientWidth))
+    // Just after the window grows, the side menu is not there yet and the chart has room for everything.
+    await plot.evaluate(async node=>{ while (node.scrollWidth<=node.clientWidth) await new Promise(requestAnimationFrame) })
     const path=activity.locator('.recharts-line-curve').first()
     assert.ok(await path.evaluate(p=>p.getBBox().y+p.getBBox().height<=p.getPointAtLength(p.getTotalLength()).y+0.1))
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
@@ -2463,7 +2507,7 @@ test('future assignments link to a specific task and CRM reviews open their requ
   }
 })
 
-test('a lead that waits for an owner is rated in the list and given away in Needs review',async t=>{
+test('leads that wait for an owner are rated and given away in the list and in Needs review, and the card says more about them',async t=>{
   const crm='/w/'+demoWorkspace+'/crm/', owner=await demoApi(1), page=await signIn(t,demoPerson(1),/\/w\//)
   const name='Waits '+Date.now(), phone='+20112'+String(Date.now()).slice(-7), row=page.getByRole('article',{name}).first(), bar=page.getByRole('group',{name:'Selected leads'})
   const add=lead=>owner.rpc('crm_command',{token:crypto.randomUUID(),cmd:{kind:'create',phone,source:'Manual',...lead}})
@@ -2473,11 +2517,14 @@ test('a lead that waits for an owner is rated in the list and given away in Need
     await owner.rpc('crm_intake',{cmd:{kind:'routing',routing:{...now,method}}})
   }
   await save('manual')
-  try { await add({name,interest:'Monthly retainer'}) } finally { await save(routing.method) }
+  const more=['One','Two'].map(which=>'Waiting '+which+' '+Date.now())
+  try {
+    await add({name,interest:'Monthly retainer'})
+    for (const [index,other] of more.entries()) await add({name:other,interest:'Monthly retainer',phone:phone.slice(0,-1)+((Number(phone.at(-1))+index+1)%10)})
+  } finally { await save(routing.method) }
   await page.goto(crm+'today?view=unassigned&size=100')
   await row.getByRole('checkbox',{name:'Select '+name}).first().check()
-  await bar.getByText('Assign waiting leads in Needs review.',{exact:true}).waitFor()
-  assert.equal(await bar.getByRole('button',{name:'Assign',exact:true}).count(),0)
+  await bar.getByRole('button',{name:'Assign',exact:true}).waitFor()
   await bar.getByRole('button',{name:'Rating',exact:true}).click()
   await page.getByRole('menuitem',{name:'Hot',exact:true}).click()
   await page.locator('[data-sonner-toast]').filter({hasText:'1 lead rated.'}).waitFor()
@@ -2492,6 +2539,51 @@ test('a lead that waits for an owner is rated in the list and given away in Need
   assert.equal(await match.getByRole('combobox',{name:'Owner after joining'}).count(),0)
   await match.getByRole('button',{name:'Join this lead'}).click()
   await page.locator('[data-sonner-toast]').filter({hasText:'The inquiry joined the lead.'}).waitFor()
+
+  // Resting on the row, or reaching its name with the keyboard, opens a card. It has no number and no buttons, and it goes away with a click.
+  await page.goto(crm+'leads?q='+encodeURIComponent(name))
+  const card=page.locator('[data-slot=preview-card-content]'), link=row.getByRole('link',{name}), sheet=page.getByRole('dialog')
+  await link.hover()
+  await card.getByText('Unassigned').waitFor()
+  await card.getByText('Manual assignment',{exact:true}).waitFor()
+  assert.equal((await card.innerText()).includes(phone.slice(-4)),false,'no number in the card')
+  assert.equal(await card.getByRole('button').count(),0)
+  await page.mouse.move(0,0)
+  await card.waitFor({state:'hidden'})
+  await row.getByRole('checkbox').first().focus()
+  await page.keyboard.press('Tab')
+  await card.waitFor()
+  await page.keyboard.press('Escape')
+  await card.waitFor({state:'hidden'})
+  assert.ok(await link.evaluate(item=>item===document.activeElement),'the keyboard stays on the name')
+  await link.click()
+  await sheet.getByRole('tab',{name:'Details'}).waitFor()
+  await page.waitForTimeout(800)
+  assert.equal(await card.count(),0,'no card over the open record')
+  await page.goto(crm+'leads?q='+encodeURIComponent(name))
+
+  // One lead from its row. The list offers only people who take leads, and the reason is there already.
+  const give=async()=>{
+    assert.equal(await sheet.getByLabel('Reason').inputValue(),'First assignment')
+    await sheet.getByRole('combobox',{name:'Owner',exact:true}).click()
+    await page.getByRole('option').first().click()
+    await sheet.getByRole('button',{name:'Assign',exact:true}).click()
+  }
+  await row.getByRole('button',{name:'Assign '+name}).click()
+  await give()
+  await page.locator('[data-sonner-toast]').filter({hasText:'1 lead assigned.'}).waitFor()
+  await row.getByRole('button',{name:'Change the owner of '+name}).waitFor()
+  await sheet.waitFor({state:'hidden'})
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')?.startsWith('Change the owner of '))
+
+  // Two at once in Needs review.
+  await page.goto(crm+'needs-review?by=assignments')
+  for (const other of more) await page.getByRole('checkbox',{name:'Select '+other}).check()
+  await bar.getByRole('button',{name:'Assign',exact:true}).click()
+  await sheet.getByRole('heading',{name:'Assign 2 leads'}).waitFor()
+  await give()
+  await page.locator('[data-sonner-toast]').filter({hasText:'2 leads assigned.'}).waitFor()
+  for (const other of more) await page.getByRole('checkbox',{name:'Select '+other}).waitFor({state:'detached'})
 })
 
 test('the Sales overview and the tile of open tasks open the records behind their numbers',async t=>{

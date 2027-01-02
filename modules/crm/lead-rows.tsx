@@ -1,17 +1,18 @@
 'use client'
 
 import { Person } from '@/modules/workspace/person'
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { Fragment, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CalendarPlus, Check, Copy, Handshake, Heart, History, Megaphone, MessageCircleOff, Pencil, Phone, PhoneOff, Plus, SlidersHorizontal, Tag } from 'lucide-react'
 import { toast } from 'sonner'
 import { BulkPick } from '@/components/bulk-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { PreviewCard, PreviewCardContent, PreviewCardTrigger, type PreviewCardActions } from '@/components/ui/preview-card'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuCheckboxItemIndicator, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { Command, Config, Field, Lead } from './journey'
-import { sells, sumDeals } from './deal-stages'
+import { written, type Command, type Config, type Field, type Lead } from './journey'
+import { dealStage, sells, sumDeals } from './deal-stages'
 import { money } from './report-data'
-import { RatingPicker, TagMenu, TagNames } from './labels'
+import { Rating, RatingPicker, TagMenu, TagNames } from './labels'
 import { DeleteLead } from './recycle'
 import { StagePicker } from './stage-picker'
 import { PhoneNumber } from './phone-number'
@@ -65,11 +66,34 @@ export function DetailsMenu({config,hidden,toggle}:{config:Config;hidden:string[
   </DropdownMenu>
 }
 
-export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,open,pick,pickable,assign,remove,link,busy,label:mark}:{
+/** More about the lead, only from what the list already holds. The phone number stays out, because every look at a hidden one is logged. */
+function LeadFacts({lead,config,owner,stage,waiting,show,time}:{lead:Lead;config:Config;owner:string;stage:string;waiting?:string;show:(id:string)=>boolean;time:(value:string|number)=>string}) {
+  const next=(lead.tasks ?? []).filter(task=>task.state==='scheduled').toSorted((a,b)=>Date.parse(a.due)-Date.parse(b.due))[0]
+  const at=(value?:string|null)=>value && time(value)
+  const rows:[label:string,value:ReactNode][]=[
+    ['Owner',<Fragment key="owner"><bdi>{owner}</bdi>{lead.team && <>, <bdi>{lead.team}</bdi></>}</Fragment>],['Stage',stage],['Waiting because',waiting],
+    [next?.kind==='meeting' ? 'Meeting' : 'Follow-up',next && <>{time(next.due)}{next.note && <p dir="auto">{next.note}</p>}</>],
+    ['First attempt',at(lead.attempt)],['First contact',at(lead.connected)],['Assigned',at(lead.assigned_at)],
+    ['Deals',!!lead.deals?.length && lead.deals.map(deal=><p key={deal.id}><bdi>{deal.name}</bdi>, {[dealStage(deal.stage)?.name ?? deal.stage,money(sumDeals([deal]))].filter(Boolean).join(', ')}</p>)],
+    ['Tags',lead.tags?.join(', ')],
+    ...config.fields.filter(field=>!field.archived && field.id!=='rating').map((field):[string,ReactNode]=>[field.label,String(written(lead.fields?.[field.id]) ?? '')]),
+    // What this person hides in the rows.
+    ['Number',!show('id') && lead.number && '#'+lead.number],['Rating',!show('rating') && lead.rating && <Rating value={lead.rating}/>],
+    ['Interested in',!show('interest') && lead.contact && lead.interest],['Source',!show('source') && lead.source],['Created',!show('created') && at(lead.received_at)],
+  ]
+  return <>
+    {lead.contact?.optOut && <strong>Do not contact</strong>}
+    <dl className={s.leadFacts}>{rows.map(([label,value],index)=>!!value && <div key={index}><dt>{label}</dt><dd dir="auto">{value}</dd></div>)}</dl>
+  </>
+}
+
+export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,open,pick,pickable,assign,remove,link,busy,waiting,label:mark}:{
   row:LeadRowData;wid:string;config:Config;hidden:string[];owner:string;ownerInitial?:string;time:(value:string|number)=>string;now:number
   can:{contact:boolean;whatsapp:boolean;move:boolean;edit:boolean};open:(id:string,tab?:string)=>void;link:ReturnType<LeadLink>;busy?:boolean;pick:(lead:Lead,stage:string)=>void
   /** Keeps room for a checkbox, also on a lead this person cannot change, so the columns line up. */
   pickable:boolean;assign?:()=>void;remove?:boolean
+  /** Why the lead waits for an owner. */
+  waiting?:string
   /** Rating and tags, for people who may edit this lead. Closed leads keep them too. */
   label?:{tags:string[];create:boolean;save:(command:Command)=>void}
 }) {
@@ -82,6 +106,8 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
   const late=dueAt!=null && dueAt<now
   const show=(id:string)=>!hidden.includes(id)
   const more=useRef<HTMLButtonElement>(null)
+  const card=useRef<PreviewCardActions>(null)
+  const article=useRef<HTMLElement>(null)
   const [tagging,setTagging]=useState(false)
   const [failed,setFailed]=useState<string>()
   // Hidden tags show only while they are changed, so the keyboard goes back to the menu's button.
@@ -90,14 +116,19 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
   const outreach=can.contact && !!phone && !lead.source.startsWith('Demo · ')
   const flags=[incomplete && !lead.closed && 'Missing information',lead.whatsapp_pending_at && !lead.closed && 'WhatsApp outcome missing',
     lead.pending && label!=='Needs review' && 'Needs review'].filter(flag=>typeof flag==='string')
-  return <article className={s.lead} aria-label={name} aria-busy={busy || undefined}>
+  return <article ref={article} className={s.lead} aria-label={name} aria-busy={busy || undefined}>
     <div className={s.leadMain}>
       {pickable && <span data-pick><BulkPick id={lead.id}/></span>}
       <div className={s.leadTitle}>
-        <Link {...link} className={s.leadName}>
-          <strong className="record-number"><bdi>{name}</bdi></strong>
-          {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}
-        </Link>
+        <PreviewCard actionsRef={card}>
+          {/* The record opens, so the card and one that is about to open go away. */}
+          <PreviewCardTrigger render={<Link {...link}/>} className={s.leadName} onClick={()=>card.current?.close()}>
+            <strong className="record-number"><bdi>{name}</bdi></strong>
+            {(!lead.contact || !show('interest')) && <small><bdi>{lead.interest}</bdi></small>}
+          </PreviewCardTrigger>
+          {/* Under the whole row, so its own buttons stay free. */}
+          <PreviewCardContent anchor={article}><LeadFacts {...{lead,config,owner,waiting,show,time}} stage={stage?.name ?? lead.stage}/></PreviewCardContent>
+        </PreviewCard>
         {show('id') && <button type="button" title="Copy the link to this lead" aria-label={'Copy the link to '+name} onClick={async()=>{
           const url=new URL('/w/'+wid+'/crm/leads',location.origin)
           url.searchParams.set('lead',lead.id)
@@ -105,7 +136,9 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
         }}>#{lead.number ?? lead.id.slice(0,8)}<Copy size={12} aria-hidden/></button>}
       </div>
       {show('owner') && <div className={s.leadWho}><Person id={lead.owner_id} name={owner} initial={ownerInitial} size={16}/>{lead.team && <> · <bdi>{lead.team}</bdi></>}
-        {assign && <button type="button" aria-label={'Change the owner of '+name} onClick={assign}><Pencil size={13} aria-hidden/></button>}</div>}
+        {/* One button for both, so the keyboard stays on it after the lead got its first owner. */}
+        {assign && <button type="button" className={lead.owner_id ? undefined : buttonVariants({variant:'outline',size:'xs',className:'text-foreground'})}
+          aria-label={(lead.owner_id ? 'Change the owner of ' : 'Assign ')+name} onClick={assign}>{lead.owner_id ? <Pencil size={13} aria-hidden/> : 'Assign'}</button>}</div>}
       <div className={s.leadPhone}>{lead.contact && phone ? <>
         {country && <abbr>{countries[country]}</abbr>}<PhoneNumber wid={wid} id={lead.id} contact={lead.contact} name={name} call={outreach}/>
       </> : lead.contact && can.edit ? <button type="button" aria-label={'Add a phone number for '+name} onClick={log('Details')}>Add number</button>
@@ -129,6 +162,7 @@ export function LeadRow({row,wid,config,hidden,owner,ownerInitial,time,now,can,o
           <DropdownMenuContent>
             {can.edit && <><DropdownMenuItem className="menu-item" onClick={log('Follow-up')}>Schedule a follow-up</DropdownMenuItem>
               <DropdownMenuItem className="menu-item" onClick={log('Note')}>Add a note</DropdownMenuItem></>}
+            {assign && <DropdownMenuItem className="menu-item" onClick={assign}>{lead.owner_id ? 'Change the owner' : 'Assign'}</DropdownMenuItem>}
             {mark && <DropdownMenuItem className="menu-item" onClick={()=>setTagging(true)}>Tags</DropdownMenuItem>}
             <DropdownMenuItem className="menu-item" onClick={log('Details')}>Details</DropdownMenuItem>
             <DropdownMenuItem className="menu-item" onClick={log('Activity')}>Activity</DropdownMenuItem>

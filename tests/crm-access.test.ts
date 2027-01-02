@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { canOpenWorkspaceView, workspaceSections, workspaceView } from '../modules/workspace/navigation.ts'
 import { featureSearchResults } from '../modules/search/contracts.ts'
-import { canRecycle, crmViews, pagesFor } from '../modules/crm/pages.ts'
+import { canRecycle, crmTabsOf, crmViews, pagesFor } from '../modules/crm/pages.ts'
 import { crmLanding, crmDestination } from '../modules/crm/roles.ts'
 
 test('CRM is absent from direct access and feature search until explicitly granted', () => {
@@ -13,6 +13,15 @@ test('CRM is absent from direct access and feature search until explicitly grant
   assert.deepEqual(featureSearchResults('CRM', owner), [])
   assert.equal(canOpenWorkspaceView(view, 'member', [], false, ['crmToday']), true)
   assert.equal(featureSearchResults('CRM', {...owner, crm: ['crmToday']})[0]?.href, '/w/a/crm')
+})
+
+test('whoever has only the CRM has no Overview', () => {
+  const opens = (features:Parameters<typeof canOpenWorkspaceView>[2], crm:Parameters<typeof canOpenWorkspaceView>[4]) => canOpenWorkspaceView('overview','member',features,false,crm)
+  assert.equal(opens(['crm_leads','crm_reports'],['crmToday']),false)
+  assert.deepEqual(featureSearchResults('Overview',{workspace:'a',role:'member',features:['crm_leads'],googleReports:false,crm:['crmToday']}),[])
+  assert.equal(opens(['crm_leads','google_reports'],['crmToday']),false,'Google reports need Clients too')
+  assert.equal(opens(['crm_leads','tasks'],['crmToday']),true,'one portal section brings it back')
+  assert.equal(opens(['crm_leads'],[]),true,'without a CRM role there is no CRM to go to')
 })
 
 test('only explicit CRM roles have a destination', () => {
@@ -38,7 +47,7 @@ test('CRM pages have unique links and labels in their own sidebar groups', () =>
   const all = Object.values(crmViews)
   assert.equal(new Set(all.map(v=>v.label)).size,all.length)
   const groups = workspaceSections.filter(group=>group.area==='CRM')
-  assert.deepEqual(groups.map(group=>group.label),['Sales','Lead intake','Channels','Workflow','CRM settings'])
+  assert.deepEqual(groups.map(group=>group.label),['Sales','Manage'])
   assert.deepEqual(groups.flatMap(group=>group.items).sort(),Object.keys(crmViews).sort())
   assert.ok(workspaceSections.filter(group=>group.area==='Workspace').every(group=>group.items.every(id=>!Object.hasOwn(crmViews,id))))
   assert.deepEqual(workspaceSections[0].items,['overview'])
@@ -46,6 +55,22 @@ test('CRM pages have unique links and labels in their own sidebar groups', () =>
     assert.equal(workspaceView(view.path.split('/')),id)
     assert.equal(workspaceView([id]),undefined)
   }
+})
+
+test('pages that belong together share one entry, which opens the first one this person may see', () => {
+  const entries = (open:readonly string[]) => [...new Set(open.map(page=>crmTabsOf(page,open)?.label ?? page))]
+  assert.equal(entries(Object.keys(crmViews)).length,14)
+  const settings = {name:'Setup',builtin:true,code:'crm_admin',scope:'none',teams:[],permissions:['roles','settings','fields_manage','ai_budget'],recycle:true} as const
+  assert.deepEqual(entries(pagesFor(settings)),['crmLeads','Rules','People and roles'])
+  // Duplicate rules are for administrators only.
+  assert.deepEqual(crmTabsOf('crmFields',pagesFor(settings)),{label:'Rules',
+    pages:['crmRouting','crmFields','crmPipelines','crmCalls','crmFeedback','crmAutomation','crmAiSettings']})
+  assert.deepEqual(crmTabsOf('crmFields',pagesFor({...settings,recycle:false,permissions:['fields_manage']})),{label:'Rules',pages:['crmFields']})
+  assert.equal(crmTabsOf('crmNeedsReview',Object.keys(crmViews)),undefined)
+  // The search still finds each page by its own name.
+  const crm = Object.keys(crmViews) as ReturnType<typeof pagesFor>
+  for (const [id,{label}] of Object.entries(crmViews))
+    assert.equal(featureSearchResults(label,{workspace:'a',role:'owner',features:[],googleReports:false,crm})[0]?.id,id)
 })
 
 test('CRM page access follows record scope and permissions even on direct links', () => {
