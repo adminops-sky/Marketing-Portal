@@ -24,8 +24,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
   if (query.new !== '1' && !query.notice) {
     const { id, error } = await workspaceEntry()
     if (error) {
-      console.error('Workspace entry lookup failed', { code:error.code })
-      redirect('/workspace-access?reason=retry')
+      console.error('Workspace entry lookup failed', { code:error.code, message:error.message })
+      throw new Error('Workspace entry unavailable')
     }
     if (id) redirect('/w/' + id)
     if (platformRole === 'super-admin') redirect('/platform')

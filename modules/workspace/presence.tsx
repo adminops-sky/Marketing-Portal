@@ -106,7 +106,7 @@ export function PresenceChoice() {
   const [pending,start] = useTransition()
   if (!known?.now.mine) return null
   const {chosen,until} = known.now.mine
-  return <><DropdownMenuRadioGroup aria-label="Your status" value={chosen ?? 'online'} disabled={pending} onValueChange={value=>start(async()=>{
+  return <><DropdownMenuRadioGroup<NonNullable<Choice> | 'online'> aria-label="Your status" value={chosen ?? 'online'} disabled={pending} onValueChange={value=>start(async()=>{
     if (!await known.choose(value==='online' ? null : value)) toast.error('Your status was not saved. Try again.')
   })}>
     <div className="menu-caption">Your status: {words[known.now.people[known.viewer] ?? 'offline']}{chosen && until ? ' until '+portalWallTime(until).time : ''}</div>

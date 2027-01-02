@@ -25,5 +25,15 @@ test('a failing read is asked once, and the shorter of two time limits ends it',
     await dataLimits(30,'/rest/').global.fetch('http://127.0.0.1:1/auth/v1/user')
     await dataLimits(30).global.fetch('http://127.0.0.1:1/auth/v1/admin/users')
     assert.deepEqual(limits.map(Boolean),[false,true])
+    // A dropped connection is asked once more for the access check, and never for a change or after the time limit.
+    const asked=async(name:string,ms=1000)=>{
+      calls=0
+      globalThis.fetch=async()=>{ if (++calls===1) { if (ms<100) await new Promise(done=>setTimeout(done,ms*2)); throw new TypeError('fetch failed') } return new Response('{}',{headers:{'Content-Type':'application/json'}}) }
+      const {error}=await client(ms).rpc(name)
+      return calls+(error ? ' failed' : ' ok')
+    }
+    assert.equal(await asked('portal_workspace_context'),'2 ok')
+    assert.equal(await asked('crm_update'),'1 failed')
+    assert.equal(await asked('portal_workspace_context',20),'1 failed')
   } finally { globalThis.fetch=real }
 })

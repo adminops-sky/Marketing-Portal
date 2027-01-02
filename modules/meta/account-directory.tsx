@@ -1,6 +1,8 @@
 import 'server-only'
 import { Submit } from '@/components/submit'
-import { Facebook, Megaphone } from 'lucide-react'
+import { Facebook01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Megaphone } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import type { GraphFailure, listMetaAccounts } from './graph'
 import { chooseCompanyAccount } from './actions'
@@ -43,7 +45,7 @@ export function MetaAccountDirectory({wid,directory}:{wid:string;directory:Direc
     </header>
     <section className={styles.accountGroup} aria-labelledby="meta-pages-title">
       <div className={styles.accountTitle}>
-        <Facebook size={16} aria-hidden="true"/>
+        <HugeiconsIcon icon={Facebook01Icon} strokeWidth={2} size={16} aria-hidden="true"/>
         <h3 id="meta-pages-title">Facebook Pages and linked Instagram accounts</h3>
       </div>
       {pages.rows.map(page=><div key={page.id} className={styles.accountActions}>

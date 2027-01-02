@@ -66,14 +66,17 @@ test('Try again brings back a page when a part of its code did not arrive',async
 test('database trouble during the account check keeps the person on their page',async t=>{
   const page=await signedIn(t)
   t.after(()=>breakRead())
-  await breakRead('my_account_approval')
-  const address='/w/'+workspace+'/operations/projects?q=launch'
-  await page.goto(address)
-  await page.getByRole('heading',{name:'This page couldn’t load'}).waitFor({timeout:20_000})
-  assert.equal(new URL(page.url()).pathname+new URL(page.url()).search,address)
-  await breakRead()
-  await page.getByRole('button',{name:'Try again'}).click()
-  await page.getByRole('heading',{name:'Projects',exact:true}).waitFor()
+  const projects='/w/'+workspace+'/operations/projects?q=launch'
+  for (const [read,address,heading] of [['my_account_approval',projects,'Projects'],['portal_workspace_context',projects,'Projects'],['portal_entry_workspace','/',null]]) {
+    await breakRead(read)
+    await page.goto(address)
+    await page.getByRole('heading',{name:'This page couldn’t load'}).waitFor({timeout:20_000})
+    assert.equal(new URL(page.url()).pathname+new URL(page.url()).search,address,read)
+    await breakRead()
+    await page.getByRole('button',{name:'Try again'}).click()
+    if (heading) await page.getByRole('heading',{name:heading,exact:true}).waitFor()
+    else await page.waitForURL('**/w/**')
+  }
 })
 
 test('member cannot open staff and admin retains platform identity on topic settings',async t=>{

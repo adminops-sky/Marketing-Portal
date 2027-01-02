@@ -107,7 +107,7 @@ export function SocialTrend({
             isAnimationActive={false}
             content={
               <ChartTooltipContent
-                labelFormatter={(day) => formatPortalDate(day)}
+                labelFormatter={(day) => formatPortalDate(String(day))}
               />
             }
           />

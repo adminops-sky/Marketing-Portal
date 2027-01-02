@@ -53,7 +53,7 @@ export const sessionDatabase = cache(async () => {
 export async function accountApproval(db: Database) {
   const { data, error } = await db.rpc('my_account_approval')
   if (error) {
-    console.error('Account approval lookup failed', { code: error.code })
+    console.error('Account approval lookup failed', { code: error.code, message: error.message })
     return 'unavailable' as const
   }
   return data

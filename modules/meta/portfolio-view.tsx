@@ -5,7 +5,9 @@ import { CompanyInsights } from './social-view'
 import { socialApps } from './app-config'
 import 'server-only'
 import Link from 'next/link'
-import { ChevronDown, ExternalLink, Facebook, Instagram, Link2, MessageSquare, RefreshCw } from 'lucide-react'
+import { Facebook01Icon, InstagramIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChevronDown, ExternalLink, Link2, MessageSquare, RefreshCw } from 'lucide-react'
 import { Empty } from '@/components/fields'
 import { PageHeading } from '@/components/page-heading'
 import { Submit } from '@/components/submit'
@@ -187,7 +189,7 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
   const comments = [...facebook, ...instagram].sort((a,b) => b.at.localeCompare(a.at)).slice(0, 24)
   const connect = isAdmin && oauthConfigured ? <a href={`/api/auth/meta/login?workspace=${wid}${connected ? '&retry=1' : ''}`}
     className={connected ? styles.inlineLink : buttonVariants({ size:'lg', className:styles.action })}>
-    {!connected && <Facebook aria-hidden="true"/>}{connected ? 'Reconnect with Facebook' : 'Connect with Facebook'}
+    {!connected && <HugeiconsIcon icon={Facebook01Icon} strokeWidth={2} aria-hidden="true"/>}{connected ? 'Reconnect with Facebook' : 'Connect with Facebook'}
   </a> : null
 
   return <>
@@ -217,18 +219,18 @@ export async function Portfolio({ ctx, query }: { ctx: Context; query: Query }) 
         </header>
         <dl className={styles.metrics}>
           <div>
-            <dt><Facebook size={15} aria-hidden="true"/> Facebook followers</dt>
+            <dt><HugeiconsIcon icon={Facebook01Icon} strokeWidth={2} size={15} aria-hidden="true"/> Facebook followers</dt>
             <dd><strong>{counter(snapshots.find(snapshot => snapshot.fb_followers !== null)?.fb_followers)}</strong>
               <Growth snapshots={snapshots} field="fb_followers"/></dd>
           </div>
           {igLinked && <>
             <div>
-              <dt><Instagram size={15} aria-hidden="true"/> Instagram followers</dt>
+              <dt><HugeiconsIcon icon={InstagramIcon} strokeWidth={2} size={15} aria-hidden="true"/> Instagram followers</dt>
               <dd><strong>{counter(snapshots.find(snapshot => snapshot.ig_followers !== null)?.ig_followers)}</strong>
                 <Growth snapshots={snapshots} field="ig_followers"/></dd>
             </div>
             <div>
-              <dt><Instagram size={15} aria-hidden="true"/> Instagram posts</dt>
+              <dt><HugeiconsIcon icon={InstagramIcon} strokeWidth={2} size={15} aria-hidden="true"/> Instagram posts</dt>
               <dd><strong>{counter(snapshots.find(snapshot => snapshot.ig_media !== null)?.ig_media)}</strong></dd>
             </div>
           </>}

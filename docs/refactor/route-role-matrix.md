@@ -47,7 +47,7 @@ Paths follow the corresponding `app/**/page.tsx` file. The workspace prefix **W*
 | F01 | `/auth/staff-invitation` | Public invitation entry. Verify recipient before session replacement. Password setup requires the eligible session. |
 | F01 | `/join` | Signed-out choices or authenticated redemption. Recipient, issuer, expiry and password checked again on redeem. A valid invitation approves the account. |
 | F01 | `/pending-approval` | Session status, continuation on approval, login on missing user. |
-| F01 | `/workspace-access` | Public schema or retry guidance. Workspace link returns through the workspace gate. |
+| F01 | `/workspace-access` | Public guidance for a missing database update. A short failure keeps the address and shows Try again there. Workspace link returns through the workspace gate. |
 | F02 | `/platform` | Super Admin or actual workspace Admin. Directory scope and pending approval scope are separate. Require confirmed email and an authorized workspace for approval. Only a Super Admin declines a request. |
 | F02 | `/platform/users` | Global Super Admin directory. With workspace, require Staff and Super Admin or Admin. Full Staff for edit. Distinguish access removal, successor transfer, account deletion and invitation cleanup. |
 | F02 | `/platform/logs` | Super Admin or Admin. Filter, page, hide and restore only permitted events. Visibility changes must preserve audit history. |

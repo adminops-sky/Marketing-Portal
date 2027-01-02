@@ -100,7 +100,7 @@ export function DailyActivity({ daily: rows, series, unit = "day", totals = true
             />
             <ChartTooltip
               isAnimationActive={false}
-              content={<ChartTooltipContent labelFormatter={(day) => tick(day)} />}
+              content={<ChartTooltipContent labelFormatter={(day) => tick(String(day))} />}
             />
             {visible.map((key) => (
               <Line

@@ -60,6 +60,12 @@ export async function workspaceEntry() {
 
 const contextRead = cache(async (db:Database,wid:string) => db.rpc('portal_workspace_context',{wid}))
 
+/** A short failure says nothing about the person's access. The error screen keeps the address and can try again. */
+function accessUnavailable({code,message}:{code:string;message:string}):never {
+  console.error('Workspace access lookup failed',{code,message})
+  throw new Error('Workspace access unavailable')
+}
+
 async function workspaceContext(auth:PortalSession,id:string,read=contextRead(auth.db,id)) {
   const {data,error}=await read
   if (!error) {
@@ -72,7 +78,7 @@ async function workspaceContext(auth:PortalSession,id:string,read=contextRead(au
   // Older deployments expose only individual reads. Never retry a denied context with broader access.
   if (!['PGRST202','42883'].includes(error.code)) {
     if (error.code==='42501') notFound()
-    redirect('/workspace-access?workspace='+id+'&reason=retry')
+    accessUnavailable(error)
   }
   return Promise.all([
     auth.db.from('workspace_members').select('role,department_code,access_level')
@@ -106,7 +112,7 @@ export const requireWorkspace = cache(async (id: string, session?:PortalSession)
   if (!role.success || !workspace.data) notFound()
   if (access.error) {
     if (['PGRST202','42883','42703','PGRST204'].includes(access.error.code)) redirect(schemaError)
-    redirect('/workspace-access?workspace=' + id + '&reason=retry')
+    accessUnavailable(access.error)
   }
   const department = platformAdmin ? null : membership.data?.department_code ?? null
   if (!Array.isArray(access.data) || access.data.some(row =>
